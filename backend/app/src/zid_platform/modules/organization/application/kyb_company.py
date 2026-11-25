@@ -176,7 +176,7 @@ async def _mandates(
     rows = (
         await conn.execute(
             text(
-                "SELECT m.person, m.powers, m.valid_from, m.valid_to, m.revoked_at, m.second_signatory_required, "
+                "SELECT m.person, m.powers, m.valid_from, m.valid_to, m.revoked_at, m.second_signatory_required, m.signers_required, "
                 "(SELECT count(*) FROM org.kyb_mandate_cosign c WHERE c.mandate_id = m.mandate_id) AS cosigned "
                 "FROM org.kyb_mandate m WHERE m.tenant_id = :t ORDER BY m.created_at"
             ),
@@ -194,7 +194,7 @@ async def _mandates(
                 valid_to=_utc(r.valid_to) if r.valid_to else None,
                 revoked=r.revoked_at is not None,
                 second_signatory_required=bool(r.second_signatory_required),
-                second_signatory_present=int(r.cosigned) > 0,
+                second_signatory_present=int(r.cosigned) >= max(1, int(r.signers_required) - 1),  # WF-06 07.06 item 3: a quorum of N needs N-1 co-signers
             )
         )
     return tuple(out)
@@ -267,6 +267,7 @@ async def record_mandate(
     valid_to: datetime | None,
     evidence_ref: str,
     second_signatory_required: bool = False,
+    authority_document_id: str | None = None,
     now: datetime | None = None,
 ) -> str:
     now = now or datetime.now(UTC)
@@ -274,15 +275,22 @@ async def record_mandate(
         person=person, recorder=recorder, role=role, source=source, powers=powers, valid_from=valid_from, valid_to=valid_to,
         evidence_ref=evidence_ref, second_signatory_required=second_signatory_required, now=now,
     )  # fmt: skip
+    signers = 1
+    if authority_document_id is not None:  # ZID-CP-WF06 07.06: the mandate rests on a verified document and never reaches beyond it
+        from zid_platform.modules.organization.application.authority_documents import bound
+
+        valid_to, signers = await bound(conn, authority_document_id, person=person, powers=clean.powers, valid_from=valid_from,
+                                        valid_to=valid_to, now=now)  # fmt: skip
     mandate_id = uuid.uuid4()
     await conn.execute(
         text(
-            "INSERT INTO org.kyb_mandate (mandate_id, tenant_id, person, recorded_by, role, source, evidence_ref, powers, second_signatory_required, valid_from, valid_to) "
-            "VALUES (:id, :t, :p, :r, :ro, :s, :e, :pw, :sec, :vf, :vt)"
+            "INSERT INTO org.kyb_mandate (mandate_id, tenant_id, person, recorded_by, role, source, evidence_ref, powers, second_signatory_required, valid_from, valid_to, "
+            "authority_document_id, signers_required) VALUES (:id, :t, :p, :r, :ro, :s, :e, :pw, :sec, :vf, :vt, :doc, :n)"
         ),
         {
             "id": mandate_id, "t": uuid.UUID(tenant_id), "p": uuid.UUID(person), "r": uuid.UUID(recorder), "ro": role, "s": source,
-            "e": evidence_ref.strip(), "pw": list(clean.powers), "sec": clean.second_signatory_required, "vf": valid_from, "vt": valid_to,
+            "e": evidence_ref.strip(), "pw": list(clean.powers), "sec": clean.second_signatory_required or signers > 1, "vf": valid_from, "vt": valid_to,
+            "doc": uuid.UUID(authority_document_id) if authority_document_id else None, "n": signers,
         },
     )  # fmt: skip
     await reassess(conn, tenant_id, trigger="MANDATE_RECORDED", actor=recorder, now=now)

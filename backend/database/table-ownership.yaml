@@ -1354,6 +1354,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-GAP-001 v2.0 DTV-24 (one immutable version of an ownership graph: opaque entity ids and recorded links; no names); CR-102"
+  org.kyb_authority_document:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.06 KYB+07 (the document a representative's authority rests on: persons, acts, quorum, effective and end dates; verified by a second person)"
   org.ubo_research_lead:
     role: cell
     module: organization
