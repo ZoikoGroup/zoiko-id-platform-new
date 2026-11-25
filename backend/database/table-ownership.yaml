@@ -1354,6 +1354,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-GAP-001 v2.0 DTV-24 (one immutable version of an ownership graph: opaque entity ids and recorded links; no names); CR-102"
+  org.ubo_research_lead:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.04 KYB+12 (a quarantined, cited ownership lead; reaches the graph only when another person accepts it)"
   org.ownership_confirmation:
     role: cell
     module: organization

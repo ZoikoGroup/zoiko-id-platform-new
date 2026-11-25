@@ -23,6 +23,7 @@ from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.organization.application import ownership_service as service
+from zid_platform.modules.organization.application import ubo_leads
 from zid_platform.modules.organization.domain.ownership import OwnershipError
 from zid_platform.modules.organization.infrastructure import ownership_store as store
 from zid_platform.protected import protected_action
@@ -176,3 +177,71 @@ async def decide(
         except OwnershipError as e:
             raise _fail(e) from e
     return {**_ids(), **out}
+
+
+# ---------------------------------------------------------------------------------------------- UBO research leads (ZID-CP-WF06 07.04)
+
+
+class LeadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
+    proposal: dict[str, Any]
+    citations: list[dict[str, Any]] = Field(default_factory=list, max_length=10)
+    origin: Literal["ANALYST", "AI_ASSISTANT"] = "ANALYST"
+    model_version: str | None = Field(default=None, max_length=64)
+
+
+class LeadDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+_LEAD_STATUS = {"LEAD_NOT_FOUND": 404, "CASE_NOT_FOUND": 404, "LEAD_NOT_DECIDABLE": 409}
+
+
+@router.post("/v1/kyb/cases/{case_id}/research-leads", status_code=201)
+async def propose_lead(case_id: uuid.UUID, body: LeadIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    """Record a cited lead. It is quarantined: nothing in the graph or any claim changes until another person accepts it."""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="org.ownership.manage", resource="ownership:lead")
+        try:
+            out = await ubo_leads.propose(conn, caller.ctx.tenant_id or "", actor=caller.ctx.principal_id or "", case_id=str(case_id), target=body.target,
+                                          proposal=body.proposal, citations=body.citations, origin=body.origin, model_version=body.model_version,
+                                          now=datetime.now(UTC))  # fmt: skip
+        except OwnershipError as e:
+            raise _lead_fail(e) from e
+    return {**_ids(), **out}
+
+
+@router.get("/v1/kyb/cases/{case_id}/research-leads")
+async def list_leads(case_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="org.ownership.read", resource="ownership:lead")
+        return {**_ids(), "items": await ubo_leads.leads(conn, str(case_id))}
+
+
+async def _decide_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: Caller, accept: bool) -> dict[str, Any]:
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="org.ownership.manage", resource=f"ownership:lead:{lead_id}")
+        try:
+            out = await ubo_leads.decide(conn, caller.ctx.tenant_id or "", actor=caller.ctx.principal_id or "", lead_id=str(lead_id), accept=accept,
+                                         reason=body.reason, now=datetime.now(UTC))  # fmt: skip
+        except OwnershipError as e:
+            raise _lead_fail(e) from e
+    return {**_ids(), **out}
+
+
+@router.post("/v1/kyb/research-leads/{lead_id}:accept")
+async def accept_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    return await _decide_lead(lead_id, body, request, caller, True)
+
+
+@router.post("/v1/kyb/research-leads/{lead_id}:reject")
+async def reject_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    return await _decide_lead(lead_id, body, request, caller, False)
+
+
+def _lead_fail(e: OwnershipError) -> ZidError:
+    if e.code in _LEAD_STATUS:
+        return ZidError(e.code, e.code.replace("_", " ").capitalize() + ".", http_status=_LEAD_STATUS[e.code])
+    return _fail(e)
