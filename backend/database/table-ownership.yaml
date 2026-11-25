@@ -1424,6 +1424,11 @@ tables:
     module: verification
     tenant_scoped: false
     source: "ZID-CP-WF11 06 PASS-01 (the approved claims a Pass may carry per market, each citing the proofing assertions it needs; issuer policy, no personal data)"
+  verify.pass_enrollment:
+    role: cell
+    module: verification
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.01 PASS-02 (a person's optional ACCEPT or DECLINE on an exact enrollment notice before issuance; claim names only)"
   verify.idv_media_grant:
     role: cell
     module: verification
