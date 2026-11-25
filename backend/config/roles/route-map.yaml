@@ -114,6 +114,8 @@ rules:
   - {match: "POST /v1/pass/claim-schemas/*/versions/*/approve", exempt: NO_MATRIX_ACTION, why: "approval under credential.trust.manage, by someone other than the proposer (ZID-CP-WF11 12)"}
   - {match: "POST /v1/pass/enrollment-notice", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.01 PASS-02: the person the case is about reads the enrollment notice for their own case (issuer:offers.read); claim names only"}
   - {match: "* /v1/pass/enrollments*", exempt: NO_MATRIX_ACTION, why: "the person's own optional enrollment choice on an exact notice, and its withdrawal; nobody else's"}
+  - {match: "POST /v1/pass/offers", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 07 PASS-03: the person mints a one-time offer for their own accepted enrollment (issuer:offers.create)"}
+  - {match: "POST /v1/pass/credential", exempt: NO_MATRIX_ACTION, why: "the same person redeems it once with the transaction code and their wallet's key proof (OID4VCI 1.0)"}
   - {match: "GET /v1/kyb/*", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "* /v1/kyb/*", exempt: NO_MATRIX_ACTION, why: "assessing a company and recording, countersigning or revoking a mandate stay under their protected actions (organization.kyb.assess, organization.kyb.mandate.manage); the owners decide whether to add a matrix row"}
   - {match: "GET /v1/tenant/configuration-revisions", gate: {action: a.view-organization-profile, mode: R}}

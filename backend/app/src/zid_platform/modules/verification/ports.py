@@ -1,6 +1,7 @@
 """Public Protocol interface of the verification module. Other modules import ONLY this."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -325,3 +326,31 @@ async def verification_session_view(
         "outcome_code": s.outcome_code or "",
         "subject_principal_id": s.subject_principal_id,
     }
+
+
+async def pass_enrollment_for_issuance(
+    conn: AsyncConnection, enrollment_id: str, principal_id: str, now: datetime
+) -> dict[str, Any] | None:
+    """ZID-CP-WF11 PASS+03: an ACCEPTED, unwithdrawn Pass enrollment of this person, re-checked against its source now. None when there is no such
+    enrollment for this person. `eligible` is False (with reasons) when the source decision, its claim or the schema version moved since the
+    person accepted: they must see a new notice. The evidence reference stays here and in the issuance record, never in the credential."""
+    from zid_platform.modules.verification.application import idv_case as svc
+    from zid_platform.modules.verification.application import pass_eligibility as pel
+    from zid_platform.modules.verification.application import pass_enrollment as pen
+
+    e = await pen.view(conn, enrollment_id)
+    if e is None or e["subject"] != principal_id or e["decision"] != "ACCEPTED" or e["withdrawn_at"] is not None:
+        return None
+    case = await svc.get(conn, e["case_id"])
+    if case is None:
+        return None
+    result = await pel.eligibility(conn, case, e["schema_id"], e["format"], now)
+    source = await pel.source_for(conn, case)
+    reasons = list(result["reasons"])
+    if result["eligible"] and (result["schema"]["version"] != e["schema_version"] or [c["claim"] for c in result["claims"]] != e["claims"]):
+        reasons.append("ENROLLMENT_STALE")
+    return {
+        "enrollment_id": e["enrollment_id"], "schema_id": e["schema_id"], "schema_version": e["schema_version"], "format": e["format"],
+        "claims": e["claims"], "eligible": not reasons, "reasons": reasons, "grade": source.claim_grade,
+        "evidence_ref": result["claims"][0]["evidence_ref"] if result["claims"] else None, "source_valid_until": source.valid_until,
+    }  # fmt: skip

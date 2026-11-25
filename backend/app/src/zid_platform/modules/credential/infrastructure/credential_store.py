@@ -410,8 +410,8 @@ async def record_issued(conn: AsyncConnection, tenant_id: str, r: dict[str, Any]
             "INSERT INTO cred.credential_record (credential_id, tenant_id, subject_principal_id, "
             "issuer_identifier, credential_type, format, configuration_id, status, status_ref, "
             "status_list_id, status_index, holder_key_thumbprint, issuance_transaction, issued_at, "
-            "expires_at) VALUES (:id, :t, :s, :iss, :ty, 'SD-JWT', :c, 'VALID', :ref, :lid, :idx, "
-            ":jkt, :tx, :now, :exp) ON CONFLICT (tenant_id, issuance_transaction) DO NOTHING"
+            "expires_at, pass_schema_id, pass_schema_version, pass_evidence_ref) VALUES (:id, :t, :s, :iss, :ty, 'SD-JWT', :c, 'VALID', :ref, :lid, :idx, "
+            ":jkt, :tx, :now, :exp, :psid, :psv, :pev) ON CONFLICT (tenant_id, issuance_transaction) DO NOTHING"
         ),
         {
             "id": uuid.UUID(r["credential_id"]),
@@ -419,7 +419,7 @@ async def record_issued(conn: AsyncConnection, tenant_id: str, r: dict[str, Any]
             "s": uuid.UUID(r["subject_principal_id"]),
             "iss": r["issuer"],
             "ty": r["credential_type"],
-            "c": uuid.UUID(r["configuration_id"]),
+            "c": uuid.UUID(r["configuration_id"]) if r.get("configuration_id") else None,
             "ref": r["status_ref"],
             "lid": uuid.UUID(r["status_list_id"]),
             "idx": r["status_index"],
@@ -427,6 +427,9 @@ async def record_issued(conn: AsyncConnection, tenant_id: str, r: dict[str, Any]
             "tx": r["transaction"],
             "now": r["issued_at"],
             "exp": r["expires_at"],
+            "psid": r.get("pass_schema_id"),
+            "psv": r.get("pass_schema_version"),
+            "pev": r.get("pass_evidence_ref"),
         },
     )
     return result.rowcount == 1
@@ -471,7 +474,7 @@ async def list_issued(
     return [
         {
             "credential_id": str(r.credential_id),
-            "configuration_id": str(r.configuration_id),
+            "configuration_id": str(r.configuration_id) if r.configuration_id else None,
             "credential_type": r.credential_type,
             "format": r.format,
             "issuer_identifier": r.issuer_identifier,
@@ -497,7 +500,7 @@ async def list_configurations(conn: AsyncConnection) -> list[dict[str, Any]]:
     ).all()
     return [
         {
-            "configuration_id": str(r.configuration_id),
+            "configuration_id": str(r.configuration_id) if r.configuration_id else None,
             "credential_type": r.credential_type,
             "format": r.format,
             "adapter_version": r.adapter_version,

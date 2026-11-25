@@ -1494,6 +1494,11 @@ tables:
     module: credential
     tenant_scoped: true
     source: "ZID-DATA-001 §6.3"
+  cred.pass_offer:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.02 PASS-03 (a one-time OID4VCI pre-authorized Pass offer for one accepted enrollment; code hashes only)"
   cred.presentation_record:
     role: cell
     module: credential

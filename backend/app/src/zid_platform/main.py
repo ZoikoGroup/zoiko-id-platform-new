@@ -449,6 +449,7 @@ def create_app(
         from .modules.configuration.api.settings import router as settings_router
         from .modules.credential.api.claim_checks import router as claim_checks_router
         from .modules.credential.api.credentials import router as credentials_router
+        from .modules.credential.api.pass_issuance import router as pass_issuance_router
         from .modules.credential.api.regulatory_issuers import (
             router as regulatory_issuers_router,
         )
@@ -627,6 +628,7 @@ def create_app(
             offerings_router,
             recovery_router,
             credentials_router,
+            pass_issuance_router,
             claim_checks_router,
             credential_trust_router,
             credential_v2_router,
