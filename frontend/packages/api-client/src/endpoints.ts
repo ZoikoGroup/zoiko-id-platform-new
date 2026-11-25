@@ -19,6 +19,7 @@ import type { components as Res } from "./generated/residency";
 import type { components as Wl } from "./generated/workload-identity";
 import type * as M from "./models";
 import type * as C from "./checks";
+import type * as KP from "./kyb-plus";
 import type * as VA from "./verify-analytics";
 import { seg, type Transport } from "./runtime/transport";
 
@@ -1029,12 +1030,28 @@ export function createCellApi(t: Transport) {
       entitlement: (action: string) => get<M.KybEntitlement>("/v1/kyb/entitlements", { action }),
       mandates: () => get<{ items: M.KybMandate[] }>("/v1/kyb/mandates"),
       recordMandate: (body: M.KybMandateIn) => post<{ mandate_id: string; grade: M.KybGrade }>("/v1/kyb/mandates", body),
-      cosign: (id: string) => post<{ mandate_id: string; grade: M.KybGrade }>(`/v1/kyb/mandates/${seg(id)}:cosign`),
+      cosign: (id: string, termsHash?: string) => post<{ mandate_id: string; grade: M.KybGrade }>(`/v1/kyb/mandates/${seg(id)}:cosign`, termsHash ? { terms_hash: termsHash } : undefined),
       revoke: (id: string, reason: string) => post<{ mandate_id: string; grade: M.KybGrade }>(`/v1/kyb/mandates/${seg(id)}:revoke`, { reason }),
       appeals: () => get<{ items: M.KybAppeal[] }>("/v1/kyb/appeals"),
       openAppeal: (decisionVersion: number, reason: string) => post<{ appeal_id: string; state: string; message: string }>("/v1/kyb/appeals", { decision_version: decisionVersion, reason }),
       decideAppeal: (id: string, outcome: "UPHELD" | "ALLOWED", reason: string) => post<{ appeal_id: string; state: string; message: string; grade?: M.KybGrade }>(`/v1/kyb/appeals/${seg(id)}:decide`, { outcome, reason }),
       exportEvidence: (purpose: string) => post<M.KybExport>("/v1/kyb/evidence-exports", { purpose }),
+      // ZID-CP-WF06 KYB+
+      currentCase: () => get<KP.CurrentCase>("/v1/kyb/cases/current"),
+      claims: (caseId: string) => get<KP.Claims>(`/v1/kyb/cases/${seg(caseId)}/claims`),
+      proposeClaim: (caseId: string, claim: KP.ClaimFamily, body: KP.ClaimProposalIn) => post<KP.ClaimDecision>(`/v1/kyb/cases/${seg(caseId)}/claims/${seg(claim)}:propose`, body),
+      finalizeClaim: (id: string, note = "") => post<KP.ClaimDecision>(`/v1/kyb/claim-decisions/${seg(id)}:finalize`, { note }),
+      returnClaim: (id: string, note = "") => post<KP.ClaimDecision>(`/v1/kyb/claim-decisions/${seg(id)}:return`, { note }),
+      leads: (caseId: string) => get<{ items: KP.Lead[] }>(`/v1/kyb/cases/${seg(caseId)}/research-leads`),
+      proposeLead: (caseId: string, body: KP.LeadIn) => post<KP.Lead>(`/v1/kyb/cases/${seg(caseId)}/research-leads`, body),
+      acceptLead: (id: string, reason: string) => post<KP.Lead>(`/v1/kyb/research-leads/${seg(id)}:accept`, { reason }),
+      rejectLead: (id: string, reason: string) => post<KP.Lead>(`/v1/kyb/research-leads/${seg(id)}:reject`, { reason }),
+      authorityDocuments: (caseId: string) => get<{ items: KP.AuthorityDocument[] }>(`/v1/kyb/cases/${seg(caseId)}/authority-evidence`),
+      recordAuthorityDocument: (caseId: string, body: KP.AuthorityDocumentIn) => post<KP.AuthorityDocument>(`/v1/kyb/cases/${seg(caseId)}/authority-evidence`, body),
+      verifyAuthorityDocument: (id: string) => post<KP.AuthorityDocument>(`/v1/kyb/authority-evidence/${seg(id)}:verify`),
+      withdrawAuthorityDocument: (id: string, reason: string) => post<KP.AuthorityDocument>(`/v1/kyb/authority-evidence/${seg(id)}:withdraw`, { reason }),
+      issueCredential: (mandateId: string) => post<KP.Issued>("/v1/authority/credentials", { mandate_id: mandateId }),
+      verifyCredential: (body: KP.VerifyIn) => post<KP.Verification>("/v1/authority/verifications", body),
     },
 
     /** The governed country-signing-CA trust store (WF01 screen O2, CR-107): importing is not trusting; a second person approves and activates. */

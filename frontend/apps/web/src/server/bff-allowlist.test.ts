@@ -46,6 +46,7 @@ describe("the proxy allowlist", () => {
     ["identity proofing cases", "/v1/idv/"],
     ["the Verify API partner console (CR-149)", "/v1/verify-api/"],
     ["the Command Center's aggregates (WF-02)", "/v1/verify-analytics/"],
+    ["authority credentials and their verifier (WF-06 KYB+)", "/v1/authority/"],
   ])("lets a screen reach %s", (_what, prefix) => {
     expect(block).toContain(`"${prefix}`);
   });

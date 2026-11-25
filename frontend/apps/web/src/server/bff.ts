@@ -38,6 +38,8 @@ const API_PATH_PREFIXES = [
   "/v2/age-checks",
   // A company's verification grade, entitlements and representatives' mandates (WF02, CR-109). The cell decides each call by action.
   "/v1/kyb/",
+  // Authority credentials: issue from an approved mandate, and verify a presented one (ZID-CP-WF06 07.09, 07.10). The cell decides each call.
+  "/v1/authority/",
   // Identity proofing cases (WF03, CR-110). The cell decides each call by scope and action.
   "/v1/idv/",
   // The Verify API partner platform (CR-149 to CR-157): applications, credentials, Test Lab, results, usage and go-live. The cell decides each call.

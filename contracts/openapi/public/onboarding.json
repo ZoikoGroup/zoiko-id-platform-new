@@ -1755,6 +1755,30 @@
         ]
       }
     },
+    "/v1/kyb/cases/current": {
+      "get": {
+        "description": "The company's newest KYB case, so the KYB+ screens know which case their claims, leads and documents belong to (ZID-CP-WF06 07.01).",
+        "operationId": "current_case_v1_kyb_cases_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Current Case V1 Kyb Cases Current Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Case",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
     "/v1/kyb/cases/{case_id}/authority-evidence": {
       "get": {
         "operationId": "list_authority_documents_v1_kyb_cases__case_id__authority_evidence_get",

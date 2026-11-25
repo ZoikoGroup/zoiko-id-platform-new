@@ -112,6 +112,7 @@ const NAV: NavGroup[] = [
       { id: "agents", label: "Agents & tools", href: "/admin/agents", icon: Bot },
       { id: "workloads", label: "Workload identity", href: "/admin/workloads", icon: ServerCog },
       { id: "company-verification", label: "Company verification", href: "/admin/company-verification", icon: ClipboardCheck },
+      { id: "kyb-plus", label: "Company authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
       { id: "developers", label: "Developers", href: "/admin/developers", icon: Webhook },
     ],
   },

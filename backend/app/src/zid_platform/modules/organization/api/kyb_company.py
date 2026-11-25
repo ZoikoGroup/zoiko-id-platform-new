@@ -523,3 +523,16 @@ async def finalize_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Re
 @router.post("/v1/kyb/claim-decisions/{decision_id}:return")
 async def return_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep) -> dict[str, Any]:
     return await _check_claim(decision_id, body, request, caller, False)
+
+
+@router.get("/v1/kyb/cases/current")
+async def current_case(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """The company's newest KYB case, so the KYB+ screens know which case their claims, leads and documents belong to (ZID-CP-WF06 07.01)."""
+    from zid_platform.modules.organization.infrastructure import kyb_store
+
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        case_id = await kyb_store.latest_case_id(conn, _tenant(caller))
+        if case_id is None:
+            raise ZidError("CASE_NOT_FOUND", "This company has no verification case yet.", http_status=404)
+        case = await kyb_store.load_case(conn, _tenant(caller), case_id)
+        return {"case_id": case.case_id, "jurisdiction": case.jurisdiction, "legal_form": case.entity_form, "status": case.status.value}
