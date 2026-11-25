@@ -16,7 +16,7 @@ from test_idv_media_pg import ISS, READING, app_for, fake_imaging, rows  # noqa:
 from test_wf11_pass_eligibility_pg import SCOPE, publish, schema, write
 from zid_crypto import LocalSigner, sign_jws, verify_jws
 
-ALL = SCOPE + " issuer:offers.create"
+ALL = SCOPE + " issuer:offers.create pass:credentials.read"
 
 
 def proof(api: Any, wallet: LocalSigner) -> str:
@@ -73,6 +73,22 @@ def test_a_pass_offer_is_redeemed_once_by_its_own_holder_with_a_key_proof(rt_url
         again = api.post("/v1/pass/credential", headers=me, json=body(offer["tx_code"], proof(api, wallet))).json()
         assert again["error_description"] == "ISSUANCE_ALREADY_COMPLETED"
         assert rows(owner_url, "SELECT count(*) FROM cred.credential_record WHERE pass_schema_id = 'gb.pass'")[0][0] == 1
+
+        # PASS-04: the person's own inventory, with separate assurance axes; nobody else sees it
+        inv = api.get("/v1/pass/credentials", headers=me).json()["items"]
+        assert len(inv) == 1 and inv[0]["status"] == "VALID" and inv[0]["status_as_of"]
+        assert inv[0]["assurance"] == {"source_proofing_grade": "AUTOMATED_NO_CHIP", "key_protection": "UNATTESTED"}
+        assert "evidence" not in str(inv) and case not in str(inv)
+        assert api.get("/v1/pass/credentials", headers=other).json()["items"] == []
+        assert api.get("/v1/pass/credentials", headers=o.bearer(o.owner, scope=SCOPE)).status_code == 403
+
+        # PASS-04: a wallet key already holding another person's Pass cannot take this one
+        write(owner_url, "UPDATE cred.credential_record SET subject_principal_id = CAST(:s AS uuid) WHERE credential_id = CAST(:c AS uuid)",
+              s=o.second, c=r.json()["credential_id"])  # fmt: skip
+        k = api.post("/v1/pass/offers", headers=me, json={"enrollment_id": enrollment}).json()
+        kg0 = k["credential_offer"]["grants"]["urn:ietf:params:oauth:grant-type:pre-authorized_code"]["pre-authorized_code"]
+        kb = {"pre-authorized_code": kg0, "tx_code": k["tx_code"], "proofs": {"jwt": [proof(api, wallet)]}}
+        assert api.post("/v1/pass/credential", headers=me, json=kb).json()["error_description"] == "KEY_BOUND_TO_ANOTHER_HOLDER"
 
         # QA-PASS-007: an expired offer; and three wrong codes lock the next one
         late = api.post("/v1/pass/offers", headers=me, json={"enrollment_id": enrollment}).json()

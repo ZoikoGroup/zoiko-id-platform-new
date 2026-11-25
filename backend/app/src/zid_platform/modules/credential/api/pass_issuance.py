@@ -1,6 +1,7 @@
 """Zoiko iD Pass issuance (ZID-CP-WF11 07, PASS-03). Both routes act for the authenticated person only.
 
     POST /v1/pass/offers        mint a one-time OID4VCI pre-authorized offer for the person's own accepted enrollment   (issuer:offers.create)
+    GET  /v1/pass/credentials   the person's own Pass inventory: issuer, dates, status as of now, binding key, assurance axes (pass:credentials.read)
     POST /v1/pass/credential    redeem it once, with the transaction code and the wallet's key proof (OID4VCI 1.0 errors) (issuer:offers.create)
 
 The wallet gets its c_nonce from the issuer's existing POST /credentials/nonce.
@@ -68,3 +69,12 @@ async def redeem(body: RedeemIn, request: Request, caller: CallerDep) -> Respons
         out: dict[str, Any] = await app.redeem(conn, _issuer(request), tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "",
                                                code=body.pre_authorized_code, tx_code=body.tx_code, proof=proofs[0], now=datetime.now(UTC))  # fmt: skip
     return JSONResponse(out, status_code=400 if "error" in out else 200, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/v1/pass/credentials")
+async def inventory(request: Request, caller: CallerDep) -> Response:
+    if "pass:credentials.read" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:credentials.read is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        items = await app.inventory(conn, caller.ctx.principal_id or "", datetime.now(UTC))
+    return JSONResponse({"items": items}, headers={"Cache-Control": "no-store"})

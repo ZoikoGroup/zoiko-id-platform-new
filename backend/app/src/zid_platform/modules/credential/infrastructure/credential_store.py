@@ -410,8 +410,8 @@ async def record_issued(conn: AsyncConnection, tenant_id: str, r: dict[str, Any]
             "INSERT INTO cred.credential_record (credential_id, tenant_id, subject_principal_id, "
             "issuer_identifier, credential_type, format, configuration_id, status, status_ref, "
             "status_list_id, status_index, holder_key_thumbprint, issuance_transaction, issued_at, "
-            "expires_at, pass_schema_id, pass_schema_version, pass_evidence_ref) VALUES (:id, :t, :s, :iss, :ty, 'SD-JWT', :c, 'VALID', :ref, :lid, :idx, "
-            ":jkt, :tx, :now, :exp, :psid, :psv, :pev) ON CONFLICT (tenant_id, issuance_transaction) DO NOTHING"
+            "expires_at, pass_schema_id, pass_schema_version, pass_evidence_ref, pass_proofing_grade, key_protection) VALUES (:id, :t, :s, :iss, :ty, 'SD-JWT', :c, 'VALID', :ref, :lid, :idx, "
+            ":jkt, :tx, :now, :exp, :psid, :psv, :pev, :pgr, :kp) ON CONFLICT (tenant_id, issuance_transaction) DO NOTHING"
         ),
         {
             "id": uuid.UUID(r["credential_id"]),
@@ -430,6 +430,8 @@ async def record_issued(conn: AsyncConnection, tenant_id: str, r: dict[str, Any]
             "psid": r.get("pass_schema_id"),
             "psv": r.get("pass_schema_version"),
             "pev": r.get("pass_evidence_ref"),
+            "pgr": r.get("pass_proofing_grade"),
+            "kp": r.get("key_protection"),
         },
     )
     return result.rowcount == 1
