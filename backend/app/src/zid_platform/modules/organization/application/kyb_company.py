@@ -13,6 +13,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
@@ -121,6 +122,16 @@ async def _ownership_facts(
     if not graphs:
         return False, False
     graph = graphs[0]
+    case_id = await kyb_store.latest_case_id(conn, tenant_id)
+    case = await kyb_store.load_case(conn, tenant_id, case_id) if case_id else None
+    if case is not None:
+        from zid_platform.modules.organization.application.kyb_market_policy import (
+            ubo_threshold_for,
+        )
+
+        signed = await ubo_threshold_for(conn, case.jurisdiction, case.entity_form, now=now)
+        if signed is not None and Decimal(graph["threshold"]) > signed:
+            return False, False  # WF-06 07.03 item 4: judged by a looser threshold than the market's signed rule, so not settled
     confirmations = await ownership_store.confirmations_for(conn, str(graph["graph_id"]))
     view = ownership.graph_view(graph, confirmations)
     findings = view.get("findings")

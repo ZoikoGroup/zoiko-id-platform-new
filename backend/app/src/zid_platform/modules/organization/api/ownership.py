@@ -46,7 +46,7 @@ class OwnershipGraphIn(BaseModel):
     target: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
     entities: list[dict[str, Any]] = Field(min_length=1, max_length=200)
     links: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
-    threshold: str = Field(default="25", max_length=10)
+    threshold: str | None = Field(default=None, max_length=10)  # None: the company's signed market pack decides (WF-06 07.03 item 4)
 
 
 def _ids() -> dict[str, str]:
@@ -70,8 +70,12 @@ async def analyze(body: OwnershipGraphIn, request: Request, caller: CallerDep) -
         await protected_action(
             conn, caller, action="org.ownership.manage", resource="ownership:analyze"
         )
+        try:
+            th, basis = await service.resolve_threshold(conn, caller.ctx.tenant_id or "", body.threshold, now=datetime.now(UTC))
+        except OwnershipError as e:
+            raise _fail(e) from e
     try:
-        return {**_ids(), **service.analyze(body.entities, body.links, body.target, body.threshold)}
+        return {**_ids(), **service.analyze(body.entities, body.links, body.target, str(th), basis)}
     except OwnershipError as e:
         raise _fail(e) from e
 
