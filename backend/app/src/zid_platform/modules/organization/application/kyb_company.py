@@ -268,6 +268,9 @@ async def record_mandate(
     evidence_ref: str,
     second_signatory_required: bool = False,
     authority_document_id: str | None = None,
+    max_each_minor: int | None = None,
+    max_cumulative_minor: int | None = None,
+    currency: str | None = None,
     now: datetime | None = None,
 ) -> str:
     now = now or datetime.now(UTC)
@@ -281,16 +284,28 @@ async def record_mandate(
 
         valid_to, signers = await bound(conn, authority_document_id, person=person, powers=clean.powers, valid_from=valid_from,
                                         valid_to=valid_to, now=now)  # fmt: skip
+    # ZID-CP-WF06 07.07 item 3: money limits come with their currency, and a single use never exceeds the cumulative cap
+    if (max_each_minor is None and max_cumulative_minor is None) != (currency is None) or (
+        max_each_minor is not None and max_cumulative_minor is not None and max_each_minor > max_cumulative_minor
+    ):
+        raise rules.MandateError("MANDATE_LIMITS_INVALID", "limits need a currency, and the per-use ceiling cannot exceed the cumulative cap")
     mandate_id = uuid.uuid4()
+    from zid_platform.modules.organization.application.mandate_authority import terms_hash
+
+    terms = terms_hash(mandate_id=str(mandate_id), person=person, powers=clean.powers, valid_from=valid_from, valid_to=valid_to,
+                       max_each_minor=max_each_minor, max_cumulative_minor=max_cumulative_minor, currency=currency,
+                       authority_document_id=authority_document_id, signers_required=signers)  # fmt: skip
     await conn.execute(
         text(
             "INSERT INTO org.kyb_mandate (mandate_id, tenant_id, person, recorded_by, role, source, evidence_ref, powers, second_signatory_required, valid_from, valid_to, "
-            "authority_document_id, signers_required) VALUES (:id, :t, :p, :r, :ro, :s, :e, :pw, :sec, :vf, :vt, :doc, :n)"
+            "authority_document_id, signers_required, max_each_minor, max_cumulative_minor, currency, terms_hash) "
+            "VALUES (:id, :t, :p, :r, :ro, :s, :e, :pw, :sec, :vf, :vt, :doc, :n, :me, :mc, :cur, :th)"
         ),
         {
             "id": mandate_id, "t": uuid.UUID(tenant_id), "p": uuid.UUID(person), "r": uuid.UUID(recorder), "ro": role, "s": source,
             "e": evidence_ref.strip(), "pw": list(clean.powers), "sec": clean.second_signatory_required or signers > 1, "vf": valid_from, "vt": valid_to,
             "doc": uuid.UUID(authority_document_id) if authority_document_id else None, "n": signers,
+            "me": max_each_minor, "mc": max_cumulative_minor, "cur": currency, "th": terms,
         },
     )  # fmt: skip
     await reassess(conn, tenant_id, trigger="MANDATE_RECORDED", actor=recorder, now=now)
@@ -317,8 +332,10 @@ async def cosign_mandate(
     mandate_id: str,
     *,
     cosigner: str,
+    terms_hash: str | None = None,
     now: datetime | None = None,
 ) -> None:
+    """A co-signature records the terms hash the co-signer was shown; it authorizes a use only when that hash is the mandate's (WF-06 07.07 item 4)."""
     row = await _mandate(conn, tenant_id, mandate_id)
     if row.revoked_at is not None:
         raise rules.MandateError("MANDATE_REVOKED", mandate_id)
@@ -329,13 +346,14 @@ async def cosign_mandate(
         raise rules.MandateError(why)
     await conn.execute(
         text(
-            "INSERT INTO org.kyb_mandate_cosign (cosign_id, tenant_id, mandate_id, cosigner) VALUES (:i, :t, :m, :c) ON CONFLICT (mandate_id, cosigner) DO NOTHING"
+            "INSERT INTO org.kyb_mandate_cosign (cosign_id, tenant_id, mandate_id, cosigner, terms_hash) VALUES (:i, :t, :m, :c, :h) ON CONFLICT (mandate_id, cosigner) DO NOTHING"
         ),
         {
             "i": uuid.uuid4(),
             "t": uuid.UUID(tenant_id),
             "m": uuid.UUID(mandate_id),
             "c": uuid.UUID(cosigner),
+            "h": terms_hash,
         },
     )
     await reassess(conn, tenant_id, trigger="MANDATE_COSIGNED", actor=cosigner, now=now)
@@ -376,6 +394,7 @@ async def list_mandates(conn: AsyncConnection, tenant_id: str) -> list[dict[str,
         await conn.execute(
             text(
                 "SELECT m.mandate_id, m.person, m.role, m.source, m.powers, m.second_signatory_required, m.valid_from, m.valid_to, m.created_at, m.revoked_at, "
+                "m.terms_hash, m.max_each_minor, m.max_cumulative_minor, m.currency, m.signers_required, m.authority_document_id, "
                 "(SELECT count(*) FROM org.kyb_mandate_cosign c WHERE c.mandate_id = m.mandate_id) AS cosigned "
                 "FROM org.kyb_mandate m WHERE m.tenant_id = :t ORDER BY m.created_at DESC LIMIT 200"
             ),
@@ -388,6 +407,8 @@ async def list_mandates(conn: AsyncConnection, tenant_id: str) -> list[dict[str,
             "second_signatory_required": r.second_signatory_required, "second_signatory_present": int(r.cosigned) > 0,
             "valid_from": r.valid_from.isoformat(), "valid_to": r.valid_to.isoformat() if r.valid_to else None,
             "revoked": r.revoked_at is not None, "recorded_at": r.created_at.isoformat(),
+            "terms_hash": r.terms_hash, "max_each_minor": r.max_each_minor, "max_cumulative_minor": r.max_cumulative_minor, "currency": r.currency,
+            "signers_required": r.signers_required, "authority_document_id": str(r.authority_document_id) if r.authority_document_id else None,
         }
         for r in rows
     ]  # fmt: skip

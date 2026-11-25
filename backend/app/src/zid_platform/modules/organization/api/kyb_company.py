@@ -22,13 +22,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.organization.application import authority_documents
+from zid_platform.modules.organization.application import authority_documents, mandate_authority
 from zid_platform.modules.organization.application import kyb_assessment as assessment
 from zid_platform.modules.organization.application import kyb_company as company
 from zid_platform.modules.organization.application import kyb_operations as ops
@@ -90,6 +90,22 @@ class MandateIn(BaseModel):
     valid_to: datetime | None = None
     second_signatory_required: bool = False
     authority_document_id: uuid.UUID | None = None  # ZID-CP-WF06 07.06: the verified document the mandate rests on
+    max_each_minor: int | None = Field(default=None, gt=0)  # 07.07 item 3: money limits, in minor units of `currency`
+    max_cumulative_minor: int | None = Field(default=None, gt=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+
+class CosignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    terms_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")  # the exact terms the co-signer was shown
+
+
+class AuthorizeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(min_length=1, max_length=64)
+    amount_minor: int | None = Field(default=None, gt=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    resource: str | None = Field(default=None, max_length=200)
 
 
 class RevokeIn(BaseModel):
@@ -199,7 +215,8 @@ async def record_mandate(body: MandateIn, request: Request, caller: CallerDep) -
             mandate_id = await company.record_mandate(
                 conn, _tenant(caller), person=str(body.person), recorder=_me(caller), role=body.role, source=body.source, powers=body.powers,
                 valid_from=body.valid_from, valid_to=body.valid_to, evidence_ref=body.evidence_ref, second_signatory_required=body.second_signatory_required,
-                authority_document_id=str(body.authority_document_id) if body.authority_document_id else None, now=now,
+                authority_document_id=str(body.authority_document_id) if body.authority_document_id else None, max_each_minor=body.max_each_minor,
+                max_cumulative_minor=body.max_cumulative_minor, currency=body.currency, now=now,
             )  # fmt: skip
         except MandateError as e:
             raise _fail(e) from e
@@ -208,7 +225,7 @@ async def record_mandate(body: MandateIn, request: Request, caller: CallerDep) -
 
 
 @router.post("/v1/kyb/mandates/{mandate_id}:cosign")
-async def cosign(mandate_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def cosign(mandate_id: uuid.UUID, request: Request, caller: CallerDep, body: CosignIn | None = None) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(
@@ -220,7 +237,7 @@ async def cosign(mandate_id: uuid.UUID, request: Request, caller: CallerDep) -> 
         )
         try:
             await company.cosign_mandate(
-                conn, _tenant(caller), str(mandate_id), cosigner=_me(caller), now=now
+                conn, _tenant(caller), str(mandate_id), cosigner=_me(caller), terms_hash=body.terms_hash if body else None, now=now
             )
         except MandateError as e:
             raise _fail(e) from e
@@ -422,3 +439,17 @@ async def withdraw_authority_document(document_id: uuid.UUID, body: WithdrawIn, 
             return await authority_documents.withdraw(conn, _tenant(caller), actor=_me(caller), document_id=str(document_id), reason=body.reason, now=now)
         except MandateError as e:
             raise _doc_fail(e) from e
+
+
+
+@router.post("/v1/kyb/mandates/{mandate_id}:authorize")
+async def authorize_use(
+    mandate_id: uuid.UUID, body: AuthorizeIn, request: Request, caller: CallerDep, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
+) -> dict[str, Any]:
+    """May the mandate holder do this act now (ZID-CP-WF06 08.2)? ALLOW reserves it against the cumulative cap once per Idempotency-Key; DENY names why."""
+    now = datetime.now(UTC)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        return await mandate_authority.authorize(
+            conn, _tenant(caller), actor=_me(caller), mandate_id=str(mandate_id), action=body.action, amount_minor=body.amount_minor,
+            currency=body.currency, resource=body.resource, idempotency_key=idempotency_key, now=now,
+        )  # fmt: skip

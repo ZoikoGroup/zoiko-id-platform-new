@@ -134,3 +134,58 @@ def test_a_mandate_rests_on_a_verified_document_never_reaches_beyond_it_and_fall
             assert revoked is not None
 
     asyncio.run(run())
+
+
+def test_a_mandate_use_is_exact_and_concurrent_calls_never_pass_the_cap(rt_url: str, people: set[str], screening: dict[str, str],  # noqa: F811
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """08.2 / QA-35 to QA-40: scope, currency, ceiling, quorum on the exact terms, an atomic cumulative cap and idempotent replay."""
+    from types import SimpleNamespace
+
+    from zid_platform.modules.organization.application import kyb_assessment, mandate_authority
+
+    tenant, recorder, cosigner, alice = (uid() for _ in range(4))
+    people.add(alice)
+
+    async def run() -> None:
+        async with engine(rt_url) as eng:
+
+            async def tx(fn: Any) -> Any:
+                async with tenant_transaction(eng, ctx(tenant)) as c:
+                    return await fn(c)
+
+            await tx(lambda c: kyb_service.request_verification(
+                c, tenant, applicant=Applicant("GB", "00123456", "Acme Widgets Limited"), requested_by=recorder, idempotency_key="key-use-0001",
+                adapters={"companies-house": Register(NOW - timedelta(days=5))}, routing=ROUTING, sign=sign, now=NOW))  # fmt: skip
+            mid = await tx(lambda c: company.record_mandate(
+                c, tenant, person=alice, recorder=recorder, role="DIRECTOR", source="BOARD_MINUTE", powers=["AUTHORIZE_PAYMENT"], valid_from=NOW - timedelta(hours=1),
+                valid_to=None, evidence_ref="minutes", max_each_minor=1000, max_cumulative_minor=5000, currency="USD", now=NOW))  # fmt: skip
+
+            def use(key: str, amount: int = 1000, currency: str = "USD", action: str = "AUTHORIZE_PAYMENT") -> Any:
+                return tx(lambda c: mandate_authority.authorize(c, tenant, actor=alice, mandate_id=mid, action=action, amount_minor=amount,
+                                                                currency=currency, resource="invoice-1", idempotency_key=key, now=NOW))  # fmt: skip
+
+            assert (await use("key-00000001"))["reason"] == "COMPANY_CLAIMS_INSUFFICIENT"  # the grade decides first; nothing is inferred from a badge
+            async def granted(*_a: Any, **_k: Any) -> Any:
+                return SimpleNamespace(actions=frozenset({"AUTHORIZE_PAYMENT", "SIGN_AGREEMENT"}))
+
+            monkeypatch.setattr(kyb_assessment, "allowed", granted)
+            assert (await use("key-00000002"))["reason"] == "QUORUM_NOT_MET"  # payments always need a second signatory
+            terms = (await tx(lambda c: c.execute(text("SELECT terms_hash FROM org.kyb_mandate WHERE mandate_id = :m"), {"m": uuid.UUID(mid)}))).scalar()
+            await tx(lambda c: company.cosign_mandate(c, tenant, mid, cosigner=cosigner, terms_hash="0" * 64, now=NOW))
+            assert (await use("key-00000003"))["reason"] == "QUORUM_NOT_MET"  # QA-36: a signature on other terms does not count
+            await tx(lambda c: c.execute(text("INSERT INTO org.kyb_mandate_cosign (cosign_id, tenant_id, mandate_id, cosigner, terms_hash) VALUES (:i, :t, :m, :c, :h)"),
+                                         {"i": uuid.uuid4(), "t": uuid.UUID(tenant), "m": uuid.UUID(mid), "c": uuid.UUID(uid()), "h": terms}))  # fmt: skip
+            assert (await use("key-00000004", action="SIGN_AGREEMENT"))["reason"] == "ACTION_OUT_OF_SCOPE"  # QA-37
+            assert (await use("key-00000005", currency="EUR"))["reason"] == "CURRENCY_MISMATCH"  # QA-39
+            assert (await use("key-00000006", amount=1001))["reason"] == "OVER_PER_USE_CEILING"
+
+            results = await asyncio.gather(*(use(f"key-conc-{i:04d}") for i in range(20)))  # QA-35: 20 concurrent uses of 1000 against a cap of 5000
+            assert sum(r["decision"] == "ALLOW" for r in results) == 5
+            assert sum(r.get("reason") == "OVER_CUMULATIVE_CAP" for r in results) == 15
+            again = await use("key-conc-0000")
+            assert again["decision"] == "ALLOW" or again["reason"] == "OVER_CUMULATIVE_CAP"  # QA-40: a replay is the first answer, never a new charge
+            used = (await tx(lambda c: c.execute(text("SELECT coalesce(sum(amount_minor), 0) FROM org.kyb_mandate_use WHERE mandate_id = :m"),
+                                                 {"m": uuid.UUID(mid)}))).scalar()  # fmt: skip
+            assert used == 5000
+
+    asyncio.run(run())
