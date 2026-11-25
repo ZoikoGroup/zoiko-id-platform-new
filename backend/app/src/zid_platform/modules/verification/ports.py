@@ -354,3 +354,11 @@ async def pass_enrollment_for_issuance(
         "claims": e["claims"], "eligible": not reasons, "reasons": reasons, "grade": source.claim_grade,
         "evidence_ref": result["claims"][0]["evidence_ref"] if result["claims"] else None, "source_valid_until": source.valid_until,
     }  # fmt: skip
+
+
+async def pass_schema_claims(conn: AsyncConnection, schema_id: str) -> dict[str, Any] | None:
+    """ZID-CP-WF11 PASS-05: the claim names and version of an APPROVED Pass schema, or None."""
+    from zid_platform.modules.verification.application import pass_eligibility as pel
+
+    s = await pel.approved_schema(conn, schema_id)
+    return {"version": s.version, "market": s.market, "claims": [c.claim for c in s.claims]} if s else None

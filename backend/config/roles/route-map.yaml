@@ -117,6 +117,8 @@ rules:
   - {match: "POST /v1/pass/offers", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 07 PASS-03: the person mints a one-time offer for their own accepted enrollment (issuer:offers.create)"}
   - {match: "POST /v1/pass/credential", exempt: NO_MATRIX_ACTION, why: "the same person redeems it once with the transaction code and their wallet's key proof (OID4VCI 1.0)"}
   - {match: "GET /v1/pass/credentials", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.03 PASS-04: the person's own Pass inventory (pass:credentials.read); metadata and assurance axes, no claim values"}
+  - {match: "POST /v1/pass/presentation-requests", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.04 PASS-05: a verified company's registered client asks for registered claims to a verified-domain origin (pass:requests.create)"}
+  - {match: "GET /v1/pass/presentation-requests/*", exempt: NO_MATRIX_ACTION, why: "the holder's wallet reads a signed request by its id; untrusted, altered or expired is a hard block"}
   - {match: "GET /v1/kyb/*", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "* /v1/kyb/*", exempt: NO_MATRIX_ACTION, why: "assessing a company and recording, countersigning or revoking a mandate stay under their protected actions (organization.kyb.assess, organization.kyb.mandate.manage); the owners decide whether to add a matrix row"}
   - {match: "GET /v1/tenant/configuration-revisions", gate: {action: a.view-organization-profile, mode: R}}

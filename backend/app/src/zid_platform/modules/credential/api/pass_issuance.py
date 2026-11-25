@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
@@ -22,6 +22,7 @@ from zid_errors import ZidError
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.credential.api.credentials import _issuer
 from zid_platform.modules.credential.application import pass_issuer as app
+from zid_platform.modules.credential.application import pass_requests as rq
 from zid_platform.modules.credential.domain.credentials import CredentialError
 
 router = APIRouter(tags=["pass"])
@@ -78,3 +79,36 @@ async def inventory(request: Request, caller: CallerDep) -> Response:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         items = await app.inventory(conn, caller.ctx.principal_id or "", datetime.now(UTC))
     return JSONResponse({"items": items}, headers={"Cache-Control": "no-store"})
+
+
+class PresentationRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # no client-stated "verified", issuer or provider override (07.1)
+    purpose: str = Field(min_length=2, max_length=80)
+    schema_id: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
+    required_claims: list[str] = Field(min_length=1, max_length=20)
+    optional_claims: list[str] = Field(default_factory=list, max_length=20)
+    return_origin: str = Field(min_length=10, max_length=300)
+    environment: Literal["sandbox", "production"] = "sandbox"
+
+
+@router.post("/v1/pass/presentation-requests", status_code=201)
+async def create_presentation_request(body: PresentationRequestIn, request: Request, caller: CallerDep) -> Response:
+    if "pass:requests.create" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:requests.create is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        try:
+            out = await rq.create(conn, _issuer(request), tenant_id=caller.ctx.tenant_id or "", client_id=caller.client_id, purpose=body.purpose,
+                                  schema_id=body.schema_id, required=body.required_claims, optional=body.optional_claims,
+                                  return_origin=body.return_origin, environment=body.environment, now=datetime.now(UTC))  # fmt: skip
+        except CredentialError as e:
+            raise ZidError(e.code, str(e), http_status=403 if e.code == "RP_UNTRUSTED" else 422) from e
+    return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/v1/pass/presentation-requests/{request_id}")
+async def view_presentation_request(request_id: uuid.UUID, request: Request, caller: CallerDep) -> Response:
+    if "pass:credentials.read" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:credentials.read is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        out = await rq.holder_view(conn, _issuer(request), str(request_id), caller.ctx.principal_id or "", datetime.now(UTC))
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
