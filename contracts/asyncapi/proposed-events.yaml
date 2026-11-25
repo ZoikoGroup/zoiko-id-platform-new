@@ -616,6 +616,12 @@ events:
     source: ZID-CP-WF06 10.3; KYB+09
     lane: domain
     source_status: "proposed"
+  authority.credential.status_changed:
+    cloudevents_type: com.zoiko.id.authority.credential.status_changed.v1
+    meaning: "A Zoiko authority credential was issued, suspended or revoked (credential id, status, issuer trust tier). Never its subject or company."
+    source: ZID-CP-WF06 10.3; KYB+13
+    lane: domain
+    source_status: "proposed"
   authority.mandate.activated:
     cloudevents_type: com.zoiko.id.authority.mandate.activated.v1
     meaning: "A KYB mandate became usable: recorded with no co-signature needed, or its quorum co-signed its exact terms (mandate id, terms hash, root authority document id; no signature bytes, no person data)."

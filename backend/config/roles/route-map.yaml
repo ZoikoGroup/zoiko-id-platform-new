@@ -80,6 +80,9 @@ rules:
   - {match: "POST /v1/access-requests/*:withdraw", exempt: OWN_ACCOUNT, why: "the caller takes back their own open request"}
   - {match: "GET /v1/access-requests", gate: {action: d.create-scoped-delegation-request, mode: R}}
   - {match: "POST /v1/access-requests/*", gate: {action: d.create-scoped-delegation-request, mode: S}}
+  - {match: "POST /v1/authority/credentials", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF06 07.09: issuing stays under organization.kyb.mandate.manage and the issuance rules (approved claim, active root, quorum, signed market pack)"}
+  - {match: "GET /v1/authority/credentials/*", exempt: NO_MATRIX_ACTION, why: "a credential's status by its id only (no subject, no company), for any relying party that holds it (07.10 item 4)"}
+  - {match: "POST /v1/authority/verifications", exempt: NO_MATRIX_ACTION, why: "a relying party verifies a credential presented to it; predicates and reason codes only, nonce-protected, no lookup by person (07.10)"}
   - {match: "GET /v1/authority-grants/mine", exempt: OWN_ACCOUNT, why: "the caller's own permissions: what was given to them, and nothing about anyone else"}
   - {match: "GET /v1/authority-grants*", gate: {action: d.create-scoped-delegation-request, mode: R}}
   - {match: "GET /v1/delegation-templates", gate: {action: d.create-scoped-delegation-request, mode: R}}

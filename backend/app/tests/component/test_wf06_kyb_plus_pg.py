@@ -241,3 +241,82 @@ def test_each_claim_is_finalized_on_its_own_by_a_second_person_and_a_stale_signo
                 await check(old["decision_id"], checker)  # QA-27
 
     asyncio.run(run())
+
+
+def test_an_authority_credential_is_issued_only_from_approved_proof_and_the_verifier_never_overstates_it(
+    rt_url: str, people: set[str], screening: dict[str, str], monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    """07.09 / 07.10 / QA-42 to QA-47: issuance gates, nonce replay, scope, stale status is UNKNOWN, revoked fails though the signature holds."""
+    from zid_crypto import KeyRing, LocalSigner
+    from zid_platform.modules.organization.application import authority_credentials as ac
+    from zid_platform.modules.organization.application import claim_decisions as cd
+    from zid_platform.modules.organization.application import kyb_market_policy
+
+    tenant, recorder, checker, alice, bob = (uid() for _ in range(5))
+    people.update({alice, bob})
+    ring, forger = KeyRing(LocalSigner("authority-test")), KeyRing(LocalSigner("authority-test"))
+
+    async def run() -> None:
+        async with engine(rt_url) as eng:
+
+            async def tx(fn: Any) -> Any:
+                async with tenant_transaction(eng, ctx(tenant)) as c:
+                    return await fn(c)
+
+            case = await tx(lambda c: kyb_service.request_verification(
+                c, tenant, applicant=Applicant("GB", "00123456", "Acme Widgets Limited"), requested_by=recorder, idempotency_key="key-cred-001",
+                adapters={"companies-house": Register(NOW - timedelta(days=5))}, routing=ROUTING, sign=sign, now=NOW))  # fmt: skip
+            doc = await tx(lambda c: authority_documents.record(
+                c, tenant, recorder=recorder, case_id=case.case_id, kind="POWER_OF_ATTORNEY", issuer_class="NOTARIZED", source_ref="poa 2026-11-01",
+                proof_id=None, document_hash="a" * 64, persons=[alice], powers=["AUTHORIZE_PAYMENT"], signers_required=1,
+                effective_from=NOW - timedelta(days=1), expires_at=NOW + timedelta(days=60), now=NOW))  # fmt: skip
+            await tx(lambda c: authority_documents.verify(c, tenant, verifier=checker, document_id=doc["document_id"], now=NOW))
+            mid = await tx(lambda c: company.record_mandate(
+                c, tenant, person=alice, recorder=recorder, role="AGENT", source="POWER_OF_ATTORNEY", powers=["AUTHORIZE_PAYMENT"], valid_from=NOW,
+                valid_to=None, evidence_ref="poa", authority_document_id=doc["document_id"], max_each_minor=500000, max_cumulative_minor=2000000,
+                currency="USD", now=NOW))  # fmt: skip
+            terms = (await tx(lambda c: c.execute(text("SELECT terms_hash FROM org.kyb_mandate WHERE mandate_id = :m"), {"m": uuid.UUID(mid)}))).scalar()
+            await tx(lambda c: company.cosign_mandate(c, tenant, mid, cosigner=bob, terms_hash=terms, now=NOW))
+
+            def issue() -> Any:
+                return tx(lambda c: ac.issue(c, tenant, actor=recorder, mandate_id=mid, sign=lambda p, typ: ring.sign(p, typ=typ), key_id="k1",
+                                             issuer="urn:zoiko-id:issuer:authority:test", now=NOW))  # fmt: skip
+
+            with pytest.raises(MandateError, match="MARKET_PACK_NOT_PUBLISHED"):
+                await issue()  # 07.12 item 1
+            async def published(*_a: Any, **_k: Any) -> Any:
+                return ("hash", object())
+
+            monkeypatch.setattr(kyb_market_policy, "pack_for", published)
+            with pytest.raises(MandateError, match="CLAIM_NOT_APPROVED"):
+                await issue()  # no credential before a second person finalizes the authority claim
+            p = await tx(lambda c: cd.propose(c, tenant, maker=recorder, case_id=case.case_id, claim="AUTHORITY", state="APPROVED_FOR_ACTION",
+                                              reason_codes=["POA_NOTARIZED"], rationale="notarized power of attorney, quorum co-signed",
+                                              evidence_refs=[doc["document_id"]], policy_version="kyb_gb_1", expected_version=0, now=NOW + timedelta(minutes=5)))  # fmt: skip
+            await tx(lambda c: cd.check(c, tenant, checker=checker, decision_id=p["decision_id"], finalize=True, note="", now=NOW + timedelta(minutes=5)))
+            got = await issue()
+            vc = ring.verify(got["credential"], typ=ac.CREDENTIAL_TYP)[1]
+            assert vc["issuer"]["qualified_vlei"] is False and vc["issuer"]["trust_tier"] == "ZOIKO_EVIDENCE_ISSUER"  # QA-43
+            assert "Acme" not in got["credential"] and vc["credentialSubject"]["actions"] == ["AUTHORIZE_PAYMENT"]  # QA-44: no company or owner data
+
+            def verify(nonce: str, *, token: str = got["credential"], action: str = "AUTHORIZE_PAYMENT", amount: int = 350000,
+                       status_token: str | None = None) -> Any:  # fmt: skip
+                return tx(lambda c: ac.verify(c, presentation=token, audience="rp-demo", nonce=nonce,
+                                              transaction={"action": action, "amount_minor": amount, "currency": "USD"}, status_token=status_token,
+                                              status_max_age=timedelta(hours=1), check=lambda t, typ: ring.verify(t, typ=typ)[1], now=NOW + timedelta(minutes=10)))  # fmt: skip
+
+            assert (await verify("nonce-000000000001"))["decision"] == "AUTHORIZED"
+            assert (await verify("nonce-000000000001"))["reason"] == "NONCE_REPLAYED"  # QA-46
+            assert (await verify("nonce-000000000002", action="SIGN_AGREEMENT"))["reason"] == "ACTION_OUT_OF_SCOPE"
+            assert (await verify("nonce-000000000003", amount=500001))["reason"] == "OVER_PER_USE_CEILING"
+            forged = forger.sign(vc, typ=ac.CREDENTIAL_TYP)
+            assert (await verify("nonce-000000000004", token=forged))["reason"] == "SIGNATURE_INVALID"  # QA-42
+            old = ring.sign({"credential_id": got["credential_id"], "status": "ISSUED", "as_of": (NOW - timedelta(hours=3)).isoformat()}, typ=ac.STATUS_TYP)
+            stale = await verify("nonce-000000000005", status_token=old)
+            assert stale["decision"] == "UNKNOWN_CURRENT_STATUS" and stale["signature"] == "VALID"  # QA-45
+
+            await tx(lambda c: company.revoke_mandate(c, tenant, mid, by=checker, reason="power of attorney ended early", now=NOW + timedelta(minutes=6)))
+            revoked = await verify("nonce-000000000006")
+            assert revoked["reason"] == "CREDENTIAL_REVOKED" and revoked["signature"] == "VALID"  # QA-47
+
+    asyncio.run(run())

@@ -1364,6 +1364,21 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-CP-WF06 07.08 KYB+09 (one claim family's proposed and checked state; maker/checker, versioned, compare-and-swap at finalize)"
+  org.kyb_authority_credential:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.09 KYB+13 (an issued authority credential: mandate, key id, evidence digest; never the document)"
+  org.authority_credential_status:
+    role: cell
+    module: organization
+    tenant_scoped: false
+    source: "ZID-CP-WF06 07.10 item 4 (a credential's status by its id only, so another organization's verifier can check it; no subject, no tenant)"
+  org.authority_verification_nonce:
+    role: cell
+    module: organization
+    tenant_scoped: false
+    source: "ZID-CP-WF06 07.10 item 5 (each audience and nonce a verifier has seen; a second use is a replay)"
   org.kyb_mandate_use:
     role: cell
     module: organization

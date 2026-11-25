@@ -119,6 +119,9 @@ def create_app(
     from .modules.organization.ports import screening_owners as _screening_owners
 
     app.state.ownership_owners = _screening_owners
+    from .crypto_runtime import authority_credential_ring
+
+    app.state.authority_credential_ring = authority_credential_ring(settings)  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
     # WF-02 Command Center policy (D-01): smallest group a figure may describe, freshness limit; the cell a customer's incidents are filtered by
     app.state.verify_analytics_min_group = settings.verify_analytics_min_group
     app.state.verify_analytics_stale_minutes = settings.verify_analytics_stale_minutes
@@ -535,6 +538,9 @@ def create_app(
             router as screening_watches_router,
         )
         from .modules.operator_access.api.verify_api_admin import router as verify_api_admin_router
+        from .modules.organization.api.authority_credentials import (
+            router as authority_credentials_router,
+        )
         from .modules.organization.api.kyb_company import router as kyb_company_router
         from .modules.organization.api.ownership import router as v2_ownership_router
         from .modules.policy_authoring.api.policies import router as policy_router
@@ -671,6 +677,7 @@ def create_app(
             device_checks_router,
             check_policies_router,
             v2_ownership_router,
+            authority_credentials_router,
             kyb_company_router,
             v2_alternatives_router,
             v2_providers_router,

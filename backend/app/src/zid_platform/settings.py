@@ -208,6 +208,7 @@ class Settings(ServiceSettings):
     # decides it; unset means the cell accepts no evidence upload (a retention is never invented). Uploads are scanned by the same clamd
     # as proof documents (ZID_PROOF_SCANNER_ADDRESS).
     upload_retention_days: int | None = None
+    authority_credential_kms_key_id: str | None = None  # ZID_AUTHORITY_CREDENTIAL_KMS_KEY_ID: signs KYB+ authority credentials (ZID-CP-WF06 07.09)
     company_evidence_kms_key_id: str | None = (
         None  # ZID_COMPANY_EVIDENCE_KMS_KEY_ID: signs company-verification and screening evidence
     )

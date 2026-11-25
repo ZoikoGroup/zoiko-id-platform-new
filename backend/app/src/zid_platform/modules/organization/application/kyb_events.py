@@ -23,6 +23,12 @@ async def announce_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: st
         data={"mandate_id": mandate_id, "terms_hash": m.terms_hash, "authority_document_id": str(m.authority_document_id) if m.authority_document_id else None,
               **({"reason_code": reason} if reason else {})},
     )  # fmt: skip
+    if state == "revoked":  # its credentials fall with it
+        from zid_platform.modules.organization.application.authority_credentials import (
+            revoke_for_mandate,
+        )
+
+        await revoke_for_mandate(conn, tenant_id, mandate_id, reason or "MANDATE_REVOKED")
 
 
 async def ownership_updated(conn: AsyncConnection, tenant_id: str, *, target: str, row: Any, entities: int, links: int, basis: str) -> None:
@@ -42,4 +48,12 @@ async def claim_finalized(conn: AsyncConnection, tenant_id: str, row: Any) -> No
         aggregate_version=int(row.version),
         data={"case_id": str(row.case_id), "claim": row.claim, "state": row.state, "version": row.version, "reason_codes": list(row.reason_codes),
               "policy_version": row.policy_version, "decision_id": str(row.decision_id)},
+    )  # fmt: skip
+
+
+async def credential_status_changed(conn: AsyncConnection, tenant_id: str, credential_id: str, status: str, *, version: int) -> None:
+    """authority.credential.status_changed: the credential handle, its status and the trust tier; never its subject (10.3)."""
+    await emit(
+        conn, name="authority.credential.status_changed", tenant_id=tenant_id, aggregate_type="authority_credential", aggregate_id=credential_id,
+        aggregate_version=version, data={"credential_id": credential_id, "status": status, "issuer_trust": "ZOIKO_EVIDENCE_ISSUER"},
     )  # fmt: skip

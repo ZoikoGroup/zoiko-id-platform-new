@@ -222,6 +222,9 @@
     "authority.domain": {
       "address": "zid.{env}.{region}.authority.domain",
       "messages": {
+        "authority_credential_status_changed": {
+          "$ref": "#/components/messages/authority_credential_status_changed"
+        },
         "authority_grant_activated": {
           "$ref": "#/components/messages/authority_grant_activated"
         },
@@ -2787,6 +2790,17 @@
         "title": "authority.chain.invalidated",
         "x-zid-source": "ZID-MANDATE-001",
         "x-zid-status": "catalogued"
+      },
+      "authority_credential_status_changed": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.credential.status_changed.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A Zoiko authority credential was issued, suspended or revoked (credential id, status, issuer trust tier). Never its subject or company.",
+        "title": "authority.credential.status_changed",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+13",
+        "x-zid-status": "proposed"
       },
       "authority_grant_activated": {
         "contentType": "application/cloudevents+json",
