@@ -261,3 +261,21 @@ async def confirm(
         ),
     )
     return confirmation_view(saved)
+
+
+async def screening_owners(conn: AsyncConnection) -> list[tuple[str, str]] | None:
+    """The owners the company's newest ownership graph names, with the status the analysis and its confirmations give them (ZID-CP-WF06 07.05
+    item 2: never a status the client supplies), or None when no graph is recorded. A candidate a reviewer did not confirm is left out."""
+    graphs = await store.recent(conn, 1)
+    if not graphs:
+        return None
+    confirmations = await store.confirmations_for(conn, str(graphs[0]["graph_id"]))
+    findings = graph_view(graphs[0], confirmations).get("findings") or {}
+    decided = {c["entity_id"]: c["decision"] for c in confirmations}
+    out = []
+    for c in findings.get("candidates", []):
+        d = decided.get(c["entity_id"])
+        if d == "NOT_CONFIRMED":
+            continue
+        out.append((c["entity_id"], "CONFIRMED" if d == "CONFIRMED" else c["status"]))
+    return out

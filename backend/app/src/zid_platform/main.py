@@ -115,6 +115,10 @@ def create_app(
         settings.email_public_base_url or settings.public_base_url or ""
     ).rstrip("/")
     app.state.hosted_verify_languages = list(settings.hosted_verify_languages)
+    # ZID-CP-WF06 07.05: the screening rollup reads a company's owners from its ownership graph (screening never imports organization)
+    from .modules.organization.ports import screening_owners as _screening_owners
+
+    app.state.ownership_owners = _screening_owners
     # WF-02 Command Center policy (D-01): smallest group a figure may describe, freshness limit; the cell a customer's incidents are filtered by
     app.state.verify_analytics_min_group = settings.verify_analytics_min_group
     app.state.verify_analytics_stale_minutes = settings.verify_analytics_stale_minutes

@@ -76,6 +76,9 @@ def test_a_lead_reaches_the_graph_only_when_someone_else_accepts_it_and_an_uncit
             assert rejected["status"] == "REJECTED" and rejected["graph_id"] is None
             assert {x["status"] for x in await tx(lambda c: ubo_leads.leads(c, case.case_id))} == {"UNSUPPORTED", "ACCEPTED", "REJECTED"}
 
+            # 07.05: the screening rollup's owners and statuses come from the recorded graph, not from a caller
+            assert await tx(ownership.screening_owners) == [("ann", "NEEDS_CONFIRMATION")]
+            assert await tx(ownership.screening_owners, t=other) is None
             with pytest.raises(OwnershipError, match="CASE_NOT_FOUND"):  # QA-08: another company cannot attach a lead to this case
                 await tx(lambda c: ubo_leads.propose(c, other, actor=analyst, case_id=case.case_id, target="T", proposal=proposal, citations=CITE,
                                                      origin="ANALYST", model_version=None, now=NOW), t=other)  # fmt: skip
