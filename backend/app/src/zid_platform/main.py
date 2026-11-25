@@ -891,12 +891,11 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         app.state.billing_return_origin = (
             f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
         )
-    app.state.verify_hosted_origin = (
-        settings.verify_hosted_origin
-        or settings.billing_return_origin
-        or settings.consent_url
-        or ""
-    ).strip().rstrip("/") or None
+    from urllib.parse import urlsplit as _urlsplit
+
+    # The console's origin only (scheme and host): ZID_CONSENT_URL is a page address (…/consent), and its path must not leak into launch links (CR-150)
+    _hosted = _urlsplit((settings.verify_hosted_origin or settings.billing_return_origin or settings.consent_url or "").strip())
+    app.state.verify_hosted_origin = f"{_hosted.scheme}://{_hosted.netloc}" if _hosted.scheme and _hosted.netloc else None
     # The built-in rate table answers only when Stripe Tax cannot, and only once Finance has approved it (config/commercial/tax-rate-table.yaml).
     import os
     from pathlib import Path as _Path
