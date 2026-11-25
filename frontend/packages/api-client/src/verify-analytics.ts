@@ -58,13 +58,16 @@ export type QueryResult = {
   breakdowns: Record<string, Row[]>;
   funnel: { cohort: string; matured_only: boolean; steps: Row[]; drop_off: Row[] };
   first_attempt_causes: Row[];
+  device_classifier?: string;
   query_fingerprint: string;
   snapshot_id?: string;
 };
 
+export type Dimension = "market" | "method" | "environment" | "day" | "device_tier" | "platform" | "os_major" | "browser" | "locale";
+
 export type QueryIn = {
   metric_ids: string[];
-  dimension?: "market" | "method" | "environment" | "day";
+  dimension?: Dimension;
   cohort?: "created" | "started";
   from?: string;
   to?: string;
@@ -111,7 +114,18 @@ export type Coverage = { markets: { market: string; policy_version: string; rout
 
 export type Correction = { correction_id: string; event_id: string; reason: string; requested_by: string; requested_at: string; approved_by: string | null; approved_at: string | null };
 
-export type ExportJob = { export_id: string; snapshot_id: string; format: string; purpose: string; status: string; requested_by: string; created_at: string; expires_at: string };
+export type ExportJob = { export_id: string; snapshot_id: string; format: string; purpose: string; status: string; requested_by: string; created_at: string; expires_at: string; scheduled?: boolean; token_issued?: boolean };
+
+export type Schedule = {
+  schedule_id: string; owner: string; purpose: string; interval: "DAILY" | "WEEKLY" | "MONTHLY"; sensitivity: "INTERNAL" | "CONFIDENTIAL"; format: string;
+  timezone: string; market: string | null; recipients: string[]; delivery: string; status: string; created_at: string; expires_at: string;
+  next_run_at: string; last_run_at: string | null;
+};
+
+export type ScheduleIn = {
+  purpose: string; interval: Schedule["interval"]; sensitivity: Schedule["sensitivity"]; format: "csv" | "json"; tz: string; market?: string;
+  recipient_principal_ids: string[]; expires_at: string;
+};
 
 export type ExportCreated = { export_id: string; status: string; expires_at: string; download_token: string; format: string };
 

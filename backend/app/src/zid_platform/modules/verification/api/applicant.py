@@ -421,6 +421,7 @@ async def _evidence(
     reload or a device switch never makes a new first attempt (Q06)."""
     now = datetime.now(UTC)
     before = 0
+    device = ap.device_cohort(request.headers.get("user-agent"))  # WF-02.03: the class only, never the header itself
 
     async def check(conn: AsyncConnection) -> None:
         nonlocal before
@@ -437,6 +438,7 @@ async def _evidence(
         async def failed(conn: AsyncConnection) -> None:  # its own transaction: the attempt is on record even though the request fails
             await _event(conn, a, "verification.session.capture_attempt_completed", {
                 "attempt_no": before + 1, "step": step, "result": "TECHNICAL_FAILED" if safe.code == "PROVIDER_TEMPORARILY_UNAVAILABLE" else safe.code,
+                **device, "locale": getattr(a.session, "notice_locale", None),
             })  # fmt: skip
 
         await _tx(request, a, failed)
@@ -453,6 +455,7 @@ async def _evidence(
         await _event(conn, a, "verification.session.capture_attempt_completed", {
             "attempt_no": before + 1, "step": step,
             "result": {None: "ACCEPTED", "CAPTURE_QUALITY": "RETAKE_NEEDED", "SUSPICIOUS_SIGNAL": "RISK"}.get(told, told),
+            **device, "locale": getattr(a.session, "notice_locale", None),
         })  # fmt: skip
         return _status(a.session, case)
 

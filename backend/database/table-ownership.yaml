@@ -279,6 +279,11 @@ tables:
     module: verify_analytics
     tenant_scoped: true
     source: "ZID-CPS-WF-02 07.10 export jobs with single-use download tokens"
+  metering.va_schedule:
+    role: cell
+    module: verify_analytics
+    tenant_scoped: true
+    source: "ZID-CPS-WF-02 07.10 item 03 scheduled reports to allow-listed members"
   metering.va_grant:
     role: cell
     module: verify_analytics

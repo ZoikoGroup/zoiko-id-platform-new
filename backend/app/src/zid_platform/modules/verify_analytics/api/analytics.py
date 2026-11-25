@@ -290,6 +290,42 @@ async def revoke_export(export_id: str, request: Request, caller: CallerDep) -> 
     return {"export_id": export_id, "status": "REVOKED"}
 
 
+class ScheduleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    purpose: str = Field(min_length=3, max_length=200)
+    interval: str = Field(pattern=r"^(DAILY|WEEKLY|MONTHLY)$")
+    sensitivity: str = Field(pattern=r"^(INTERNAL|CONFIDENTIAL)$")
+    format: str = Field(default="csv", pattern=r"^(csv|json)$")
+    tz: str = Field(default="UTC", max_length=64)
+    market: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    recipient_principal_ids: list[Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]] = Field(min_length=1, max_length=20)
+    expires_at: datetime
+
+
+@router.get(f"{P}/schedules")
+async def schedules(request: Request, caller: CallerDep) -> dict[str, Any]:
+    return {"items": await _run(request, caller, "analytics.export", lambda conn, t, me: svc.schedules(conn, me))}
+
+
+@router.post(f"{P}/schedules", status_code=201)
+async def create_schedule(body: ScheduleIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    sid = await _run(request, caller, "analytics.export", lambda conn, tenant, me: svc.create_schedule(
+        conn, tenant, me, purpose=body.purpose, interval=body.interval, sensitivity=body.sensitivity, fmt=body.format, tz=body.tz, market=body.market,
+        recipients=body.recipient_principal_ids, expires_at=body.expires_at, now=datetime.now(UTC)))  # fmt: skip
+    return {"schedule_id": sid, "status": "ACTIVE"}
+
+
+@router.post(f"{P}/schedules/{{schedule_id}}:stop")
+async def stop_schedule(schedule_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+    await _run(request, caller, "analytics.export", lambda conn, tenant, me: svc.stop_schedule(conn, tenant, me, schedule_id))
+    return {"schedule_id": schedule_id, "status": "STOPPED"}
+
+
+@router.post(f"{P}/exports/{{export_id}}:issue-token")
+async def issue_token(export_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+    return await _run(request, caller, "analytics.export", lambda conn, tenant, me: svc.issue_token(conn, tenant, me, export_id))
+
+
 class GrantIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     grantee_principal_id: str = Field(pattern=r"^[0-9a-f-]{36}$")

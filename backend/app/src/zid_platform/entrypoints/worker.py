@@ -541,6 +541,15 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
         return {"purged": await purge_expired(conn, before=now - timedelta(days=settings.verify_analytics_retention_days))}
 
+    async def analytics_reports(conn: AsyncConnection, now: datetime) -> object:
+        """WF-02 07.10 item 03: due scheduled reports, frozen and left in the console for their allow-listed recipients."""
+        from datetime import timedelta
+
+        from zid_platform.modules.verify_analytics.ports import run_due_reports
+
+        return {"exports": await run_due_reports(conn, environment=settings.environment, k=settings.verify_analytics_min_group,
+                                                 stale_after=timedelta(minutes=settings.verify_analytics_stale_minutes), now=now)}  # fmt: skip
+
     return [
         ("evidence", evidence),
         ("key_events", key_events),
@@ -592,6 +601,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("fairness", fairness),
         ("evidence_purge", evidence_purge),
         ("analytics_retention", analytics_retention),
+        ("analytics_reports", analytics_reports),
         ("refunds", refunds),
     ]
 
