@@ -309,6 +309,10 @@ async def record_mandate(
         },
     )  # fmt: skip
     await reassess(conn, tenant_id, trigger="MANDATE_RECORDED", actor=recorder, now=now)
+    if not (clean.second_signatory_required or signers > 1):
+        from zid_platform.modules.organization.application.kyb_events import announce_mandate
+
+        await announce_mandate(conn, tenant_id, str(mandate_id), state="activated")
     return str(mandate_id)
 
 
@@ -357,6 +361,13 @@ async def cosign_mandate(
         },
     )
     await reassess(conn, tenant_id, trigger="MANDATE_COSIGNED", actor=cosigner, now=now)
+    quorum = (await conn.execute(text(
+        "SELECT m.signers_required, m.terms_hash, (SELECT count(*) FROM org.kyb_mandate_cosign c WHERE c.mandate_id = m.mandate_id AND c.terms_hash = m.terms_hash) AS n "
+        "FROM org.kyb_mandate m WHERE m.mandate_id = :m"), {"m": uuid.UUID(mandate_id)})).one()  # fmt: skip
+    if terms_hash and terms_hash == quorum.terms_hash and int(quorum.n) == max(1, int(quorum.signers_required) - 1):
+        from zid_platform.modules.organization.application.kyb_events import announce_mandate
+
+        await announce_mandate(conn, tenant_id, mandate_id, state="activated")  # the co-signature that completed the quorum
 
 
 async def revoke_mandate(
@@ -387,6 +398,9 @@ async def revoke_mandate(
         },
     )
     await reassess(conn, tenant_id, trigger="MANDATE_REVOKED", actor=by, now=now)
+    from zid_platform.modules.organization.application.kyb_events import announce_mandate
+
+    await announce_mandate(conn, tenant_id, mandate_id, state="revoked", reason="REVOKED_BY_COMPANY")
 
 
 async def list_mandates(conn: AsyncConnection, tenant_id: str) -> list[dict[str, Any]]:

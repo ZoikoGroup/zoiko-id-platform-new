@@ -196,6 +196,9 @@ async def save(
             details={"version": row["version"], "entities": len(entities), "links": len(links), "threshold_basis": basis},
         ),
     )
+    from zid_platform.modules.organization.application.kyb_events import ownership_updated
+
+    await ownership_updated(conn, tenant_id, target=target, row=row, entities=len(entities), links=len(links), basis=basis)
     return {**graph_view(row), "threshold_basis": basis}
 
 

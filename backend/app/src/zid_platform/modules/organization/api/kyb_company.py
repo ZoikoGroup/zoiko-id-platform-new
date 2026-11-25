@@ -385,7 +385,7 @@ class AuthorityDocumentIn(BaseModel):
     expires_at: datetime | None = None
 
 
-class WithdrawIn(BaseModel):
+class AuthorityWithdrawIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(min_length=1, max_length=2000)
 
@@ -431,7 +431,7 @@ async def verify_authority_document(document_id: uuid.UUID, request: Request, ca
 
 
 @router.post("/v1/kyb/authority-evidence/{document_id}:withdraw")
-async def withdraw_authority_document(document_id: uuid.UUID, body: WithdrawIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def withdraw_authority_document(document_id: uuid.UUID, body: AuthorityWithdrawIn, request: Request, caller: CallerDep) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="organization.kyb.mandate.manage", resource=f"kyb_authority_document:{document_id}", now=now)

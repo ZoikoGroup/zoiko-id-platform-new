@@ -127,14 +127,20 @@ async def withdraw(conn: AsyncConnection, tenant_id: str, *, actor: str, documen
         {"now": now, "a": uuid.UUID(actor), "r": reason.strip(), "d": r.document_id},
     )).one()  # fmt: skip
     gone = await conn.execute(
-        text("UPDATE org.kyb_mandate SET revoked_at = :now, revoked_by = :a, revoked_reason = :r WHERE authority_document_id = :d AND revoked_at IS NULL"),
+        text("UPDATE org.kyb_mandate SET revoked_at = :now, revoked_by = :a, revoked_reason = :r WHERE authority_document_id = :d AND revoked_at IS NULL "
+             "RETURNING mandate_id"),
         {"now": now, "a": uuid.UUID(actor), "r": f"Authority document withdrawn: {reason.strip()}"[:2000], "d": r.document_id},
     )
-    await _audit(conn, tenant_id, actor, "withdrawn", document_id, now, {"mandates_revoked": str(gone.rowcount)})
+    revoked = [str(x.mandate_id) for x in gone.all()]
+    from zid_platform.modules.organization.application.kyb_events import announce_mandate
+
+    for mid in revoked:  # 07.11 item 4: each dependent mandate is announced, so relying parties stop at once
+        await announce_mandate(conn, tenant_id, mid, state="revoked", reason="ROOT_AUTHORITY_WITHDRAWN")
+    await _audit(conn, tenant_id, actor, "withdrawn", document_id, now, {"mandates_revoked": str(len(revoked))})
     from zid_platform.modules.organization.application.kyb_company import reassess
 
     await reassess(conn, tenant_id, trigger="AUTHORITY_DOCUMENT_WITHDRAWN", actor=actor, now=now)
-    return {**view(row, now), "mandates_revoked": gone.rowcount}
+    return {**view(row, now), "mandates_revoked": len(revoked)}
 
 
 async def documents(conn: AsyncConnection, case_id: str, now: datetime) -> list[dict[str, Any]]:

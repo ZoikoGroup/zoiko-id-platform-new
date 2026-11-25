@@ -100,3 +100,4 @@ async def authorize(conn: AsyncConnection, tenant_id: str, *, actor: str, mandat
          "k": idempotency_key, "now": now},
     )  # fmt: skip
     return {"decision": "ALLOW", "reason": "WITHIN_MANDATE", "mandate_id": mandate_id}
+

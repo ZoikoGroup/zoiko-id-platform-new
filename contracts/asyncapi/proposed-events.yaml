@@ -610,6 +610,30 @@ events:
     source: ZID-EXT-IDV-001 epic E08; CR-152
     lane: domain
     source_status: "proposed"
+  authority.mandate.activated:
+    cloudevents_type: com.zoiko.id.authority.mandate.activated.v1
+    meaning: "A KYB mandate became usable: recorded with no co-signature needed, or its quorum co-signed its exact terms (mandate id, terms hash, root authority document id; no signature bytes, no person data)."
+    source: ZID-CP-WF06 10.3; KYB+08
+    lane: domain
+    source_status: "proposed"
+  authority.mandate.revoked:
+    cloudevents_type: com.zoiko.id.authority.mandate.revoked.v1
+    meaning: "A KYB mandate was revoked by the company or because the authority document it rested on was withdrawn (mandate id, terms hash, root document id, reason code). Dependent uses are denied from now."
+    source: ZID-CP-WF06 10.3; KYB+07, KYB+10
+    lane: domain
+    source_status: "proposed"
+  kyb.ownership.updated:
+    cloudevents_type: com.zoiko.id.kyb.ownership.updated.v1
+    meaning: "A new version of a company's ownership graph was recorded (graph id, version, content hash, entity and link counts, threshold basis); never the people in it."
+    source: ZID-CP-WF06 10.3; KYB+03
+    lane: domain
+    source_status: "proposed"
+  kyb.source.coverage_degraded:
+    cloudevents_type: com.zoiko.id.kyb.source.coverage_degraded.v1
+    meaning: "A company source stopped answering: coverage is unknown. It never states that the company changed, dissolved or failed a check."
+    source: ZID-CP-WF06 10.3; KYB+10
+    lane: domain
+    source_status: "proposed"
   screening.case.outcome_changed:
     cloudevents_type: com.zoiko.id.screening.case.outcome_changed.v1
     meaning: "A screening case moved between in review and complete (case id, market, outcome IN_REVIEW or COMPLETE, revision; no name, list, candidate, disposition or reason, and nothing that says what a check found). The customer reads the case under its own access for the calibrated status."

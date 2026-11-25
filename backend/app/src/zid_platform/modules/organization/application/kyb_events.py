@@ -1,0 +1,35 @@
+"""The ZID-CP-WF06 KYB+ outbox events (10.3), in one place. Only catalogued event names live here; payloads carry ids, hashes, counts and codes,
+never a person's data or a signature."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+from zid_outbox import emit
+
+MANDATE_EVENTS = {"activated": "authority.mandate.activated", "revoked": "authority.mandate.revoked"}
+
+
+async def announce_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: str, *, state: str, reason: str | None = None) -> None:
+    """authority.mandate.activated / .revoked: the mandate, its terms hash and the root it rests on. Each happens at most once per mandate, so
+    the version is fixed (activated 1, revoked 2)."""
+    m = (await conn.execute(text("SELECT terms_hash, authority_document_id FROM org.kyb_mandate WHERE mandate_id = :m"), {"m": uuid.UUID(mandate_id)})).one()
+    await emit(
+        conn, name=MANDATE_EVENTS[state], tenant_id=tenant_id, aggregate_type="kyb_mandate", aggregate_id=mandate_id,
+        aggregate_version=1 if state == "activated" else 2,
+        data={"mandate_id": mandate_id, "terms_hash": m.terms_hash, "authority_document_id": str(m.authority_document_id) if m.authority_document_id else None,
+              **({"reason_code": reason} if reason else {})},
+    )  # fmt: skip
+
+
+async def ownership_updated(conn: AsyncConnection, tenant_id: str, *, target: str, row: Any, entities: int, links: int, basis: str) -> None:
+    """kyb.ownership.updated: the accepted revision, as counts and hashes only; never the people in it."""
+    await emit(
+        conn, name="kyb.ownership.updated", tenant_id=tenant_id, aggregate_type="ownership_graph", aggregate_id=target,
+        aggregate_version=int(row["version"]),
+        data={"graph_id": str(row["graph_id"]), "version": row["version"], "content_hash": row["content_hash"], "entities": entities, "links": links,
+              "threshold_basis": basis},
+    )  # fmt: skip
