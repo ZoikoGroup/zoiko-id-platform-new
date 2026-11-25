@@ -367,6 +367,7 @@ SUBSCRIBABLE = {
     "com.zoiko.id.verification.idv.case_decided.v1": "An identity proofing case reached a decision (case id, decision, reason codes, the signal states and what may be asserted, policy version; no document or person data)",
     "com.zoiko.id.verification.session.finalized.v1": "A hosted verification session the person submitted reached a final state (state, outcome, decision version, decision digest; fetch the decision for the result)",
     "com.zoiko.id.verification.session.review_required.v1": "A hosted verification session the person submitted needs a reviewer (state, decision version; no reason detail)",
+    "com.zoiko.id.kyb.claim.finalized.v1": "A company claim (existence, ownership, people or authority) was finalized by a second person (claim, state, reason codes)",
     "com.zoiko.id.authority.mandate.activated.v1": "A representative's mandate became usable (mandate id, terms hash; no person data)",
     "com.zoiko.id.authority.mandate.revoked.v1": "A representative's mandate was revoked; uses resting on it are refused from now (mandate id, reason code)",
     "com.zoiko.id.kyb.ownership.updated.v1": "A new version of the company's ownership graph was recorded (counts and hash only; no people)",

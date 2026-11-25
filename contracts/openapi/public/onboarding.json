@@ -240,6 +240,19 @@
         "title": "AuthorizeIn",
         "type": "object"
       },
+      "ClaimCheckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "ClaimCheckIn",
+        "type": "object"
+      },
       "ClaimIn": {
         "additionalProperties": false,
         "properties": {
@@ -304,6 +317,62 @@
           "legal_name"
         ],
         "title": "ClaimIn",
+        "type": "object"
+      },
+      "ClaimProposalIn": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "policy_version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "state": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason_codes",
+          "rationale",
+          "evidence_refs",
+          "policy_version",
+          "expected_version"
+        ],
+        "title": "ClaimProposalIn",
         "type": "object"
       },
       "ConfirmBody": {
@@ -1785,6 +1854,115 @@
         ]
       }
     },
+    "/v1/kyb/cases/{case_id}/claims": {
+      "get": {
+        "operationId": "case_claims_v1_kyb_cases__case_id__claims_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Case Claims V1 Kyb Cases  Case Id  Claims Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Claims",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/{case_id}/claims/{claim}:propose": {
+      "post": {
+        "operationId": "propose_claim_v1_kyb_cases__case_id__claims__claim__propose_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim",
+            "required": true,
+            "schema": {
+              "title": "Claim",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimProposalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Propose Claim V1 Kyb Cases  Case Id  Claims  Claim  Propose Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Claim",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
     "/v1/kyb/cases/{case_id}/research-leads": {
       "get": {
         "operationId": "list_leads_v1_kyb_cases__case_id__research_leads_get",
@@ -1881,6 +2059,116 @@
         "summary": "Propose Lead",
         "tags": [
           "organization-v2"
+        ]
+      }
+    },
+    "/v1/kyb/claim-decisions/{decision_id}:finalize": {
+      "post": {
+        "operationId": "finalize_claim_v1_kyb_claim_decisions__decision_id__finalize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Finalize Claim V1 Kyb Claim Decisions  Decision Id  Finalize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finalize Claim",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/claim-decisions/{decision_id}:return": {
+      "post": {
+        "operationId": "return_claim_v1_kyb_claim_decisions__decision_id__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Return Claim V1 Kyb Claim Decisions  Decision Id  Return Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Claim",
+        "tags": [
+          "organization-kyb"
         ]
       }
     },

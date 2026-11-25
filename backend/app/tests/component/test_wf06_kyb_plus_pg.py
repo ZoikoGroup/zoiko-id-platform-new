@@ -189,3 +189,55 @@ def test_a_mandate_use_is_exact_and_concurrent_calls_never_pass_the_cap(rt_url: 
             assert used == 5000
 
     asyncio.run(run())
+
+
+def test_each_claim_is_finalized_on_its_own_by_a_second_person_and_a_stale_signoff_never_lands(rt_url: str) -> None:
+    """07.08 / QA-24, QA-26, QA-27: claims are decided apart; maker is never checker; new evidence or a newer finalization makes a sign-off stale."""
+    from zid_platform.modules.organization.application import claim_decisions as cd
+
+    tenant, maker, checker = uid(), uid(), uid()
+
+    async def run() -> None:
+        async with engine(rt_url) as eng:
+
+            async def tx(fn: Any) -> Any:
+                async with tenant_transaction(eng, ctx(tenant)) as c:
+                    return await fn(c)
+
+            case = await tx(lambda c: kyb_service.request_verification(
+                c, tenant, applicant=Applicant("GB", "00123456", "Acme Widgets Limited"), requested_by=maker, idempotency_key="key-claim-001",
+                adapters={"companies-house": Register(NOW - timedelta(days=5))}, routing=ROUTING, sign=sign, now=NOW))  # fmt: skip
+
+            def propose(claim: str, state: str, version: int, at: Any = NOW) -> Any:
+                return tx(lambda c: cd.propose(c, tenant, maker=maker, case_id=case.case_id, claim=claim, state=state, reason_codes=["REGISTRY_EXACT_MATCH"],
+                                               rationale="exact number and name on the register, active", evidence_refs=["ev:ch:1"],
+                                               policy_version="kyb_uk_1", expected_version=version, now=at))  # fmt: skip
+
+            def check(d: str, who: str, ok: bool = True) -> Any:
+                return tx(lambda c: cd.check(c, tenant, checker=who, decision_id=d, finalize=ok, note="", now=NOW))
+
+            with pytest.raises(MandateError, match="CLAIM_STATE_INVALID"):
+                await propose("AUTHORITY", "REGISTRY_MATCHED", 0)  # each family has its own states
+            p = await propose("LEGAL_EXISTENCE", "REGISTRY_MATCHED", 0, NOW + timedelta(minutes=1))
+            assert (await tx(lambda c: cd.claims(c, case.case_id)))["claims"]["LEGAL_EXISTENCE"]["state"] == "NOT_DECIDED"  # QA-26: a proposal is not a result
+            with pytest.raises(MandateError, match="CHECKER_IS_MAKER"):
+                await check(p["decision_id"], maker)  # QA-24
+            done = await check(p["decision_id"], checker)
+            assert done["status"] == "FINALIZED"
+            view = (await tx(lambda c: cd.claims(c, case.case_id)))["claims"]
+            assert view["LEGAL_EXISTENCE"]["state"] == "REGISTRY_MATCHED" and view["AUTHORITY"]["state"] == "NOT_DECIDED"  # never all at once
+            events = (await tx(lambda c: c.execute(text("SELECT event_type FROM events.outbox_event WHERE event_type LIKE '%kyb.claim.finalized%'")))).all()
+            assert len(events) == 1
+
+            a = await propose("LEGAL_EXISTENCE", "STALE", 1, NOW + timedelta(minutes=2))
+            b = await propose("LEGAL_EXISTENCE", "CONFLICT", 1, NOW + timedelta(minutes=2))
+            await check(a["decision_id"], checker)
+            with pytest.raises(MandateError, match="CLAIM_VERSION_STALE"):
+                await check(b["decision_id"], checker)  # 07.08 item 4: built on version 1, but version 2 was finalized meanwhile
+            assert (await check(b["decision_id"], checker, ok=False))["status"] == "RETURNED"
+
+            old = await propose("OWNERSHIP_CONTROL", "PARTIAL", 0, NOW - timedelta(days=30))  # evidence (the case) arrived after this proposal
+            with pytest.raises(MandateError, match="EVIDENCE_CHANGED_SINCE_PROPOSAL"):
+                await check(old["decision_id"], checker)  # QA-27
+
+    asyncio.run(run())

@@ -28,7 +28,11 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.organization.application import authority_documents, mandate_authority
+from zid_platform.modules.organization.application import (
+    authority_documents,
+    claim_decisions,
+    mandate_authority,
+)
 from zid_platform.modules.organization.application import kyb_assessment as assessment
 from zid_platform.modules.organization.application import kyb_company as company
 from zid_platform.modules.organization.application import kyb_operations as ops
@@ -453,3 +457,69 @@ async def authorize_use(
             conn, _tenant(caller), actor=_me(caller), mandate_id=str(mandate_id), action=body.action, amount_minor=body.amount_minor,
             currency=body.currency, resource=body.resource, idempotency_key=idempotency_key, now=now,
         )  # fmt: skip
+
+
+# ------------------------------------------------------------------------------- per-claim decisions (ZID-CP-WF06 07.08, KYB+09)
+
+
+class ClaimProposalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: str = Field(min_length=1, max_length=40)
+    reason_codes: list[str] = Field(min_length=1, max_length=20)
+    rationale: str = Field(min_length=1, max_length=4000)
+    evidence_refs: list[str] = Field(min_length=1, max_length=50)
+    policy_version: str = Field(min_length=1, max_length=128)
+    expected_version: int = Field(ge=0)
+
+
+class ClaimCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=2000)
+
+
+_CLAIM_STATUS = {"CLAIM_DECISION_NOT_FOUND": 404, "CASE_NOT_FOUND": 404, "CHECKER_IS_MAKER": 403, "CLAIM_VERSION_STALE": 409,
+                 "CLAIM_DECISION_ALREADY_CHECKED": 409, "EVIDENCE_CHANGED_SINCE_PROPOSAL": 409}  # fmt: skip
+
+
+def _claim_fail(e: MandateError) -> ZidError:
+    return ZidError(e.code, e.detail or e.code, http_status=_CLAIM_STATUS.get(e.code, 422))
+
+
+@router.get("/v1/kyb/cases/{case_id}/claims")
+async def case_claims(case_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        return await claim_decisions.claims(conn, str(case_id))
+
+
+@router.post("/v1/kyb/cases/{case_id}/claims/{claim}:propose", status_code=201)
+async def propose_claim(case_id: uuid.UUID, claim: str, body: ClaimProposalIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="organization.kyb.assess", resource=f"kyb_case:{case_id}", now=now)
+        try:
+            return await claim_decisions.propose(
+                conn, _tenant(caller), maker=_me(caller), case_id=str(case_id), claim=claim, state=body.state, reason_codes=body.reason_codes,
+                rationale=body.rationale, evidence_refs=body.evidence_refs, policy_version=body.policy_version, expected_version=body.expected_version, now=now,
+            )  # fmt: skip
+        except MandateError as e:
+            raise _claim_fail(e) from e
+
+
+async def _check_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: Caller, finalize: bool) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="organization.kyb.assess", resource=f"kyb_claim_decision:{decision_id}", now=now)
+        try:
+            return await claim_decisions.check(conn, _tenant(caller), checker=_me(caller), decision_id=str(decision_id), finalize=finalize, note=body.note, now=now)
+        except MandateError as e:
+            raise _claim_fail(e) from e
+
+
+@router.post("/v1/kyb/claim-decisions/{decision_id}:finalize")
+async def finalize_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    return await _check_claim(decision_id, body, request, caller, True)
+
+
+@router.post("/v1/kyb/claim-decisions/{decision_id}:return")
+async def return_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+    return await _check_claim(decision_id, body, request, caller, False)

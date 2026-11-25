@@ -1359,6 +1359,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-CP-WF06 07.06 KYB+07 (the document a representative's authority rests on: persons, acts, quorum, effective and end dates; verified by a second person)"
+  org.kyb_claim_decision:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.08 KYB+09 (one claim family's proposed and checked state; maker/checker, versioned, compare-and-swap at finalize)"
   org.kyb_mandate_use:
     role: cell
     module: organization

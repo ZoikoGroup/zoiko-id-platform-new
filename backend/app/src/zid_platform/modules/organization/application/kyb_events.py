@@ -33,3 +33,13 @@ async def ownership_updated(conn: AsyncConnection, tenant_id: str, *, target: st
         data={"graph_id": str(row["graph_id"]), "version": row["version"], "content_hash": row["content_hash"], "entities": entities, "links": links,
               "threshold_basis": basis},
     )  # fmt: skip
+
+
+async def claim_finalized(conn: AsyncConnection, tenant_id: str, row: Any) -> None:
+    """kyb.claim.finalized: one claim family reached a checked final state (ZID-CP-WF06 07.08 item 5). Never sent for a proposal or a return."""
+    await emit(
+        conn, name="kyb.claim.finalized", tenant_id=tenant_id, aggregate_type="kyb_claim", aggregate_id=f"{row.case_id}:{row.claim}",
+        aggregate_version=int(row.version),
+        data={"case_id": str(row.case_id), "claim": row.claim, "state": row.state, "version": row.version, "reason_codes": list(row.reason_codes),
+              "policy_version": row.policy_version, "decision_id": str(row.decision_id)},
+    )  # fmt: skip

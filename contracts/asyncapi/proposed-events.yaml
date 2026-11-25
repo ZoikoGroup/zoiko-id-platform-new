@@ -610,6 +610,12 @@ events:
     source: ZID-EXT-IDV-001 epic E08; CR-152
     lane: domain
     source_status: "proposed"
+  kyb.claim.finalized:
+    cloudevents_type: com.zoiko.id.kyb.claim.finalized.v1
+    meaning: "One KYB claim family (legal existence, ownership/control, person identity or authority) reached a state a second person finalized (case id, claim, state, version, reason codes, policy version, decision id). Never sent for a proposal."
+    source: ZID-CP-WF06 10.3; KYB+09
+    lane: domain
+    source_status: "proposed"
   authority.mandate.activated:
     cloudevents_type: com.zoiko.id.authority.mandate.activated.v1
     meaning: "A KYB mandate became usable: recorded with no co-signature needed, or its quorum co-signed its exact terms (mandate id, terms hash, root authority document id; no signature bytes, no person data)."
