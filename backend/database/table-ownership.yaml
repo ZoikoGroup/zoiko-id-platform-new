@@ -1419,6 +1419,11 @@ tables:
     module: verification
     tenant_scoped: true
     source: "ZID-DTV-WF-03 (the identity claim an approved proofing case leaves, with its grade and the date it stops counting; CR-125)"
+  verify.pass_claim_schema:
+    role: cell
+    module: verification
+    tenant_scoped: false
+    source: "ZID-CP-WF11 06 PASS-01 (the approved claims a Pass may carry per market, each citing the proofing assertions it needs; issuer policy, no personal data)"
   verify.idv_media_grant:
     role: cell
     module: verification
