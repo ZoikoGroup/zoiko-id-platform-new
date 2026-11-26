@@ -133,6 +133,7 @@ rules:
   - {match: "POST /v1/pass/presentation-requests/*/decision", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.05 PASS-06: the holder approves exact claims on the request digest they were shown, or declines; once per request (pass:present)"}
   - {match: "POST /v1/pass/presentations/*", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.08 PASS-07: the request's OID4VP response_uri, posted by the holder's wallet in their own session after approval (pass:present)"}
   - {match: "GET /v1/pass/presentations/*/result", exempt: NO_MATRIX_ACTION, why: "the requesting relying party reads the verified result of its own request (pass:verify); separate outcomes, approved claims only"}
+  - {match: "POST /v1/pass/credential-actions", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.10 PASS-08: the holder asks to suspend or reissue, or reports a local deletion, for their own Pass (pass:credential.action); never revoke or reinstate"}
   - {match: "GET /v1/kyb/*", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "* /v1/kyb/*", exempt: NO_MATRIX_ACTION, why: "assessing a company and recording, countersigning or revoking a mandate stay under their protected actions (organization.kyb.assess, organization.kyb.mandate.manage); the owners decide whether to add a matrix row"}
   - {match: "GET /v1/tenant/configuration-revisions", gate: {action: a.view-organization-profile, mode: R}}

@@ -378,3 +378,22 @@ async def route_decisions_for_session(conn: AsyncConnection, session_id: str) ->
     from zid_platform.modules.verification.infrastructure import routing_store
 
     return [{"decision_id": str(r.decision_id), "status": r.status, "selected": r.selected, "created_at": r.created_at} for r in await routing_store.decisions_for_session(conn, session_id)]
+
+
+async def pass_source_still_valid(conn: AsyncConnection, evidence_ref: str, now: datetime) -> bool:
+    """ZID-CP-WF11 PASS-08 (05.10 item 5): whether the proofing a Pass was issued from still stands: the same case decision version is still the
+    APPROVED one and its claim is VALID and unexpired. Anything unparseable or missing is False: an invalid source never keeps a credential live."""
+    import re
+    import uuid
+
+    from sqlalchemy import text
+
+    m = re.fullmatch(r"idv_case:([0-9a-f-]{36}):v(\d+):claim:([0-9a-f-]{36})", evidence_ref or "")
+    if m is None:
+        return False
+    row = (await conn.execute(
+        text("SELECT c.decision, c.version, k.status, k.valid_until FROM verify.idv_case c JOIN verify.idv_case_claim k ON k.case_id = c.case_id "
+             "WHERE c.case_id = :c AND k.claim_id = :k"),
+        {"c": uuid.UUID(m.group(1)), "k": uuid.UUID(m.group(3))},
+    )).first()  # fmt: skip
+    return bool(row and row.decision == "APPROVED" and row.version == int(m.group(2)) and row.status == "VALID" and row.valid_until > now)

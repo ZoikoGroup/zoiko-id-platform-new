@@ -1724,6 +1724,11 @@ tables:
     module: credential
     tenant_scoped: false
     source: "ZID-CP-WF11 05.08 PASS-07 (the one verified answer to one request, read by the requesting relying party; approved claims only)"
+  cred.pass_status_event:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.10 PASS-08 (holder status requests and dependency suspensions with reason class and actor; the public list carries only the bit)"
   cred.presentation_record:
     role: cell
     module: credential

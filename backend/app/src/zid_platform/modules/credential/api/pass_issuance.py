@@ -23,6 +23,7 @@ from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.credential.api.credentials import _issuer
 from zid_platform.modules.credential.application import pass_issuer as app
 from zid_platform.modules.credential.application import pass_requests as rq
+from zid_platform.modules.credential.application import pass_status as ps
 from zid_platform.modules.credential.application import pass_verifier as vf
 from zid_platform.modules.credential.domain.credentials import CredentialError
 from zid_platform.modules.credential.domain.pass_disclosure import DisclosureError
@@ -165,3 +166,23 @@ async def presentation_result(request_id: uuid.UUID, request: Request, caller: C
     if out is None:
         raise ZidError("RESULT_NOT_FOUND", "No verified presentation for this request.", http_status=404)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+class CredentialActionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    credential_id: uuid.UUID
+    action: Literal["REQUEST_SUSPEND", "REQUEST_REISSUE", "DELETED_LOCALLY"]  # a holder never revokes or reinstates (05.10 item 1)
+
+
+@router.post("/v1/pass/credential-actions", status_code=201)
+async def credential_action(body: CredentialActionIn, request: Request, caller: CallerDep) -> Response:
+    if "pass:credential.action" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:credential.action is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        try:
+            out = await ps.holder_action(conn, tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "",
+                                         credential_id=str(body.credential_id), action=body.action, now=datetime.now(UTC))  # fmt: skip
+            out["history"] = await ps.history(conn, caller.ctx.principal_id or "", str(body.credential_id))
+        except CredentialError as e:
+            raise ZidError(e.code, str(e), http_status=404 if e.code == "CREDENTIAL_NOT_FOUND" else 422) from e
+    return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})
