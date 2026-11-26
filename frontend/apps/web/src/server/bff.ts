@@ -42,8 +42,6 @@ const API_PATH_PREFIXES = [
   "/v1/authority/",
   // Identity proofing cases (WF03, CR-110). The cell decides each call by scope and action.
   "/v1/idv/",
-  // The Verify API partner platform (CR-149 to CR-157): applications, credentials, Test Lab, results, usage and go-live. The cell decides each call.
-  "/v1/verify-api/",
   // The Command Center (ZID-CPS-WF-02): aggregates under the analytics permission bundles, cost and price under billing access. The cell decides each call.
   "/v1/verify-analytics/",
   // Screening requests for a tenant (WF06 S01 to S03, CR-113). The cell requires an OWNER or ADMIN and a signed market policy; the operator routes are not reachable from here.
@@ -90,6 +88,8 @@ const API_PATH_PREFIXES = [
   "/provisioning/directory-syncs",
   // Phase F: evidence, privacy, customer lockbox, residency, workload identity
   "/v1/evidence/",
+  "/v1/routing/", // CR-171 provider coverage, route decisions, attempts and releases (the back-office console; applicants never call these)
+  "/v1/trust/issuer$", // the issuer's signed trust bundle, shown in the trust inspector (public on the cell, exact path only)
   "/v1/privacy/",
   "/v1/lockbox-requests",
   "/v1/operator-access-policy$",
@@ -142,6 +142,26 @@ const API_PATH_PREFIXES = [
   "/v1/commercial/capability-dependencies$",
   "/v1/commercial/quotes/preview$",
   "/v1/commercial/configurations",
+  // The Verify API developer console (ZID-EXT-IDV-001) and its case review (CR-167): named one by one. The partner-facing routes of the same API (the token
+  // endpoint, whoami, the hosted verification pages, the OpenAPI document) are called by a partner's server or by the person being verified with their own
+  // credential, never through a signed-in person's bearer, so they stay off this list.
+  "/v1/verify-api/applications",
+  "/v1/verify-api/sessions",
+  "/v1/verify-api/usage",
+  "/v1/verify-api/cases",
+  "/v1/verify-api/credential-approvals",
+  "/v1/verify-api/go-live",
+  "/v1/verify-api/review-cases",
+  "/v1/verify-api/fraud",
+  "/trust/v1/",
+  "/v1/verify-api/diagnostics",
+  "/v1/verify-api/errors$",
+  "/v1/verify-api/sdks$",
+  "/v1/verify-api/fixtures",
+  "/v1/verify-api/versions",
+  "/v1/verify-api/claims$",
+  "/v1/verify-api/credential-policy$",
+  "/v1/verify-api/scope-changes",
 ];
 
 /** Browser-facing cell flows relayed on this origin (cell session cookie + Origin check). */

@@ -1,7 +1,7 @@
 """Zoiko iD Pass claim schemas (ZID-CP-WF11 06 Issuer admission & claim policy, PASS-01).
 
-Revision ID: verification_0037
-Revises: verification_0036
+Revision ID: verification_0039
+Revises: verification_0038
 Create Date: 2026-11-25
 
 pass_claim_schema: the approved claims a Pass may carry for one market, each citing the proofing assertions it needs, the lowest grade it accepts,
@@ -11,8 +11,8 @@ A version is approved by someone other than its proposer; an approved version's 
 
 from zid_platform.migrations import execute_script as _run
 
-revision = "verification_0037"
-down_revision = "verification_0036"
+revision = "verification_0039"
+down_revision = "verification_0038"
 branch_labels = None
 depends_on = None
 

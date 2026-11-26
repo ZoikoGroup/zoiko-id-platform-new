@@ -1,7 +1,7 @@
 """Zoiko iD Pass enrollment consent records (ZID-CP-WF11 05.01, PASS-02).
 
-Revision ID: verification_0038
-Revises: verification_0037
+Revision ID: verification_0040
+Revises: verification_0039
 Create Date: 2026-11-25
 
 pass_enrollment: one person's ACCEPTED or DECLINED choice on an exact notice (version, digest, asked and served locale), for one case decision version
@@ -11,8 +11,8 @@ enrollment may be withdrawn once. Tenant-scoped.
 
 from zid_platform.migrations import execute_script as _run
 
-revision = "verification_0038"
-down_revision = "verification_0037"
+revision = "verification_0040"
+down_revision = "verification_0039"
 branch_labels = None
 depends_on = None
 
