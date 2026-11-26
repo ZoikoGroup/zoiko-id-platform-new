@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_platform.modules.credential.application import issuer as issuing
 from zid_platform.modules.credential.application.pass_issuer import credential_type
 from zid_platform.modules.credential.domain.credentials import CredentialError
+from zid_platform.modules.credential.domain.pass_disclosure import approved_set
 from zid_platform.modules.organization.ports import company_claim
 from zid_platform.modules.tenant.ports import verified_domains
 from zid_platform.modules.verification.ports import pass_schema_claims
@@ -114,3 +115,42 @@ async def holder_view(conn: AsyncConnection, settings: issuing.IssuerSettings, r
         "eligible_credentials": [str(h.credential_id) for h in held],  # the holder picks; nothing is sent without their approval
         "decline": {"route": "DECLINE"}, "report": dict(REPORT),
     }  # fmt: skip
+
+
+async def decide(
+    conn: AsyncConnection, *, tenant_id: str, principal_id: str, request_id: str, request_digest: str, decision: str,
+    credential_id: str | None, optional_chosen: list[str], now: datetime,
+) -> dict[str, Any]:  # fmt: skip
+    """The holder's one decision on one signed request (05.05 items 3, 4, 6). Raises CredentialError or DisclosureError."""
+    r = (await conn.execute(text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"), {"i": uuid.UUID(request_id)})).first()
+    if r is None:
+        raise CredentialError("RP_UNTRUSTED")
+    if r.request_digest != request_digest:
+        raise CredentialError("REQUEST_DIGEST_MISMATCH", "Approve the request you were shown.")
+    if r.expires_at <= now:
+        raise CredentialError("PRESENTATION_EXPIRED")
+    claims: tuple[str, ...] = ()
+    if decision == "APPROVE":
+        claims = approved_set(r.required_claims, r.optional_claims, optional_chosen)
+        held = (await conn.execute(
+            text("SELECT 1 FROM cred.credential_record WHERE credential_id = :c AND subject_principal_id = :s AND pass_schema_id = :sid "
+                 "AND status = 'VALID' AND (expires_at IS NULL OR expires_at > :now)"),
+            {"c": uuid.UUID(credential_id or str(uuid.UUID(int=0))), "s": uuid.UUID(principal_id), "sid": r.schema_id, "now": now},
+        )).first()  # fmt: skip
+        if held is None:
+            raise CredentialError("CREDENTIAL_NOT_USABLE")
+    receipt_id = uuid.uuid4()
+    done = (await conn.execute(
+        text("INSERT INTO cred.pass_share_receipt (receipt_id, tenant_id, subject_principal_id, request_id, request_digest, rp_client_id, rp_domain, "
+             "purpose, decision, credential_id, disclosed_claims, decided_at) VALUES (:i, :t, :s, :r, :g, :c, :d, :p, :dec, :cid, :cl, :now) "
+             "ON CONFLICT (request_id) DO NOTHING RETURNING 1"),
+        {"i": receipt_id, "t": uuid.UUID(tenant_id), "s": uuid.UUID(principal_id), "r": r.request_id, "g": r.request_digest, "c": r.client_id,
+         "d": r.rp_domain, "p": r.purpose, "dec": "APPROVED" if decision == "APPROVE" else "DECLINED",
+         "cid": uuid.UUID(credential_id) if decision == "APPROVE" and credential_id else None, "cl": list(claims), "now": now},
+    )).first()  # fmt: skip
+    if done is None:
+        raise CredentialError("ALREADY_DECIDED", "A request is decided once; asking for more needs a new request.")
+    return {"receipt_id": str(receipt_id), "request_id": request_id, "request_digest": r.request_digest, "decision": "APPROVED" if claims else "DECLINED",
+            "recipient": {"verified_domain": r.rp_domain, "client_id": r.client_id}, "purpose": r.purpose, "credential_id": credential_id if claims else None,
+            "disclosed_claims": list(claims), "decided_at": now.isoformat(),
+            "retention_notice": f"The recipient declared it keeps this for {r.retention_days} days. That is its commitment, not something Zoiko iD can erase."}  # fmt: skip

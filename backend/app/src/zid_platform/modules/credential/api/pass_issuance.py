@@ -23,7 +23,9 @@ from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.credential.api.credentials import _issuer
 from zid_platform.modules.credential.application import pass_issuer as app
 from zid_platform.modules.credential.application import pass_requests as rq
+from zid_platform.modules.credential.application import pass_verifier as vf
 from zid_platform.modules.credential.domain.credentials import CredentialError
+from zid_platform.modules.credential.domain.pass_disclosure import DisclosureError
 
 router = APIRouter(tags=["pass"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -111,4 +113,55 @@ async def view_presentation_request(request_id: uuid.UUID, request: Request, cal
         raise ZidError("SCOPE_INSUFFICIENT", "pass:credentials.read is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         out = await rq.holder_view(conn, _issuer(request), str(request_id), caller.ctx.principal_id or "", datetime.now(UTC))
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+class DecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    decision: Literal["APPROVE", "DECLINE"]
+    credential_id: uuid.UUID | None = None
+    optional_claims: list[str] = Field(default_factory=list, max_length=20)  # only what the holder ticked; nothing pre-selected
+
+
+@router.post("/v1/pass/presentation-requests/{request_id}/decision", status_code=201)
+async def decide_presentation_request(request_id: uuid.UUID, body: DecisionIn, request: Request, caller: CallerDep) -> Response:
+    if "pass:present" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:present is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        try:
+            out = await rq.decide(conn, tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "", request_id=str(request_id),
+                                  request_digest=body.request_digest, decision=body.decision,
+                                  credential_id=str(body.credential_id) if body.credential_id else None, optional_chosen=body.optional_claims,
+                                  now=datetime.now(UTC))  # fmt: skip
+        except (CredentialError, DisclosureError) as e:
+            raise ZidError(e.code, str(e), http_status={"ALREADY_DECIDED": 409, "REQUEST_DIGEST_MISMATCH": 409, "RP_UNTRUSTED": 403}.get(e.code, 422)) from e
+    return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})
+
+
+class ResponseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vp_token: str = Field(min_length=20, max_length=20000)
+    state: str = Field(min_length=10, max_length=64)
+
+
+@router.post("/v1/pass/presentations/{request_id}")
+async def present(request_id: uuid.UUID, body: ResponseIn, request: Request, caller: CallerDep) -> Response:
+    """The request's response_uri (OID4VP direct_post), in the holder's own session."""
+    if "pass:present" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:present is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        out = await vf.respond(conn, _issuer(request), principal_id=caller.ctx.principal_id or "", request_id=str(request_id), state=body.state,
+                               vp_token=body.vp_token, now=datetime.now(UTC))  # fmt: skip
+    return JSONResponse(out, status_code=200 if out["accepted"] else 400, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/v1/pass/presentations/{request_id}/result")
+async def presentation_result(request_id: uuid.UUID, request: Request, caller: CallerDep) -> Response:
+    if "pass:verify" not in caller.scope:
+        raise ZidError("SCOPE_INSUFFICIENT", "pass:verify is required.", http_status=403)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        out = await vf.rp_result(conn, tenant_id=caller.ctx.tenant_id or "", client_id=caller.client_id, request_id=str(request_id))
+    if out is None:
+        raise ZidError("RESULT_NOT_FOUND", "No verified presentation for this request.", http_status=404)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})

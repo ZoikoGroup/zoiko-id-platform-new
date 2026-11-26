@@ -1504,6 +1504,16 @@ tables:
     module: credential
     tenant_scoped: false
     source: "ZID-CP-WF11 05.04 PASS-05 (a signed relying-party request, read by its id from the holder's tenant; RP identity, purpose, claim names, nonce; no personal data)"
+  cred.pass_share_receipt:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.05 PASS-06 (the holder's one decision on one signed request: digest, recipient, purpose, credential, exact claim names; no values)"
+  cred.pass_presentation_result:
+    role: cell
+    module: credential
+    tenant_scoped: false
+    source: "ZID-CP-WF11 05.08 PASS-07 (the one verified answer to one request, read by the requesting relying party; approved claims only)"
   cred.presentation_record:
     role: cell
     module: credential
