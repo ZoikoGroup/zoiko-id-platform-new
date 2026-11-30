@@ -238,6 +238,10 @@ def register_first_routing() -> Any:
     from zid_platform.modules.organization.infrastructure import kyb_config
 
     doc = yaml.safe_load((kyb_config.CONFIG / kyb_config.FILE).read_text(encoding="utf-8")) or {}
+    doc.setdefault("adapters", {})["companies-house"] = {
+        "kind": "OFFICIAL_REGISTER",
+        "status": "ENABLED",
+    }  # the test-only register double; the shipped file does not declare it
     route = doc["routes"]["GB"]
     route["first_pass"] = ["companies-house"]
     route["lei_as_primary"] = False

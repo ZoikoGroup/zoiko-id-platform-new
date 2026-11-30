@@ -6,10 +6,12 @@ from __future__ import annotations
 import ast
 import asyncio
 import inspect
+import sys
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -34,6 +36,11 @@ from zid_platform.modules.organization.domain.kyb import (
     SourceKind,
 )
 from zid_platform.modules.organization.infrastructure import kyb_adapters
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "unit")
+)  # the test-only register double
+from register_double import CompaniesHouseKyb
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 TYP = "zid-kyb-evidence+jwt"
@@ -383,7 +390,7 @@ def test_company_evidence_stays_in_the_tenants_own_tables_and_no_source_response
     """ED-03 section 06: raw results and evidence stay in the tenant's approved home region; no global cache or lake."""
     # the adapters hold configuration only: no response cache, no module-level store of anything a source returned
     for cls in (
-        kyb_adapters.CompaniesHouseKyb,
+        CompaniesHouseKyb,
         kyb_adapters.GleifKyb,
         kyb_adapters.CreditsafeKyb,
         kyb_adapters.SireneKyb,

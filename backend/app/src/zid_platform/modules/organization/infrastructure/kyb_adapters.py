@@ -1,4 +1,4 @@
-"""Company-verification source adapters (ZID-ED-03 §02, §06): Companies House, GLEIF and Creditsafe.
+"""Company-verification source adapters (ZID-ED-03 §02, §06): GLEIF, Creditsafe and the French registers.
 
 Each adapter answers two questions and states what it can do: `search` returns ranked candidates the applicant
 chooses from, `get` returns the normalized facts of one identified company or None when the source has no such record.
@@ -21,7 +21,6 @@ key; its parameters and result fields below are from its OpenAPI document (reche
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -37,8 +36,6 @@ from zid_platform.modules.organization.domain.kyb import (
     Capabilities,
     CompanyFacts,
     KybError,
-    RegisterPersonFact,
-    RegisterRead,
     SourceKind,
     name_similarity,
     response_hash,
@@ -111,148 +108,6 @@ def _address(parts: Any) -> str | None:
         joined = ", ".join(_text(v) for v in parts.values() if _text(v))
         return joined or None
     return None
-
-
-@dataclass
-class CompaniesHouseKyb:
-    """Companies House Public Data API: GET /company/{number}, GET /search/companies. The GB source of record."""
-
-    api_key: Callable[[], str | None]
-    transport: httpx.AsyncBaseTransport | None = None
-    base_url: str = "https://api.company-information.service.gov.uk"
-    adapter_id: str = "companies-house"
-    kind: SourceKind = SourceKind.OFFICIAL_REGISTER
-    capabilities: Capabilities = field(
-        default_factory=lambda: Capabilities(countries=frozenset({"GB"}))
-    )
-
-    def _auth(self) -> httpx.BasicAuth:
-        key = self.api_key()
-        if not key:
-            raise KybError("SOURCE_UNAVAILABLE", "no Companies House credential configured")
-        return httpx.BasicAuth(key, "")
-
-    async def search(self, query: str, jurisdiction: str, now: datetime) -> list[Candidate]:
-        if jurisdiction != "GB":
-            return []
-        async with _client(self.base_url, self.transport) as c:
-            c.auth = self._auth()
-            _, _, doc = await _fetch(
-                c, "GET", f"/search/companies?q={quote(query)}&items_per_page={MAX_CANDIDATES}"
-            )
-        items = _list(doc, "items")
-        found = [
-            Candidate(
-                adapter_id=self.adapter_id,
-                jurisdiction="GB",
-                registry_authority="companies-house",
-                registration_number=_text(i.get("company_number")),
-                legal_name=_text(i.get("title")),
-                registration_status=_text(i.get("company_status")),
-                source_uri=f"{self.base_url}/company/{quote(_text(i.get('company_number')))}",
-                confidence=name_similarity(query, _text(i.get("title"))),
-            )
-            for i in items
-            if isinstance(i, dict) and _text(i.get("company_number"))
-        ]
-        return sorted(found, key=lambda x: (-x.confidence, x.registration_number))
-
-    async def get(
-        self, registration_number: str, jurisdiction: str, now: datetime
-    ) -> CompanyFacts | None:
-        if jurisdiction != "GB":
-            return None
-        async with _client(self.base_url, self.transport) as c:
-            c.auth = self._auth()
-            status, raw, doc = await _fetch(c, "GET", f"/company/{quote(registration_number)}")
-        if status == 404:
-            return None
-        source_status = _text(doc.get("company_status"))
-        return CompanyFacts(
-            adapter_id=self.adapter_id,
-            source_kind=self.kind,
-            jurisdiction="GB",
-            registry_authority="companies-house",
-            registration_number=_text(doc.get("company_number")) or registration_number,
-            legal_name=_text(doc.get("company_name")),
-            legal_form=_text(doc.get("type")) or None,
-            registration_status=source_status,
-            active=source_status == "active",
-            registered_address=_address(doc.get("registered_office_address")),
-            source_uri=f"{self.base_url}/company/{quote(registration_number)}",
-            observed_at=now,
-            response_hash=response_hash(raw),
-        )
-
-    async def register_people(
-        self, registration_number: str, jurisdiction: str, now: datetime
-    ) -> RegisterRead:
-        """GET /company/{n}/officers and /persons-with-significant-control (Companies House Public Data API). A list the register says
-        is longer than what we read is UNAVAILABLE, never a partial answer that looks complete."""
-        if jurisdiction != "GB":
-            return RegisterRead("NOT_APPLICABLE", source=self.adapter_id)
-        number = quote(registration_number)
-        async with _client(self.base_url, self.transport) as c:
-            c.auth = self._auth()
-            _, _, officers = await _fetch(
-                c, "GET", f"/company/{number}/officers?items_per_page=100"
-            )
-            _, _, pscs = await _fetch(
-                c, "GET", f"/company/{number}/persons-with-significant-control?items_per_page=100"
-            )
-        people: list[RegisterPersonFact] = []
-        for doc, kind in ((officers, "OFFICER"), (pscs, "PSC")):
-            items = [i for i in _list(doc, "items") if isinstance(i, dict)]
-            total = doc.get("total_results")
-            if isinstance(total, int) and total > len(items):
-                raise KybError(
-                    "SOURCE_UNAVAILABLE", "the register list is longer than the page read"
-                )
-            for i in items:
-                ceased = (
-                    bool(i.get("ceased")) or bool(i.get("ceased_on")) or bool(i.get("resigned_on"))
-                )
-                role_or_kind = (
-                    _text(i.get("officer_role")) if kind == "OFFICER" else _text(i.get("kind"))
-                )
-                entity = kind == "PSC" and not role_or_kind.startswith("individual")
-                if kind == "OFFICER":
-                    entity = _text(i.get("officer_role")).startswith("corporate")
-                birth = i.get("date_of_birth")
-                year = _text(birth.get("year")) if isinstance(birth, dict) else ""
-                people.append(
-                    RegisterPersonFact(
-                        kind=kind,
-                        name=_natural_name(_text(i.get("name"))),
-                        entity=entity,
-                        natures=tuple(_text(n) for n in i.get("natures_of_control", []) if _text(n))
-                        if kind == "PSC"
-                        else (role_or_kind,),
-                        ceased=ceased,
-                        birth_year=year or None,
-                    )
-                )
-        canonical = json.dumps(
-            sorted(
-                [p.kind, p.name, p.entity, list(p.natures), p.ceased, p.birth_year or ""]
-                for p in people
-            ),
-            separators=(",", ":"),
-        )
-        return RegisterRead(
-            "OK",
-            tuple(people),
-            hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
-            self.adapter_id,
-        )
-
-
-def _natural_name(name: str) -> str:
-    """Companies House writes an individual as "SURNAME, Forename Middle"; screening and declarations use natural order."""
-    if "," in name:
-        surname, _, rest = name.partition(",")
-        return f"{rest.strip()} {surname.strip()}".strip()
-    return name
 
 
 _NUMBER_LIKE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .\-/]{2,19}")
@@ -610,14 +465,9 @@ class InpiKyb:
 
 
 def default_adapters(broker: Any, transport: Any = None) -> dict[str, KybAdapter]:
-    """The sources Zoiko reads without a supplier contract: the UK register (key from the secret broker), GLEIF and the French
-    register. Creditsafe joins only when it is enabled in the routing and has credentials."""
-
-    def key() -> str | None:
-        try:
-            return str(broker.get("companies-house-api-key")) if broker else None
-        except Exception:  # noqa: BLE001 - the source then reports itself unavailable
-            return None
+    """The sources Zoiko reads without a supplier contract: GLEIF (no credential) and the French register. Every country is routed to GLEIF only
+    (config/kyb/kyb-routing.yaml); a country reads another source only when it names it in `first_pass`. Creditsafe joins only when it is enabled
+    in the routing and has credentials."""
 
     def inpi() -> tuple[str, str] | None:
         try:
@@ -627,7 +477,6 @@ def default_adapters(broker: Any, transport: Any = None) -> dict[str, KybAdapter
             return None
 
     return {
-        "companies-house": CompaniesHouseKyb(key, transport),
         "gleif": GleifKyb(transport),
         "sirene": SireneKyb(transport),
         "inpi": InpiKyb(inpi, transport),

@@ -272,8 +272,10 @@ def _signup_app(environment: str) -> TestClient:
 def test_signup_and_company_lookup_are_refused_where_the_country_is_not_enabled():
     # GB is only SANDBOX in the registry, and a sandbox never counts in a deployed environment
     http = _signup_app("production")
-    r = http.get("/v1/signup/registry/GB-COH/00000006")
-    assert r.status_code == 422 and r.json()["error"]["code"] == "COUNTRY_CAPABILITY_UNAVAILABLE"
+    r = http.get(
+        "/v1/signup/registry/GB-COH/00000006"
+    )  # only an LEI is looked up now (GLEIF); a company number is not
+    assert r.status_code == 422 and r.json()["error"]["code"] == "ORGANIZATION_SOURCE_UNSUPPORTED"
     r = http.post(
         "/v1/signup",
         json={

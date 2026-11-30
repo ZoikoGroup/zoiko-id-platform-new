@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 
-from zid_platform.modules.organization.infrastructure.kyb_adapters import default_adapters
+from register_double import CompaniesHouseKyb
 from zid_platform.modules.organization.infrastructure.registry_simulator import (
     CATALOGUE,
     COMPANIES,
@@ -20,7 +20,7 @@ class Key:
 
 
 def adapter():
-    return default_adapters(Key(), RegistrySimulator())["companies-house"]
+    return CompaniesHouseKyb(lambda: SIMULATOR_KEY, RegistrySimulator())
 
 
 def test_every_catalogue_company_has_a_unique_number_and_the_one_test_director() -> None:
