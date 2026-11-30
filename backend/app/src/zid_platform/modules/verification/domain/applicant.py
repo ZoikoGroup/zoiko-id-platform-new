@@ -185,3 +185,32 @@ def message(code: str | None) -> dict[str, str] | None:
 def reference(session_ref: str) -> str:
     """The person's own reference for support: short, not guessable into anything, never a case id."""
     return "ZID-" + session_ref.removeprefix("vs_").replace("-", "")[:10].upper()
+
+
+DEVICE_CLASSIFIER = "dc-1"
+_OS = (("IOS", r"(?:iPhone|iPad|iPod).*? OS (\d+)"), ("ANDROID", r"Android (\d+)"), ("WINDOWS", r"Windows NT (\d+)"), ("MACOS", r"Mac OS X (\d+)"),
+       ("CHROMEOS", r"CrOS"), ("LINUX", r"Linux"))  # fmt: skip
+_BROWSER = (("EDGE", "Edg/"), ("SAMSUNG", "SamsungBrowser/"), ("FIREFOX", "Firefox/"), ("FIREFOX", "FxiOS/"), ("CHROME", "CriOS/"),
+            ("CHROME", "Chrome/"), ("SAFARI", "Safari/"))  # fmt: skip
+
+
+def device_cohort(user_agent: str | None, *, nfc: bool | None = None) -> dict[str, Any]:
+    """The coarse device cohort a capture attempt is counted under (ZID-CPS-WF-02.03 item 02): platform and its major version, browser family,
+    form factor and whether the device can read a chip. Classes only, never the user-agent string; no signal is UNKNOWN, never guessed."""
+    import re
+
+    ua = user_agent or ""
+    platform, version = "UNKNOWN", None
+    for name, pattern in _OS:
+        m = re.search(pattern, ua)
+        if m:
+            platform, version = name, (m.group(1) if m.groups() else None)
+            break
+    if platform == "LINUX" and "Android" in ua:
+        platform = "ANDROID"
+    browser = next((name for name, mark in _BROWSER if mark in ua), "UNKNOWN" if not ua else "OTHER")
+    tier = "UNKNOWN" if not ua else "TABLET" if ("iPad" in ua or ("Android" in ua and "Mobile" not in ua)) else "MOBILE" if "Mobile" in ua else "DESKTOP"
+    return {
+        "device_tier": tier, "platform": platform, "os_major": f"{platform} {version}" if version else platform, "browser": browser,
+        "nfc_capable": nfc, "device_classifier": DEVICE_CLASSIFIER,
+    }  # fmt: skip

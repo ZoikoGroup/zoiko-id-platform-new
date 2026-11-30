@@ -479,10 +479,16 @@
             "type": "string"
           },
           "threshold": {
-            "default": "25",
-            "maxLength": 10,
-            "title": "Threshold",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
           }
         },
         "required": [

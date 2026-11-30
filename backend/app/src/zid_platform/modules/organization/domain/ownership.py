@@ -57,6 +57,9 @@ PARTY_KINDS = frozenset(
     {Kind.TRUST, Kind.ARRANGEMENT}
 )  # their parties are people recorded as controlling them
 LINK_TYPES = ("OWNERSHIP", "VOTING", "NOMINEE")
+# ZID-CP-WF06 07.03 item 3: control by other means is typed, never one flag. A control link without a type is OTHER.
+CONTROL_TYPES = ("APPOINTMENT", "VETO", "AGREEMENT", "SENIOR_MANAGEMENT", "OTHER")
+MAX_SOURCES = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +80,8 @@ class Link:
     valid_from: date | None = None
     valid_to: date | None = None
     disputed: bool = False
+    sources: tuple[str, ...] = ()  # WF-06 07.03 item 1: the evidence ids this link is cited from
+    control_type: str | None = None  # for a control link: one of CONTROL_TYPES
 
     def in_force(self, as_of: date | None) -> bool:
         if as_of is None:
@@ -151,6 +156,14 @@ def build(entities: Iterable[Mapping[str, Any]], links: Iterable[Mapping[str, An
         valid_from, valid_to = _date(item.get("valid_from")), _date(item.get("valid_to"))
         if valid_from and valid_to and valid_to <= valid_from:
             raise OwnershipError("LINK_DATES_INVALID", f"{owner}->{owned}")
+        raw = item.get("sources") or []
+        # an evidence id, or a reconciled source {kind, ref, percent} (ownership_sources.reconcile): the ref is what is cited
+        sources = [x.get("ref") if isinstance(x, Mapping) else x for x in raw] if isinstance(raw, list) else None
+        if sources is None or len(sources) > MAX_SOURCES or not all(isinstance(x, str) and 0 < len(x) <= 256 for x in sources):
+            raise OwnershipError("LINK_SOURCES_INVALID", f"{owner}->{owned}")
+        ctype = item.get("control_type")
+        if ctype is not None and (not control or ctype not in CONTROL_TYPES):
+            raise OwnershipError("CONTROL_TYPE_INVALID", f"{owner}->{owned}")
         key = (owner, owned, control, ltype)
         if key in seen:
             raise OwnershipError("LINK_REPEATED", f"{owner}->{owned}")
@@ -169,6 +182,8 @@ def build(entities: Iterable[Mapping[str, Any]], links: Iterable[Mapping[str, An
                 valid_from,
                 valid_to,
                 bool(item.get("disputed", False)),
+                tuple(dict.fromkeys(sources)),
+                (ctype or "OTHER") if control else None,
             )
         )
     # the shares in force at one moment cannot add up to more than the whole: economic (ownership and nominee) and voting are counted apart. Links with different dates may overlap in the record
@@ -220,6 +235,8 @@ class Candidate:
     reasons: tuple[str, ...]  # OWNERSHIP_AT_OR_ABOVE_THRESHOLD, CONTROL_BY_OTHER_MEANS
     paths: int
     status: str  # NEEDS_CONFIRMATION | NEEDS_EVIDENCE
+    control_types: tuple[str, ...] = ()  # how they control, when by other means
+    sources: tuple[str, ...] = ()  # every evidence id cited along their paths (WF-06 07.04 item 4: the trace a reviewer checks)
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +264,7 @@ class Findings:
     fallback: str | None = (
         None  # set when there is no candidate and no material gap: a senior managing official is identified by a person instead
     )
+    uncited: tuple[str, ...] = ()
 
 
 def analyze(
@@ -288,14 +306,15 @@ def analyze(
 
     effective: dict[str, Decimal] = defaultdict(Decimal)
     paths: dict[str, int] = defaultdict(int)
+    cited: dict[str, set[str]] = defaultdict(set)  # entity -> sources cited on the way down to the target
     unevidenced: set[str] = set()
     reach: dict[str, Decimal] = defaultdict(
         Decimal
     )  # share of the target held (in total) by each entity above it
     count = 0
-    stack: list[tuple[str, Decimal, bool]] = [(target, Decimal(1), False)]
+    stack: list[tuple[str, Decimal, bool, frozenset[str]]] = [(target, Decimal(1), False, frozenset())]
     while stack:
-        node, share, weak = stack.pop()
+        node, share, weak, trail = stack.pop()
         for link in owners_of.get(node, ()):
             if link.control:
                 continue
@@ -314,19 +333,26 @@ def analyze(
                     for g in extra_gaps
                 ]
             reach[link.owner] += held
+            here = trail | set(link.sources)
             if graph.entities[link.owner].kind is Kind.PERSON:
                 effective[link.owner] += held * 100
                 paths[link.owner] += 1
+                cited[link.owner] |= here
                 if link_weak:
                     unevidenced.add(link.owner)
             else:
-                stack.append((link.owner, held, link_weak))
+                stack.append((link.owner, held, link_weak, frozenset(here)))
 
     controllers = {
         link.owner: link
         for link in graph.links
         if link.control and graph.entities[link.owner].kind is Kind.PERSON
     }
+    control_types: dict[str, set[str]] = defaultdict(set)
+    for link in graph.links:
+        if link.control and graph.entities[link.owner].kind is Kind.PERSON:
+            control_types[link.owner].add(link.control_type or "OTHER")
+            cited[link.owner] |= set(link.sources)
     # votes pass up through voting links only: a person with enough of the votes is a candidate whatever their share of the capital
     votes_of: dict[str, list[Link]] = defaultdict(list)
     for link in graph.links:
@@ -367,7 +393,8 @@ def analyze(
                 unevidenced.add(person)
         if reasons:
             status = "NEEDS_EVIDENCE" if person in unevidenced else "NEEDS_CONFIRMATION"
-            candidates.append(Candidate(person, pct, tuple(reasons), paths.get(person, 0), status))
+            candidates.append(Candidate(person, pct, tuple(reasons), paths.get(person, 0), status,
+                                        tuple(sorted(control_types.get(person, ()))), tuple(sorted(cited.get(person, ())))))  # fmt: skip
 
     gaps: list[Gap] = []
     ends: list[str] = []
@@ -422,6 +449,8 @@ def analyze(
         fallback="NO_CANDIDATE: a person identifies a senior managing official"
         if not candidates and complete
         else None,
+        # WF-06 07.03 item 1: links marked evidenced that cite no source, for the reviewer (not a gap: no share is unknown)
+        uncited=tuple(sorted(f"{link.owner}->{link.owned}" for link in graph.links if link.evidenced and not link.sources)),
     )
 
 

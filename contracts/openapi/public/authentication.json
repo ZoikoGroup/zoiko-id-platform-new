@@ -265,21 +265,6 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "VerifyIn": {
-        "additionalProperties": false,
-        "properties": {
-          "credential": {
-            "additionalProperties": true,
-            "title": "Credential",
-            "type": "object"
-          }
-        },
-        "required": [
-          "credential"
-        ],
-        "title": "VerifyIn",
-        "type": "object"
-      },
       "zid_platform__modules__authentication__api__recovery__StartIn": {
         "additionalProperties": false,
         "properties": {
@@ -333,6 +318,21 @@
           "resource"
         ],
         "title": "ChallengeIn",
+        "type": "object"
+      },
+      "zid_platform__modules__authentication__api__step_up__VerifyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "title": "VerifyIn",
         "type": "object"
       },
       "zid_platform__modules__authentication__api__webauthn__CredentialIn": {
@@ -1458,7 +1458,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VerifyIn"
+                "$ref": "#/components/schemas/zid_platform__modules__authentication__api__step_up__VerifyIn"
               }
             }
           },

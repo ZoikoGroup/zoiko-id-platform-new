@@ -12,6 +12,12 @@ import { CAUSE, shown, windowParams, type WindowState } from "./logic";
 import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
 
 type Props = { w: WindowState };
+type CohortDim = "method" | "market" | "device_tier" | "platform" | "os_major" | "browser" | "locale";
+const COHORT: Record<CohortDim, string> = {
+  method: "Capture method", market: "Market", device_tier: "Device type", platform: "Operating system", os_major: "OS version", browser: "Browser",
+  locale: "Language",
+};
+const DEVICE: CohortDim[] = ["device_tier", "platform", "os_major", "browser"];
 const SESSION = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10"];
 
 function useQ(w: WindowState, metric_ids: string[], extra: Partial<VA.QueryIn> = {}) {
@@ -106,7 +112,7 @@ export function ConversionView({ w }: Props) {
 
 /** WF-02.03 */
 export function FirstAttemptView({ w }: Props) {
-  const [dim, setDim] = useState<"method" | "market">("method");
+  const [dim, setDim] = useState<CohortDim>("method");
   const q = useQ(w, ["M06"], { dimension: dim });
   return (
     <Loaded q={q}>
@@ -117,17 +123,17 @@ export function FirstAttemptView({ w }: Props) {
           <Section title="First-attempt completion by cohort">
             <label className="mb-2 block text-sm">
               Break down by{" "}
-              <select className="rounded border border-border px-2 py-1" value={dim} onChange={(e) => setDim(e.target.value as "method" | "market")}>
-                <option value="method">Capture method</option>
-                <option value="market">Market</option>
+              <select className="rounded border border-border px-2 py-1" value={dim} onChange={(e) => setDim(e.target.value as CohortDim)}>
+                {Object.entries(COHORT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <Figures caption={`First-attempt completion by ${dim}`} rows={r.breakdowns.M06 ?? []} labelKey={dim} labelTitle={dim === "method" ? "Method" : "Market"} countKey="denominator" />
+            <Figures caption={`First-attempt completion by ${dim}`} rows={r.breakdowns.M06 ?? []} labelKey={dim} labelTitle={COHORT[dim]} countKey="denominator" />
+            {DEVICE.includes(dim) ? <p className="mt-2 text-xs text-ink-muted">Device classifier {r.device_classifier ?? "-"}, from the first attempt&apos;s browser. A session with no device signal is Unknown.</p> : null}
           </Section>
           <Section title="Why first attempts were not accepted">
             <Figures caption="Recorded result of first attempts that were not accepted" rows={r.first_attempt_causes.map((c) => ({ ...c, cause: CAUSE[String(c.cause)] ?? String(c.cause) }))}
               labelKey="cause" labelTitle="Cause" valueKey="count" unit="count" />
-            <p className="mt-2 text-xs text-ink-muted">Device, browser and accessibility-mode cohorts are not shown: those signals are not collected, and no protected trait is inferred.</p>
+            <p className="mt-2 text-xs text-ink-muted">Accessibility mode is not collected, and no disability or other protected trait is inferred.</p>
           </Section>
         </div>
       )}
@@ -352,6 +358,11 @@ export function ReportsView({ w }: Props) {
     { invalidate: [["verify-analytics", "exports"]], onSuccess: (r) => setCreated(r) },
   );
   const revoke = useCellMutation((api, id: string) => api.verifyAnalytics.revokeExport(id), { invalidate: [["verify-analytics", "exports"]], success: "Export revoked" });
+  const claim = useCellMutation((api, id: string) => api.verifyAnalytics.issueToken(id), {});
+  async function fetchScheduled(x: VA.ExportJob) {
+    const t = await claim.mutateAsync(x.export_id);
+    await download({ export_id: x.export_id, download_token: t.download_token, format: x.format, status: "READY", expires_at: x.expires_at });
+  }
   async function download(c: VA.ExportCreated) {
     const res = await fetch(`/api/bff/v1/verify-analytics/exports/${encodeURIComponent(c.export_id)}/download`, { headers: { "X-Download-Token": c.download_token } });
     if (!res.ok) return;
@@ -380,6 +391,7 @@ export function ReportsView({ w }: Props) {
           </Banner>
         ) : null}
       </Section>
+      <Schedules w={w} />
       <Section title="My exports">
         <Loaded q={list}>
           {(l) => (
@@ -390,9 +402,12 @@ export function ReportsView({ w }: Props) {
                 {l.items.map((x) => (
                   <tr key={x.export_id} className="border-t border-border">
                     <td className="py-1.5">{new Date(x.created_at).toLocaleString()}</td>
-                    <td>{x.purpose}</td>
+                    <td>{x.purpose}{x.scheduled ? " (scheduled)" : ""}</td>
                     <td>{x.status.toLowerCase()}</td>
-                    <td>{x.status === "READY" ? <Button size="sm" variant="secondary" onPress={() => revoke.mutate(x.export_id)}>Revoke</Button> : null}</td>
+                    <td className="flex gap-2">
+                      {x.status === "READY" && x.scheduled && !x.token_issued ? <Button size="sm" onPress={() => void fetchScheduled(x)}>Download</Button> : null}
+                      {x.status === "READY" ? <Button size="sm" variant="secondary" onPress={() => revoke.mutate(x.export_id)}>Revoke</Button> : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -513,5 +528,90 @@ export function AccessView() {
         </Section>
       ) : null}
     </div>
+  );
+}
+
+const INTERVALS = ["DAILY", "WEEKLY", "MONTHLY"] as const;
+
+/** WF-02.10 item 03: recurring reports to members of this organization only, left in the console; never emailed to an address. */
+function Schedules({ w }: Props) {
+  const list = useCellQuery(["verify-analytics", "schedules"], (api) => api.verifyAnalytics.schedules());
+  const [f, setF] = useState({
+    purpose: "", interval: "WEEKLY" as VA.Schedule["interval"], sensitivity: "INTERNAL" as VA.Schedule["sensitivity"], format: "csv" as "csv" | "json",
+    recipients: "", until: "",
+  });
+  const ids = f.recipients.split(/[\s,]+/).filter(Boolean);
+  const valid = f.purpose.trim().length >= 3 && ids.length > 0 && ids.length <= 20 && ids.every((i) => i.length === 36) && Boolean(f.until);
+  const create = useCellMutation((api, b: VA.ScheduleIn) => api.verifyAnalytics.createSchedule(b), { invalidate: [["verify-analytics", "schedules"]], success: "Schedule created" });
+  const stop = useCellMutation((api, id: string) => api.verifyAnalytics.stopSchedule(id), { invalidate: [["verify-analytics", "schedules"]], success: "Schedule stopped" });
+  const field = "mt-1 block w-full rounded border border-border px-2 py-1";
+  return (
+    <Section title="Scheduled reports">
+      <p className="mb-3 text-sm text-ink-muted">
+        Each run freezes the last whole period&apos;s figures and leaves a one-time download in My exports for every recipient who still has export access. Recipients are members of this organization; reports are never emailed.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Report purpose" value={f.purpose} onChange={(v) => setF({ ...f, purpose: v })} description="Why this report is needed; it is recorded." />
+        <label className="text-sm">
+          Interval
+          <select className={field} value={f.interval} onChange={(e) => setF({ ...f, interval: e.target.value as VA.Schedule["interval"] })}>
+            {INTERVALS.map((i) => <option key={i} value={i}>{i.toLowerCase()}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">
+          Sensitivity
+          <select className={field} value={f.sensitivity} onChange={(e) => setF({ ...f, sensitivity: e.target.value as VA.Schedule["sensitivity"] })}>
+            <option value="INTERNAL">internal</option>
+            <option value="CONFIDENTIAL">confidential</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          File format
+          <select className={field} value={f.format} onChange={(e) => setF({ ...f, format: e.target.value as "csv" | "json" })}>
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+        </label>
+        <TextField label="Recipients" value={f.recipients} onChange={(v) => setF({ ...f, recipients: v })} description="Member principal ids, separated by commas (up to 20). Each needs export access." />
+        <TextField label="Ends on" type="date" value={f.until} onChange={(v) => setF({ ...f, until: v })} description="Required; at most a year from today." />
+      </div>
+      <p className="mt-2 text-xs text-ink-muted">Uses the window&apos;s timezone ({w.tz}){w.market ? ` and market ${w.market}` : ""}.</p>
+      <div className="mt-3">
+        <Button
+          isDisabled={!valid || create.isPending}
+          onPress={() => create.mutate({ purpose: f.purpose.trim(), interval: f.interval, sensitivity: f.sensitivity, format: f.format, tz: w.tz,
+            market: w.market || undefined, recipient_principal_ids: ids, expires_at: new Date(`${f.until}T23:59:59`).toISOString() })}
+        >
+          Create schedule
+        </Button>
+      </div>
+      {create.isError ? <Withheld error={create.error} /> : null}
+      <Loaded q={list}>
+        {(l) => (
+          <table className="mt-3 w-full text-sm">
+            <caption className="sr-only">Scheduled reports I own or receive</caption>
+            <thead>
+              <tr className="text-left text-ink-muted">
+                <th scope="col">Purpose</th><th scope="col">Every</th><th scope="col">Sensitivity</th><th scope="col">Recipients</th><th scope="col">Next run</th><th scope="col">Status</th>
+                <th scope="col"><span className="sr-only">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {l.items.map((x) => (
+                <tr key={x.schedule_id} className="border-t border-border">
+                  <td className="py-1.5">{x.purpose}</td>
+                  <td>{x.interval.toLowerCase()}</td>
+                  <td>{x.sensitivity.toLowerCase()}</td>
+                  <td>{x.recipients.length}</td>
+                  <td>{x.status === "ACTIVE" ? new Date(x.next_run_at).toLocaleString() : "-"}</td>
+                  <td>{x.status.toLowerCase()} · ends {new Date(x.expires_at).toLocaleDateString()}</td>
+                  <td>{x.status === "ACTIVE" ? <Button size="sm" variant="secondary" onPress={() => stop.mutate(x.schedule_id)}>Stop</Button> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Loaded>
+    </Section>
   );
 }

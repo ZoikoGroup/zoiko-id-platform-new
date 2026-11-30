@@ -11,3 +11,4 @@ export { ApiError, routeStepUp, type FieldIssue, type RouteStepUp } from "./runt
 export { createTransport, newCorrelationId, seg, type RequestOptions, type Transport, type TransportConfig } from "./runtime/transport";
 export * from "./checks";
 export type * as VerifyAnalytics from "./verify-analytics";
+export type * as KybPlus from "./kyb-plus";

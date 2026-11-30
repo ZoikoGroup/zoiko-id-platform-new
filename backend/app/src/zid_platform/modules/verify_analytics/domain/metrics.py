@@ -38,6 +38,12 @@ class Journey:
         default_factory=list
     )  # every finalized event, oldest first
     risk_signal: bool = False
+    device_tier: str | None = None  # the cohort of the first capture attempt (WF-02.03): attempt 1 stays attempt 1 on another device
+    platform: str | None = None
+    os_major: str | None = None
+    browser: str | None = None
+    locale: str | None = None
+    origin: str = "hosted"  # or "verify_api": a Verify API session announces only its decision or close, so it has no funnel
 
     @property
     def final(self) -> dict[str, Any] | None:
@@ -50,6 +56,10 @@ class Journey:
 
     def matured(self, now: datetime) -> bool:
         return self.expires_at is not None and self.expires_at <= now
+
+
+DEVICE_CLASSIFIER = "dc-1"  # the producer's classifier version (verification.domain.applicant.DEVICE_CLASSIFIER); shown with every device cohort
+API_STATE = {"verified": "FINAL_APPROVED", "not_verified": "FINAL_DECLINED", "inconclusive": "INCONCLUSIVE", "review_required": "REVIEW"}  # by outcome
 
 
 def journeys(facts: Iterable[dict[str, Any]]) -> list[Journey]:
@@ -76,6 +86,9 @@ def journeys(facts: Iterable[dict[str, Any]]) -> list[Journey]:
             j.started_at = j.started_at or at
         elif t == "verification.session.capture_attempt_completed":
             j.attempts.append((int(a.get("attempt_no") or 0), str(a.get("result") or "UNKNOWN")))
+            if not j.attempts[1:] or int(a.get("attempt_no") or 0) <= min(n for n, _ in j.attempts[:-1]):
+                for key in ("device_tier", "platform", "os_major", "browser", "locale"):
+                    setattr(j, key, a.get(key))
         elif t == "verification.session.media_accepted":
             j.risk_signal = j.risk_signal or a.get("source_attestation_result") == "RISK"
         elif t == "verification.session.submitted":
@@ -87,6 +100,15 @@ def journeys(facts: Iterable[dict[str, Any]]) -> list[Journey]:
             j.decisions.append({**a, "at": at})
         elif t == "verification.session.canceled":
             j.canceled_at = j.canceled_at or at
+        elif t == "verification.api.session_decided":
+            j.origin = "verify_api"
+            j.decisions.append({"state": API_STATE.get(str(a.get("outcome")), "UNRESOLVED"), "decision_version": a.get("decision_version"), "at": at})
+        elif t == "verification.api.session_closed":
+            j.origin = "verify_api"
+            if a.get("status") == "canceled":
+                j.canceled_at = j.canceled_at or at
+            else:
+                j.expires_at = at
     return list(by.values())
 
 
@@ -353,10 +375,8 @@ def first_attempt_causes(js: list[Journey], *, k: int) -> list[dict[str, Any]]:
 
 def decision_split(js: list[Journey], *, now: datetime, k: int) -> list[dict[str, Any]]:
     """Current state of each session (07.04 item 01): final outcomes, review, unresolved and system-error kept apart."""
-    c: Counter[str] = Counter(state_of(j, now) for j in js if j.created_at)
-    return protect_rows(
-        [{"state": s, "count": n, "denominator": n} for s, n in sorted(c.items())], k=k
-    )
+    c: Counter[str] = Counter(state_of(j, now) for j in js if j.created_at or j.origin == "verify_api")
+    return protect_rows([{"state": s, "count": n, "denominator": n} for s, n in sorted(c.items())], k=k)
 
 
 # ------------------------------------------------------------------------------------------------------------------- providers, webhooks
