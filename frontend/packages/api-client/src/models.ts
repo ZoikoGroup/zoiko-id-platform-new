@@ -1109,6 +1109,9 @@ export type IntegrationApplication = {
   status: AppStatus;
   configuration_revision: number;
   pep_client_id: string | null;
+  /** ISO timestamps from the registry row; absent from an older cell. */
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 export type ApplicationCreate = {
   name: string;
@@ -1217,6 +1220,8 @@ export type OAuthClientRecord = {
   client_type: OAuthClientType;
   redirect_uris: string[];
   scopes: string[];
+  /** OAuth grant types the client may use (authorization_code, client_credentials, refresh_token…); absent from an older cell. */
+  grant_types?: string[];
   token_auth_method: "none" | "private_key_jwt";
   key_ids: string[];
   status: "ACTIVE" | "SUSPENDED" | "RETIRED";

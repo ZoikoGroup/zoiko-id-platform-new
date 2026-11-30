@@ -3,40 +3,43 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, Banner, StatusBarItems, StatusBadge, type AlertItem, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
-  AppWindow,
   BadgeCheck,
-  ClipboardCheck,
-  ListChecks,
+  BellRing,
+  Bot,
   Building2,
   Cable,
+  CircleUserRound,
+  ClipboardCheck,
+  Code,
+  Download,
+  FileText,
   Fingerprint,
   Gauge,
-  Globe,
   Gavel,
-  Globe2,
+  Globe,
   LayoutDashboard,
+  Layers,
   LifeBuoy,
   Link2,
+  ListChecks,
+  Mail,
+  MapPin,
   MonitorSmartphone,
   RadioTower,
+  Receipt,
   Rocket,
+  Route,
   Scale,
   ScanFace,
-  Route,
   ScrollText,
   ServerCog,
   Settings,
   ShieldCheck,
   ShieldOff,
+  TriangleAlert,
   UserLock,
-  UserPlus,
   Users,
   Wallet,
-  Mail,
-  Receipt,
-  Webhook,
-  BellRing,
-  Bot,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -55,69 +58,79 @@ import { useRuntime, type Subject } from "@/lib/runtime";
  * so a hidden page is a courtesy and never the protection (UX-03). */
 const NAV: NavGroup[] = [
   {
-    label: "Company",
+    label: "Workspace",
     items: [
       { id: "overview", label: "Overview", href: "/overview", icon: LayoutDashboard },
-      { id: "alerts", label: "Alerts & tasks", href: "/alerts", icon: BellRing },
+      { id: "alerts", label: "Alerts & Tasks", href: "/alerts", icon: BellRing },
       { id: "onboarding", label: "Onboarding", href: "/admin/onboarding", icon: Rocket },
-      { id: "organization", label: "Company verification", href: "/admin/organization", icon: Building2 },
-      { id: "domains", label: "Domains", href: "/admin/domains", icon: Globe },
-      { id: "applications", label: "Applications", href: "/admin/applications", icon: AppWindow },
-      { id: "integrations", label: "Integrations", href: "/admin/integrations", icon: Cable },
-      { id: "team", label: "Team & invitations", href: "/admin/team", icon: UserPlus },
-      { id: "setup", label: "Organization setup", href: "/organizations/current/setup", icon: ListChecks },
       { id: "approvals", label: "Approvals", href: "/organizations/current/approvals", icon: ClipboardCheck },
-      { id: "billing", label: "Billing", href: "/admin/billing", icon: Receipt },
-      { id: "contacts", label: "Email contacts", href: "/admin/contacts", icon: Mail },
-      { id: "checks", label: "Verification checks", href: "/admin/checks", icon: ListChecks },
-      { id: "settings", label: "Company settings", href: "/admin/settings", icon: Settings },
+      { id: "setup", label: "Organization Setup", href: "/organizations/current/setup", icon: ListChecks },
     ],
   },
   {
     // ZID-CPS-WF-02 section 06: one Verify API destination; the Command Center links to the existing case, spend and developer pages rather than copying them
-    label: "Identity verification",
+    label: "Verify",
     items: [
-      { id: "idv-home", label: "Dashboard", href: "/verify-api", icon: ScanFace },
+      { id: "idv-home", label: "Verify Dashboard", href: "/verify-api", icon: ScanFace },
       { id: "command-center", label: "Command Center", href: "/verify-api/command-center", icon: Gauge },
-      { id: "idv-cases", label: "Verification cases", href: "/admin/idv-cases", icon: ScanFace },
-      { id: "verification-spend", label: "Verification spend", href: "/admin/verification-spend", icon: Receipt },
-      { id: "trust-room", label: "Security documents", href: "/trust-room", icon: ShieldCheck },
+      { id: "idv-cases", label: "Verification Cases", href: "/admin/idv-cases", icon: FileText },
+      { id: "organization", label: "Company Verification", href: "/admin/organization", icon: Building2 },
+      { id: "verification", label: "Verification", href: "/admin/verification", icon: BadgeCheck },
+      { id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
+      { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
+      { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
+      { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
+      { id: "verification-spend", label: "Verification Spend", href: "/admin/verification-spend", icon: Receipt },
     ],
   },
   {
-    label: "My account",
+    label: "Identity & Authority",
     items: [
-      { id: "account", label: "My account", href: "/account", icon: LayoutDashboard },
-      { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
-      { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
-      { id: "my-limits", label: "My limits and permissions", href: "/account/limits", icon: Gauge },
-      { id: "connected-apps", label: "Connected apps", href: "/account/connected-apps", icon: Link2 },
-      { id: "my-verification", label: "Identity verification", href: "/account/verification", icon: ScanFace },
-      { id: "recovery-codes", label: "Recovery codes", href: "/account/recovery", icon: LifeBuoy },
-      { id: "my-idv", label: "Passport identity check", href: "/account/identity-proofing", icon: ScanFace },
-      { id: "my-privacy", label: "Privacy", href: "/account/privacy", icon: ShieldOff },
+      { id: "team", label: "Directory & Teams", href: "/admin/team", icon: Users },
+      { id: "applications", label: "Applications & OAuth", href: "/admin/applications", icon: Layers },
+      { id: "domains", label: "Domains", href: "/admin/domains", icon: Globe },
+      { id: "decisions", label: "Access Decisions", href: "/admin/decisions", icon: ShieldCheck },
+      { id: "authority", label: "Authority & Approvals", href: "/admin/authority", icon: Gavel },
+      { id: "mandates", label: "Mandates", href: "/admin/mandates", icon: Scale },
+      { id: "agents", label: "Agents & Tools", href: "/admin/agents", icon: Bot },
+      { id: "workloads", label: "Workload Identity", href: "/admin/workloads", icon: ServerCog },
+      { id: "credentials", label: "Credentials & Trust", href: "/admin/credentials", icon: Wallet },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { id: "developers", label: "Developers", href: "/admin/developers", icon: Code },
+      { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
+      { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
+      { id: "signals", label: "Security Signals", href: "/admin/signals", icon: RadioTower },
+      { id: "evidence", label: "Evidence & Audit", href: "/admin/evidence", icon: ScrollText },
+      { id: "trust-room", label: "Security Documents", href: "/trust-room", icon: ShieldCheck },
+      { id: "billing", label: "Billing & Plans", href: "/admin/billing", icon: Receipt },
+      { id: "contacts", label: "Email Contacts", href: "/admin/contacts", icon: Mail },
     ],
   },
   {
     label: "Administration",
     items: [
-      { id: "idp", label: "Identity providers", href: "/admin/identity-providers", icon: Building2 },
-      { id: "verification", label: "Verification", href: "/admin/verification", icon: BadgeCheck },
-      { id: "credentials", label: "Credentials & trust", href: "/admin/credentials", icon: Wallet },
-      { id: "authority", label: "Authority & approvals", href: "/admin/authority", icon: Gavel },
-      { id: "mandates", label: "Mandates", href: "/admin/mandates", icon: Scale },
-      { id: "decisions", label: "Access decisions", href: "/admin/decisions", icon: ShieldCheck },
-      { id: "signals", label: "Security signals", href: "/admin/signals", icon: RadioTower },
-      { id: "provisioning", label: "Provisioning", href: "/admin/provisioning", icon: Users },
-      { id: "evidence", label: "Evidence & audit", href: "/admin/evidence", icon: ScrollText },
-      { id: "routing", label: "Coverage & routing", href: "/admin/routing", icon: Route },
-      { id: "operator-access", label: "Operator access", href: "/admin/operator-access", icon: UserLock },
-      { id: "residency", label: "Residency", href: "/admin/residency", icon: Globe2 },
-      { id: "agents", label: "Agents & tools", href: "/admin/agents", icon: Bot },
-      { id: "workloads", label: "Workload identity", href: "/admin/workloads", icon: ServerCog },
-      { id: "company-verification", label: "Company grade and mandates", href: "/admin/company-verification", icon: ClipboardCheck },
-      { id: "kyb-plus", label: "Company authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
-      { id: "developers", label: "Developers", href: "/admin/developers", icon: Webhook },
+      { id: "settings", label: "Organization Settings", href: "/admin/settings", icon: Settings },
+      { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", icon: CircleUserRound },
+      { id: "residency", label: "Regions & Residency", href: "/admin/residency", icon: MapPin },
+      { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },
+    ],
+  },
+  {
+    label: "My Account",
+    items: [
+      { id: "account", label: "My Account", href: "/account", icon: LayoutDashboard },
+      { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
+      { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
+      { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
+      { id: "connected-apps", label: "Connected Apps", href: "/account/connected-apps", icon: Link2 },
+      { id: "my-verification", label: "Identity Verification", href: "/account/verification", icon: ScanFace },
+      { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", icon: LifeBuoy },
+      { id: "my-idv", label: "Passport Identity Check", href: "/account/identity-proofing", icon: ScanFace },
+      { id: "my-privacy", label: "Privacy", href: "/account/privacy", icon: ShieldOff },
     ],
   },
 ];
@@ -209,6 +222,19 @@ export function ConsoleShell({
             : undefined
       }
       environment={environment}
+      // The company is not live until onboarding reaches ACTIVE; the chip says so and leads to the checklist.
+      topBarExtra={
+        tenant && tenant.status !== "ACTIVE" ? (
+          <a
+            href="/admin/onboarding"
+            title={`Company stage: ${tenant.status.replace(/_/g, " ").toLowerCase()}`}
+            className="hidden items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-danger-fg outline-none hover:bg-danger-bg focus-visible:ring-2 focus-visible:ring-brand-500 md:inline-flex"
+          >
+            <TriangleAlert aria-hidden className="size-3.5" />
+            Not Live
+          </a>
+        ) : null
+      }
       user={{ name: `Principal ${shortId(subject.sub)}`, email: subject.sub, roles: me.roleLabel ? [me.roleLabel] : subject.acr ? [subject.acr] : undefined }}
       commands={commandsFor(nav)}
       search={async (query, signal) => {
