@@ -122,6 +122,9 @@ export const FINDING_TEXT: Record<string, string> = {
   EVIDENCE_GAP: "The evidence behind a mandate or policy is missing or unverifiable.",
   CONSOLIDATED_FINDINGS: "More findings than the proposal limit were folded into this summary.",
   UNKNOWN_STATE: "State could not be established.",
+  EXECUTOR_NOT_ACTIVE: "The agent or person holding a mandate is not active, so nobody living stands behind it.",
+  AUTHORITY_BEYOND_EXECUTOR: "A mandate gives an agent more than its own tools could ever do.",
+  SELF_REVIEW: "The reviewing agent holds the mandate it is reviewing.",
 };
 
 export function newKey(): string {

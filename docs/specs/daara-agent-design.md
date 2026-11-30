@@ -90,7 +90,7 @@ Schedules exist in the design but are off: they need the agent's approved policy
 
 **Run states:** QUEUED, PREFLIGHT, RUNNING, DENIED, COMPLETED, NEEDS_REVIEW, FAILED, CANCELED. A refused run is a recorded DENIED run with its reason codes. A run that could not establish something is NEEDS_REVIEW and marked incomplete, never COMPLETED. A queued run is drained by the worker (at most 25 per pass, `FOR UPDATE SKIP LOCKED`), and its preflight runs again, so a run queued before a pause or revocation is denied when drained. A run that breaks unexpectedly is rolled back and denied with `DEPENDENCY_UNAVAILABLE`, and does not stop others. The run takes an Idempotency-Key.
 
-## 8. The six rules (`daara-rules/1`)
+## 8. The nine rules (`daara-rules/2`)
 
 | Rule | Finds |
 |---|---|
@@ -100,6 +100,11 @@ Schedules exist in the design but are off: they need the agent's approved policy
 | R-04 | A mandate's scope that is not a subset of its source grant |
 | R-05 | An evidence gap: the grant has no evidence reference (for example an onboarding grant with no audit record) |
 | R-06 | A state it cannot establish: UNKNOWN, blocked, never a pass |
+| R-07 | The holder of a live mandate is not active: an agent that is not ACTIVE or has expired, or a person with no active role in the company. An unreadable holder is never healthy |
+| R-08 | An agent holds a mandate wider than its own tools: an action no tool of the agent carries (an agent whose profile cannot be read is flagged too) |
+| R-09 | The reviewing agent is itself the holder of the mandate it is reviewing (a self-review) |
+
+Version 2 (30 Nov 2026) adds R-07 to R-09, which look at who holds a mandate; version 1 only looked at the mandate and its grant. The rule set is part of the policy hash, so a setup validated under version 1 must be validated and approved again before it runs. A record whose holder was not read (an older adapter) is not judged by R-07 to R-09.
 
 The rules are versioned, take a trusted clock reading, and replay identically. They never depend on the explanation.
 

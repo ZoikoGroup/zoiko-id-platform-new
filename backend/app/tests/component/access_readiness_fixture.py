@@ -35,12 +35,16 @@ from zid_platform.modules.machine.domain.agents import (
     BindingStatus,
     BlueprintRelease,
     ReviewStatus,
+    SideEffect,
+    Tool,
+    ToolStatus,
     WorkloadBinding,
 )
 from zid_platform.modules.machine.infrastructure.machine_store import (
     save_agent,
     save_binding,
     save_blueprint,
+    save_tool,
 )
 from zid_platform.modules.mandate.domain.ledger import Budget, MandateStatus
 from zid_platform.modules.mandate.infrastructure.ledger_store import MandateRecord, create_mandate
@@ -204,12 +208,18 @@ class World:
                         blueprint, "1.0.0", DIGEST, DIGEST, self.publisher, ReviewStatus.APPROVED
                     ),
                 )
+            # daara-rules/2 (R-08): an executing agent must hold tools that carry the actions its mandates allow
+            for tool_id, action in (("invoice-approve", "invoice.approve"), ("invoice-delete", "invoice.delete")):
+                await save_tool(
+                    c, t, Tool(tool_id, "1.0.0", self.publisher, action, 1, SideEffect.NONE, False, False, ToolStatus.ACTIVE)
+                )  # fmt: skip
+            invoice_tools = {"invoice-approve", "invoice-delete"}
             await self.add_agent(c, self.daara, self.sponsor)
             await self.add_agent(
-                c, self.exec_ok, self.sponsor, blueprint="other-bot", tools={"docs.read"}
+                c, self.exec_ok, self.sponsor, blueprint="other-bot", tools=invoice_tools
             )
             await self.add_agent(
-                c, self.exec_orphan, self.sponsor2, blueprint="other-bot", tools={"docs.read"}
+                c, self.exec_orphan, self.sponsor2, blueprint="other-bot", tools=invoice_tools
             )
             await make_admin(c, t, [self.admin, self.approver, self.reviewer], ACTIONS, RESOURCES)
             grant_actions = ["invoice.approve", "invoice.view"]

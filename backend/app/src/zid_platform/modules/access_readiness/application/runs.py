@@ -739,6 +739,7 @@ async def execute_run(
         clock,
         timedelta(days=int(run["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS),
         rule_set_version=run["rule_set_version"],
+        reviewer_ref=str(run["agent_principal_id"]),
     )
     rules_event = await _evidence(
         conn,

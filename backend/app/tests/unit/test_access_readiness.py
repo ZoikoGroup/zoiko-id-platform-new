@@ -35,8 +35,11 @@ from zid_platform.modules.access_readiness.domain.policy import (
     validate_scope,
 )
 from zid_platform.modules.access_readiness.domain.rules import (
+    EXECUTOR_AGENT,
+    EXECUTOR_PERSON,
     FIXTURES,
     RULE_SET_VERSION,
+    SYNTHETIC_REVIEWER,
     MandateFacts,
     Outcome,
     evaluate_record,
@@ -200,9 +203,11 @@ def test_injection_text_in_metadata_never_reaches_a_finding() -> None:
 
 def test_fixture_covers_every_rule_and_is_synthetic() -> None:
     assert "baseline" in FIXTURES
-    run = evaluate_run(synthetic_fixture("baseline", NOW), NOW, WINDOW)
+    run = evaluate_run(
+        synthetic_fixture("baseline", NOW), NOW, WINDOW, reviewer_ref=SYNTHETIC_REVIEWER
+    )
     seen = {f.rule_id for r in run.records for f in r.findings}
-    assert seen == {"R-01", "R-02", "R-03", "R-04", "R-05", "R-06"}
+    assert seen == {"R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08", "R-09"}
     assert all(r.target_ref.startswith("mandate:synthetic-") for r in run.records)
     with pytest.raises(KeyError):
         synthetic_fixture("live", NOW)
@@ -464,3 +469,95 @@ def test_at10_the_module_never_imports_a_write_function_of_another_module() -> N
         "create_principal",
     )
     assert not [i for i in imports if any(v in i for v in write_verbs)], imports
+
+
+# ---------------------------------------------------------------- daara-rules/2: who holds the mandate (R-07, R-08, R-09)
+
+
+def _codes(f: MandateFacts, reviewer: str | None = None) -> set[str]:
+    return {x.finding_code for x in evaluate_record(f, NOW, WINDOW, reviewer).findings}
+
+
+def test_rule_set_is_version_two_and_older_versions_are_refused() -> None:
+    assert RULE_SET_VERSION == "daara-rules/2"
+    blocked = evaluate_run([mandate()], NOW, WINDOW, rule_set_version="daara-rules/1").blocked
+    assert blocked == ("RULE_SET_UNSUPPORTED",)
+
+
+def test_a_record_with_no_executor_read_says_nothing_about_the_executor() -> None:
+    assert _codes(mandate()) == set()
+
+
+def test_r07_an_agent_that_is_not_active_holds_no_live_authority() -> None:
+    f = mandate(executor_ref="a", executor_kind=EXECUTOR_AGENT, executor_active=False, executor_allowed_actions=READ)
+    assert "EXECUTOR_NOT_ACTIVE" in _codes(f)
+
+
+def test_r07_a_person_with_no_active_role_holds_no_live_authority() -> None:
+    f = mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=False)
+    assert _codes(f) == {"EXECUTOR_NOT_ACTIVE"}
+
+
+def test_r07_an_unreadable_executor_is_never_healthy() -> None:
+    f = mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=None)
+    assert "EXECUTOR_NOT_ACTIVE" in _codes(f)
+
+
+def test_r07_an_active_person_and_an_active_agent_are_clean() -> None:
+    person = mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=True)
+    agent = mandate(executor_ref="a", executor_kind=EXECUTOR_AGENT, executor_active=True, executor_allowed_actions=READ)
+    assert _codes(person) == set() and _codes(agent) == set()
+
+
+def test_r07_a_mandate_that_is_not_live_is_not_judged_on_its_executor() -> None:
+    f = mandate(status="REVOKED", executor_ref="a", executor_kind=EXECUTOR_AGENT, executor_active=False, executor_allowed_actions=READ)
+    assert _codes(f) == set()
+
+
+def test_r08_a_mandate_wider_than_the_agents_own_tools_is_flagged() -> None:
+    f = mandate(
+        assigned_actions=frozenset({"payment.release"}),
+        approved_actions=frozenset({"payment.release"}),
+        executor_ref="a",
+        executor_kind=EXECUTOR_AGENT,
+        executor_active=True,
+        executor_allowed_actions=frozenset({"mandate.metadata.read"}),
+    )
+    run = evaluate_record(f, NOW, WINDOW)
+    hit = [x for x in run.findings if x.finding_code == "AUTHORITY_BEYOND_EXECUTOR"]
+    assert len(hit) == 1 and hit[0].severity == "HIGH" and dict(hit[0].detail)["actions_beyond_agent"] == 1
+
+
+def test_r08_an_agent_whose_profile_is_unreadable_is_never_healthy() -> None:
+    f = mandate(executor_ref="a", executor_kind=EXECUTOR_AGENT, executor_active=True, executor_allowed_actions=None)
+    assert "AUTHORITY_BEYOND_EXECUTOR" in _codes(f)
+
+
+def test_r08_does_not_apply_to_a_person() -> None:
+    f = mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=True, executor_allowed_actions=None)
+    assert "AUTHORITY_BEYOND_EXECUTOR" not in _codes(f)
+
+
+def test_r08_an_unrestricted_profile_covers_any_action() -> None:
+    f = mandate(executor_ref="a", executor_kind=EXECUTOR_AGENT, executor_active=True, executor_allowed_actions=frozenset({"*"}))
+    assert _codes(f) == set()
+
+
+def test_r09_the_reviewer_holding_the_mandate_it_reviews_is_flagged() -> None:
+    f = mandate(executor_ref="reviewer-1", executor_kind=EXECUTOR_AGENT, executor_active=True, executor_allowed_actions=READ)
+    assert "SELF_REVIEW" in _codes(f, reviewer="reviewer-1")
+    assert "SELF_REVIEW" not in _codes(f, reviewer="someone-else")
+    assert "SELF_REVIEW" not in _codes(f)
+
+
+def test_the_reviewer_is_part_of_the_result_digest() -> None:
+    f = mandate(executor_ref="x", executor_kind=EXECUTOR_PERSON, executor_active=True)
+    a = evaluate_run([f], NOW, WINDOW, reviewer_ref="r1").result_digest
+    b = evaluate_run([f], NOW, WINDOW, reviewer_ref="r2").result_digest
+    assert a != b and a == evaluate_run([f], NOW, WINDOW, reviewer_ref="r1").result_digest
+
+
+def test_the_executor_facts_change_the_facts_digest() -> None:
+    plain = facts_digest([mandate()])
+    held = facts_digest([mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=True)])
+    assert plain != held

@@ -1,6 +1,6 @@
 """The deterministic rule engine of the Delegated Authority & Access Readiness agent, DAARA (ZID-AG-WF-001 section 09; CR-091).
 
-Rules R-01 to R-06 are pure functions of the metadata they are given, a versioned rule set and a trusted clock reading the caller
+Rules R-01 to R-09 are pure functions of the metadata they are given, a versioned rule set and a trusted clock reading the caller
 passes in. No clock, no I/O, no model: the same version and the same input always give the same findings and the same digest (AT-13).
 Anything the engine cannot trust (bad metadata, an unsupported adapter, a clock it cannot read) is UNKNOWN and blocked, never a pass
 (R-06, AT-14). A finding is a recommendation for a person; nothing here can change a right.
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-RULE_SET_VERSION = "daara-rules/1"
+RULE_SET_VERSION = "daara-rules/2"
 POLICY_VERSION = "daara-policy/1"
 PURPOSE = "access_posture_review"
 RESOURCE_KINDS = frozenset({"mandates"})
@@ -38,6 +38,9 @@ class Rule(StrEnum):
     R04 = "R-04"
     R05 = "R-05"
     R06 = "R-06"
+    R07 = "R-07"
+    R08 = "R-08"
+    R09 = "R-09"
 
 
 class Outcome(StrEnum):
@@ -54,7 +57,14 @@ FINDINGS: dict[Rule, tuple[str, str]] = {
     Rule.R04: ("SCOPE_VARIANCE", "MEDIUM"),
     Rule.R05: ("EVIDENCE_GAP", "MEDIUM"),
     Rule.R06: ("UNKNOWN_STATE", "INFO"),
+    # daara-rules/2: who the mandate is held by (closes the executor gaps of rules/1)
+    Rule.R07: ("EXECUTOR_NOT_ACTIVE", "HIGH"),
+    Rule.R08: ("AUTHORITY_BEYOND_EXECUTOR", "HIGH"),
+    Rule.R09: ("SELF_REVIEW", "MEDIUM"),
 }
+EXECUTOR_AGENT = "AGENT"
+EXECUTOR_PERSON = "PERSON"
+SYNTHETIC_REVIEWER = "synthetic-reviewer"  # the dry run reviews as this id, so rule R-09 can be shown without a live agent
 CONFIDENCE = "DETERMINISTIC"
 
 
@@ -75,6 +85,11 @@ class MandateFacts:
     sponsor_required: bool = False
     sponsor_ref: str | None = None
     sponsor_active: bool | None = None  # None: the registry could not say
+    # daara-rules/2. executor_kind None means the executor was not read, and the executor rules then say nothing (a record from an older adapter).
+    executor_ref: str | None = None
+    executor_kind: str | None = None  # "AGENT" or "PERSON"
+    executor_active: bool | None = None  # an agent that is ACTIVE; a person who holds at least one active role. None: could not say
+    executor_allowed_actions: frozenset[str] | None = None  # an agent's own profile: the actions its tools carry. None: could not say
     adapter: str = "mandate-metadata/1"
 
 
@@ -200,7 +215,10 @@ def _unknown(f: MandateFacts, reasons: tuple[str, ...]) -> RecordResult:
 
 
 def evaluate_record(
-    f: MandateFacts, trusted_now: datetime, warning_window: timedelta
+    f: MandateFacts,
+    trusted_now: datetime,
+    warning_window: timedelta,
+    reviewer_ref: str | None = None,
 ) -> RecordResult:
     """R-01 to R-05 for one record, or UNKNOWN (R-06) when it cannot be judged. Findings come out in rule order."""
     reasons = unknown_reasons(f)
@@ -230,6 +248,25 @@ def evaluate_record(
             found.append(_finding(Rule.R05, f, [("reason", "GRANT_UNVERIFIABLE")]))
         elif not f.evidence_ref:
             found.append(_finding(Rule.R05, f, [("reason", "EVIDENCE_REFERENCE_MISSING")]))
+        if f.executor_kind is not None:
+            if f.executor_active is not True:  # R-07: nothing living stands behind the authority (never healthy when unreadable)
+                found.append(_finding(Rule.R07, f, [("executor", f.executor_kind)]))
+            if (  # R-08: an agent holds authority its own profile could not exercise, so the mandate is wider than the agent
+                f.executor_kind == EXECUTOR_AGENT
+                and f.assigned_actions is not None
+                and (
+                    f.executor_allowed_actions is None
+                    or _outside(f.assigned_actions, f.executor_allowed_actions)
+                )
+            ):
+                beyond = (
+                    -1
+                    if f.executor_allowed_actions is None
+                    else _outside(f.assigned_actions, f.executor_allowed_actions)
+                )
+                found.append(_finding(Rule.R08, f, [("actions_beyond_agent", beyond)]))
+            if reviewer_ref and f.executor_ref == reviewer_ref:  # R-09: the reviewer is judging authority it holds itself
+                found.append(_finding(Rule.R09, f))
     return RecordResult(
         f"mandate:{f.mandate_id}", Outcome.FINDINGS if found else Outcome.CLEAN, tuple(found)
     )
@@ -241,6 +278,7 @@ def evaluate_run(
     warning_window: timedelta = timedelta(days=DEFAULT_WARNING_WINDOW_DAYS),
     *,
     rule_set_version: str = RULE_SET_VERSION,
+    reviewer_ref: str | None = None,
 ) -> RunResult:
     """Apply the rule set to every record. A version this engine does not hold, or a clock it cannot read, blocks the whole run."""
     blocked: list[str] = []
@@ -254,10 +292,13 @@ def evaluate_run(
     if blocked:
         results = tuple(_unknown(r, tuple(blocked)) for r in ordered)
     else:
-        results = tuple(evaluate_record(r, trusted_now, warning_window) for r in ordered)
+        results = tuple(
+            evaluate_record(r, trusted_now, warning_window, reviewer_ref) for r in ordered
+        )
     body = {
         "rule_set_version": rule_set_version,
         "blocked": blocked,
+        "reviewer": reviewer_ref,
         "records": [r.as_dict() for r in results],
     }
     return RunResult(rule_set_version, results, digest(body), tuple(blocked))
@@ -281,6 +322,14 @@ def facts_digest(records: Iterable[MandateFacts]) -> str:
                 "grant": r.grant_ref,
                 "evidence": r.evidence_ref,
                 "sponsor": [r.sponsor_required, r.sponsor_ref, r.sponsor_active],
+                "executor": [
+                    r.executor_ref,
+                    r.executor_kind,
+                    r.executor_active,
+                    sorted(r.executor_allowed_actions)
+                    if r.executor_allowed_actions is not None
+                    else None,
+                ],
                 "adapter": r.adapter,
             }
         )
@@ -331,6 +380,37 @@ def synthetic_fixture(name: str, now: datetime) -> list[MandateFacts]:
         ),
         mandate("synthetic-wide", now + 90 * day, assigned_actions=frozenset({"read", "write"})),
         mandate("synthetic-healthy", now + 90 * day),
+        mandate(
+            "synthetic-idle-agent",
+            now + 90 * day,
+            executor_ref="synthetic-agent-a",
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=False,
+            executor_allowed_actions=read,
+        ),
+        mandate(
+            "synthetic-wider-than-agent",
+            now + 90 * day,
+            executor_ref="synthetic-agent-b",
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=True,
+            executor_allowed_actions=none,
+        ),
+        mandate(
+            "synthetic-self-review",
+            now + 90 * day,
+            executor_ref=SYNTHETIC_REVIEWER,
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=True,
+            executor_allowed_actions=read,
+        ),
+        mandate(
+            "synthetic-gone-person",
+            now + 90 * day,
+            executor_ref="synthetic-person",
+            executor_kind=EXECUTOR_PERSON,
+            executor_active=False,
+        ),
         mandate("synthetic-no-evidence", now + 90 * day, evidence_ref=None),
         MandateFacts("synthetic-unreadable", "ACTIVE", None, read, none, grant_found=False),
     ]

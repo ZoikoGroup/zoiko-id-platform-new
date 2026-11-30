@@ -15,10 +15,16 @@ from typing import Protocol
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.access_readiness.domain.policy import READ_AGENT, READ_MANDATE
-from zid_platform.modules.access_readiness.domain.rules import LIVE_STATUSES, MandateFacts
+from zid_platform.modules.access_readiness.domain.rules import (
+    EXECUTOR_AGENT,
+    EXECUTOR_PERSON,
+    LIVE_STATUSES,
+    MandateFacts,
+)
 from zid_platform.modules.authority.ports import grant_review_facts
 from zid_platform.modules.machine.ports import agent_identity_status
 from zid_platform.modules.mandate.ports import mandate_metadata_page
+from zid_platform.modules.tenant.ports import live_roles
 
 # (tool, resource) -> None, or raises ReadinessError after recording the denial
 Authorize = Callable[[str, str], Awaitable[None]]
@@ -57,6 +63,7 @@ class LiveMetadataAdapter:
             conn, home_cell=cell_uuid, statuses=sorted(LIVE_STATUSES), limit=limit
         )
         sponsors: dict[str, tuple[bool, str | None, bool | None]] = {}
+        executors: dict[str, tuple[str | None, bool | None, frozenset[str] | None]] = {}
         out: list[MandateFacts] = []
         for m in page:
             if m.executor_principal_id not in sponsors:
@@ -65,6 +72,11 @@ class LiveMetadataAdapter:
                     conn, m.executor_principal_id, now
                 )
             required, sponsor_ref, sponsor_active = sponsors[m.executor_principal_id]
+            if m.executor_principal_id not in executors:
+                executors[m.executor_principal_id] = await _executor(
+                    conn, m.executor_principal_id, now
+                )
+            kind, executor_active, executor_actions = executors[m.executor_principal_id]
             grant = await grant_review_facts(conn, m.authority_grant_id)
             out.append(
                 MandateFacts(
@@ -81,9 +93,32 @@ class LiveMetadataAdapter:
                     sponsor_required=required,
                     sponsor_ref=sponsor_ref,
                     sponsor_active=sponsor_active,
+                    executor_ref=m.executor_principal_id,
+                    executor_kind=kind,
+                    executor_active=executor_active,
+                    executor_allowed_actions=executor_actions,
                 )
             )
         return out
+
+
+async def _executor(
+    conn: AsyncConnection, executor_id: str, now: datetime
+) -> tuple[str | None, bool | None, frozenset[str] | None]:
+    """(kind, whether it is live, what an agent could ever do). An agent is live only while ACTIVE and unexpired; a person only while holding an active role
+    in the company. Anything unreadable is None: the rules treat that as not live, never as healthy."""
+    try:
+        agent = await agent_identity_status(conn, executor_id, now=now)
+    except Exception:  # noqa: BLE001 - an unreadable registry is an unknown, never a healthy executor
+        return EXECUTOR_AGENT, None, None
+    if agent is not None:
+        live = agent.status == "ACTIVE" and (agent.expires_at is None or agent.expires_at > now)
+        return EXECUTOR_AGENT, live, agent.allowed_actions
+    try:
+        roles = await live_roles(conn, executor_id)
+    except Exception:  # noqa: BLE001
+        return EXECUTOR_PERSON, None, None
+    return EXECUTOR_PERSON, any(r.status.value == "ACTIVE" for r in roles), None
 
 
 async def _sponsor(

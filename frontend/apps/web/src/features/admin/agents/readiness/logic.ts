@@ -189,6 +189,9 @@ export const RULE_TEXT: Record<string, string> = {
   "R-04": "Scope mismatch",
   "R-05": "Evidence gap",
   "R-06": "Unknown state",
+  "R-07": "Holder not active",
+  "R-08": "Wider than the agent",
+  "R-09": "Reviewer holds it",
 };
 
 export type StepState = "done" | "pending" | "stopped" | "unverified";

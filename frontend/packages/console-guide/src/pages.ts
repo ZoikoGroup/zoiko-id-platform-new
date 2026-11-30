@@ -45,7 +45,6 @@ export const PAGES: readonly GuidePage[] = [
   { id: "operator-access", label: "Operator access", href: "/admin/operator-access", group: "Administration", keywords: "operator access staff support lockbox" },
   { id: "residency", label: "Residency", href: "/admin/residency", group: "Administration", keywords: "residency data region location" },
   { id: "agents", label: "Agents & tools", href: "/admin/agents", group: "Administration", keywords: "agents tools machine automation" },
-  { id: "workloads", label: "Workload identity", href: "/admin/workloads", group: "Administration", keywords: "workload identity services spiffe" },
   { id: "checks", label: "Verification checks", href: "/admin/checks", group: "Administration", keywords: "verification checks address contact device proof evidence" },
   { id: "idv-home", label: "Dashboard", href: "/verify-api", group: "Identity verification", keywords: "identity verification dashboard verify api applications home overview" },
   { id: "command-center", label: "Command Center", href: "/verify-api/command-center", group: "Identity verification", keywords: "command center verify api cases spend decisions overview status" },

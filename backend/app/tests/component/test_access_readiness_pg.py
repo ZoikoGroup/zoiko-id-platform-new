@@ -191,7 +191,7 @@ def test_setup_authorization_sponsor_blueprint_tools_region_and_digest(
             and d["passed"]
             and d["setup_status"] == "SANDBOX_READY"
         )
-        assert set(d["rules_covered"]) == {"R-01", "R-02", "R-03", "R-04", "R-05", "R-06"}
+        assert set(d["rules_covered"]) == {f"R-0{n}" for n in range(1, 10)}
         assert all(f["target_ref"].startswith("mandate:synthetic-") for f in d["findings"])
         assert [
             count(w, t)
@@ -990,3 +990,46 @@ def test_an_emergency_stop_of_agent_governance_stops_the_readiness_agent_too(
             count(w, "access_review_proposal") == before
         )  # nothing was read and nothing was proposed
         assert out["summary"].get("records_read", 0) == 0
+
+
+# ---------------------------------------------------------------- daara-rules/2 over real records: who holds the mandate
+
+
+def test_a_run_judges_who_holds_the_mandate_agent_person_and_the_reviewer_itself(
+    rt_url: str, owner_url: str
+) -> None:
+    w = approved_world(rt_url, owner_url)
+    ok = ("invoice.approve",)
+    later = datetime.now(UTC) + timedelta(days=90)
+    draft_agent = uid()
+
+    async def seed(c: Any) -> None:
+        # held by the reviewing agent itself (R-09), and wider than its own tools (R-08)
+        await w.mandate(c, "by-reviewer", w.daara, w.grants["ok"], ok, later)
+        # held by a person with no role in the company (R-07)
+        await w.mandate(c, "by-stranger", w.nobody, w.grants["ok"], ok, later)
+        # held by an agent that was never switched on (R-07)
+        await w.add_agent(c, draft_agent, w.sponsor, blueprint="other-bot", tools={"invoice-approve"})
+        await w.mandate(c, "by-draft", draft_agent, w.grants["ok"], ok, later)
+
+    w.db(seed)
+    run = execute(w, make_run(w, "idem-executors")["run_id"])
+    assert run["summary"]["records_read"] == 10, run["summary"]
+    rows = w.owner(
+        "SELECT target_ref, finding_code FROM agent.access_review_proposal WHERE tenant_id = :t AND run_id = :r",
+        r=uuid.UUID(run["run_id"]),
+    )
+    found: dict[str, set[str]] = {}
+    for target, code in rows:
+        found.setdefault(target, set()).add(code)
+
+    def codes(key: str) -> set[str]:
+        return found.get(f"mandate:{w.mandates[key]}", set())
+
+    assert {"SELF_REVIEW", "AUTHORITY_BEYOND_EXECUTOR"} <= codes("by-reviewer")
+    assert codes("by-stranger") == {"EXECUTOR_NOT_ACTIVE"}
+    assert codes("by-draft") == {"EXECUTOR_NOT_ACTIVE"}
+    # the seven mandates the fixture was built with: held by active agents whose tools carry the action, so none of the new rules fire
+    new = {"EXECUTOR_NOT_ACTIVE", "AUTHORITY_BEYOND_EXECUTOR", "SELF_REVIEW"}
+    for key in ("expired", "expiring", "orphan", "wide", "noevidence", "nogrant", "clean"):
+        assert not (codes(key) & new), (key, codes(key))

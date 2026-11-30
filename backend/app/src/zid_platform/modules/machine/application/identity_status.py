@@ -40,6 +40,8 @@ class AgentIdentityStatus:
     # What the attestation rests on: WORKLOAD (an attestor verified the running image), API_CLIENT (a bound client's key, capped at level 1; CR-142),
     # or NONE. A reviewer must be able to tell a verified image from a key.
     proof_kind: str = "NONE"
+    # The canonical actions the agent's own tools carry: what the agent could ever do, whatever a mandate says (daara-rules/2, rule R-08).
+    allowed_actions: frozenset[str] = frozenset()
 
 
 async def attestation_level(
@@ -97,6 +99,18 @@ async def agent_identity_status(
             )
         ).scalar_one()
     )
+    actions = frozenset(
+        str(r[0])
+        for r in (
+            await conn.execute(
+                text(
+                    "SELECT DISTINCT canonical_action FROM agent.tool_capability "
+                    "WHERE tool_id = ANY(:tools) AND status = 'ACTIVE'"
+                ),
+                {"tools": sorted(agent.allowed_tools)},
+            )
+        ).all()
+    )
     return AgentIdentityStatus(
         agent_principal_id=agent_id,
         status=str(agent.status.value),
@@ -113,4 +127,5 @@ async def agent_identity_status(
         attestation_id=attestation_id,
         security_revision=agent.security_revision,
         proof_kind=proof_kind,
+        allowed_actions=actions,
     )
