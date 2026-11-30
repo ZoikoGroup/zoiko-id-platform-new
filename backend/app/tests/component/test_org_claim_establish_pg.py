@@ -146,6 +146,74 @@ def test_a_verified_claim_creates_the_organization_names_the_workspace_and_activ
     asyncio.run(run())
 
 
+class LeiOnlySource:
+    """GLEIF as the only source: it answers for an LEI and knows nothing of a national registration number."""
+
+    adapter_id, kind = "gleif", SourceKind.LEI_REFERENCE
+    capabilities = Capabilities(frozenset({"*"}))
+
+    def __init__(self, lei: str) -> None:
+        self.lei, self.asked = lei, []
+
+    async def get(self, identifier: str, country: str, now: datetime) -> CompanyFacts | None:
+        self.asked.append(identifier)
+        if identifier != self.lei:
+            return None  # exactly what GLEIF answers for a national number: no such LEI record
+        return CompanyFacts(
+            self.adapter_id, self.kind, "GB", "gleif", identifier, "Acme Widgets Limited", None, "ACTIVE/ISSUED", True,
+            "1 High St, London", f"https://x/{identifier}", now, "g" * 64,
+        )  # fmt: skip
+
+
+def test_a_claim_verified_through_gleif_alone_is_established_by_the_lei_it_found(
+    rt_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The company check found the LEI and kept it in its evidence. Creating the organization must ask GLEIF for that LEI, not for the national number
+    the applicant typed (which GLEIF does not know), and no other source is needed or consulted."""
+    lei = "2138002P5RNKC5W2JZ46"
+
+    async def run() -> None:
+        tenant, owner = await sign_up(rt_url)
+        verified(monkeypatch, owner)
+
+        async def history(conn: Any, tenant_id: str, case_id: str) -> list[Any]:
+            return [SimpleNamespace(body={"lei": lei})]
+
+        monkeypatch.setattr(org_ports, "kyb_history", history)
+        source = LeiOnlySource(lei)
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            result = await org.establish_from_verified_claim(
+                c, tenant, uid(), adapters={"gleif": source}, catalog=catalog(), now=NOW
+            )
+            assert result.root is not None and result.root.legal_name == "Acme Widgets Limited"
+        assert source.asked == [lei]
+
+    asyncio.run(run())
+
+
+def test_a_gleif_only_claim_with_no_recorded_lei_is_not_established(
+    rt_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def run() -> None:
+        tenant, owner = await sign_up(rt_url)
+        verified(monkeypatch, owner)
+
+        async def history(conn: Any, tenant_id: str, case_id: str) -> list[Any]:
+            return [SimpleNamespace(body={})]
+
+        monkeypatch.setattr(org_ports, "kyb_history", history)
+        source = LeiOnlySource("2138002P5RNKC5W2JZ46")
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            with pytest.raises(OnboardingError) as e:
+                await org.establish_from_verified_claim(
+                    c, tenant, uid(), adapters={"gleif": source}, catalog=catalog(), now=NOW
+                )
+            assert e.value.code == "SOURCE_UNAVAILABLE"
+        assert source.asked == []  # nothing to look up, so nothing is guessed
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("case", ["not_verified", "source_down", "dissolved", "someone_else"])
 def test_nothing_is_established_unless_every_check_is_complete_and_the_source_answers(
     rt_url: str, monkeypatch: pytest.MonkeyPatch, case: str

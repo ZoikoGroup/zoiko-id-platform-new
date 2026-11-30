@@ -24,9 +24,6 @@ policy:
   name_threshold: 0.85
 
 adapters:
-  companies-house:
-    kind: OFFICIAL_REGISTER
-    status: ENABLED
   sirene:
     kind: OFFICIAL_REGISTER             # French Annuaire des Entreprises (INSEE Sirene and RNE): open, keyless
     status: ENABLED

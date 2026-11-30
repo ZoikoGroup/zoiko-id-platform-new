@@ -105,7 +105,6 @@ from zid_platform.modules.organization.domain.proof import (
 )
 from zid_platform.modules.organization.domain.registry import RegistryError, check_identifier
 from zid_platform.modules.organization.infrastructure.kyb_adapters import (
-    CompaniesHouseKyb,
     CreditsafeKyb,
     GleifKyb,
     KybAdapter,
@@ -128,7 +127,6 @@ from zid_platform.modules.organization.infrastructure.proof_scan import (
     from_address as proof_scanner_from_address,
 )
 from zid_platform.modules.organization.infrastructure.registry_adapters import (
-    CompaniesHouse,
     Gleif,
     RegistryAdapter,
     adapter_for,
@@ -136,8 +134,6 @@ from zid_platform.modules.organization.infrastructure.registry_adapters import (
 from zid_platform.modules.organization.infrastructure.root_store import organization_exists
 
 __all__ = [
-    "CompaniesHouse",
-    "CompaniesHouseKyb",
     "CreditsafeKyb",
     "EstablishedRoot",
     "Gleif",

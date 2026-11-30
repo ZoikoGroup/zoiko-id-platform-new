@@ -370,7 +370,7 @@ def create_app(
         if settings.environment in ("local", "test")
         else None
     )
-    app.state.registry_transport = None  # Companies House / GLEIF (simulated in tests)
+    app.state.registry_transport = None  # GLEIF (simulated in tests)
     app.state.kyb_transport = None  # company-verification sources (real network; tests inject)
     app.state.kyb_adapters = None  # tests supply their own sources
     from .crypto_runtime import company_evidence_signer

@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
+from register_double import CompaniesHouseKyb
 from zid_platform.modules.organization.application import kyb as service
 from zid_platform.modules.organization.domain.kyb import (
     Applicant,
@@ -36,7 +37,6 @@ from zid_platform.modules.organization.domain.kyb import (
     reconcile,
 )
 from zid_platform.modules.organization.infrastructure.kyb_adapters import (
-    CompaniesHouseKyb,
     CreditsafeKyb,
     GleifKyb,
     SireneKyb,

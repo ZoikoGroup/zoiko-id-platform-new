@@ -74,7 +74,9 @@ def _rate_limit(
 
 class RegistrationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    namespace: str = Field(pattern=r"^(GB-COH)$")  # the registers the cell can verify against
+    namespace: str = Field(
+        pattern=r"^(GB-COH)$"
+    )  # the company-number shape a declaration may name (an identifier only; nothing is looked up from it)
     identifier: str = Field(min_length=6, max_length=20)
     lei: str | None = Field(default=None, min_length=20, max_length=20)
 
@@ -130,7 +132,7 @@ async def options(request: Request) -> dict[str, Any]:
     here, notice = _signup_open(request)
     return {
         "notice_version": notice,
-        "registers": [{"namespace": "GB-COH", "name": "Companies House", "country": "GB"}],
+        "registers": [{"namespace": "GB-COH", "name": "UK company number", "country": "GB"}],
         "locations": _locations(request, here),
         "development_verification": bool(
             getattr(request.app.state, "tenant_signup_dev_verify", False)
@@ -144,13 +146,12 @@ async def registry_lookup(namespace: str, identifier: str, request: Request) -> 
     publishes, never its officers (personal data). Rate limited; nothing is stored."""
     _signup_open(request)
     _rate_limit(request, _lookups, LOOKUPS_PER_WINDOW)
-    if namespace != "GB-COH":
+    if namespace != "LEI":
         raise ZidError(
-            "ORGANIZATION_SOURCE_UNSUPPORTED", "Only Companies House is supported.", http_status=422
+            "ORGANIZATION_SOURCE_UNSUPPORTED",
+            "Only an LEI is looked up before sign-up (GLEIF); the company check reads GLEIF after you register.",
+            http_status=422,
         )
-    await enforce_regulated(  # EDR-001 and ZID-RCG-003
-        request, namespace_country(namespace), Capability.BUSINESS_VERIFICATION
-    )
     from zid_platform.modules.onboarding.api.onboarding import registry_adapter
 
     adapter = registry_adapter(request, namespace)
@@ -164,6 +165,9 @@ async def registry_lookup(namespace: str, identifier: str, request: Request) -> 
             http_status=status,
             retryable=status == 503,
         ) from e
+    await enforce_regulated(  # EDR-001 and ZID-RCG-003: an LEI names no country up front, so the entity's own jurisdiction is checked before anything is returned
+        request, entity.jurisdiction, Capability.BUSINESS_VERIFICATION
+    )
     return {
         "namespace": entity.namespace,
         "identifier": entity.identifier,
