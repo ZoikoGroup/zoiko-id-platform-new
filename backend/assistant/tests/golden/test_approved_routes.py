@@ -198,6 +198,7 @@ async def test_general_wording_cannot_relax_the_safety_rules(
         ("What is an access token?", "PUB-005", "access token"),
         ("What is identity proofing?", "PUB-001", "identity proofing"),
         ("How does account recovery work in general?", "PUB-004", "account recovery"),
+        ("What happens if a user changes their email address?", "PUB-005", "email address"),
     ],
 )
 async def test_concept_questions_are_answered_from_generic_sources(

@@ -51,6 +51,7 @@ sources:
       - {span_id: s2, text: "OpenID Connect adds an identity layer on top of OAuth 2.0 so an application can learn who authenticated and how."}
       - {span_id: s3, text: "SAML is an XML-based standard commonly used for enterprise federation and single sign-on between an identity provider and a service provider."}
       - {span_id: s4, text: "An access token is a credential issued under OAuth 2.0 that an application presents to call a protected resource. It is usually short-lived and limited to the scopes that were granted."}
+      - {span_id: s5, text: "When a user changes their email address, applications that identify people by email can lose track of the account. In OpenID Connect the subject identifier is the stable way to recognise a user, so an email address should be treated as a changeable attribute, and a new address should be verified again before it is trusted."}
   - source_id: PUB-006
     title: "Consent-based sharing"
     canonical_url: "https://zoikoid.com/privacy-notice"
