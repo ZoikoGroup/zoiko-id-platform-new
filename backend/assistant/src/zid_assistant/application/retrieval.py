@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from zid_assistant.domain.eligibility import Context, Snapshot, source_eligible
 
 _WORD = re.compile(r"[a-z0-9][a-z0-9+-]*")
+# A trailing "(Website, Pricing overview)" is provenance, not content. It must not be searchable, or a one-word query such as
+# "website" would match an unrelated pricing span.
+_PROVENANCE = re.compile(r"\s*\((?:Website|Docs?|Documentation)\s*,[^()]*\)\s*$", re.IGNORECASE)
 _STOP = frozenset(
     [
         "a",
@@ -101,7 +104,7 @@ class SpanIndex:
         df: Counter[str] = Counter()
         for src in snapshot.sources.values():
             for span in src.spans:
-                toks = _toks(span.text + " " + src.title)
+                toks = _toks(_PROVENANCE.sub("", span.text) + " " + src.title)
                 c = Counter(toks)
                 self._docs.append((src.source_id, span.span_id, span.text, c, len(toks)))
                 df.update(c.keys())
