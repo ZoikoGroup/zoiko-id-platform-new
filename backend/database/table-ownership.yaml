@@ -1034,6 +1034,21 @@ tables:
     module: verify_api
     tenant_scoped: false
     source: "ZID-EXT-IDV-001 section 12, WF-15, decision D12 (CR-161): operator-set, effective-dated price of a Verify API usage fact"
+  verify.people_settlement:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "Identity-verification pricing (30 Nov 2026): one row per company and month recording the checks counted, the signed price, the amount charged beyond the minimum paid up front, and how the charge ended"
+  verify.people_subscription:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "Identity-verification pricing (30 Nov 2026): a company's chosen plan tier and the price it was chosen at, switched on only by a confirmed Stripe payment of the monthly minimum"
+  verify.people_tier_price:
+    role: cell
+    module: verify_api
+    tenant_scoped: false
+    source: "Identity-verification pricing (30 Nov 2026): the operator-set price per completed check and monthly minimum of each plan tier; append-only, newest row in force"
   verify.api_webhook_confirmation:
     role: cell
     module: verify_api

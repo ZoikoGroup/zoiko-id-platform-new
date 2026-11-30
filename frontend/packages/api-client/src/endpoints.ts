@@ -462,6 +462,12 @@ export function createCellApi(t: Transport) {
       /** One photograph, after the person says why. The reason is recorded before the image is returned. */
       openMedia: (id: string, mediaId: string, reason: string) => post<M.VerifyApiMediaOpened>(`/v1/verify-api/sessions/${seg(id)}/media/${seg(mediaId)}:open`, { reason }),
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
+      /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
+      plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
+      /** Hold a plan for payment and get Stripe's page for its monthly minimum. Nothing is charged and no plan changes here. */
+      buyPlan: (tier: string, body: M.VerifyPlanPurchaseIn) => post<M.VerifyPlanPurchased>(`/v1/verify-api/plan/${seg(tier)}:purchase`, body),
+      /** Ask the cell to check the payment with Stripe once; the plan switches on only if Stripe confirms exactly the minimum. */
+      confirmPlan: (body: { subscription_id?: string; session_id?: string }) => post<M.VerifyPlanConfirmed>("/v1/verify-api/plan:confirm", body),
       goLive: () => get<M.VerifyApiGoLive>("/v1/verify-api/go-live"),
       askToGoLive: (body: M.VerifyApiGoLiveIn) => post<M.VerifyApiGoLiveRequest>("/v1/verify-api/go-live-requests", body),
       withdrawGoLive: (id: string) => post<M.VerifyApiGoLiveRequest>(`/v1/verify-api/go-live-requests/${seg(id)}:withdraw`),
@@ -1429,6 +1435,12 @@ export function createOperatorApi(t: Transport) {
       verifyPricePropose: (body: M.VerifyApiPriceIn) => post<M.VerifyApiPrice>("/operator/verify-api/prices", body),
       verifyPriceApprove: (id: string, note?: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:approve`, { note: note?.trim() || null }),
       verifyPriceReject: (id: string, note: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:reject`, { note: note.trim() }),
+      /** The identity-verification price of each plan tier: read what is in force, and set a tier's price (a new row; the old one is kept). */
+      verifyTiers: () => get<M.VerifyTierList>("/operator/verify-api/people-tiers"),
+      verifyTierSet: (tier: string, body: M.VerifyTierIn) => t.request<M.VerifyTierPrice>("PUT", `/operator/verify-api/people-tiers/${seg(tier)}`, { body }),
+      /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
+      verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
+      verifySettlementRun: (month: string) => post<M.VerifySettlementRun>(`/operator/verify-api/settlements/${seg(month)}:run`, {}),
       /** Regulatory holds on review cases (CR-167): the operator plane places one, and a DIFFERENT operator releases it. */
       reviewCasesOpen: () => get<M.Items<M.ReviewCase & { tenant_id: string }>>("/operator/verify-api/review-cases"),
       reviewHold: (id: string, reasonCode: string) => post<{ case_id: string; on_hold: boolean }>(`/operator/verify-api/review-cases/${seg(id)}:hold`, { reason_code: reasonCode.trim() }),

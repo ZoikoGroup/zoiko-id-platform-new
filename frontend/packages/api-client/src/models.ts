@@ -5247,6 +5247,21 @@ export type PreflightAnswer = { decision: "ALLOW" | "DENY" | "APPROVAL_REQUIRED"
 export type VerifyApiPrice = { price_id: string; meter: string; label: string; currency: string; unit_rate: string; effective_from: string; status: "PROPOSED" | "APPROVED" | "REJECTED"; proposed_by: string; decided_by: string | null; note: string | null; created_at: Iso; decided_at: Iso | null };
 export type VerifyApiPriceList = { items: VerifyApiPrice[]; meters: { id: string; label: string }[]; currencies: string[] };
 export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: string; effective_from: string };
+/** A company's identity-verification plan (30 Nov 2026): chosen at a price, paid up front on Stripe, switched on only by the confirmed payment. */
+export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
+export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
+export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: string; expected_currency: string; legal_name?: string; country?: string };
+export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
+export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };
+/** The identity-verification price of a plan tier (30 Nov 2026): per completed check, with a monthly minimum. A change adds a new price and keeps the old one. */
+export type VerifyTierPrice = { price_id: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
+export type VerifyTierList = { tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
+export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; note?: string };
+/** One company's settlement of one month of identity-verification checks above the minimum it paid up front. */
+export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
+export type VerifySettlementMonth = { month: string; items: VerifySettlement[] };
+export type VerifySettlementRun = { month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
 export type VerifyApiCaseIn = { kind: "DISPUTE" | "APPEAL" | "ERASURE"; reason: string; session_id?: string; customer_reference?: string };
 
 // ---- WF08 evidence services (CR-170): authority history, status lists, disclosure-tier exports, signed what-if

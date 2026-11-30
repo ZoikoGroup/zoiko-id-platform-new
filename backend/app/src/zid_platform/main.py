@@ -698,6 +698,7 @@ def create_app(
         from .modules.verify_api.api.go_live import router as verify_api_go_live_router
         from .modules.verify_api.api.logos import router as verify_api_logos_router
         from .modules.verify_api.api.operator_admin import router as verify_api_admin_router
+        from .modules.verify_api.api.people_plan import router as verify_api_people_plan_router
         from .modules.verify_api.api.results import router as verify_api_results_router
         from .modules.verify_api.api.review import router as verify_api_review_router
         from .modules.verify_api.api.sessions import router as verify_api_sessions_router
@@ -832,6 +833,7 @@ def create_app(
             verify_api_console_router,
             verify_api_go_live_router,
             verify_api_usage_router,
+            verify_api_people_plan_router,
             verify_api_results_router,
             verify_api_cases_router,
             verify_api_review_router,

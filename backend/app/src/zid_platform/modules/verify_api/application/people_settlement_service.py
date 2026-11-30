@@ -1,0 +1,144 @@
+"""The monthly settlement of identity-verification checks above the minimum (30 Nov 2026).
+
+A company pays its plan's monthly minimum up front. When a month has ended, an operator runs the settlement and each company with a plan is charged what its month came to beyond what it
+already paid:
+
+    month's charge = the greater of (completed production checks x the plan's price per check) and the plan's monthly minimum
+    already paid   = the minimum, for the month the plan was bought in (it was paid up front); nothing for later months
+    due now        = the month's charge less what was already paid
+
+The price and minimum are the ones the company signed (stored on its plan), never today's. A month is settled once per company: a settled month is skipped, a failed charge is tried again
+on the next run, and the charge carries a key so a retry after a timeout can never charge twice. A company with no saved payment method is a failed settlement with a reason, not an error.
+Only completed PRODUCTION checks with a final result count; a sandbox test is never usage.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncConnection
+from zid_db import in_tenant
+
+from zid_platform.modules.commercial.ports import invoicing
+from zid_platform.modules.verify_api.application import usage_service
+from zid_platform.modules.verify_api.application.people_tier_service import LABEL
+from zid_platform.modules.verify_api.domain.model import PartnerError
+from zid_platform.modules.verify_api.infrastructure import people_settlement_store as store
+
+_CENT = Decimal("0.01")
+
+
+def next_month(month: date) -> date:
+    return date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+
+
+def check_month(value: str, now: datetime | None = None) -> date:
+    """The first day of a month that has ended, or the reason it cannot be settled yet."""
+    month = usage_service.check_month(value)
+    n = now or datetime.now(UTC)
+    if next_month(month) > date(n.year, n.month, 1):
+        raise PartnerError("MONTH_NOT_OVER", "A month can be settled only after it has ended.")
+    return month
+
+
+def amounts(*, charge: Decimal, minimum: Decimal, checks: int, bought_in_month: bool) -> dict[str, Decimal]:
+    """The usage, what was already paid and what is due now. Money is Decimal, rounded once to the cent."""
+    usage = (charge * checks).quantize(_CENT, ROUND_HALF_EVEN)
+    month_charge = max(usage, minimum)
+    prepaid = minimum if bought_in_month else Decimal("0.00")
+    return {"usage": usage, "month_charge": month_charge, "prepaid": prepaid, "due": max(month_charge - prepaid, Decimal("0.00"))}
+
+
+def view(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "settlement_id": str(r["settlement_id"]),
+        "tenant_id": str(r["tenant_id"]),
+        "month": r["month"].isoformat()[:7],
+        "tier": r["tier"],
+        "name": LABEL.get(r["tier"], r["tier"]),
+        "currency": r["currency"],
+        "charge": format(r["charge"], "f"),
+        "minimum_monthly": format(r["minimum_monthly"], "f"),
+        "checks": r["checks"],
+        "usage_amount": format(r["usage_amount"], "f"),
+        "prepaid": format(r["prepaid"], "f"),
+        "amount_due": format(r["amount_due"], "f"),
+        "status": r["status"],
+        "failure_code": r["failure_code"],
+        "attempts": r["attempts"],
+        "settled_at": r["settled_at"].isoformat() if r["settled_at"] else None,
+    }
+
+
+async def settle_company(
+    conn: AsyncConnection,
+    plan: dict[str, Any],
+    month: date,
+    *,
+    payments: Any,
+    operator: str,
+    now: datetime,
+) -> dict[str, Any]:
+    """Settle one company's month inside its own tenant scope. Skips a month that is already settled; retries one that failed."""
+    tenant = str(plan["tenant_id"])
+    existing = await store.get(conn, tenant, month)
+    if existing is not None and existing["status"] in ("PAID", "NOTHING_DUE"):
+        return {**view(existing), "skipped": True}
+    checks = await usage_service.billable_checks(conn, month)
+    bought_in_month = plan["activated_at"].date().replace(day=1) == month
+    a = amounts(charge=plan["charge"], minimum=plan["minimum_monthly"], checks=checks, bought_in_month=bought_in_month)
+    row = existing or await store.insert(
+        conn, tenant_id=tenant, plan=plan, month=month, checks=checks, usage_amount=a["usage"], prepaid=a["prepaid"], amount_due=a["due"], created_by=operator
+    )
+    sid = str(row["settlement_id"])
+    attempts = int(row["attempts"])
+    if a["due"] == 0:
+        await store.record_result(conn, sid, status="NOTHING_DUE", payment_ref=None, failure_code=None, attempts=attempts, now=now)
+        return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
+    customer = await invoicing.payment_customer(conn, tenant)
+    if customer is None:
+        await store.record_result(conn, sid, status="FAILED", payment_ref=None, failure_code="NO_PAYMENT_CUSTOMER", attempts=attempts, now=now)
+        return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
+    result = await payments.capture(
+        invoice_id=f"verify-settlement-{sid}",
+        amount=a["due"],
+        currency=plan["currency"],
+        idempotency_key=f"verify-settle-{tenant}-{month.isoformat()}-a{attempts + 1}",
+        customer_ref=customer,
+    )
+    if result.status == "CAPTURED":
+        await store.record_result(conn, sid, status="PAID", payment_ref=result.provider_ref, failure_code=None, attempts=attempts + 1, now=now)
+    else:
+        await store.record_result(conn, sid, status="FAILED", payment_ref=None, failure_code=result.failure_code or "PAYMENT_FAILED", attempts=attempts + 1, now=now)
+    return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
+
+
+async def run_month(conn: AsyncConnection, month: date, *, payments: Any, operator: str, now: datetime | None = None) -> dict[str, Any]:
+    """Settle every company that had a plan in the month. The caller holds the operator scope; each company is then handled inside its own tenant scope."""
+    now = now or datetime.now(UTC)
+    plans = await store.plans_in_month(conn, month, next_month(month))
+    items: list[dict[str, Any]] = []
+    for plan in plans:
+        async with in_tenant(conn, str(plan["tenant_id"])):
+            items.append(await settle_company(conn, plan, month, payments=payments, operator=operator, now=now))
+    charged = [i for i in items if i["status"] == "PAID" and not i["skipped"]]
+    return {
+        "month": month.isoformat()[:7],
+        "companies": len(items),
+        "charged": len(charged),
+        "nothing_due": sum(1 for i in items if i["status"] == "NOTHING_DUE" and not i["skipped"]),
+        "failed": sum(1 for i in items if i["status"] == "FAILED"),
+        "already_settled": sum(1 for i in items if i["skipped"]),
+        "total_charged": format(sum((Decimal(i["amount_due"]) for i in charged), Decimal("0.00")), "f"),
+        "items": items,
+    }
+
+
+async def month_view(conn: AsyncConnection, month: date) -> dict[str, Any]:
+    return {"month": month.isoformat()[:7], "items": [view(r) for r in await store.for_month(conn, month)]}
+
+
+async def own(conn: AsyncConnection, tenant_id: str) -> list[dict[str, Any]]:
+    return [view(r) for r in await store.for_tenant(conn, tenant_id)]

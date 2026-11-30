@@ -7,6 +7,8 @@ from zid_platform.modules.verify_api.application import (
     cases_service,
     go_live_service,
     logo_service,
+    people_settlement_service,
+    people_tier_service,
     pricing_service,
     review_service,
 )
@@ -24,6 +26,8 @@ __all__ = [
     "go_live_service",
     "logo_service",
     "operator_scope",
+    "people_settlement_service",
+    "people_tier_service",
     "pricing_service",
     "review_service",
     "verify_api_caller",

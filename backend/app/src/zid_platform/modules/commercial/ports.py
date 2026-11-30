@@ -55,6 +55,7 @@ from zid_platform.modules.commercial.application.adapters import (
     StripeTax,
     TaxLine,
     TaxPort,
+    to_minor_units,
 )
 from zid_platform.modules.commercial.application.change_log import log_change, verify_change_log
 from zid_platform.modules.commercial.application.entitlement_resolver import (
@@ -357,6 +358,7 @@ __all__ = [
     "service_requests",
     "solution_store",
     "tenant_vendor_cost",
+    "to_minor_units",
     "usage_reservations",
     "vendors",
     "verify_chain",

@@ -97,6 +97,23 @@ async def meter_check_completed(
 # ------------------------------------------------------------------------------- the report
 
 
+async def billable_checks(conn: AsyncConnection, month_start: date) -> int:
+    """The completed production checks of the month: a production session started in it whose latest decision is final (verified or not verified). A sandbox test is never counted,
+    and a session still open, cancelled, expired, inconclusive or waiting for review is not a completed check. Counted in the caller's tenant scope."""
+    nxt = date(month_start.year + (month_start.month == 12), month_start.month % 12 + 1, 1)
+    n = (
+        await conn.execute(
+            text(
+                "SELECT count(*) FROM verify.api_session s "
+                "LEFT JOIN LATERAL (SELECT outcome FROM verify.api_decision WHERE session_id = s.session_id ORDER BY decision_version DESC LIMIT 1) d ON true "
+                "WHERE s.environment = 'PRODUCTION' AND s.created_at >= :a AND s.created_at < :b AND d.outcome = ANY(:final)"
+            ),
+            {"a": month_start, "b": nxt, "final": list(FINAL_OUTCOMES)},
+        )
+    ).scalar_one()
+    return int(n)
+
+
 async def report(conn: AsyncConnection, month_start: date) -> dict[str, Any]:
     """Per application and environment: sessions started in the month and where they stand now, by the session's latest decision. Counts only."""
     nxt = date(month_start.year + (month_start.month == 12), month_start.month % 12 + 1, 1)
