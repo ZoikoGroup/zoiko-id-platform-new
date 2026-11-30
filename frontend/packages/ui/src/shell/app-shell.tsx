@@ -12,6 +12,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   CircleHelp,
+  FlaskConical,
+  Layers,
   LogOut,
   Menu as MenuIcon,
   Search,
@@ -126,7 +128,6 @@ export function AppShell(props: AppShellProps) {
   }, [unsaved.dirty]);
 
   const guarded = (label: string, run: () => void) => (unsaved.dirty ? setPendingSwitch({ label, run }) : run());
-  const prod = props.environment === "production";
 
   return (
     <UnsavedContext.Provider value={unsaved}>
@@ -137,11 +138,6 @@ export function AppShell(props: AppShellProps) {
         Skip to main content
       </a>
       <div className="flex min-h-dvh flex-col">
-        {prod ? (
-          <div aria-hidden className="env-hatch h-1 shrink-0 text-env-prod" />
-        ) : (
-          <div aria-hidden className="h-1 shrink-0 border-b border-dashed border-env-sandbox bg-info-bg" />
-        )}
         <TopBar
           {...props}
           collapsed={collapsed}
@@ -154,17 +150,17 @@ export function AppShell(props: AppShellProps) {
           <aside
             aria-label="Primary"
             className={cn(
-              "sticky top-14 hidden h-[calc(100dvh-3.75rem)] shrink-0 flex-col border-e border-border bg-surface lg:flex",
-              collapsed ? "w-16" : "w-64",
+              "sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 flex-col bg-nav-bg text-nav-fg lg:flex",
+              collapsed ? "w-16" : "w-60",
             )}
           >
             <SideNav nav={props.nav} currentPath={props.currentPath} collapsed={collapsed} />
-            <div className="border-t border-border p-2">
+            <div className="border-t border-nav-border p-2">
               <button
                 type="button"
                 onClick={() => setCollapsed((c) => !c)}
                 aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink-subtle hover:bg-hover hover:text-ink"
+                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-muted hover:bg-nav-hover hover:text-white"
               >
                 {collapsed ? <ChevronsRight aria-hidden className="size-4 rtl:rotate-180" /> : <ChevronsLeft aria-hidden className="size-4 rtl:rotate-180" />}
                 {collapsed ? null : "Collapse"}
@@ -172,7 +168,7 @@ export function AppShell(props: AppShellProps) {
             </div>
           </aside>
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8">{props.children}</div>
+            <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-6">{props.children}</div>
           </main>
         </div>
         {props.statusBar ? (
@@ -181,11 +177,11 @@ export function AppShell(props: AppShellProps) {
       </div>
 
       <ModalOverlay isOpen={drawerOpen} onOpenChange={setDrawerOpen} isDismissable className="fixed inset-0 z-50 bg-scrim lg:hidden">
-        <Modal className="fixed inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-pop">
+        <Modal className="fixed inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-nav-bg text-nav-fg shadow-pop">
           <AriaDialog aria-label="Navigation" className="flex min-h-0 flex-1 flex-col outline-none">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <span className="text-sm font-semibold text-ink">{props.surface}</span>
-              <AriaButton slot="close" aria-label="Close navigation" className="rounded p-1 text-ink-subtle hover:bg-hover">
+            <div className="flex items-center justify-between border-b border-nav-border px-4 py-3">
+              <ZoikoWordmark />
+              <AriaButton slot="close" aria-label="Close navigation" className="rounded p-1 text-nav-muted hover:bg-nav-hover hover:text-white">
                 <X aria-hidden className="size-4" />
               </AriaButton>
             </div>
@@ -248,53 +244,107 @@ function bestMatch(nav: NavGroup[], currentPath: string): string | null {
 
 function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath: string; collapsed: boolean }) {
   const best = bestMatch(nav, currentPath);
+  // Groups fold away (design: chevron on each section header); the group holding the current page always stays open.
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const toggle = (label: string) =>
+    setFolded((s) => {
+      const n = new Set(s);
+      if (n.has(label)) n.delete(label);
+      else n.add(label);
+      return n;
+    });
   return (
-    <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-      {nav.map((g, gi) => (
-        <div key={gi} className={cn(gi > 0 && "mt-4")}>
-          {g.label && !collapsed ? (
-            <div className="px-3 pb-1 text-2xs font-semibold uppercase tracking-wider text-ink-subtle">{g.label}</div>
-          ) : gi > 0 ? (
-            <div aria-hidden className="mx-3 mb-2 border-t border-border" />
-          ) : null}
-          <ul className="space-y-0.5">
-            {g.items.map((it) => {
-              const current = it.href === best;
-              const Icon = it.icon;
-              return (
-                <li key={it.id}>
-                  <AriaLink
-                    href={it.href}
-                    aria-current={current ? "page" : undefined}
-                    aria-label={collapsed ? it.label : undefined}
-                    className={cn(
-                      "group flex items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors",
-                      "text-ink-muted hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500",
-                      "current:bg-brand-50 current:text-brand-700",
-                      collapsed && "justify-center px-0",
-                    )}
-                  >
-                    <Icon aria-hidden className="size-4 shrink-0 opacity-80 group-aria-[current=page]:opacity-100" />
-                    {collapsed ? null : <span className="min-w-0 flex-1 break-words leading-tight">{it.label}</span>}
-                    {it.badge && !collapsed ? (
-                      <span
+    <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto py-3 [scrollbar-color:rgb(255_255_255/0.15)_transparent] [scrollbar-width:thin]">
+      {nav.map((g, gi) => {
+        const holdsCurrent = g.items.some((it) => it.href === best);
+        const open = !g.label || collapsed || holdsCurrent || !folded.has(g.label);
+        const listId = `nav-group-${gi}`;
+        return (
+          <div key={gi} className={cn("px-3", gi > 0 && "mt-2 border-t border-nav-border pt-3")}>
+            {g.label && !collapsed ? (
+              gi === 0 ? (
+                <div className="px-2 pb-2 text-[0.95rem] font-semibold tracking-tight text-white">{g.label}</div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  onClick={() => toggle(g.label!)}
+                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-[0.95rem] font-semibold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  {g.label}
+                  <ChevronDown aria-hidden className={cn("size-4 text-nav-muted transition-transform", !open && "-rotate-90")} />
+                </button>
+              )
+            ) : null}
+            {open ? (
+              <ul id={listId} className="space-y-0.5">
+                {g.items.map((it) => {
+                  const current = it.href === best;
+                  const Icon = it.icon;
+                  return (
+                    <li key={it.id}>
+                      <AriaLink
+                        href={it.href}
+                        aria-current={current ? "page" : undefined}
+                        aria-label={collapsed ? it.label : undefined}
                         className={cn(
-                          "tabular rounded-full px-1.5 text-2xs font-semibold",
-                          it.badgeTone === "danger" ? "bg-danger-bg text-danger-fg" : it.badgeTone === "warn" ? "bg-warn-bg text-warn-fg" : "bg-sunken text-ink-muted",
+                          "group flex items-center gap-3 rounded-md px-2 py-[0.4rem] text-[0.8125rem] font-medium outline-none transition-colors",
+                          "text-nav-fg/90 hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500",
+                          "current:bg-nav-active current:text-white current:shadow-sm",
+                          collapsed && "justify-center px-0",
                         )}
                       >
-                        {it.badge}
-                        <span className="sr-only"> items need attention</span>
-                      </span>
-                    ) : null}
-                  </AriaLink>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+                        <Icon aria-hidden className="size-4 shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
+                        {collapsed ? null : <span className="min-w-0 flex-1 break-words leading-tight">{it.label}</span>}
+                        {it.badge && !collapsed ? (
+                          <span
+                            className={cn(
+                              "tabular flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-2xs font-semibold text-white",
+                              it.badgeTone === "danger" ? "bg-danger-solid" : "bg-brand-500",
+                            )}
+                          >
+                            {it.badge}
+                            <span className="sr-only"> items need attention</span>
+                          </span>
+                        ) : null}
+                      </AriaLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        );
+      })}
     </nav>
+  );
+}
+
+/** The environment as the design's top-bar pill: always a text label, production adds the layered icon so it never relies on color (UX-04). */
+function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
+  const prod = environment === "production";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold uppercase tracking-wide",
+        prod ? "bg-env-pill text-env-pill-fg" : "border border-dashed border-white/40 bg-white/10 text-white",
+      )}
+    >
+      {prod ? <Layers aria-hidden className="size-3.5" /> : <FlaskConical aria-hidden className="size-3.5" />}
+      {environment}
+    </span>
+  );
+}
+
+/** The white ZOIKO iD tile the design puts at the top start of the console. */
+export function ZoikoWordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center rounded-md bg-white px-2.5 py-1 shadow-sm", className)}>
+      <span className="text-lg font-black italic leading-none tracking-tight text-nav-bg">
+        ZOIKO<span className="text-brand-600">iD</span>
+      </span>
+    </span>
   );
 }
 
@@ -323,37 +373,32 @@ function TopBar({
   guarded: (label: string, run: () => void) => void;
 }) {
   const critical = alerts.filter((a) => a.severity === "CRITICAL").length;
+  const iconBtn =
+    "relative rounded-full p-2 text-white/90 outline-none hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500";
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-1 border-b border-border bg-surface/95 px-2 backdrop-blur sm:px-3 supports-[backdrop-filter]:bg-surface/85 sm:gap-3 lg:px-4">
-      <button
-        type="button"
-        onClick={onOpenDrawer}
-        aria-label="Open navigation"
-        className="rounded-md p-1.5 text-ink-muted hover:bg-hover hover:text-ink lg:hidden"
-      >
+    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
+      <button type="button" onClick={onOpenDrawer} aria-label="Open navigation" className={cn(iconBtn, "lg:hidden")}>
         <MenuIcon aria-hidden className="size-5" />
       </button>
-      <AriaLink href={homeHref} aria-label={`ZOIKO iD ${surface}`} className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-        <ZoikoMark />
-        <span className="hidden flex-col leading-none sm:flex">
-          <span className="text-sm font-bold tracking-tight text-ink">
-            ZOIKO <span className="text-brand-600">iD</span>
-          </span>
-          <span className="mt-0.5 text-2xs font-medium text-ink-subtle">{surface}</span>
-        </span>
+      <AriaLink
+        href={homeHref}
+        aria-label={`ZOIKO iD ${surface}`}
+        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-48"
+      >
+        <ZoikoWordmark />
       </AriaLink>
 
-      <div aria-hidden className="mx-1 hidden h-6 w-px bg-border md:block" />
+      <div aria-hidden className="hidden h-7 w-px bg-nav-border md:block" />
 
       {tenant ? (
         <MenuTrigger>
           <AriaButton
             aria-label={`Tenant: ${tenant.name}. Switch tenant`}
-            className="hidden min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
+            className="hidden min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[0.95rem] outline-none hover:bg-nav-hover focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
           >
-            <span className="text-ink-subtle">Tenant</span>
-            <span className="max-w-40 truncate font-semibold text-ink">{tenant.name}</span>
-            <ChevronDown aria-hidden className="size-3.5 text-ink-subtle" />
+            <span className="text-nav-muted">Tenant</span>
+            <span className="max-w-48 truncate font-semibold uppercase text-white">{tenant.name}</span>
+            <ChevronDown aria-hidden className="size-4 text-nav-muted" />
           </AriaButton>
           <Popover placement="bottom start" className="min-w-56 rounded-lg border border-border bg-raised p-1 shadow-pop">
             <AriaMenu
@@ -377,9 +422,12 @@ function TopBar({
 
       {environments && environments.length > 1 ? (
         <MenuTrigger>
-          <AriaButton aria-label={`Environment: ${environment}. Switch environment`} className="flex items-center gap-1 rounded-md p-0.5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500">
-            <EnvironmentBadge environment={environment} />
-            <ChevronDown aria-hidden className="size-3.5 text-ink-subtle" />
+          <AriaButton
+            aria-label={`Environment: ${environment}. Switch environment`}
+            className="flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <EnvironmentPill environment={environment} />
+            <ChevronDown aria-hidden className="size-3.5 text-nav-muted" />
           </AriaButton>
           <Popover placement="bottom start" className="min-w-44 rounded-lg border border-border bg-raised p-1 shadow-pop">
             <AriaMenu
@@ -399,7 +447,7 @@ function TopBar({
           </Popover>
         </MenuTrigger>
       ) : (
-        <EnvironmentBadge environment={environment} />
+        <EnvironmentPill environment={environment} />
       )}
 
       {topBarExtra}
@@ -409,28 +457,25 @@ function TopBar({
       <button
         type="button"
         onClick={onOpenPalette}
-        className="hidden h-8 w-64 items-center gap-2 rounded-control border border-border bg-canvas px-2.5 text-sm text-ink-subtle outline-none hover:border-border-strong focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
+        className="hidden h-10 w-[26rem] max-w-[34vw] items-center gap-3 rounded-lg border border-white/25 bg-transparent px-3.5 text-sm text-nav-fg/80 outline-none hover:border-white/45 focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
       >
-        <Search aria-hidden className="size-4" />
-        <span className="flex-1 text-start">Search…</span>
-        <kbd className="rounded border border-border bg-surface px-1.5 font-mono text-2xs">Ctrl K</kbd>
+        <Search aria-hidden className="size-4.5 shrink-0" />
+        <span className="flex-1 truncate text-start">Search objects, tasks, and configurations…</span>
+        <kbd className="shrink-0 font-sans text-xs text-nav-fg/80">Ctrl + K</kbd>
       </button>
-      <button type="button" onClick={onOpenPalette} aria-label="Search" className="rounded-md p-1.5 text-ink-muted hover:bg-hover md:hidden">
+      <button type="button" onClick={onOpenPalette} aria-label="Search" className={cn(iconBtn, "md:hidden")}>
         <Search aria-hidden className="size-5" />
       </button>
 
       <DialogTrigger>
-        <AriaButton
-          aria-label={`Alerts, ${alerts.length} open${critical ? `, ${critical} critical` : ""}`}
-          className="relative rounded-md p-1.5 text-ink-muted outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <Bell aria-hidden className="size-5" />
+        <AriaButton aria-label={`Alerts, ${alerts.length} open${critical ? `, ${critical} critical` : ""}`} className={iconBtn}>
+          <Bell aria-hidden className="size-6" />
           {alerts.length ? (
             <span
               aria-hidden
               className={cn(
-                "absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-2xs font-bold text-white",
-                critical ? "bg-danger-solid" : "bg-brand-600",
+                "absolute end-0.5 top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-2xs font-bold text-white ring-2 ring-nav-bg",
+                critical ? "bg-danger-solid" : "bg-brand-500",
               )}
             >
               {alerts.length}
@@ -477,14 +522,15 @@ function TopBar({
       </DialogTrigger>
 
       {helpHref ? (
-        <AriaLink href={helpHref} aria-label="Help and support" className="hidden rounded-md p-1.5 text-ink-muted outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500 sm:block">
-          <CircleHelp aria-hidden className="size-5" />
+        <AriaLink href={helpHref} aria-label="Help and support" className={cn(iconBtn, "hidden sm:block")}>
+          <CircleHelp aria-hidden className="size-6" />
         </AriaLink>
       ) : null}
 
       <MenuTrigger>
         <AriaButton aria-label={`Account: ${user.name}`} className="flex items-center gap-1.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-          <span className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">{initials(user.name)}</span>
+          <span className="flex size-10 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-600">{initials(user.name)}</span>
+          <ChevronDown aria-hidden className="hidden size-4 text-white/80 sm:block" />
         </AriaButton>
         <Popover placement="bottom end" className="min-w-60 rounded-lg border border-border bg-raised p-1 shadow-pop">
           <div className="px-3 py-2">

@@ -70,6 +70,7 @@ def _client_view(c: OAuthClient) -> dict[str, Any]:
         "client_type": c.client_type,
         "redirect_uris": list(c.redirect_uris),
         "scopes": sorted(c.scopes),
+        "grant_types": sorted(c.grant_types),
         "token_auth_method": c.token_auth_method,
         "key_ids": _key_ids(c),  # ids, never key material
         "status": c.status,
