@@ -11,9 +11,9 @@ from typing import Any
 
 import httpx
 import pytest
+from register_double import CompaniesHouseKyb
 from zid_platform.modules.organization.application.kyb import register_people
 from zid_platform.modules.organization.domain.kyb import KybError, RegisterRead
-from zid_platform.modules.organization.infrastructure.kyb_adapters import CompaniesHouseKyb
 from zid_platform.modules.screening.domain.decision import ScreeningInput, decide
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)

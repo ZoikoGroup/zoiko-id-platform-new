@@ -110,21 +110,12 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         return await erasure_retry_pass(conn, now=now)
 
     async def registry(conn: AsyncConnection, now: datetime) -> object:
-        from zid_platform.main import _secret_broker
         from zid_platform.modules.authority.ports import on_root_changed
         from zid_platform.modules.organization.ports import adapter_for, refresh_registry_roots
 
-        broker = _secret_broker(settings)
-
-        def key() -> str | None:
-            try:
-                return str(broker.get("companies-house-api-key")) if broker else None  # type: ignore[attr-defined]
-            except Exception:  # noqa: BLE001 - the source then reports unavailable
-                return None
-
         return await refresh_registry_roots(
             conn,
-            adapter_for=lambda ns: adapter_for(ns, transport=None, companies_house_key=key),
+            adapter_for=lambda ns: adapter_for(ns, transport=None),
             now=now,
             on_root_changed=on_root_changed,
         )

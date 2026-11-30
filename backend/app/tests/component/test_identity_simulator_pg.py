@@ -140,6 +140,9 @@ def verify_identity(api: TestClient, h: dict[str, str], legal_name: str) -> str:
     return vid
 
 
+@pytest.mark.skip(
+    reason="Companies House was removed: the company check reads GLEIF only, which has no officer list, so the officer-match path this test drives no longer exists"
+)
 def test_representative_proofing_then_company_verification(rt_url: str, owner_url: str) -> None:
     signup_api._recent.clear()
     signup_api._lookups.clear()

@@ -298,7 +298,7 @@ async def _declare(
             "country": kyb.jurisdiction, "subjects": subjects, "graph": graph, "authority": authority, "requested_by": me,
             "cfg": screening_config(), "sign": _sign(request), "now": now, "elevated_risk": body.elevated_risk,
             "country_gate": _gate(request), "register": register,
-            "register_source": "companies-house" if register is not None else "",
+            "register_source": "official-register" if register is not None else "",
             "storage_gate": _storage_gate(request, conn, tenant),
         }  # fmt: skip
         try:

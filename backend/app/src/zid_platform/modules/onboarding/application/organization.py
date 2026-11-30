@@ -362,12 +362,24 @@ async def establish_from_verified_claim(
             now=now,
         )
     facts = None
+    # GLEIF is read by LEI, not by the national number the applicant typed. The verified claim already found that LEI (recorded in its evidence), so use it.
+    from zid_platform.modules.organization.ports import kyb_history
+
+    evidence = await kyb_history(conn, tenant_id, claim_id)
+    verified_lei = str(((evidence[-1].body or {}).get("lei") if evidence else None) or "")
     for adapter in adapters.values():
         countries = adapter.capabilities.countries
         if case.jurisdiction not in countries and "*" not in countries:
             continue
+        is_lei_source = getattr(adapter, "adapter_id", "") == "gleif"
+        if is_lei_source and not verified_lei:
+            continue  # nothing to look up: a company with no LEI is never read as verified here
         try:
-            facts = await adapter.get(case.registration_number, case.jurisdiction, now)
+            facts = await adapter.get(
+                verified_lei if is_lei_source else case.registration_number,
+                case.jurisdiction,
+                now,
+            )
         except Exception:  # noqa: BLE001 - an unreadable source is "not now", never a pass
             facts = None
         if facts is not None and facts.active:

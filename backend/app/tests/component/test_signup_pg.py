@@ -148,10 +148,11 @@ def test_signup_records_registration_notice_and_placement(
         assert notice and opts["registers"][0]["namespace"] == "GB-COH"
         assert opts["locations"][0]["cell_id"] == "uk-1" and opts["locations"][0]["this_cell"]
 
+        # a company number is no longer looked up before sign-up: the company check reads GLEIF only, and only by LEI
         r = api.get("/v1/signup/registry/GB-COH/01234567")
-        assert r.status_code == 200 and r.json()["legal_name"] == "ACME WIDGETS LIMITED"
-        assert "officers" not in r.json()  # register personal data never leaves the cell here
-        assert api.get("/v1/signup/registry/GB-COH/09999999").status_code == 404
+        assert (
+            r.status_code == 422 and r.json()["error"]["code"] == "ORGANIZATION_SOURCE_UNSUPPORTED"
+        )
 
         body = {
             "company_name": "Acme Widgets",

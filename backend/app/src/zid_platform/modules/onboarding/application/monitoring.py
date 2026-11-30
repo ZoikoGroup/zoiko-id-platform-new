@@ -72,7 +72,7 @@ async def register_watch_pass(
                     ev is not None
                     and ev.status == "OK"
                     and await record_register(
-                        conn, tenant, case_id, ev, source="companies-house", now=now
+                        conn, tenant, case_id, ev, source="official-register", now=now
                     )
                 ):
                     out[tenant] = out.get(tenant, 0) + 1

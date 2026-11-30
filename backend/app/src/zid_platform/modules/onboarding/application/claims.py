@@ -114,6 +114,10 @@ async def status(
     screening = await case_for_kyb(conn, tenant_id, case_id, now=now)
     company = _COMPANY[kyb.status]
     company_basis = "SOURCE" if company == "COMPLETED" else None
+    if company == "COMPLETED" and "LEI_REFERENCE_ONLY" in kyb.reasons:
+        # Proof of authority is mandatory (owner decision, 30 Nov 2026): a company found only as an LEI record exists, but nothing links this applicant to it. That record never completes
+        # the check by itself; it stays pending until an uploaded certificate whose OCR reading agrees with the claim completes it (the branch below).
+        company, company_basis = "PENDING", None
     if (
         company in ("PENDING", "HELD")
         and kyb.review_reason not in _SOURCE_AGAINST
