@@ -25,8 +25,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { Button as AriaButton, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button as AriaButton, Dialog, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
@@ -93,35 +93,39 @@ export function ApplicationsPage() {
 
   const appItems = apps.data?.items ?? [];
   const clientItems = clients.data?.items ?? [];
-  // The details panel follows the person's pick; until they pick, it shows the first application. Closing it keeps it closed.
-  const selected = selectedId === null ? undefined : (appItems.find((a) => a.application_id === selectedId) ?? (selectedId === undefined ? appItems[0] : undefined));
-  const showPanel = (tab === "overview" || tab === "applications") && Boolean(selected);
+  const wide = useWide();
+  // Wide screens: the details panel sits beside the tables and shows the first application until the person picks
+  // (closing keeps it closed). Phones and tablets: it slides in only when an application is tapped.
+  const picked = typeof selectedId === "string" ? appItems.find((a) => a.application_id === selectedId) : undefined;
+  const selected = wide ? (selectedId === null ? undefined : (picked ?? (selectedId === undefined ? appItems[0] : undefined))) : picked;
+  const panelTab = tab === "overview" || tab === "applications";
+  const closePanel = () => setSelectedId(wide ? null : undefined);
 
   const onMove = (id: string, to: AppStatus) => move.mutate({ id, to });
 
   return (
     <div className="-mx-4 -mt-6 sm:-mx-6">
       {/* Header band: title, actions and the page tabs (design: light wash fading to blue at the end). */}
-      <div className="border-b border-border bg-gradient-to-r from-surface via-surface to-brand-50 px-4 pt-6 sm:px-6 lg:pt-8">
-        <div className="flex flex-wrap items-start gap-5">
-          <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card">
-            <Layers aria-hidden className="size-8 text-brand-600" />
+      <div className="border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pt-5 sm:px-6 lg:pt-8">
+        <div className="flex flex-wrap items-start gap-4 sm:gap-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card sm:size-16">
+            <Layers aria-hidden className="size-6 text-brand-600 sm:size-8" />
           </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-[2.5rem] sm:leading-tight">Applications &amp; OAuth Clients</h1>
-            <p className="mt-1 max-w-3xl text-base text-ink-muted sm:text-lg">
+          <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
+            <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.5rem]">Applications &amp; OAuth Clients</h1>
+            <p className="mt-1 max-w-3xl text-[0.95rem] text-ink-muted sm:text-lg">
               Manage your applications, OAuth clients, enforcement points (AUTHZEN) and access to Zoiko iD.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <ButtonLink href="/admin/developers" variant="secondary" className="h-11 bg-surface px-4 text-[0.95rem]">
+          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <ButtonLink href="/admin/developers" variant="secondary" className="h-11 justify-center bg-surface px-3 text-sm sm:px-4 sm:text-[0.95rem]">
               <BookOpen aria-hidden className="size-4.5" /> Developer Docs
             </ButtonLink>
             <div className="flex h-11 overflow-hidden rounded-control bg-brand-600 text-on-brand shadow-sm">
               <button
                 type="button"
                 onClick={() => setAdding("app")}
-                className="flex items-center gap-2 px-4 text-[0.95rem] font-semibold outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm font-semibold outline-none sm:px-4 sm:text-[0.95rem] hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
               >
                 <Plus aria-hidden className="size-4.5" /> Add Application
               </button>
@@ -158,8 +162,8 @@ export function ApplicationsPage() {
         </div>
       ) : null}
 
-      <div className={cn("grid", showPanel && "xl:grid-cols-[minmax(0,1fr)_22rem]")}>
-        <div className="min-w-0 space-y-6 px-4 py-6 sm:px-6">
+      <div className={cn("grid grid-cols-1", wide && panelTab && selected && "grid-cols-[minmax(0,1fr)_22rem]")}>
+        <div className="min-w-0 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6">
           {tab === "overview" ? (
             <>
               <StatCards apps={appItems} clients={clientItems} loading={apps.isPending || clients.isPending} onOpen={setTab} />
@@ -183,10 +187,37 @@ export function ApplicationsPage() {
             </Panel>
           ) : null}
         </div>
-        {showPanel && selected ? (
-          <DetailsPanel app={selected} clients={clientItems} onClose={() => setSelectedId(null)} onMove={onMove} movePending={move.isPending} onOpen={setTab} />
+        {wide && panelTab && selected ? (
+          <DetailsPanel app={selected} clients={clientItems} onClose={closePanel} onMove={onMove} movePending={move.isPending} onOpen={setTab} />
         ) : null}
       </div>
+
+      {/* Phones and tablets: the same details slide in from the end edge, over the page. */}
+      <ModalOverlay
+        isOpen={!wide && panelTab && Boolean(selected)}
+        onOpenChange={(o) => !o && closePanel()}
+        isDismissable
+        className="fixed inset-0 z-50 bg-scrim entering:animate-fade-in"
+      >
+        <Modal className="fixed inset-y-0 end-0 w-full max-w-md overflow-y-auto bg-surface shadow-pop entering:animate-slide-in-end">
+          <Dialog aria-label="Application details" className="outline-none">
+            {selected ? (
+              <DetailsPanel
+                app={selected}
+                clients={clientItems}
+                onClose={closePanel}
+                onMove={onMove}
+                movePending={move.isPending}
+                onOpen={(t) => {
+                  closePanel();
+                  setTab(t);
+                }}
+                sheet
+              />
+            ) : null}
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
 
       {adding === "app" ? <RegisterApp onClose={() => setAdding(null)} /> : null}
       {adding === "client" ? <CreateClient onClose={() => setAdding(null)} /> : null}
@@ -195,6 +226,21 @@ export function ApplicationsPage() {
 }
 
 /* ------------------------------------------------------------------------------------------ pieces */
+
+/** True at the design's desktop width (xl, 1280px), where the details panel sits beside the tables. The server
+ * renders the narrow layout, which never shows a panel the person did not ask for. */
+const WIDE_QUERY = "(min-width: 1280px)";
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const mq = window.matchMedia(WIDE_QUERY);
+      mq.addEventListener("change", notify);
+      return () => mq.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => false,
+  );
+}
 
 function PageTabs({ tab, onChange }: { tab: TabId; onChange: (t: TabId) => void }) {
   return (
@@ -242,13 +288,13 @@ function Panel({
 }) {
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-      <header className="flex flex-wrap items-center gap-4 border-b border-border px-5 py-4">
+      <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-4 sm:gap-4 sm:px-5">
         <IconTile icon={icon} className="size-10 rounded-xl border border-border bg-surface" />
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
           {description ? <p className="text-sm text-ink-muted">{description}</p> : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
+        {actions ? <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">{actions}</div> : null}
       </header>
       {children}
     </section>
@@ -269,27 +315,55 @@ function StatCards({
   const live = apps.filter((a) => a.status !== "RETIRED");
   const health = configurationHealth(apps, clients);
   const findings = securityFindings(apps, clients);
-  const cards: { icon: LucideIcon; label: string; value: ReactNode; tab: TabId }[] = [
-    { icon: LayoutGrid, label: "Applications", value: live.length, tab: "applications" },
-    { icon: KeyRound, label: "OAuth Clients", value: clients.filter((c) => c.status !== "RETIRED").length, tab: "oauth" },
-    { icon: ShieldHalf, label: "Enforcement Points", value: enforcementPoints(apps).length, tab: "enforcement" },
-    { icon: SquareCheckBig, label: "Configuration Health", value: health === null ? "—" : `${health}%`, tab: "applications" },
-    { icon: ShieldCheck, label: "Security Findings", value: findings.length, tab: findings[0]?.tab ?? "credentials" },
+  const liveClients = clients.filter((c) => c.status !== "RETIRED");
+  const points = enforcementPoints(apps);
+  const cards: { icon: LucideIcon; label: string; value: ReactNode; note: ReactNode; tab: TabId; tone?: "warn" }[] = [
+    { icon: LayoutGrid, label: "Applications", value: live.length, note: `${live.filter((a) => a.status === "ACTIVE").length} active`, tab: "applications" },
+    { icon: KeyRound, label: "OAuth Clients", value: liveClients.length, note: `${liveClients.filter((c) => c.status === "ACTIVE").length} active`, tab: "oauth" },
+    { icon: ShieldHalf, label: "Enforcement Points", value: points.length, note: points.length ? "AUTHZEN" : "None yet", tab: "enforcement" },
+    {
+      icon: SquareCheckBig,
+      label: "Configuration Health",
+      value: health === null ? "—" : `${health}%`,
+      note:
+        health === null ? (
+          "No applications"
+        ) : (
+          <span role="meter" aria-label="Configuration health" aria-valuenow={health} aria-valuemin={0} aria-valuemax={100} className="block h-1.5 w-full overflow-hidden rounded-full bg-sunken">
+            <span className={cn("block h-full rounded-full", health >= 75 ? "bg-ok-solid" : health >= 50 ? "bg-warn-solid" : "bg-danger-solid")} style={{ width: `${health}%` }} />
+          </span>
+        ),
+      tab: "applications",
+    },
+    {
+      icon: ShieldCheck,
+      label: "Security Findings",
+      value: findings.length,
+      note: findings.length ? <span className="rounded-full bg-warn-bg px-2 py-0.5 font-medium text-warn-fg">Needs review</span> : "None",
+      tab: findings[0]?.tab ?? "credentials",
+      tone: findings.length ? "warn" : undefined,
+    },
   ];
   return (
-    <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-5">
-      {cards.map((c) => (
-        <li key={c.label}>
+    <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 2xl:grid-cols-5">
+      {cards.map((c, i) => (
+        <li key={c.label} className={cn(i === cards.length - 1 && "col-span-2 md:col-span-1")}>
           <button
             type="button"
             onClick={() => onOpen(c.tab)}
-            className="flex h-full w-full flex-col rounded-xl border border-border bg-surface p-4 text-start shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500"
+            className={cn(
+              "flex h-full w-full flex-col rounded-xl border bg-surface p-3.5 text-start shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500 sm:p-4",
+              c.tone === "warn" ? "border-warn-solid/40" : "border-border",
+            )}
           >
-            <span className="flex items-start gap-3">
+            <span className="flex items-start gap-2.5 sm:gap-3">
               <IconTile icon={c.icon} />
-              <span className="font-display text-sm font-semibold leading-snug text-ink">{c.label}</span>
+              <span className="min-w-0 font-display text-[0.8rem] font-semibold leading-snug text-ink sm:text-sm">{c.label}</span>
             </span>
-            <span className="tabular mt-3 text-center text-3xl font-bold text-ink">{loading ? <span className="inline-block h-8 w-10 animate-pulse rounded bg-sunken" /> : c.value}</span>
+            <span className="tabular mt-2.5 text-2xl font-bold text-ink sm:mt-3 sm:text-center sm:text-3xl">
+              {loading ? <span className="inline-block h-8 w-10 animate-pulse rounded bg-sunken" /> : c.value}
+            </span>
+            <span className="mt-1.5 text-xs text-ink-muted sm:text-center">{loading ? null : c.note}</span>
           </button>
         </li>
       ))}
@@ -377,7 +451,7 @@ function ApplicationsCard({
       description="The systems that use Zoiko iD for identity, verification and access decisions."
       actions={
         <>
-          <label className="relative block">
+          <label className="relative block min-w-0 flex-1 sm:flex-none">
             <span className="sr-only">Search applications</span>
             <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
             <input
@@ -385,7 +459,7 @@ function ApplicationsCard({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search applications..."
-              className="h-10 w-56 rounded-control border border-border bg-surface ps-9 pe-3 text-sm text-ink outline-none placeholder:text-ink-subtle focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/30"
+              className="h-10 w-full sm:w-56 rounded-control border border-border bg-surface ps-9 pe-3 text-sm text-ink outline-none placeholder:text-ink-subtle focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/30"
             />
           </label>
           <button
@@ -438,8 +512,44 @@ function ApplicationsCard({
               </EmptyState>
             );
           if (!rows.length) return <p className="px-5 py-8 text-center text-sm text-ink-muted">No applications match the search or filters.</p>;
+          const actionsFor = (a: IntegrationApplication) => (
+            <ActionMenu
+              label={`Actions for ${a.name}`}
+              onAction={(id) => (id === "view" ? onSelect(a.application_id) : onMove(a.application_id, id as AppStatus))}
+              items={[
+                { id: "view", label: "View details" },
+                ...(NEXT[a.status] ?? []).map((n, i) => ({ id: n.to, label: n.label, disabled: movePending, separatorBefore: i === 0, danger: n.to === "SUSPENDED" })),
+              ]}
+            />
+          );
           return (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: one card per application; tapping it opens the details sheet. */}
+            <ul className="divide-y divide-border md:hidden">
+              {rows.map((a) => (
+                <li key={a.application_id} className="flex gap-2 px-4 py-4">
+                  <button type="button" onClick={() => onSelect(a.application_id)} className="min-w-0 flex-1 space-y-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="break-all text-[0.95rem] font-semibold text-brand-600">{a.name}</span>
+                      <StatusPill status={a.status} />
+                    </span>
+                    <span className="block text-xs text-ink-muted">ID: {shortId(a.application_id)}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                      <Chip>{ENV_LABEL[a.environment] ?? a.environment}</Chip>
+                      {a.protocols.join(", ")}
+                    </span>
+                    {a.pep_client_id ? (
+                      <span className="block break-all text-xs text-ink-muted">
+                        Enforcement point: <span className="text-ink">{a.pep_client_id}</span>
+                      </span>
+                    ) : null}
+                    <span className="block text-xs text-ink-muted">Last updated {when(a.updated_at)}</span>
+                  </button>
+                  <div className="shrink-0">{actionsFor(a)}</div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[52rem]">
                 <caption className="sr-only">Applications</caption>
                 <thead className="border-b border-border">
@@ -456,7 +566,6 @@ function ApplicationsCard({
                 <tbody className="divide-y divide-border">
                   {rows.map((a) => {
                     const sel = a.application_id === selectedId;
-                    const next = NEXT[a.status] ?? [];
                     return (
                       <tr key={a.application_id} className={cn("cursor-pointer hover:bg-hover", sel && "bg-brand-50/60")} onClick={() => onSelect(a.application_id)}>
                         <td className={td}>
@@ -486,14 +595,7 @@ function ApplicationsCard({
                         </td>
                         <td className={cn(td, "whitespace-nowrap")}>{when(a.updated_at)}</td>
                         <td className={cn(td, "text-end")} onClick={(e) => e.stopPropagation()}>
-                          <ActionMenu
-                            label={`Actions for ${a.name}`}
-                            onAction={(id) => (id === "view" ? onSelect(a.application_id) : onMove(a.application_id, id as AppStatus))}
-                            items={[
-                              { id: "view", label: "View details" },
-                              ...next.map((n, i) => ({ id: n.to, label: n.label, disabled: movePending, separatorBefore: i === 0, danger: n.to === "SUSPENDED" })),
-                            ]}
-                          />
+                          {actionsFor(a)}
                         </td>
                       </tr>
                     );
@@ -501,6 +603,7 @@ function ApplicationsCard({
                 </tbody>
               </table>
             </div>
+            </>
           );
         }}
       </QueryView>
@@ -543,6 +646,33 @@ function ClientsCard({
   retiring?: string;
 }) {
   const count = query.data?.items.length;
+  const clientActions = (c: OAuthClientRecord) => (
+    <ActionMenu
+      label={`Actions for ${c.client_id}`}
+      trigger={
+        <AriaButton
+          aria-label={`Actions for ${c.client_id}`}
+          className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <MoreHorizontal aria-hidden className="size-4" />
+        </AriaButton>
+      }
+      onAction={(id) => {
+        if (id === "copy") void navigator.clipboard?.writeText(c.client_id);
+        if (id === "retire") onRetire(c.client_id);
+      }}
+      items={[
+        { id: "copy", label: "Copy client ID", icon: <Copy aria-hidden className="size-4" /> },
+        {
+          id: "retire",
+          label: retiring === c.client_id ? "Retiring…" : "Retire client",
+          danger: true,
+          separatorBefore: true,
+          disabled: c.first_party || c.status === "RETIRED" || retiring !== undefined,
+        },
+      ]}
+    />
+  );
   return (
     <Panel
       icon={ShieldHalf}
@@ -552,7 +682,7 @@ function ClientsCard({
         <button
           type="button"
           onClick={onCreate}
-          className="flex h-11 items-center gap-2 rounded-control bg-brand-600 px-4 text-[0.95rem] font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-control bg-brand-600 px-4 text-[0.95rem] sm:w-auto font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
           <Plus aria-hidden className="size-4.5" /> Create Client
         </button>
@@ -561,7 +691,38 @@ function ClientsCard({
       <QueryView query={query}>
         {(r) =>
           r.items.length ? (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: one card per client with everything the table shows. */}
+            <ul className="divide-y divide-border md:hidden">
+              {r.items.map((c) => (
+                <li key={c.client_id} className="flex gap-2 px-4 py-4">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[0.95rem] font-semibold text-ink">{clientName(c)}</span>
+                      <Chip>{clientKind(c)}</Chip>
+                      <StatusPill status={c.status} />
+                    </div>
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                      <span className="truncate" title={c.client_id}>
+                        {c.client_id}
+                      </span>
+                      <CopyButton value={c.client_id} label="client ID" />
+                    </div>
+                    <p className="text-xs text-ink-muted">
+                      {clientRuns(c)} · <span className="text-ink">{grantLabels(c).join(", ")}</span>
+                    </p>
+                    {c.redirect_uris.map((u) => (
+                      <p key={u} className="flex items-start gap-1 break-all text-xs text-ink">
+                        {u}
+                        {isLoopback(u) ? <AlertTriangle aria-label="Local callback" className="mt-0.5 size-3.5 shrink-0 text-warn-solid" /> : null}
+                      </p>
+                    ))}
+                  </div>
+                  <div className="shrink-0">{clientActions(c)}</div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[56rem]">
                 <caption className="sr-only">OAuth clients</caption>
                 <thead className="border-b border-border">
@@ -613,38 +774,13 @@ function ClientsCard({
                       <td className={td}>
                         <StatusPill status={c.status} />
                       </td>
-                      <td className={td}>
-                        <ActionMenu
-                          label={`Actions for ${c.client_id}`}
-                          trigger={
-                            <AriaButton
-                              aria-label={`Actions for ${c.client_id}`}
-                              className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500"
-                            >
-                              <MoreHorizontal aria-hidden className="size-4" />
-                            </AriaButton>
-                          }
-                          onAction={(id) => {
-                            if (id === "copy") void navigator.clipboard?.writeText(c.client_id);
-                            if (id === "retire") onRetire(c.client_id);
-                          }}
-                          items={[
-                            { id: "copy", label: "Copy client ID", icon: <Copy aria-hidden className="size-4" /> },
-                            {
-                              id: "retire",
-                              label: retiring === c.client_id ? "Retiring…" : "Retire client",
-                              danger: true,
-                              separatorBefore: true,
-                              disabled: c.first_party || c.status === "RETIRED" || retiring !== undefined,
-                            },
-                          ]}
-                        />
-                      </td>
+                      <td className={td}>{clientActions(c)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <EmptyState title="No OAuth clients yet" icon={KeyRound}>
               Create one for each application, then use its client ID when you register the application.
@@ -706,6 +842,7 @@ function DetailsPanel({
   onMove,
   movePending,
   onOpen,
+  sheet = false,
 }: {
   app: IntegrationApplication;
   clients: OAuthClientRecord[];
@@ -713,6 +850,8 @@ function DetailsPanel({
   onMove: (id: string, to: AppStatus) => void;
   movePending: boolean;
   onOpen: (t: TabId) => void;
+  /** Rendered inside the phone/tablet slide-in sheet rather than beside the tables. */
+  sheet?: boolean;
 }) {
   const [tab, setTab] = useState<DetailTab>("summary");
   const checks = useMemo(() => appChecks(app, clients), [app, clients]);
@@ -720,7 +859,7 @@ function DetailsPanel({
   const next = NEXT[app.status] ?? [];
 
   return (
-    <aside aria-label="Application details" className="border-t border-border bg-surface px-5 py-6 xl:border-s xl:border-t-0">
+    <aside aria-label="Application details" className={cn("bg-surface px-5 py-6", sheet ? "min-h-dvh" : "border-s border-border")}>
       <div className="flex items-center gap-3">
         <LayoutGrid aria-hidden className="size-6 text-brand-600" />
         <h2 className="flex-1 font-display text-lg font-semibold text-ink">Application details</h2>

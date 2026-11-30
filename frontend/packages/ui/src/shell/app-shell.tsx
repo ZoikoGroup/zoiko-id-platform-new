@@ -180,7 +180,14 @@ export function AppShell(props: AppShellProps) {
         <Modal className="fixed inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-nav-bg text-nav-fg shadow-pop">
           <AriaDialog aria-label="Navigation" className="flex min-h-0 flex-1 flex-col outline-none">
             <div className="flex items-center justify-between border-b border-nav-border px-4 py-3">
-              <ZoikoWordmark />
+              <div className="min-w-0 space-y-1.5">
+                <ZoikoWordmark />
+                {props.tenant ? (
+                  <p className="truncate text-xs text-nav-muted">
+                    Tenant <span className="font-semibold uppercase text-white">{props.tenant.name}</span>
+                  </p>
+                ) : null}
+              </div>
               <AriaButton slot="close" aria-label="Close navigation" className="rounded p-1 text-nav-muted hover:bg-nav-hover hover:text-white">
                 <X aria-hidden className="size-4" />
               </AriaButton>
@@ -327,12 +334,14 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold uppercase tracking-wide",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wide sm:px-3 sm:py-1.5 sm:text-xs",
         prod ? "bg-env-pill text-env-pill-fg" : "border border-dashed border-white/40 bg-white/10 text-white",
       )}
     >
       {prod ? <Layers aria-hidden className="size-3.5" /> : <FlaskConical aria-hidden className="size-3.5" />}
-      {environment}
+      {/* Phones keep a short label (never colour alone, UX-04); the full word from sm up. */}
+      <span className="sm:hidden">{prod ? "Prod" : environment.slice(0, 4)}</span>
+      <span className="sr-only sm:not-sr-only">{environment}</span>
     </span>
   );
 }
@@ -341,7 +350,7 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
 export function ZoikoWordmark({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center rounded-md bg-white px-2.5 py-1 shadow-sm", className)}>
-      <span className="text-lg font-black italic leading-none tracking-tight text-nav-bg">
+      <span className="text-base font-black italic leading-none tracking-tight text-nav-bg sm:text-lg">
         ZOIKO<span className="text-brand-600">iD</span>
       </span>
     </span>
@@ -376,7 +385,7 @@ function TopBar({
   const iconBtn =
     "relative rounded-full p-2 text-white/90 outline-none hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500";
   return (
-    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
+    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-1 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
       <button type="button" onClick={onOpenDrawer} aria-label="Open navigation" className={cn(iconBtn, "lg:hidden")}>
         <MenuIcon aria-hidden className="size-5" />
       </button>
