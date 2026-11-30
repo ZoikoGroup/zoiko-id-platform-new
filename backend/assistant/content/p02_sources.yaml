@@ -41,6 +41,7 @@ sources:
       - {span_id: s2, text: "A passkey uses public-key cryptography: the private key stays on the device and the service stores only the public key, which makes the sign-in resistant to phishing and credential reuse."}
       - {span_id: s3, text: "Which devices, browsers and methods a particular product supports must be confirmed in that product's current documentation."}
       - {span_id: s4, text: "Account recovery is the process a service offers for regaining access after a credential is lost. Careful designs verify the person through a separate channel and avoid weakening the everyday sign-in method."}
+      - {span_id: s5, text: "When a user's login is broken or sign-in fails, an application should avoid revealing whether an account exists, offer a recovery path that verifies the person through a separate channel, and point the user to the service's official support route instead of handling credentials itself."}
   - source_id: PUB-005
     title: "OAuth 2.0, OpenID Connect and SAML"
     canonical_url: "https://zoikoid.com/standards-interoperability"
