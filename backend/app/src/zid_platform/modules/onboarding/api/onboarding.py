@@ -67,22 +67,10 @@ def http(e: OnboardingError) -> ZidError:
 
 
 def registry_adapter(request: Request, namespace: str) -> RegistryAdapter:
-    broker = getattr(request.app.state, "secret_broker", None)
-
-    def key() -> str | None:
-        override = getattr(request.app.state, "registry_credential_override", None)
-        if override:
-            return str(override)  # the local/test register simulator (ZID_DEV_SIMULATORS)
-        try:
-            return str(broker.get("companies-house-api-key")) if broker else None
-        except Exception:  # noqa: BLE001 - SECRET_UNAVAILABLE: the adapter reports REGISTRY_UNAVAILABLE
-            return None
-
     try:
         return adapter_for(
             namespace,
             transport=getattr(request.app.state, "registry_transport", None),
-            companies_house_key=key,
         )
     except Exception as e:  # RegistryError: unsupported namespace
         raise http(OnboardingError("ORGANIZATION_SOURCE_UNSUPPORTED", str(e))) from e
@@ -90,7 +78,9 @@ def registry_adapter(request: Request, namespace: str) -> RegistryAdapter:
 
 class OrganizationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    namespace: str = Field(pattern=r"^(GB-COH)$")  # the national register the root comes from
+    namespace: str = Field(
+        pattern=r"^(GB-COH)$"
+    )  # the company-number shape a declaration names (an identifier only)
     identifier: str = Field(min_length=6, max_length=20)
     lei: str | None = Field(default=None, min_length=20, max_length=20)  # optional corroboration
 

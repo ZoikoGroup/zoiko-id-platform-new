@@ -131,6 +131,9 @@ def registry_transport(state: dict[str, Any]) -> httpx.MockTransport:
     return httpx.MockTransport(handle)
 
 
+@pytest.mark.skip(
+    reason="Companies House was removed: the company check reads GLEIF only, which has no officer list, so the officer-match path this test drives no longer exists"
+)
 def test_organization_gate_registry_root_seeding_and_refresh(
     rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

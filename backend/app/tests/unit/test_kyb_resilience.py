@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+from register_double import CompaniesHouseKyb
 from zid_platform.modules.organization.domain.kyb import KybError
-from zid_platform.modules.organization.infrastructure.kyb_adapters import CompaniesHouseKyb
 
 NOW = datetime(2026, 11, 17, tzinfo=UTC)
 GOOD = {

@@ -1,17 +1,16 @@
-"""Registry source adapters: UK Companies House and GLEIF (ZID-ROOT-001 §4-6; G-W1).
+"""Registry source adapters: GLEIF (ZID-ROOT-001 §4-6; G-W1).
 
 Adapters normalize source facts but keep the source-native status, dates and revision (§4.1).
 Transport rules (§4.1 "SSRF-safe, certificate/TLS validated, rate-limited, separately credentialed"):
 the base URL is fixed per adapter (never caller input), TLS is verified, redirects are refused,
 responses are size-bounded, and an outage is an explicit REGISTRY_UNAVAILABLE - missing data is
-never read as revocation. The Companies House API key comes from the secrets broker by reference.
+never read as revocation.
 `transport` lets tests (and a sovereign cell's egress proxy) supply the HTTP transport.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
@@ -22,7 +21,6 @@ import httpx
 from zid_platform.modules.organization.domain.registry import (
     RegistryEntity,
     RegistryError,
-    RegistryOfficer,
     SourceType,
     check_identifier,
 )
@@ -74,57 +72,6 @@ def _client(base: str, transport: httpx.AsyncBaseTransport | None) -> httpx.Asyn
 
 
 @dataclass
-class CompaniesHouse:
-    """GET /company/{number} and /company/{number}/officers (Companies House Public Data API)."""
-
-    api_key: Callable[[], str | None]  # resolved from the secrets broker at call time
-    transport: httpx.AsyncBaseTransport | None = None
-    base_url: str = "https://api.company-information.service.gov.uk"
-    source_id: str = "companies-house"
-    namespace: str = "GB-COH"
-
-    async def lookup(self, identifier: str, now: datetime) -> RegistryEntity:
-        number = check_identifier(self.namespace, identifier)
-        key = self.api_key()
-        if not key:
-            raise RegistryError("REGISTRY_UNAVAILABLE", "no Companies House credential configured")
-        auth = httpx.BasicAuth(key, "")
-        async with _client(self.base_url, self.transport) as c:
-            c.auth = auth
-            status, profile, etag = await _get(c, f"/company/{quote(number)}")
-            if status == 404:
-                raise RegistryError("ORGANIZATION_NOT_FOUND", "no such company number")
-            status, officers, _ = await _get(
-                c, f"/company/{quote(number)}/officers?items_per_page=100"
-            )
-        items = officers.get("items") if status == 200 else []
-        source_status = str(profile.get("company_status") or "unknown")
-        return RegistryEntity(
-            source_id=self.source_id,
-            source_type=SourceType.NATIONAL_REGISTER,
-            namespace=self.namespace,
-            identifier=number,
-            jurisdiction="GB",
-            legal_name=str(profile.get("company_name") or ""),
-            source_status=source_status,
-            active=source_status == "active",
-            incorporated_on=_date(profile.get("date_of_creation")),
-            officers=tuple(
-                RegistryOfficer(
-                    name=str(o.get("name") or ""),
-                    role=str(o.get("officer_role") or ""),
-                    appointed_on=_date(o.get("appointed_on")),
-                    resigned_on=_date(o.get("resigned_on")),
-                )
-                for o in (items if isinstance(items, list) else [])
-                if isinstance(o, dict)
-            ),
-            source_revision=etag or str(profile.get("etag") or ""),
-            observed_at=now,
-        )
-
-
-@dataclass
 class Gleif:
     """GET /lei-records/{lei} (GLEIF API v1, JSON:API). Entity identity only; no roles."""
 
@@ -167,10 +114,7 @@ def adapter_for(
     namespace: str,
     *,
     transport: httpx.AsyncBaseTransport | None,
-    companies_house_key: Callable[[], str | None],
 ) -> RegistryAdapter:
-    if namespace == "GB-COH":
-        return CompaniesHouse(companies_house_key, transport)
     if namespace == "LEI":
         return Gleif(transport)
     raise RegistryError("ORGANIZATION_SOURCE_UNSUPPORTED", f"no adapter for {namespace}")
