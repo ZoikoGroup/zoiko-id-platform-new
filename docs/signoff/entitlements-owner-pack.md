@@ -8,7 +8,7 @@ Run `python -m zid_platform.entrypoints.entitlement_report` against the cell dat
 |---|---|---|---|
 | 1 | Founder approval of ZID-ENG-DEC-008, its two band tables and the meter register (the config is generated from them) | The record is proposed, not approved | |
 | 2 | Map C1 to C5 to signed catalogue SKUs. Engineering used the order of the five plans (`bands` in `capability-bands.yaml`) | Commercial & Finance own the mapping | |
-| 3 | Rule on the 48 differences between the Estate and the bands: keep the Estate, or change the Estate, or change the bands. Then set `band_matrix_enforcement` to ENFORCE when the two agree | The record says the Estate stays authoritative; neither side is wrong until you say so | |
+| 3 | Rule on the 43 remaining differences (48 before the agent rows were settled on 30 Nov 2026) between the Estate and the bands: keep the Estate, or change the Estate, or change the bands. Then set `band_matrix_enforcement` to ENFORCE when the two agree | The record says the Estate stays authoritative; neither side is wrong until you say so | |
 | 4 | Correct the two baseline items the Estate lists as Enterprise contract items (registration and recovery, MFA and passkeys) | The record forbids paywalling them | |
 | 5 | Confirm or change the feature to capability mapping (`catalogue` on each feature), for example delegation templates to `consent_receipts` | It is an engineering reading of two vocabularies | |
 | 6 | Overage: the record approves no automatic overage charge; the Estate rates overage (ZID-COM-001 section 7) | Commercial and legal | |

@@ -396,10 +396,18 @@ def test_the_seeded_estate_and_the_record_differ_in_exactly_the_documented_place
     for cap, modes in seed.MATRIX.items():
         for plan, mode in zip(seed.PLAN_ORDER, modes, strict=True):
             estate[plan][cap] = mode.split(":")[0]
+    # the later migrations that settled differences by changing the Estate (CR-045): commercial_0047 added agent_identity and agent_governance
+    later = importlib.util.spec_from_file_location("estate_agents", path.with_name("0047_agent_identities_included.py"))
+    assert later and later.loader
+    agents = importlib.util.module_from_spec(later)
+    later.loader.exec_module(agents)
+    for cap, (_label, modes) in agents.ADDED.items():
+        for plan, mode in zip(seed.PLAN_ORDER, modes, strict=True):
+            estate[plan][cap] = mode
     found = reconcile(M, estate)
     assert Counter(d.kind for d in found) == {
-        "ESTATE_STRICTER": 31,
-        "ESTATE_MORE_GENEROUS": 15,
+        "ESTATE_STRICTER": 30,
+        "ESTATE_MORE_GENEROUS": 11,
         "BASELINE_NOT_INCLUDED_BY_ESTATE": 2,
     }
     baseline = {

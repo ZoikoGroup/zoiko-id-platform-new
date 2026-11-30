@@ -197,19 +197,19 @@ features:
     feature: "Agent / workload identities"
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "Separate from human identity"
-    catalogue: agent_principal
+    catalogue: agent_identity
   - id: advanced.agent-mandates-and-scoped-delegation
     section: advanced
     feature: "Agent mandates and scoped delegation"
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "No agent self-approval"
-    catalogue: agent_principal
+    catalogue: agent_identity
   - id: advanced.advanced-agent-governance-attestations
     section: advanced
     feature: "Advanced agent governance / attestations"
     bands: {C1: '-', C2: '-', C3: '-', C4: 'I', C5: 'I'}
     note: "Policy & audit required"
-    catalogue: agent_principal
+    catalogue: agent_governance
   - id: advanced.custom-event-streams-siem-integrations
     section: advanced
     feature: "Custom event streams / SIEM integrations"

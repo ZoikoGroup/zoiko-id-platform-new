@@ -26,6 +26,17 @@ def _iso(v: Any) -> str | None:
     return v.isoformat() if v is not None else None
 
 
+async def count_live(conn: AsyncConnection) -> int:
+    """The agent identities a company holds against its plan: every one that is not revoked or retired (a draft counts, it is a held place). Counted in the caller's tenant scope."""
+    return int(
+        (
+            await conn.execute(
+                text("SELECT count(*) FROM agent.agent_profile WHERE status NOT IN ('REVOKED', 'RETIRED')")
+            )
+        ).scalar_one()
+    )
+
+
 async def list_agents(
     conn: AsyncConnection, *, status: str | None = None, limit: int = 200
 ) -> list[dict[str, Any]]:

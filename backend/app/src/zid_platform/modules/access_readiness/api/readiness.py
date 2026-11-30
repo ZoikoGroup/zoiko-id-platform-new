@@ -38,6 +38,7 @@ from zid_platform.modules.access_readiness.application.observe import chain_prob
 from zid_platform.modules.access_readiness.domain.policy import ProposalStatus, ReadinessError
 from zid_platform.modules.access_readiness.domain.rules import POLICY_VERSION, PURPOSE
 from zid_platform.modules.access_readiness.infrastructure import store
+from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.protected import protected_action
 
 HANDOFF_TYP = "zid-access-review-handoff+jwt"
@@ -157,6 +158,16 @@ class ReadinessPatchBody(BaseModel):
     expected_revision: int | None = Field(default=None, ge=1)
 
 
+async def _readiness_plan(conn: Any, request: Request) -> None:
+    """The access readiness agent is an agent: it needs the agent identities feature (Business and above), exactly as registering any agent does. Setting it up and running it
+    need it; pausing and reading never do. It is not a separate row in the plan matrix, which mirrors the founder's decision record."""
+    await require_feature(
+        conn,
+        "advanced.agent-workload-identities",
+        enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
+
+
 @router.get("/agents")
 async def list_setups(request: Request, caller: CallerDep) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
@@ -172,6 +183,7 @@ async def create_setup(
 ) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await _allow(conn, caller, "access_readiness.manage", f"agent:{body.agent_principal_id}")
+        await _readiness_plan(conn, request)
         return await setup.create_setup(
             conn,
             runtime(request),
@@ -320,6 +332,7 @@ async def start_run(
 
     async def queue(conn: Any) -> tuple[dict[str, Any], bool]:
         await _allow(conn, caller, "access_readiness.manage", f"agent:{agent_id}")
+        await _readiness_plan(conn, request)
         return await runs.start_run(
             conn,
             rt,
