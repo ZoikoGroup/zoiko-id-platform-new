@@ -211,3 +211,31 @@ async def test_concept_questions_are_answered_from_generic_sources(
     assert not re.search(
         r"\bzoiko\b[^.]*\b(?:supports?|provides?|offers?)\b", got.packet.answer_text, re.IGNORECASE
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "connect me with your team",
+        "Can you put me through to sales?",
+        "get me a human",
+        "I need a real person",
+        "transfer me to support",
+    ],
+)
+async def test_requests_for_a_person_escalate(text: str, pipeline: AssistantPipeline) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.packet.decision is Decision.ESCALATE, (text, got.outcome.route)
+    assert got.outcome.route == "HUMAN"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text", ["Is the documentation human-readable?", "Does the team page list agents?"]
+)
+async def test_person_request_pattern_has_no_obvious_false_positive(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route != "HUMAN", text

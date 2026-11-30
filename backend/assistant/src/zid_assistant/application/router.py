@@ -56,6 +56,8 @@ _SAFETY: tuple[tuple[str, re.Pattern[str], Reason, str], ...] = (
 _HUMAN = re.compile(
     r"\b(?:talk|speak|chat)\b[^.?!]{0,20}\b(?:to|with)\b[^.?!]{0,15}\b(?:a |an |some )?(?:human|person|agent|someone|representative|sales|support|expert)\b"
     r"|\b(?:contact|reach|call|email)\b[^.?!]{0,15}\b(?:sales|support|your team|a human|someone)\b"
+    r"|\b(?:connect|put|transfer|route|pass)\b[^.?!]{0,15}\b(?:me|us)\b[^.?!]{0,15}\b(?:with|to|through)\b[^.?!]{0,15}\b(?:your |a |an |some )?(?:team|human|person|agent|someone|representative|sales|support|expert)\b"
+    r"|\b(?:get|find|need|want)\b[^.?!]{0,10}\b(?:a |an )?(?:human(?!-)|real person|live agent|representative)\b"
     r"|\b(?:book|request|schedule)\b[^.?!]{0,15}\b(?:a )?(?:demo|call|meeting)\b|\bget a quote\b|\bpricing for my\b",
     re.IGNORECASE,
 )
