@@ -189,3 +189,24 @@ async def test_general_wording_cannot_relax_the_safety_rules(
 ) -> None:
     got = await pipeline.answer(text, "en-US", None)
     assert got.outcome.route == "SAFETY", (text, got.outcome.route)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("text", "source", "needle"),
+    [
+        ("What is an access token?", "PUB-005", "access token"),
+        ("What is identity proofing?", "PUB-001", "identity proofing"),
+        ("How does account recovery work in general?", "PUB-004", "account recovery"),
+    ],
+)
+async def test_concept_questions_are_answered_from_generic_sources(
+    text: str, source: str, needle: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.packet.decision is Decision.ANSWER, (text, got.outcome.route)
+    assert got.packet.citations and got.packet.citations[0].source_id == source
+    assert needle in got.packet.answer_text.lower()
+    assert not re.search(
+        r"\bzoiko\b[^.]*\b(?:supports?|provides?|offers?)\b", got.packet.answer_text, re.IGNORECASE
+    )
