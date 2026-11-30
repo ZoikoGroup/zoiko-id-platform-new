@@ -192,6 +192,11 @@ export const RULE_TEXT: Record<string, string> = {
   "R-07": "Holder not active",
   "R-08": "Wider than the agent",
   "R-09": "Reviewer holds it",
+  "R-10": "Agent has no active sponsor",
+  "R-11": "Agent identity expired",
+  "R-12": "Agent identity expiring",
+  "R-13": "Agent not proven",
+  "R-14": "Stopped agent holds a mandate",
 };
 
 export type StepState = "done" | "pending" | "stopped" | "unverified";
@@ -218,4 +223,11 @@ export function timelineSteps(run: ReadinessRun, decisions: ReadinessDecision[] 
     { id: "proposal", label: "Proposal created", state: mark(proposals > 0, false) },
     { id: "completed", label: "Completed", state: mark(terminal && !denied && run.state !== "FAILED" && run.state !== "CANCELED", false) },
   ];
+}
+
+/** Why a run is not complete, in words. An unknown code is shown as itself. */
+export function unreadText(code: string): string {
+  if (code === "MORE_MANDATES_THAN_THE_LIMIT") return "Your company holds more live mandates than this run was allowed to read.";
+  if (code === "MORE_AGENTS_THAN_THE_LIMIT") return "Your company holds more agent identities than this run was allowed to read.";
+  return code;
 }

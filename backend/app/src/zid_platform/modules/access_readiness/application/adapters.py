@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -19,15 +19,24 @@ from zid_platform.modules.access_readiness.domain.rules import (
     EXECUTOR_AGENT,
     EXECUTOR_PERSON,
     LIVE_STATUSES,
+    AgentFacts,
     MandateFacts,
 )
 from zid_platform.modules.authority.ports import grant_review_facts
-from zid_platform.modules.machine.ports import agent_identity_status
-from zid_platform.modules.mandate.ports import mandate_metadata_page
+from zid_platform.modules.machine.ports import agent_identity_status, agents_to_review
+from zid_platform.modules.mandate.ports import live_executor_ids, mandate_metadata_page
 from zid_platform.modules.tenant.ports import live_roles
 
 # (tool, resource) -> None, or raises ReadinessError after recording the denial
 Authorize = Callable[[str, str], Awaitable[None]]
+
+PAGE_SIZE = 500  # one read of the data store; a run of up to the scope's limit is read page after page
+
+
+class FactList(list[Any]):
+    """The facts of one kind a run read. `more` is true when the data held more than the run's limit, so a run can say it left some unread instead of looking complete."""
+
+    more: bool = False
 
 
 class MetadataAdapter(Protocol):
@@ -40,6 +49,16 @@ class MetadataAdapter(Protocol):
         limit: int,
         now: datetime,
     ) -> list[MandateFacts]: ...
+
+    async def read_agents(
+        self,
+        conn: AsyncConnection,
+        *,
+        authorize: Authorize,
+        cell_uuid: str | None,
+        limit: int,
+        now: datetime,
+    ) -> list[AgentFacts]: ...
 
 
 class LiveMetadataAdapter:
@@ -59,12 +78,24 @@ class LiveMetadataAdapter:
                 "no cell configured"
             )  # fail closed: the run is FAILED, nothing is written
         await authorize(READ_MANDATE, "mandates:page")
-        page = await mandate_metadata_page(
-            conn, home_cell=cell_uuid, statuses=sorted(LIVE_STATUSES), limit=limit
-        )
+        # page after page until the data is used up or the run's limit is passed by one: that one record is how a run knows there was more
+        page: list[Any] = []
+        cursor: str | None = None
+        while len(page) < limit + 1:
+            want = min(PAGE_SIZE, limit + 1 - len(page))
+            got = await mandate_metadata_page(
+                conn, home_cell=cell_uuid, statuses=sorted(LIVE_STATUSES), limit=want, after=cursor
+            )
+            page.extend(got)
+            if len(got) < want:
+                break
+            cursor = got[-1].mandate_id
+        more = len(page) > limit
+        page = page[:limit]
         sponsors: dict[str, tuple[bool, str | None, bool | None]] = {}
         executors: dict[str, tuple[str | None, bool | None, frozenset[str] | None]] = {}
-        out: list[MandateFacts] = []
+        out = FactList()
+        out.more = more
         for m in page:
             if m.executor_principal_id not in sponsors:
                 await authorize(READ_AGENT, f"agent:{m.executor_principal_id}")
@@ -97,6 +128,53 @@ class LiveMetadataAdapter:
                     executor_kind=kind,
                     executor_active=executor_active,
                     executor_allowed_actions=executor_actions,
+                )
+            )
+        return out
+
+
+    async def read_agents(
+        self,
+        conn: AsyncConnection,
+        *,
+        authorize: Authorize,
+        cell_uuid: str | None,
+        limit: int,
+        now: datetime,
+    ) -> list[AgentFacts]:
+        """The agents a review looks at (those that can act, or are stopped but not retired), each with what makes it trustworthy. Read page after page like the mandates."""
+        if cell_uuid is None:
+            raise RuntimeError("no cell configured")  # fail closed: the run is FAILED, nothing is written
+        await authorize(READ_AGENT, "agents:page")
+        holders = await live_executor_ids(conn, home_cell=cell_uuid, statuses=sorted(LIVE_STATUSES))
+        listed: list[tuple[str, str]] = []
+        cursor: str | None = None
+        while len(listed) < limit + 1:
+            want = min(PAGE_SIZE, limit + 1 - len(listed))
+            got = await agents_to_review(conn, after=cursor, limit=want)
+            listed.extend(got)
+            if len(got) < want:
+                break
+            cursor = got[-1][0]
+        more = len(listed) > limit
+        out = FactList()
+        out.more = more
+        for agent_id, status in listed[:limit]:
+            await authorize(READ_AGENT, f"agent:{agent_id}")
+            try:
+                st = await agent_identity_status(conn, agent_id, now=now)
+            except Exception:  # noqa: BLE001 - an unreadable registry is an unknown, never a healthy agent
+                st = None
+            out.append(
+                AgentFacts(
+                    agent_ref=agent_id,
+                    status=status,
+                    sponsor_active=None if st is None else st.sponsor_active,
+                    expires_at=None if st is None else st.expires_at,
+                    blueprint_approved=None if st is None else st.blueprint_approved,
+                    live_bindings=None if st is None else st.live_bindings,
+                    attested=None if st is None else st.attested,
+                    holds_live_mandates=agent_id in holders,
                 )
             )
         return out

@@ -191,8 +191,8 @@ def test_setup_authorization_sponsor_blueprint_tools_region_and_digest(
             and d["passed"]
             and d["setup_status"] == "SANDBOX_READY"
         )
-        assert set(d["rules_covered"]) == {f"R-0{n}" for n in range(1, 10)}
-        assert all(f["target_ref"].startswith("mandate:synthetic-") for f in d["findings"])
+        assert set(d["rules_covered"]) == {f"R-{n:02d}" for n in range(1, 15)}
+        assert all(f["target_ref"].startswith(("mandate:synthetic-", "agent:synthetic-")) for f in d["findings"])
         assert [
             count(w, t)
             for t in (

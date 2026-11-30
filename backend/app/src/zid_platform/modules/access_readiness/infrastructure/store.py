@@ -557,14 +557,16 @@ async def insert_proposal(
     severity: str,
     confidence: str,
     evidence_refs: list[str],
+    finding_key: str | None = None,
+    occurrence: int = 1,
 ) -> tuple[dict[str, Any], bool]:
     """Idempotent on the proposal key and on the run step id: a retry or a replayed request finds the one proposal that exists."""
     row = (
         await conn.execute(
             text(
                 "INSERT INTO agent.access_review_proposal (proposal_id, tenant_id, created_by_agent_id, run_id, run_step_id, proposal_key, "
-                "target_ref, rule_id, rule_version, finding_code, severity, confidence, evidence_refs) "
-                "VALUES (:id, :t, :a, :r, :rs, :pk, :tr, :ri, :rv, :fc, :sv, :cf, :ev) ON CONFLICT DO NOTHING RETURNING *"
+                "target_ref, rule_id, rule_version, finding_code, severity, confidence, evidence_refs, finding_key, occurrence) "
+                "VALUES (:id, :t, :a, :r, :rs, :pk, :tr, :ri, :rv, :fc, :sv, :cf, :ev, :fk, :oc) ON CONFLICT DO NOTHING RETURNING *"
             ),
             {
                 "id": uuid.UUID(str(uuid7())),
@@ -580,6 +582,8 @@ async def insert_proposal(
                 "sv": severity,
                 "cf": confidence,
                 "ev": evidence_refs,
+                "fk": finding_key or proposal_key,
+                "oc": occurrence,
             },
         )
     ).first()
@@ -598,6 +602,34 @@ async def insert_proposal(
     )
     assert existing is not None
     return existing, False
+
+
+async def latest_for_finding(conn: AsyncConnection, finding_key: str) -> dict[str, Any] | None:
+    """The newest occurrence of one finding, or None if it has never been raised."""
+    return _map(
+        (
+            await conn.execute(
+                text("SELECT * FROM agent.access_review_proposal WHERE finding_key = :k ORDER BY occurrence DESC LIMIT 1"),
+                {"k": finding_key},
+            )
+        ).first()
+    )
+
+
+async def resolve_stale(
+    conn: AsyncConnection, *, run_id: str, prefixes: list[str], live_keys: list[str]
+) -> list[dict[str, Any]]:
+    """Close, as RESOLVED, every open or assigned proposal about a kind this complete run read whose finding the run no longer reports. Platform only: a person never sets this state."""
+    rows = (
+        await conn.execute(
+            text(
+                "UPDATE agent.access_review_proposal SET status = 'RESOLVED', resolved_at = now(), resolved_by_run = :r "
+                "WHERE status IN ('OPEN', 'ASSIGNED') AND target_ref LIKE ANY(:pfx) AND NOT (finding_key = ANY(:live)) RETURNING *"
+            ),
+            {"r": uuid.UUID(run_id), "pfx": prefixes, "live": live_keys},
+        )
+    ).all()
+    return [m for r in rows if (m := _map(r)) is not None]
 
 
 async def load_proposal(

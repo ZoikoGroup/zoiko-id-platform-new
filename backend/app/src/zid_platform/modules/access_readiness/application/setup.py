@@ -35,12 +35,13 @@ from zid_platform.modules.access_readiness.domain.rules import (
     SYNTHETIC_REVIEWER,
     Outcome,
     evaluate_run,
+    synthetic_agents,
     synthetic_fixture,
 )
 from zid_platform.modules.access_readiness.infrastructure import store
 from zid_platform.modules.machine.ports import AgentIdentityStatus, agent_identity_status
 
-REQUIRED_RULES = frozenset({"R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08", "R-09"})
+REQUIRED_RULES = frozenset(f"R-{n:02d}" for n in range(1, 15))
 
 
 def scope_of(setup: dict[str, Any]) -> Scope:
@@ -314,10 +315,10 @@ async def dry_run(
     at = now or utcnow()
     window = timedelta(days=int(setup["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS)
     first = evaluate_run(
-        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER
+        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER, agents=synthetic_agents(fixture, at)
     )
     again = evaluate_run(
-        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER
+        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER, agents=synthetic_agents(fixture, at)
     )
     rules_seen = {f.rule_id for f in first.findings} | {
         f.rule_id for r in first.records if r.outcome is Outcome.UNKNOWN for f in r.findings

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { AgentEvidenceTimeline } from "./components";
-import { READINESS_KEY, RUN_STATE_TEXT, reasonText, timelineSteps } from "./logic";
+import { READINESS_KEY, RUN_STATE_TEXT, reasonText, timelineSteps, unreadText } from "./logic";
 import { PauseAgentControl } from "./pause-control";
 import { ReadinessQuery, Redacted, WriteError } from "./shared";
 
@@ -166,6 +166,11 @@ function RunBody({ agentId, run }: { agentId: string; run: ReadinessRunDetail })
         </Banner>
       ) : null}
       {run.state === "FAILED" ? <Banner tone="danger" title="The run failed">It stopped without a complete result. Nothing was changed.</Banner> : null}
+      {run.summary?.incomplete?.length ? (
+        <Banner tone="warn" title="This run did not read everything">
+          {run.summary.incomplete.map((c) => unreadText(c)).join(" ")} What it did read was reviewed and is listed below, but the result is not complete. Raise "Records per run" in the setup and run it again.
+        </Banner>
+      ) : null}
       {!refused ? <Counts run={run} /> : null}
       {run.explanation ? <ExplanationCard explanation={run.explanation} /> : null}
       <AgentEvidenceTimeline steps={steps} />

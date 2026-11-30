@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -28,7 +28,7 @@ CREATE_PROPOSAL = "create_access_review_proposal"
 ALLOWED_TOOLS = frozenset({READ_MANDATE, READ_AGENT, CREATE_PROPOSAL})
 # the only blueprint release DAARA runs as (a locked template: no custom agent, no arbitrary tool)
 BLUEPRINT_ID = "daara"
-MAX_RECORDS_LIMIT = 500
+MAX_RECORDS_LIMIT = 5000  # records one run may read, in pages of 500; a run that meets more says so and is not complete
 CLASSIFICATION = "METADATA"
 RETENTION_POLICY_REF = "retention/access-readiness/1"
 
@@ -196,8 +196,8 @@ def check_selector(
         raise ReadinessError("SELECTOR_TENANT_MISMATCH")
     if "region" in raw and raw["region"] != home_region:
         raise ReadinessError("SELECTOR_REGION_MISMATCH")
-    kind = raw.get("kind", "mandates")
-    if kind not in RESOURCE_KINDS or kind not in scope.resource_kinds:
+    kind = raw.get("kind", "all")  # "all" is every kind the approved scope enables; naming one narrows it
+    if kind != "all" and (kind not in RESOURCE_KINDS or kind not in scope.resource_kinds):
         raise ReadinessError("SOURCE_NOT_APPROVED")
     limit = raw.get("max_records", scope.max_records)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= scope.max_records:
@@ -384,6 +384,7 @@ class ProposalStatus(StrEnum):
     ASSIGNED = "ASSIGNED"
     DISMISSED = "DISMISSED"
     HANDED_OFF = "HANDED_OFF"
+    RESOLVED = "RESOLVED"  # set by the platform, never by a person: a complete review no longer finds the problem
 
 
 _PROPOSAL_NEXT: dict[ProposalStatus, frozenset[ProposalStatus]] = {
@@ -392,6 +393,24 @@ _PROPOSAL_NEXT: dict[ProposalStatus, frozenset[ProposalStatus]] = {
     ),
     ProposalStatus.ASSIGNED: frozenset({ProposalStatus.DISMISSED, ProposalStatus.HANDED_OFF}),
 }
+
+
+# How long a finding a person has already seen stays quiet if it is still there. Engineering defaults for the owners to confirm: a hand-off gets two weeks for the governed workflow to act, and a dismissal
+# ("I looked, no action") is asked about again after a quarter. A finding the platform closed because the problem went away is raised again the moment it returns.
+HANDOFF_QUIET_DAYS = 14
+DISMISS_QUIET_DAYS = 90
+
+
+def recurrence(status: str, reviewed_at: datetime | None, now: datetime) -> str:
+    """What to do with a finding that is present now, given its latest proposal: KEEP the proposal that exists, or RAISE a new occurrence. Never reopens a row: a reviewed proposal is final."""
+    if status in (ProposalStatus.OPEN.value, ProposalStatus.ASSIGNED.value):
+        return "KEEP"  # a person has not decided yet
+    if status == ProposalStatus.RESOLVED.value:
+        return "RAISE"  # it was fixed and it is back
+    quiet = HANDOFF_QUIET_DAYS if status == ProposalStatus.HANDED_OFF.value else DISMISS_QUIET_DAYS
+    if reviewed_at is None:
+        return "KEEP"  # an unknown decision date is never a reason to nag
+    return "RAISE" if now - reviewed_at >= timedelta(days=quiet) else "KEEP"
 
 
 def proposal_transition(current: ProposalStatus, target: ProposalStatus) -> ProposalStatus:

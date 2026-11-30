@@ -45,6 +45,7 @@ __all__ = [
     "activate_agent",
     "agent_identity_status",
     "agent_status",
+    "agents_to_review",
     "configure_agent_governance",
     "daara_schedule_due",
     "daara_work_queue",
@@ -61,6 +62,13 @@ __all__ = [
 async def emergency_frozen(conn: AsyncConnection, agent_ids: list[str]) -> bool:
     """True when any of these agents, or the whole company, is under an emergency stop (AG-WF-002 section 12). Enforced in every governance mode."""
     return bool(await _frozen_codes(conn, agent_ids))
+
+
+async def agents_to_review(conn: AsyncConnection, *, after: str | None, limit: int) -> list[tuple[str, str]]:
+    """(id, status) of the agents a readiness review looks at, after a cursor. Read only."""
+    from zid_platform.modules.machine.infrastructure import agent_store
+
+    return await agent_store.review_agent_ids(conn, after=after, limit=limit)
 
 
 async def agent_status(conn: AsyncConnection, agent_id: str) -> str | None:

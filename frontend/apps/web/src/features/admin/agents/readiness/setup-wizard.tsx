@@ -28,7 +28,10 @@ import {
 import { PauseAgentControl } from "./pause-control";
 import { ReadinessQuery, WriteError } from "./shared";
 
-const KIND_OPTIONS = [{ id: "mandates", label: "Mandate metadata" }];
+const KIND_OPTIONS = [
+  { id: "mandates", label: "Mandates: expiry, scope, who holds them" },
+  { id: "agents", label: "Agent identities: sponsor, expiry, proof of what is running" },
+];
 
 type Form = { agentId: string; name: string; kinds: string[]; maxRecords: string; windowDays: string; ai: boolean };
 
@@ -36,7 +39,7 @@ function formFrom(setup: ReadinessSetup | undefined, agentId: string, agentName:
   return {
     agentId,
     name: setup?.display_name ?? agentName,
-    kinds: setup?.scope.resource_kinds ?? ["mandates"],
+    kinds: setup?.scope.resource_kinds ?? ["mandates", "agents"],
     maxRecords: String(setup?.scope.max_records ?? 100),
     windowDays: String(setup?.scope.warning_window_days ?? 14),
     ai: setup?.scope.ai_explanation ?? false,
@@ -318,7 +321,7 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
                     value={form.maxRecords}
                     onChange={(v) => edit({ maxRecords: v })}
                     errorMessage={issues.max_records}
-                    description="1 to 500. The most mandate records one run may read."
+                    description="1 to 5,000. The most records of each kind one run may read, a page at a time. If your company holds more, the run says it left some unread, so raise this to cover them."
                   />
                   <TextField
                     label="Expiry warning window (days)"

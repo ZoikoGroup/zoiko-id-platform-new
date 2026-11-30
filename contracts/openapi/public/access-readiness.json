@@ -19,7 +19,8 @@
           "OPEN",
           "ASSIGNED",
           "DISMISSED",
-          "HANDED_OFF"
+          "HANDED_OFF",
+          "RESOLVED"
         ],
         "title": "ProposalStatus",
         "type": "string"
@@ -62,7 +63,7 @@
           },
           "max_records": {
             "default": 100,
-            "maximum": 500.0,
+            "maximum": 5000.0,
             "minimum": 1.0,
             "title": "Max Records",
             "type": "integer"
@@ -164,7 +165,7 @@
           "max_records": {
             "anyOf": [
               {
-                "maximum": 500.0,
+                "maximum": 5000.0,
                 "minimum": 1.0,
                 "type": "integer"
               },

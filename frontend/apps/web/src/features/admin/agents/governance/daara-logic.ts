@@ -125,6 +125,11 @@ export const FINDING_TEXT: Record<string, string> = {
   EXECUTOR_NOT_ACTIVE: "The agent or person holding a mandate is not active, so nobody living stands behind it.",
   AUTHORITY_BEYOND_EXECUTOR: "A mandate gives an agent more than its own tools could ever do.",
   SELF_REVIEW: "The reviewing agent holds the mandate it is reviewing.",
+  AGENT_SPONSOR_NOT_ACTIVE: "An agent that can act has no active sponsor, so nobody living answers for it.",
+  AGENT_IDENTITY_EXPIRED: "An agent identity is past its end date and has not been retired.",
+  AGENT_IDENTITY_EXPIRING_SOON: "An agent identity ends soon. This is a warning, not a stop.",
+  AGENT_NOT_PROVEN: "An active agent has no approved release, or nothing that proves what is running.",
+  SUSPENDED_AGENT_HOLDS_MANDATE: "An agent that has been stopped still holds a live mandate.",
 };
 
 export function newKey(): string {

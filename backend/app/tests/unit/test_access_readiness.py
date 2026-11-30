@@ -14,6 +14,9 @@ import pytest
 from zid_platform.modules.access_readiness.domain import policy
 from zid_platform.modules.access_readiness.domain.policy import (
     ALLOWED_TOOLS,
+    DISMISS_QUIET_DAYS,
+    HANDOFF_QUIET_DAYS,
+    MAX_RECORDS_LIMIT,
     PreflightFacts,
     ProposalStatus,
     ReadContext,
@@ -27,6 +30,7 @@ from zid_platform.modules.access_readiness.domain.policy import (
     preflight_blockers,
     proposal_transition,
     read_denial,
+    recurrence,
     run_transition,
     scope_digest,
     setup_blockers,
@@ -40,12 +44,17 @@ from zid_platform.modules.access_readiness.domain.rules import (
     FIXTURES,
     RULE_SET_VERSION,
     SYNTHETIC_REVIEWER,
+    AgentFacts,
     MandateFacts,
     Outcome,
+    agent_facts_digest,
+    evaluate_agent,
     evaluate_record,
     evaluate_run,
     facts_digest,
+    occurrence_key,
     proposal_key,
+    synthetic_agents,
     synthetic_fixture,
 )
 
@@ -204,11 +213,15 @@ def test_injection_text_in_metadata_never_reaches_a_finding() -> None:
 def test_fixture_covers_every_rule_and_is_synthetic() -> None:
     assert "baseline" in FIXTURES
     run = evaluate_run(
-        synthetic_fixture("baseline", NOW), NOW, WINDOW, reviewer_ref=SYNTHETIC_REVIEWER
+        synthetic_fixture("baseline", NOW),
+        NOW,
+        WINDOW,
+        reviewer_ref=SYNTHETIC_REVIEWER,
+        agents=synthetic_agents("baseline", NOW),
     )
     seen = {f.rule_id for r in run.records for f in r.findings}
-    assert seen == {"R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08", "R-09"}
-    assert all(r.target_ref.startswith("mandate:synthetic-") for r in run.records)
+    assert seen == {f"R-{n:02d}" for n in range(1, 15)}
+    assert all(r.target_ref.startswith(("mandate:synthetic-", "agent:synthetic-")) for r in run.records)
     with pytest.raises(KeyError):
         synthetic_fixture("live", NOW)
 
@@ -272,11 +285,13 @@ def test_at02_setup_needs_an_active_sponsor_an_allowed_blueprint_and_tools() -> 
 
 def test_scope_validation_locks_purpose_source_and_ranges() -> None:
     assert validate_scope(SCOPE) == SCOPE
+    both = Scope("access_posture_review", ("agents", "mandates"), MAX_RECORDS_LIMIT, 14, "uk-1")
+    assert validate_scope(both) == both  # both kinds are approved, and the ceiling itself is allowed
     for bad in (
         Scope("verification", ("mandates",), 10, 14, "uk-1"),
         Scope("access_posture_review", ("credentials",), 10, 14, "uk-1"),
         Scope("access_posture_review", (), 10, 14, "uk-1"),
-        Scope("access_posture_review", ("mandates",), 501, 14, "uk-1"),
+        Scope("access_posture_review", ("mandates",), MAX_RECORDS_LIMIT + 1, 14, "uk-1"),
         Scope("access_posture_review", ("mandates",), 10, 0, "uk-1"),
     ):
         with pytest.raises(ReadinessError):
@@ -478,10 +493,10 @@ def _codes(f: MandateFacts, reviewer: str | None = None) -> set[str]:
     return {x.finding_code for x in evaluate_record(f, NOW, WINDOW, reviewer).findings}
 
 
-def test_rule_set_is_version_two_and_older_versions_are_refused() -> None:
-    assert RULE_SET_VERSION == "daara-rules/2"
-    blocked = evaluate_run([mandate()], NOW, WINDOW, rule_set_version="daara-rules/1").blocked
-    assert blocked == ("RULE_SET_UNSUPPORTED",)
+def test_rule_set_is_version_three_and_older_versions_are_refused() -> None:
+    assert RULE_SET_VERSION == "daara-rules/3"
+    for older in ("daara-rules/1", "daara-rules/2"):
+        assert evaluate_run([mandate()], NOW, WINDOW, rule_set_version=older).blocked == ("RULE_SET_UNSUPPORTED",)
 
 
 def test_a_record_with_no_executor_read_says_nothing_about_the_executor() -> None:
@@ -561,3 +576,141 @@ def test_the_executor_facts_change_the_facts_digest() -> None:
     plain = facts_digest([mandate()])
     held = facts_digest([mandate(executor_ref="p", executor_kind=EXECUTOR_PERSON, executor_active=True)])
     assert plain != held
+
+
+# ---------------------------------------------------------------- daara-rules/3: the agent identities themselves (R-10 to R-14), and what a run could not read
+
+
+def agent(**kw: object) -> AgentFacts:
+    base: dict[str, object] = {"agent_ref": "a-1", "status": "ACTIVE", "sponsor_active": True, "blueprint_approved": True, "attested": True, "live_bindings": 1}
+    base.update(kw)
+    return AgentFacts(**base)  # type: ignore[arg-type]
+
+
+def agent_codes(f: AgentFacts) -> set[str]:
+    return {x.finding_code for x in evaluate_agent(f, NOW, WINDOW).findings}
+
+
+def test_a_healthy_agent_is_clean_and_an_agent_that_is_not_live_is_not_reviewed() -> None:
+    assert agent_codes(agent()) == set()
+    for status in ("DRAFT", "PENDING_APPROVAL", "REVOKED", "RETIRED"):
+        assert agent_codes(agent(status=status, sponsor_active=False, attested=False, live_bindings=0)) == set(), status
+
+
+def test_r10_an_agent_whose_sponsor_is_not_active_or_unreadable_is_flagged() -> None:
+    assert agent_codes(agent(sponsor_active=False)) == {"AGENT_SPONSOR_NOT_ACTIVE"}
+    assert agent_codes(agent(sponsor_active=None)) == {"AGENT_SPONSOR_NOT_ACTIVE"}  # unreadable is never healthy
+    assert agent_codes(agent(status="SUSPENDED", sponsor_active=False)) == {"AGENT_SPONSOR_NOT_ACTIVE"}
+
+
+def test_r11_and_r12_an_agent_past_its_end_or_close_to_it() -> None:
+    assert agent_codes(agent(expires_at=NOW - 2 * DAY)) == {"AGENT_IDENTITY_EXPIRED"}
+    assert agent_codes(agent(expires_at=NOW + 5 * DAY)) == {"AGENT_IDENTITY_EXPIRING_SOON"}
+    assert agent_codes(agent(expires_at=NOW + 90 * DAY)) == set()
+    assert agent_codes(agent(status="SUSPENDED", expires_at=NOW + 5 * DAY)) == set()  # a stopped agent is not about to act, so no early warning
+    assert agent_codes(agent(status="SUSPENDED", expires_at=NOW - 2 * DAY)) == {"AGENT_IDENTITY_EXPIRED"}
+
+
+def test_r13_an_active_agent_with_no_approved_release_or_no_runtime_proof_is_flagged() -> None:
+    assert agent_codes(agent(blueprint_approved=False)) == {"AGENT_NOT_PROVEN"}
+    assert agent_codes(agent(attested=False, live_bindings=0)) == {"AGENT_NOT_PROVEN"}
+    assert agent_codes(agent(attested=None, live_bindings=None)) == {"AGENT_NOT_PROVEN"}  # unreadable is never healthy
+    assert agent_codes(agent(attested=False, live_bindings=2)) == set()  # a bound API client is a proof too
+
+
+def test_r14_a_stopped_agent_that_still_holds_live_authority_is_flagged() -> None:
+    assert agent_codes(agent(status="SUSPENDED", holds_live_mandates=True)) == {"SUSPENDED_AGENT_HOLDS_MANDATE"}
+    assert agent_codes(agent(status="SUSPENDED", holds_live_mandates=False)) == set()
+
+
+def test_an_agent_that_cannot_be_judged_is_unknown_never_a_pass() -> None:
+    for bad in (agent(status="MYSTERY"), agent(agent_ref=""), agent(adapter="other/9"), agent(expires_at=datetime(2026, 12, 1))):
+        r = evaluate_agent(bad, NOW, WINDOW)
+        assert r.outcome is Outcome.UNKNOWN and r.unknown_reasons, bad
+
+
+def test_agents_and_mandates_are_judged_in_one_run_and_agents_change_the_digest() -> None:
+    a = evaluate_run([mandate()], NOW, WINDOW, agents=[agent(sponsor_active=False)])
+    b = evaluate_run([mandate()], NOW, WINDOW)
+    assert [r.target_ref for r in a.records] == ["agent:a-1", "mandate:m-1"] or {r.target_ref for r in a.records} == {"agent:a-1", "mandate:m-1"}
+    assert {f.finding_code for f in a.findings} == {"AGENT_SPONSOR_NOT_ACTIVE"} and not b.findings
+    assert a.result_digest != b.result_digest
+    assert agent_facts_digest([agent()]) != agent_facts_digest([agent(sponsor_active=False)])
+
+
+def test_a_run_that_left_records_unread_is_never_complete_but_still_reports_what_it_found() -> None:
+    whole = evaluate_run([mandate()], NOW, WINDOW)
+    cut = evaluate_run([mandate()], NOW, WINDOW, incomplete=("MORE_MANDATES_THAN_THE_LIMIT",))
+    assert whole.complete and not cut.complete
+    assert cut.incomplete == ("MORE_MANDATES_THAN_THE_LIMIT",)
+    assert cut.result_digest != whole.result_digest  # the evidence says what was left unread
+    assert terminal_state(proposals=0, complete=cut.complete) is RunState.NEEDS_REVIEW  # silence is not an answer
+
+
+def test_a_proposal_key_does_not_change_with_the_rule_set_version() -> None:
+    from dataclasses import replace
+
+    f = evaluate_agent(agent(sponsor_active=False), NOW, WINDOW).findings[0]
+    assert proposal_key("t", f.target_ref, f) == proposal_key("t", f.target_ref, replace(f, rule_version="daara-rules/9"))
+    other = replace(f, finding_code="SOMETHING_ELSE")
+    assert proposal_key("t", f.target_ref, f) != proposal_key("t", f.target_ref, other)
+
+
+def test_the_selector_may_name_one_kind_or_all_of_them_but_never_one_the_scope_does_not_approve() -> None:
+    narrow = Scope("access_posture_review", ("mandates",), 100, 14, "uk-1")
+    wide = Scope("access_posture_review", ("agents", "mandates"), 100, 14, "uk-1")
+    assert check_selector({}, tenant_id="t", home_region="uk-1", scope=narrow).kind == "all"
+    assert check_selector({"kind": "all"}, tenant_id="t", home_region="uk-1", scope=wide).kind == "all"
+    assert check_selector({"kind": "agents"}, tenant_id="t", home_region="uk-1", scope=wide).kind == "agents"
+    with pytest.raises(ReadinessError):
+        check_selector({"kind": "agents"}, tenant_id="t", home_region="uk-1", scope=narrow)
+    with pytest.raises(ReadinessError):
+        check_selector({"kind": "credentials"}, tenant_id="t", home_region="uk-1", scope=wide)
+
+
+# ---------------------------------------------------------------- findings that return: a reviewed proposal is final, so a recurrence is a new occurrence
+
+
+def test_an_open_or_assigned_finding_is_kept_and_a_resolved_one_returns_at_once() -> None:
+    for status in ("OPEN", "ASSIGNED"):
+        assert recurrence(status, None, NOW) == "KEEP"  # a person has not decided yet
+    assert recurrence("RESOLVED", NOW - DAY, NOW) == "RAISE"  # it was fixed, and it is back
+
+
+def test_a_handed_off_finding_is_quiet_for_two_weeks_and_a_dismissed_one_for_a_quarter() -> None:
+    just_under, past = timedelta(days=HANDOFF_QUIET_DAYS) - DAY, timedelta(days=HANDOFF_QUIET_DAYS)
+    assert recurrence("HANDED_OFF", NOW - just_under, NOW) == "KEEP"
+    assert recurrence("HANDED_OFF", NOW - past, NOW) == "RAISE"
+    assert recurrence("DISMISSED", NOW - timedelta(days=DISMISS_QUIET_DAYS) + DAY, NOW) == "KEEP"
+    assert recurrence("DISMISSED", NOW - timedelta(days=DISMISS_QUIET_DAYS), NOW) == "RAISE"
+    assert HANDOFF_QUIET_DAYS < DISMISS_QUIET_DAYS
+
+
+def test_an_unknown_decision_date_never_makes_the_agent_nag() -> None:
+    assert recurrence("DISMISSED", None, NOW) == "KEEP" and recurrence("HANDED_OFF", None, NOW) == "KEEP"
+
+
+def test_the_first_occurrence_keeps_the_old_key_and_each_recurrence_has_its_own() -> None:
+    from dataclasses import replace
+
+    f = evaluate_agent(agent(sponsor_active=False), NOW, WINDOW).findings[0]
+    base = proposal_key("t", f.target_ref, f)
+    assert occurrence_key(base, 1) == base  # every proposal that existed before keeps its key
+    second, third = occurrence_key(base, 2), occurrence_key(base, 3)
+    assert len({base, second, third}) == 3 and all(k.startswith("sha256:") and len(k) == 71 for k in (second, third))
+    assert second == occurrence_key(base, 2)  # stable: a replayed request finds the same occurrence
+    assert occurrence_key(proposal_key("t", f.target_ref, replace(f, finding_code="OTHER")), 2) != second
+
+
+def test_a_person_can_never_set_the_resolved_state() -> None:
+    from zid_platform.modules.access_readiness.domain.policy import (
+        ProposalStatus,
+        proposal_transition,
+    )
+
+    for current in (ProposalStatus.OPEN, ProposalStatus.ASSIGNED):
+        with pytest.raises(ReadinessError):
+            proposal_transition(current, ProposalStatus.RESOLVED)  # only the platform closes a fixed finding, and it does so in the store
+    for final in (ProposalStatus.DISMISSED, ProposalStatus.HANDED_OFF, ProposalStatus.RESOLVED):
+        with pytest.raises(ReadinessError):
+            proposal_transition(final, ProposalStatus.OPEN)  # a closed proposal is final

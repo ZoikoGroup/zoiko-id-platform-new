@@ -141,7 +141,7 @@ class ReadinessCreateBody(BaseModel):
     agent_principal_id: str = UUID36
     display_name: str = Field(min_length=1, max_length=80)
     resource_kinds: list[str] = Field(default_factory=lambda: ["mandates"], max_length=4)
-    max_records: int = Field(default=100, ge=1, le=500)
+    max_records: int = Field(default=100, ge=1, le=5000)
     warning_window_days: int = Field(default=14, ge=1, le=90)
     ai_explanation: bool = (
         False  # the optional explanation; refused while the cell has it switched off
@@ -152,7 +152,7 @@ class ReadinessPatchBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     resource_kinds: list[str] | None = Field(default=None, max_length=4)
-    max_records: int | None = Field(default=None, ge=1, le=500)
+    max_records: int | None = Field(default=None, ge=1, le=5000)
     warning_window_days: int | None = Field(default=None, ge=1, le=90)
     ai_explanation: bool | None = None
     expected_revision: int | None = Field(default=None, ge=1)
@@ -315,7 +315,7 @@ async def resume(agent_id: str, request: Request, caller: CallerDep) -> dict[str
 class ReadinessRunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     purpose: str = Field(default=PURPOSE, max_length=64)
-    resource_selector: dict[str, Any] = Field(default_factory=lambda: {"kind": "mandates"})
+    resource_selector: dict[str, Any] = Field(default_factory=lambda: {"kind": "all"})
     mode: str = Field(default="manual", max_length=16)
 
 

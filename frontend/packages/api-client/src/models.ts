@@ -4266,6 +4266,8 @@ export type ReadinessRunSummary = {
   findings?: number;
   unknown?: number;
   complete?: boolean;
+  /** What the run could not read all of (more records than its limit). Empty when it read everything. */
+  incomplete?: string[];
   proposals_created?: number;
   proposals_existing?: number;
   privileges_changed?: number;
