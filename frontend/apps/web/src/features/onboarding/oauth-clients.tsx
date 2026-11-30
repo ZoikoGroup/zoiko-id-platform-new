@@ -38,7 +38,7 @@ export function parseKeys(v: string): { keys: Record<string, unknown>[] } | stri
   return NOT_A_KEY;
 }
 
-export function CreateClient({ onClose }: { onClose: () => void }) {
+function CreateClient({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [type, setType] = useState<OAuthClientType>("PUBLIC");
   const [redirects, setRedirects] = useState("");

@@ -1,5 +1,4 @@
 import "@fontsource-variable/inter";
-import "@fontsource-variable/source-serif-4";
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";

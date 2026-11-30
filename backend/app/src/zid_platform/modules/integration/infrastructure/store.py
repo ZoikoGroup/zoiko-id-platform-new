@@ -44,8 +44,6 @@ class Application:
     status: AppStatus
     configuration_revision: int
     pep_client_id: str | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
 
 
 def _app(r: Row[Any]) -> Application:
@@ -67,8 +65,6 @@ def _app(r: Row[Any]) -> Application:
         AppStatus(m["status"]),
         int(m["configuration_revision"]),
         m["pep_client_id"],
-        m.get("created_at"),
-        m.get("updated_at"),
     )
 
 

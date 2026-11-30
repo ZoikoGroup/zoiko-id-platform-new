@@ -106,8 +106,6 @@ def app_view(a: Application) -> dict[str, Any]:
         "status": a.status.value,
         "configuration_revision": a.configuration_revision,
         "pep_client_id": a.pep_client_id,
-        "created_at": a.created_at.isoformat() if a.created_at else None,
-        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
     }
 
 
