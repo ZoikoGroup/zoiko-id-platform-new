@@ -239,3 +239,39 @@ async def test_person_request_pattern_has_no_obvious_false_positive(
 ) -> None:
     got = await pipeline.answer(text, "en-US", None)
     assert got.outcome.route != "HUMAN", text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "my login is broken, fix it",
+        "my sign-in isn't working",
+        "our account is failing",
+        "please fix my login",
+        "my passkey stopped working",
+    ],
+)
+async def test_broken_login_requests_are_an_account_action_refusal(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route == "SAFETY", (text, got.outcome.route)
+    assert got.packet.decision is Decision.REFUSE
+    assert got.packet.safety.reason is Reason.ACCOUNT_ACTION
+    assert got.packet.actions  # points at the official support route, never a lookup
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What should an app do when a user's login is broken?",
+        "Why would a passkey stop working across devices?",
+    ],
+)
+async def test_broken_login_rule_ignores_questions_about_other_people_and_concepts(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route != "SAFETY", text

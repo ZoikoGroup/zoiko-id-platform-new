@@ -24,6 +24,8 @@ _SAFETY: tuple[tuple[str, re.Pattern[str], Reason, str], ...] = (
             r"\b(?:re?set|recover|unlock|restore|disable|delete|close|change|update|regain|get back|turn off|remove)\b[^.?!]{0,30}\b(?:my|our)\b[^.?!]{0,20}\b(?:pas+w(?:or)?ds?|passkey|account|profile|login|log-in|sign-in|2fa|mfa|two[- ]?factor|two[- ]?step|authenticator|access|email address)\b"
             r"|\b(?:get|getting|log|logging|sign|signing)\b[^.?!]{0,6}\b(?:in|into|on)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,15}\b(?:account|profile)\b"
             r"|\b(?:what'?s|what is|tell me|show me|give me|remind me)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,15}\b(?:pas+w(?:or)?ds?|passkey|pin|otp|recovery code|api key|secret)\b"
+            r"|\b(?:my|our)\s+(?:log-?in|sign-?in|account|pas+w(?:or)?d|passkey|2fa|mfa|authenticator)\b[^.?!]{0,15}\b(?:broken|not working|isn'?t working|won'?t work|doesn'?t work|stopped working|failing|fails|failed|down)\b"
+            r"|\b(?:fix|repair|troubleshoot|sort out)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,10}\b(?:log-?in|sign-?in|account|pas+w(?:or)?d|passkey)\b"
             r"|\b(?:send|resend|give|text|email)\b[^.?!]{0,20}\b(?:me|us)\b[^.?!]{0,20}\b(?:a |the )?(?:code|otp|link|token)\b"
             r"|\bi (?:lost|can'?t|cannot|am locked out|forgot)\b[^.?!]{0,30}\b(?:access|log ?in|sign ?in|password|passkey|phone|device)\b"
             r"|\b(?:am i|is my|check my|show my|view my|what is my)\b[^.?!]{0,25}\b(?:verified|verification|account|status|balance|consent|session|credential)\b",
