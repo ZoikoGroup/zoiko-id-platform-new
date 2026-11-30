@@ -7,12 +7,12 @@ export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite container pat
 cd "$(dirname "$0")"
 HERE="$PWD"
 ROOT="$(cd ../.. && pwd)"
-# relative: this script runs from its own folder. .env (generated passwords) and .env.smtp (your real SMTP provider) feed the compose file.
+# relative: this script runs from its own folder. .env (generated passwords) and .env.smtp (your real SMTP provider) feed the compose file. Optional .env.stripe (TEST-mode ZID_STRIPE_SECRET_KEY and ZID_STRIPE_WEBHOOK_SECRET) turns on card payments.
 compose() {
   local f=(-f docker-compose.yml) e
   # optional, gitignored local additions (for example catching email in Mailpit): local-config/docker-compose.*.yml
   for e in local-config/docker-compose.*.yml; do [ -f "$e" ] && f+=(-f "$e"); done
-  for e in .env .env.smtp .env.operator; do [ -f "$e" ] && f+=(--env-file "$e"); done
+  for e in .env .env.smtp .env.operator .env.stripe; do [ -f "$e" ] && f+=(--env-file "$e"); done
   docker compose "${f[@]}" "$@"
 }
 say() { printf '\n== %s\n' "$*"; }
@@ -50,13 +50,19 @@ make_env() {
 # Email goes through a real SMTP provider, never a catcher. .env.smtp (gitignored) holds, one per line:
 #   ZID_SMTP_HOST=smtp.example.com  ZID_SMTP_PORT=587  ZID_SMTP_USERNAME=...  ZID_EMAIL_FROM="Zoiko iD <no-reply@example.com>"
 #   ZID_SMTP_PASSWORD_SRC=/path/to/a/file/holding/the/smtp/password        (read from your machine, copied to the secrets volume)
+#   or, instead of the file: ZID_SMTP_PASSWORD=<the password> and an empty ZID_SMTP_PASSWORD_FILE=   (everything then comes from this one env file)
 require_smtp() {
   local n missing=""
   [ -f .env.smtp ] || { echo "!! .env.smtp is missing: create it with ZID_SMTP_HOST, ZID_SMTP_PORT, ZID_SMTP_USERNAME, ZID_EMAIL_FROM and ZID_SMTP_PASSWORD_SRC (see rehearse.sh)"; exit 1; }
-  for n in ZID_SMTP_HOST ZID_SMTP_PORT ZID_SMTP_USERNAME ZID_EMAIL_FROM ZID_SMTP_PASSWORD_SRC; do
+  for n in ZID_SMTP_HOST ZID_SMTP_PORT ZID_SMTP_USERNAME ZID_EMAIL_FROM; do
     grep -q "^$n=." .env.smtp || missing="$missing $n"
   done
   [ -z "$missing" ] || { echo "!! .env.smtp is missing:$missing"; exit 1; }
+  SMTP_SRC=""
+  if grep -q "^ZID_SMTP_PASSWORD=." .env.smtp; then
+    return 0  # the password is a value in .env.smtp: nothing to copy
+  fi
+  grep -q "^ZID_SMTP_PASSWORD_SRC=." .env.smtp || { echo "!! .env.smtp needs ZID_SMTP_PASSWORD (a value) or ZID_SMTP_PASSWORD_SRC (a file on your machine)"; exit 1; }
   SMTP_SRC="$(grep -E '^ZID_SMTP_PASSWORD_SRC=' .env.smtp | head -1 | cut -d= -f2- | tr -d '"')"
   command -v cygpath >/dev/null 2>&1 && SMTP_SRC="$(cygpath -u "$SMTP_SRC")"
   [ -s "$SMTP_SRC" ] || { echo "!! the SMTP password file named by ZID_SMTP_PASSWORD_SRC does not exist or is empty"; exit 1; }
@@ -120,7 +126,9 @@ secret_files() {
     tools python -m zid_platform.entrypoints.keys init-master --file /zid/master_key
   fi
   # the SMTP password is copied in on every start, so a changed password takes effect; it is never printed or logged
-  compose run --rm -T --no-deps tools sh -c 'cat > /zid/smtp_password && chmod 600 /zid/smtp_password' < "$SMTP_SRC"
+  if [ -n "$SMTP_SRC" ]; then
+    compose run --rm -T --no-deps tools sh -c 'cat > /zid/smtp_password && chmod 600 /zid/smtp_password' < "$SMTP_SRC"
+  fi
 }
 
 bao() { compose exec -T -e BAO_ADDR=http://127.0.0.1:8200 ${BAO_TOKEN:+-e BAO_TOKEN="$BAO_TOKEN"} openbao bao "$@"; }
