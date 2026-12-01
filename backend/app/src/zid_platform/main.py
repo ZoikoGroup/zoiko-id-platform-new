@@ -159,6 +159,7 @@ def create_app(
     app.state.access_readiness_ai_explain = settings.access_readiness_ai_explain
     app.state.access_readiness_schedules = settings.access_readiness_schedules
     app.state.access_readiness_runner = settings.access_readiness_runner
+    app.state.agent_small_team_review = settings.agent_small_team_review
     app.state.access_readiness_runner_min_attestation = (
         settings.access_readiness_runner_min_attestation
     )

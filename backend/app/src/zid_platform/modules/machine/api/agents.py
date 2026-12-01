@@ -482,7 +482,13 @@ async def attest(
         )
         await _identity_plan(conn, request, new_identity=False)
         return await service.attest_gate(
-            conn, _tenant(caller), agent_id, body.gate, note=body.note, actor=_actor(caller)
+            conn,
+            _tenant(caller),
+            agent_id,
+            body.gate,
+            note=body.note,
+            actor=_actor(caller),
+            small_team=bool(getattr(request.app.state, "agent_small_team_review", False)),
         )
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -510,7 +516,13 @@ async def activate_agent(agent_id: str, request: Request, caller: CallerDep) -> 
             conn, caller, action="machine.agent.activate", resource=f"agent:{agent_id}"
         )
         return service.profile_view(
-            await service.activate(conn, _tenant(caller), agent_id, actor=_actor(caller))
+            await service.activate(
+                conn,
+                _tenant(caller),
+                agent_id,
+                actor=_actor(caller),
+                small_team=bool(getattr(request.app.state, "agent_small_team_review", False)),
+            )
         )
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]

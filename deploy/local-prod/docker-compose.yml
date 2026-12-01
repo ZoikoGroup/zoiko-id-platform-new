@@ -54,6 +54,9 @@ x-backend: &backend
     ZID_ACCESS_READINESS_REGIONS: '["uk-1"]' # the cells it may run in; a cell not listed says "not available in this region"
     # inprocess: the worker runs a queued run itself. service: it is left for the separate runner below (start it with `--profile runner`), which claims it over the API.
     ZID_ACCESS_READINESS_RUNNER: ${ZID_ACCESS_READINESS_RUNNER:-inprocess}
+    # Off by default. When true, the one Owner or Admin of a company with no other Owner or Admin may record the security review of, and activate, an agent they answer for;
+    # it holds only while nobody independent exists, and each use is written into the review. Weakens separation of duties for a company too small to have a second reviewer.
+    ZID_AGENT_SMALL_TEAM_REVIEW: ${ZID_AGENT_SMALL_TEAM_REVIEW:-false}
     ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: ${ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION:-1} # 1 locally; 2 where an attestor verifies the runner's image
     ZID_VERIFY_KEEP_PHOTOS_DAYS: "14" # the document photograph and selfie of each Verify API attempt are kept ENCRYPTED for 14 days, then deleted, for people at the company to look at under a recorded reason. 0 keeps none. The hosted page's notice says which.
     ZID_VERIFY_SELF_SERVE_GO_LIVE: "on" # production opens BY ITSELF once the person's own identity check, the company check and a PAID plan are complete: no operator, no sandbox test. Off keeps the request an operator approves.

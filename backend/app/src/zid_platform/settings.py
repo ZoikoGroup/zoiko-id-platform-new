@@ -365,6 +365,10 @@ class Settings(ServiceSettings):
     # it over the API. ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: the attestation level the runner's agent must hold (1 locally, 2 where an attestor exists).
     # ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS: how long a claim lasts without a heartbeat before the cell takes the run back.
     access_readiness_runner: Literal["inprocess", "service"] = "inprocess"
+    # ZID_AGENT_SMALL_TEAM_REVIEW (default OFF): lets the one Owner or Admin of a company that has no other Owner or Admin record the security review of, and activate, an agent they
+    # answer for. It holds only while no Owner or Admin exists outside the agent's chain (sponsor, operator, publisher, registrant); when a second one is added the ordinary rule
+    # applies again. Each use is recorded in the review's note and in the audit trail. For a company too small to have an independent reviewer; it weakens separation of duties.
+    agent_small_team_review: bool = False
     access_readiness_runner_min_attestation: int = 1
     access_readiness_runner_lease_seconds: int = 300
     # ZID_ACCESS_READINESS_RUNNER_MAX_RUN_SECONDS: the longest a run may hold its credential in all. The credential lasts five minutes at a time and each heartbeat renews it

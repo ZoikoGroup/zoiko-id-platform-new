@@ -66,3 +66,7 @@ The runner needs only `ZID_RUNNER_CELL_URL`, `ZID_RUNNER_TOKEN_FILE` (the agent'
 - A claim whose runner stops heartbeating is taken back once and queued again, and the second loss fails the run (`RUNNER_LOST`) and tells the sponsor.
 - The cell recomputes every result from what it served. A result that differs fails the run (`RESULT_MISMATCH`) and writes nothing.
 - If no runner is running in `service` mode, queued runs wait; nothing runs in the worker. Switch back to `inprocess` to run them there.
+
+## Small teams: reviewing and activating your own agent
+
+By default nobody in an agent's chain (sponsor, operator, publisher, registrant) may record its security review or activate it. A company with only an Owner and an Admin, both in that chain, can then never finish an agent. `ZID_AGENT_SMALL_TEAM_REVIEW=true` (default false; CR-180) lets the one Owner or Admin do both while the company has no other Owner or Admin outside the chain. Add a second one and the ordinary rule applies again at once. Each use is written into the review's note (`[independence waived: ...]`) and the audit trail (`agent_registry.independence_waived`). In the local-prod stack it is set in `deploy/local-prod/.env` and passed through `docker-compose.yml`.
