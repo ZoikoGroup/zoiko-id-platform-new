@@ -56,7 +56,7 @@ A cap applies to any API-bound agent: only side effects NONE or REVERSIBLE and r
 8. **Setup** (section 6), **dry run**, **publish approval**.
 9. **Runs** and **review**.
 
-Separation rules: the registry refuses the person who registered a thing, or answers for the agent, from approving or activating it. At least three people are involved.
+Separation rules: the registry refuses the person who registered a thing, or answers for the agent, from approving or activating it. Two people are enough: person A registers and publishes everything (and is sponsor and operator), and person B approves each step and then does the independent security review and activation, because B is not in A's chain. A third person is not required. The rule that does not bend: whoever is the sponsor, operator, publisher or registrant of the agent can never review it or activate it, so if B were to publish the release, nobody would be independent and a third person would then be needed.
 
 ## 6. Setup, dry run and publish
 
@@ -180,17 +180,17 @@ Setup, approval, run, policy decision (append-only), evidence envelope (append-o
 | Who | Does |
 |---|---|
 | Owner or Security lead | Company baseline, signers and policy (governance plane; not needed for a DAARA run) |
-| Person A (sponsor and operator) | Registers tools, client, release and agent; creates the setup |
-| Person B | Approves the client build, the release, and the publish request |
-| Person C | Independent security review and activation |
+| Person A (sponsor, operator, publisher, registrant) | Registers tools, client, release and agent; creates the setup |
+| Person B | Approves the client build, the release, and the publish request, then does the independent security review and activation |
+| Person C (only if B also published the release) | The independent review and activation, because B would then be in the chain |
 | Reviewer | Decides proposals |
 
 Console: Agents (Register API client, Register agent), Access readiness and its step-by-step page (`/admin/agents/readiness/start`), the setup wizard (purpose, scope, runtime, test, publish), the run page, the review queue and proposal, and Governance (overview, permissions, approvals, limits, signers, monitoring, review).
 
 ## 18. Not built, and open decisions
 
-- A separate attested service for the runner (D-08); a gateway grant or token per read (it runs in-process under a lease).
-- Schedules, real quotas and spend caps (owner decisions), a real model provider, and the addressing of an alert to the sponsor in person.
+- A separate attested service for the runner (D-08). Not built: it needs the run split into phases, a lease with a lost-run sweep, an attestation gate and a runner process, and the owners' decisions on where it runs first and the attestation level. Each read does now need a signed single-use grant (CR-177), in the cell and the worker.
+- Built since this design (CR-176 to CR-178): company limits on runs, records and proposals; per-plan limits (an engineering default, counted only in enforce mode); schedules inside the approved scope; email to the sponsor in person (ZID-EM-161 and ZID-EM-086, Owner fallback). A real model provider is still not built, and the cost-unit limit stays zero because the agent makes no paid call.
 - The company baseline now has a console form (Governance, an agent's Permissions, "Set the company baseline"). It covers tools and regions; quotas, AI providers and the schedule switch are kept as they are and are not edited there.
 - The Security owner's answers to section C of the decision pack on API-only agents; the cap stays at risk class 1 until they answer.
 - Independent execution, a screen-reader pass, and the commercial release register are separate instruments.
