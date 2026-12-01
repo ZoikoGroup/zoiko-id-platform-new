@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ queries: {} as Record<string, unknown> }));
 
 vi.mock("@/lib/cell", () => ({
-  useCellQuery: (key: string[]) => state.queries[key.includes("proposals") ? "proposals" : key.includes("runs") ? "runs" : "setups"] ?? { isPending: true, fetchStatus: "fetching" },
+  useCellQuery: (key: string[]) => state.queries[key.includes("limits") ? "limits" : key.includes("schedule") ? "schedule" : key.includes("proposals") ? "proposals" : key.includes("runs") ? "runs" : "setups"] ?? { isPending: true, fetchStatus: "fetching" },
+  useCellMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   ApiErrorView: ({ error }: { error: Error }) => <div role="alert">api error: {error.message}</div>,
 }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
@@ -38,6 +39,17 @@ describe("readiness home", () => {
     expect(screen.getByRole("link", { name: /R-01 Expired mandate/ }).getAttribute("href")).toBe("/admin/agent-review/p1");
     expect(screen.getByText("Severity: HIGH")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Set up step by step" })).toBeTruthy();
+  });
+
+  it("shows the company's limits with the suggested numbers offered, not applied", () => {
+    state.queries.setups = query({ data: { items: [] } });
+    state.queries.proposals = query({ data: { items: [] } });
+    const none = { runs_per_day: null, runs_per_month: null, records_per_run: null, proposals_per_run: null, open_proposals: null, cost_units_per_month: null };
+    state.queries.limits = query({ data: { limits: none, revision: 0, updated_at: null, suggested: { ...none, runs_per_day: 4 } } });
+    render(<ReadinessHomePage />);
+    expect(screen.getByText("Runs per day")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fill in the suggested numbers" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save limits" }) as HTMLButtonElement).disabled).toBe(true); // nothing to save until something changes
   });
 
   it("says plainly when nothing exists yet, which is not the same as being unavailable", () => {

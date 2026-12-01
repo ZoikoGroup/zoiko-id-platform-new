@@ -4197,6 +4197,10 @@ export type ReadinessScope = {
   home_region: string;
   /** The optional AI explanation. Part of the digest an approver signs; refused while the cell has it switched off. */
   ai_explanation?: boolean;
+  /** none, daily@HH:MM, weekly@D@HH:MM (0 = Monday) or monthly@DD@HH:MM, in UTC. Part of the digest an approver signs. */
+  schedule?: string;
+  /** The schedule in plain words ("Every Monday at 07:00 UTC"), or null when there is none. */
+  schedule_sentence?: string | null;
 };
 export type ReadinessApproval = { approval_id: string; scope_digest: string; requested_by: string; approved_by: string | null; expires_at: Iso };
 export type ReadinessSetup = {
@@ -4227,6 +4231,7 @@ export type ReadinessCreateIn = {
   max_records?: number;
   warning_window_days?: number;
   ai_explanation?: boolean;
+  schedule?: string;
 };
 export type ReadinessPatchIn = {
   display_name?: string;
@@ -4234,7 +4239,44 @@ export type ReadinessPatchIn = {
   max_records?: number;
   warning_window_days?: number;
   ai_explanation?: boolean;
+  schedule?: string;
   expected_revision?: number;
+};
+/** The company's own ceilings on the agent. A null limit is no limit on that dimension. */
+export type ReadinessLimitValues = {
+  runs_per_day: number | null;
+  runs_per_month: number | null;
+  records_per_run: number | null;
+  proposals_per_run: number | null;
+  open_proposals: number | null;
+  cost_units_per_month: number | null;
+};
+/** What the company's plan allows the agent. A null number is no plan limit. They tighten the company's own limits and count only when enforcement is on. */
+export type ReadinessPlanLimits = {
+  plan_code: string;
+  limits: { runs_per_day: number | null; runs_per_month: number | null; proposals_per_run: number | null; open_proposals: number | null };
+  counts_now: boolean;
+  /** CONFIRMED once Commercial & Finance signed the numbers; ENGINEERING_DEFAULT until then. */
+  status: "CONFIRMED" | "ENGINEERING_DEFAULT";
+};
+export type ReadinessLimits = {
+  plan?: ReadinessPlanLimits;
+  limits: ReadinessLimitValues;
+  revision: number;
+  updated_at: Iso | null;
+  /** Engineering starting points. Never applied unless a person asks. */
+  suggested: ReadinessLimitValues;
+};
+export type ReadinessLimitsIn = Partial<ReadinessLimitValues> & { expected_revision?: number };
+export type ReadinessScheduleStatus = {
+  schedule: string;
+  sentence: string | null;
+  approved: boolean;
+  next_due: Iso | null;
+  last_slot: Iso | null;
+  last_run_id: string | null;
+  /** Set when the schedule paused itself (three scheduled runs in a row were denied or failed). A person resumes it. */
+  paused_reason: string | null;
 };
 export type ReadinessFinding = {
   rule_id: string;

@@ -1170,6 +1170,10 @@ export function createCellApi(t: Transport) {
         post<M.ReadinessDryRun>(`/v1/access-readiness/agents/${seg(agentId)}/dry-runs`, body),
       requestPublish: (agentId: string) => post<M.ReadinessSetup>(`/v1/access-readiness/agents/${seg(agentId)}/publish-requests`),
       approvePublish: (agentId: string) => post<M.ReadinessSetup>(`/v1/access-readiness/agents/${seg(agentId)}/publish-requests:approve`),
+      limits: () => get<M.ReadinessLimits>("/v1/access-readiness/limits"),
+      setLimits: (body: M.ReadinessLimitsIn) => t.request<M.ReadinessLimits>("PUT", "/v1/access-readiness/limits", { body }),
+      schedule: (agentId: string) => get<M.ReadinessScheduleStatus>(`/v1/access-readiness/agents/${seg(agentId)}/schedule`),
+      resumeSchedule: (agentId: string) => post<M.ReadinessScheduleStatus>(`/v1/access-readiness/agents/${seg(agentId)}/schedule:resume`),
       pause: (agentId: string, reason?: string) => post<M.ReadinessSetup>(`/v1/access-readiness/agents/${seg(agentId)}:pause`, reason ? { reason } : {}),
       resume: (agentId: string) => post<M.ReadinessSetup>(`/v1/access-readiness/agents/${seg(agentId)}:resume`),
       startRun: (agentId: string, idempotencyKey: string) =>

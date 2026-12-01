@@ -11,6 +11,8 @@ import { useMe } from "../../authority/shared";
 import { AGENTS_KEY } from "../shared";
 
 import { AgentDryRunResults, AgentSetupStepper, EffectiveScopeSummary, ExecutionModeCard } from "./components";
+import { ScheduleCard, ScheduleStatus } from "./limits-and-schedule";
+import { scheduleFromText, scheduleSentence, scheduleToText, type ScheduleForm } from "./schedule-logic";
 import {
   PURPOSE_LABEL,
   READINESS_KEY,
@@ -33,7 +35,7 @@ const KIND_OPTIONS = [
   { id: "agents", label: "Agent identities: sponsor, expiry, proof of what is running" },
 ];
 
-type Form = { agentId: string; name: string; kinds: string[]; maxRecords: string; windowDays: string; ai: boolean };
+type Form = { agentId: string; name: string; kinds: string[]; maxRecords: string; windowDays: string; ai: boolean; schedule: ScheduleForm };
 
 function formFrom(setup: ReadinessSetup | undefined, agentId: string, agentName: string): Form {
   return {
@@ -43,6 +45,7 @@ function formFrom(setup: ReadinessSetup | undefined, agentId: string, agentName:
     maxRecords: String(setup?.scope.max_records ?? 100),
     windowDays: String(setup?.scope.warning_window_days ?? 14),
     ai: setup?.scope.ai_explanation ?? false,
+    schedule: scheduleFromText(setup?.scope.schedule),
   };
 }
 
@@ -82,9 +85,9 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
   const formRef = useRef<HTMLFormElement>(null);
   const keys = [READINESS_KEY];
 
-  const create = useCellMutation((api, v: Form) => api.accessReadiness.createSetup({ agent_principal_id: v.agentId, display_name: v.name, resource_kinds: v.kinds, max_records: Number(v.maxRecords), warning_window_days: Number(v.windowDays), ai_explanation: v.ai }), { invalidate: keys });
+  const create = useCellMutation((api, v: Form) => api.accessReadiness.createSetup({ agent_principal_id: v.agentId, display_name: v.name, resource_kinds: v.kinds, max_records: Number(v.maxRecords), warning_window_days: Number(v.windowDays), ai_explanation: v.ai, schedule: scheduleToText(v.schedule) }), { invalidate: keys });
   const change = useCellMutation(
-    (api, v: Form) => api.accessReadiness.changeSetup(v.agentId, { display_name: v.name, resource_kinds: v.kinds, max_records: Number(v.maxRecords), warning_window_days: Number(v.windowDays), ai_explanation: v.ai, expected_revision: setup?.draft_revision }),
+    (api, v: Form) => api.accessReadiness.changeSetup(v.agentId, { display_name: v.name, resource_kinds: v.kinds, max_records: Number(v.maxRecords), warning_window_days: Number(v.windowDays), ai_explanation: v.ai, schedule: scheduleToText(v.schedule), expected_revision: setup?.draft_revision }),
     { invalidate: keys },
   );
   const test = useCellMutation(async (api, id: string) => ({ dry: await api.accessReadiness.dryRun(id), setup: await api.accessReadiness.setup(id) }), { invalidate: keys });
@@ -186,7 +189,7 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
   const invalidStages: StageId[] = [
     ...(issues.agent || issues.sponsor || issues.display_name || issues.purpose ? (["purpose"] as StageId[]) : []),
     ...(issues.resource_kinds || issues.max_records || issues.warning_window_days ? (["scope"] as StageId[]) : []),
-    ...(issues.ai_explanation ? (["runtime"] as StageId[]) : []),
+    ...(issues.ai_explanation || issues.schedule ? (["runtime"] as StageId[]) : []),
   ];
   const gates = publishGates(setup);
   const waiting = setup?.status === "PENDING_APPROVAL";
@@ -341,7 +344,8 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
 
           {stage === "runtime" ? (
             <div className="space-y-4">
-              <ExecutionModeCard aiExplanation={form.ai} onAiExplanation={(ai) => edit({ ai })} error={issues.ai_explanation} />
+              <ExecutionModeCard aiExplanation={form.ai} onAiExplanation={(ai) => edit({ ai })} error={issues.ai_explanation} schedule={form.schedule.kind === "none" ? null : scheduleSentence(form.schedule)} />
+              <ScheduleCard value={form.schedule} onChange={(schedule) => edit({ schedule })} error={issues.schedule} />
               <Banner tone="info" title="Tools are fixed">
                 Only read mandate metadata, read agent identity status and create an access review proposal. Any other tool is refused at the gateway and the worker.
               </Banner>
@@ -402,6 +406,7 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
                   <div className="space-y-3 border-t border-border pt-4">
                     <Badge tone={setup.status === "APPROVED" ? "ok" : "warn"}>{setup.status === "APPROVED" ? "Approved" : "Paused"}</Badge>
                     {setup.paused_reason ? <p className="text-ink-muted">Paused: {setup.paused_reason}</p> : null}
+                    <ScheduleStatus setup={setup} />
                     <div className="flex flex-wrap gap-2">
                       {setup.status === "APPROVED" ? (
                         <Button
