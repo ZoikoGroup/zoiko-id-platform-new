@@ -297,6 +297,7 @@ __all__ = [
     "bank_statement",
     "billable_event_adjusted",
     "billable_store",
+    "billing_gate",
     "budgets",
     "catalogue_store",
     "commitments",

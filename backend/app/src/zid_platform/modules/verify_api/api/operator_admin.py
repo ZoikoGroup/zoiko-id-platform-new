@@ -42,6 +42,7 @@ from zid_platform.modules.verify_api.ports import (
     people_tier_service,
     pricing_service,
     review_service,
+    usage_service,
 )
 
 router = APIRouter(tags=["verify-api"])
@@ -367,7 +368,7 @@ async def settlements_of_month(month: str, request: Request, op: OperatorDep) ->
     ):
         try:
             return await people_settlement_service.month_view(
-                conn, people_settlement_service.usage_service.check_month(month)
+                conn, usage_service.check_month(month)
             )
         except PartnerError as e:
             raise go_live_fail(e) from e

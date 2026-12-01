@@ -2,7 +2,7 @@
 
 import type { ReadinessLimits, ReadinessScheduleStatus, ReadinessSetup } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, DateTime, Select, TextField } from "@zoiko/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useCellMutation, useCellQuery } from "@/lib/cell";
 
@@ -154,7 +154,6 @@ function LimitsForm({ data }: { data: ReadinessLimits }) {
   const [form, setForm] = useState<LimitForm>(() => limitsToForm(data.limits));
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<unknown>(null);
-  useEffect(() => setForm(limitsToForm(data.limits)), [data.limits]);
   const save = useCellMutation((api, body: ReturnType<typeof limitsFromForm>["values"]) => api.accessReadiness.setLimits({ ...body, expected_revision: data.revision }), {
     invalidate: [[...READINESS_KEY, "limits"]],
     success: "Limits saved",

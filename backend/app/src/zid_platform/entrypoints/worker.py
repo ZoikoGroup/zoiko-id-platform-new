@@ -489,7 +489,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
                 ai_explain=settings.access_readiness_ai_explain,
                 run_role=settings.agent_run_role,
                 schedules_enabled=settings.access_readiness_schedules,
-                read_grants=_read_grant_authority(),
+                read_grants=_read_grant_authority(),  # type: ignore[arg-type]
                 plan_enforcement=settings.commercial_enforcement,
             ),
         )

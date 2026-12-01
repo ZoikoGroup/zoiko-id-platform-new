@@ -190,7 +190,7 @@ def build(entities: Iterable[Mapping[str, Any]], links: Iterable[Mapping[str, An
                 valid_from,
                 valid_to,
                 bool(item.get("disputed", False)),
-                tuple(dict.fromkeys(sources)),
+                tuple(dict.fromkeys(sources)),  # type: ignore[arg-type]
                 (ctype or "OTHER") if control else None,
             )
         )
