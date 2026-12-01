@@ -159,6 +159,13 @@ function RuntimeInner({
     queryFn: loadSession,
     staleTime: 60_000,
   });
+  // ZID-CPS-WF-02.01: a different organization (or person) on this session drops every cached answer, so no figure from the last one is shown
+  const scope = sessionQuery.data?.authenticated ? `${sessionQuery.data.subject.tenantId ?? ""}|${sessionQuery.data.subject.sub}` : null;
+  const scopeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (scope && scopeRef.current && scopeRef.current !== scope) queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
+    if (scope) scopeRef.current = scope;
+  }, [scope, queryClient]);
   const csrfRef = useRef<string | undefined>(undefined);
   csrfRef.current = sessionQuery.data?.authenticated
     ? sessionQuery.data.csrf

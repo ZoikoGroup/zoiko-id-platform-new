@@ -24,7 +24,7 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     "verification.session.notice_acknowledged": ("locale", "lawful_basis"),
     "verification.session.method_selected": ("method", "policy_version"),
     "verification.session.capture_started": ("step", "method"),
-    "verification.session.capture_attempt_completed": ("attempt_no", "step", "result"),
+    "verification.session.capture_attempt_completed": ("attempt_no", "step", "result", "device_tier", "platform", "os_major", "browser", "locale", "device_classifier"),
     "verification.session.media_accepted": ("source_attestation_result",),
     "verification.session.submitted": (),
     "verification.session.review_required": ("state", "decision_version", "due_at", "decided_by"),
@@ -38,6 +38,9 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     ),
     "verification.session.canceled": ("by",),
     "verification.idv.provider_check_finished": ("provider", "outcome", "latency_ms"),
+    # main's Verify API sessions (CR-152): only a decision or a close is announced, so they feed the decision split, never a funnel
+    "verification.api.session_decided": ("status", "outcome", "decision_version", "policy_version"),
+    "verification.api.session_closed": ("status",),
     "webhook.delivery.succeeded": WEBHOOK,
     "webhook.delivery.failed": WEBHOOK,
     "webhook.delivery.exhausted": WEBHOOK,
@@ -75,6 +78,8 @@ async def ingest(conn: AsyncConnection, event: CloudEvent) -> bool:
     if name.startswith("webhook."):
         attrs["subscribed_type"] = attrs.pop("event_type", None)
     case = data.get("case_id")
+    if name.startswith("verification.api."):  # its own ids and a sandbox flag in place of a session ref and an environment
+        data = {**data, "session_ref": data.get("session_id"), "environment": "sandbox" if data.get("sandbox") else "production"}
     written = (
         await conn.execute(
             text(

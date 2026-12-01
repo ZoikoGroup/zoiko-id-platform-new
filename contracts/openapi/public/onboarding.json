@@ -61,6 +61,198 @@
         "title": "ApprovalBody",
         "type": "object"
       },
+      "AuthorityDocumentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "document_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Hash"
+          },
+          "effective_from": {
+            "format": "date-time",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "issuer_class": {
+            "enum": [
+              "GOVERNMENT",
+              "ORGANIZATION",
+              "NOTARIZED",
+              "QVI_VLEI",
+              "DOCUMENT_REVIEWED"
+            ],
+            "title": "Issuer Class",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "OFFICE_RECORD",
+              "CONSTITUTION",
+              "BOARD_RESOLUTION",
+              "POWER_OF_ATTORNEY",
+              "SIGNED_DELEGATION",
+              "VLEI_ROLE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "persons": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Persons",
+            "type": "array"
+          },
+          "powers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Powers",
+            "type": "array"
+          },
+          "proof_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proof Id"
+          },
+          "signers_required": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Signers Required",
+            "type": "integer"
+          },
+          "source_ref": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Source Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "issuer_class",
+          "source_ref",
+          "persons",
+          "powers",
+          "effective_from"
+        ],
+        "title": "AuthorityDocumentIn",
+        "type": "object"
+      },
+      "AuthorityWithdrawIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AuthorityWithdrawIn",
+        "type": "object"
+      },
+      "AuthorizeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "amount_minor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Minor"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "resource": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "AuthorizeIn",
+        "type": "object"
+      },
+      "ClaimCheckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "ClaimCheckIn",
+        "type": "object"
+      },
       "ClaimIn": {
         "additionalProperties": false,
         "properties": {
@@ -127,6 +319,62 @@
         "title": "ClaimIn",
         "type": "object"
       },
+      "ClaimProposalIn": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "policy_version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "state": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason_codes",
+          "rationale",
+          "evidence_refs",
+          "policy_version",
+          "expected_version"
+        ],
+        "title": "ClaimProposalIn",
+        "type": "object"
+      },
       "ConfirmBody": {
         "additionalProperties": false,
         "properties": {
@@ -154,6 +402,25 @@
           "token"
         ],
         "title": "ConfirmBody",
+        "type": "object"
+      },
+      "CosignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "terms_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Hash"
+          }
+        },
+        "title": "CosignIn",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -338,6 +605,22 @@
           "rationale"
         ],
         "title": "KybRulingIn",
+        "type": "object"
+      },
+      "LeadDecisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "LeadDecisionIn",
         "type": "object"
       },
       "OrganizationBody": {
@@ -990,11 +1273,59 @@
       "zid_platform__modules__organization__api__kyb_company__MandateIn": {
         "additionalProperties": false,
         "properties": {
+          "authority_document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authority Document Id"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "evidence_ref": {
             "maxLength": 512,
             "minLength": 1,
             "title": "Evidence Ref",
             "type": "string"
+          },
+          "max_cumulative_minor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cumulative Minor"
+          },
+          "max_each_minor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Each Minor"
           },
           "person": {
             "format": "uuid",
@@ -1052,6 +1383,57 @@
           "valid_from"
         ],
         "title": "MandateIn",
+        "type": "object"
+      },
+      "zid_platform__modules__organization__api__ownership__LeadIn": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 10,
+            "title": "Citations",
+            "type": "array"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "origin": {
+            "default": "ANALYST",
+            "enum": [
+              "ANALYST",
+              "AI_ASSISTANT"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "proposal": {
+            "additionalProperties": true,
+            "title": "Proposal",
+            "type": "object"
+          },
+          "target": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "proposal"
+        ],
+        "title": "LeadIn",
         "type": "object"
       },
       "zid_platform__modules__screening__api__signals__ChallengeIn": {
@@ -1273,6 +1655,547 @@
         ]
       }
     },
+    "/v1/kyb/authority-evidence/{document_id}:verify": {
+      "post": {
+        "operationId": "verify_authority_document_v1_kyb_authority_evidence__document_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Authority Document V1 Kyb Authority Evidence  Document Id  Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Authority Document",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/authority-evidence/{document_id}:withdraw": {
+      "post": {
+        "operationId": "withdraw_authority_document_v1_kyb_authority_evidence__document_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityWithdrawIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Withdraw Authority Document V1 Kyb Authority Evidence  Document Id  Withdraw Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Authority Document",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/current": {
+      "get": {
+        "description": "The company's newest KYB case, so the KYB+ screens know which case their claims, leads and documents belong to (ZID-CP-WF06 07.01).",
+        "operationId": "current_case_v1_kyb_cases_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Current Case V1 Kyb Cases Current Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Case",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/{case_id}/authority-evidence": {
+      "get": {
+        "operationId": "list_authority_documents_v1_kyb_cases__case_id__authority_evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Authority Documents V1 Kyb Cases  Case Id  Authority Evidence Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Authority Documents",
+        "tags": [
+          "organization-kyb"
+        ]
+      },
+      "post": {
+        "description": "Record the document a representative's authority rests on. Nothing may rest on it until a second person verifies it; a client can never mark it verified.",
+        "operationId": "record_authority_document_v1_kyb_cases__case_id__authority_evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityDocumentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Record Authority Document V1 Kyb Cases  Case Id  Authority Evidence Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Authority Document",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/{case_id}/claims": {
+      "get": {
+        "operationId": "case_claims_v1_kyb_cases__case_id__claims_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Case Claims V1 Kyb Cases  Case Id  Claims Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Claims",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/{case_id}/claims/{claim}:propose": {
+      "post": {
+        "operationId": "propose_claim_v1_kyb_cases__case_id__claims__claim__propose_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim",
+            "required": true,
+            "schema": {
+              "title": "Claim",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimProposalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Propose Claim V1 Kyb Cases  Case Id  Claims  Claim  Propose Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Claim",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/cases/{case_id}/research-leads": {
+      "get": {
+        "operationId": "list_leads_v1_kyb_cases__case_id__research_leads_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Leads V1 Kyb Cases  Case Id  Research Leads Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Leads",
+        "tags": [
+          "organization-v2"
+        ]
+      },
+      "post": {
+        "description": "Record a cited lead. It is quarantined: nothing in the graph or any claim changes until another person accepts it.",
+        "operationId": "propose_lead_v1_kyb_cases__case_id__research_leads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/zid_platform__modules__organization__api__ownership__LeadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Propose Lead V1 Kyb Cases  Case Id  Research Leads Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Lead",
+        "tags": [
+          "organization-v2"
+        ]
+      }
+    },
+    "/v1/kyb/claim-decisions/{decision_id}:finalize": {
+      "post": {
+        "operationId": "finalize_claim_v1_kyb_claim_decisions__decision_id__finalize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Finalize Claim V1 Kyb Claim Decisions  Decision Id  Finalize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finalize Claim",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
+    "/v1/kyb/claim-decisions/{decision_id}:return": {
+      "post": {
+        "operationId": "return_claim_v1_kyb_claim_decisions__decision_id__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Return Claim V1 Kyb Claim Decisions  Decision Id  Return Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Claim",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
     "/v1/kyb/entitlements": {
       "get": {
         "operationId": "entitlement_v1_kyb_entitlements_get",
@@ -1425,6 +2348,73 @@
         ]
       }
     },
+    "/v1/kyb/mandates/{mandate_id}:authorize": {
+      "post": {
+        "description": "May the mandate holder do this act now (ZID-CP-WF06 08.2)? ALLOW reserves it against the cumulative cap once per Idempotency-Key; DENY names why.",
+        "operationId": "authorize_use_v1_kyb_mandates__mandate_id__authorize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mandate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mandate Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Authorize Use V1 Kyb Mandates  Mandate Id  Authorize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Authorize Use",
+        "tags": [
+          "organization-kyb"
+        ]
+      }
+    },
     "/v1/kyb/mandates/{mandate_id}:cosign": {
       "post": {
         "operationId": "cosign_v1_kyb_mandates__mandate_id__cosign_post",
@@ -1440,6 +2430,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CosignIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -1830,6 +2837,116 @@
         "summary": "Rollback",
         "tags": [
           "kyb-policy"
+        ]
+      }
+    },
+    "/v1/kyb/research-leads/{lead_id}:accept": {
+      "post": {
+        "operationId": "accept_lead_v1_kyb_research_leads__lead_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Accept Lead V1 Kyb Research Leads  Lead Id  Accept Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Lead",
+        "tags": [
+          "organization-v2"
+        ]
+      }
+    },
+    "/v1/kyb/research-leads/{lead_id}:reject": {
+      "post": {
+        "operationId": "reject_lead_v1_kyb_research_leads__lead_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reject Lead V1 Kyb Research Leads  Lead Id  Reject Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Lead",
+        "tags": [
+          "organization-v2"
         ]
       }
     },

@@ -64,6 +64,7 @@ describe("the proxy allowlist", () => {
     ["the issuer trust bundle (CR-170)", "/v1/trust/issuer$"],
     ["provider coverage and routing (CR-171)", "/v1/routing/"],
     ["the Command Center's aggregates (WF-02)", "/v1/verify-analytics/"],
+    ["authority credentials and their verifier (WF-06 KYB+)", "/v1/authority/"],
   ])("lets a screen reach %s", (_what, prefix) => {
     expect(block).toContain(`"${prefix}`);
   });

@@ -550,6 +550,21 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
             )
         }
 
+    async def analytics_reports(conn: AsyncConnection, now: datetime) -> object:
+        """WF-02 07.10 item 03: due scheduled reports, frozen and left in the console for their allow-listed recipients."""
+        from datetime import timedelta
+
+        from zid_platform.modules.verify_analytics.ports import run_due_reports
+
+        return {"exports": await run_due_reports(conn, environment=settings.environment, k=settings.verify_analytics_min_group,
+                                                 stale_after=timedelta(minutes=settings.verify_analytics_stale_minutes), now=now)}  # fmt: skip
+
+    async def pass_dependencies(conn: AsyncConnection, now: datetime) -> object:
+        """ZID-CP-WF11 PASS-08 (05.10 item 5): a Pass whose source proofing no longer stands is suspended."""
+        from zid_platform.modules.credential.application.pass_status import dependency_sweep
+
+        return await dependency_sweep(conn, now)
+
     async def trust_center_sweep(conn: AsyncConnection, now: datetime) -> object:
         """WF-12.12: a live public claim whose own date has passed, or whose evidence is no longer current, is taken out of service; the public page already hides it on every read."""
         from zid_platform.modules.trust_center.ports import expire_due
@@ -563,6 +578,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
     return [
         ("evidence", evidence),
         ("trust_center", trust_center_sweep),
+        ("pass_dependencies", pass_dependencies),
         ("key_events", key_events),
         ("operator_access", operator),
         ("privacy", privacy),
@@ -612,6 +628,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("fairness", fairness),
         ("evidence_purge", evidence_purge),
         ("analytics_retention", analytics_retention),
+        ("analytics_reports", analytics_reports),
         ("refunds", refunds),
     ]
 

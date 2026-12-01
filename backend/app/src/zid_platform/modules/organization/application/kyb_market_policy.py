@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
@@ -308,3 +309,24 @@ async def _announce(
         aggregate_version=int(now.timestamp() * 1000),
         data={"market_key": key, "policy_hash": policy_hash, "kind": kind},
     )
+
+
+async def ubo_threshold_for(conn: AsyncConnection, jurisdiction: str, legal_form: str | None, *, now: datetime | None = None) -> Decimal | None:
+    """The beneficial-ownership threshold the PUBLISHED, signed pack for this market sets (ZID-CP-WF06 07.03 item 4), or None: there is no
+    global percentage, so a market without a signed one has none."""
+    from zid_platform.modules.organization.infrastructure import market_defaults
+
+    purpose, tier = market_defaults.load()
+    key = "|".join((jurisdiction, "-", (legal_form or "").upper(), purpose, tier))
+    found = await effective_at(conn, key, now or datetime.now(UTC))
+    if found is None or found[1].ubo is None or not found[1].ubo.signed_by:
+        return None
+    return found[1].ubo.threshold_percent
+
+
+async def pack_for(conn: AsyncConnection, jurisdiction: str, legal_form: str | None, *, now: datetime | None = None) -> tuple[str, mp.MarketPolicy] | None:
+    """The published pack for a company's market now, or None (ZID-CP-WF06 07.12 item 1: no signed rules, no authority credential)."""
+    from zid_platform.modules.organization.infrastructure import market_defaults
+
+    purpose, tier = market_defaults.load()
+    return await effective_at(conn, "|".join((jurisdiction, "-", (legal_form or "").upper(), purpose, tier)), now or datetime.now(UTC))

@@ -68,6 +68,7 @@ from zid_platform.modules.organization.application.kyb import (
 )
 from zid_platform.modules.organization.application.kyb_assessment import GateError as KybGateError
 from zid_platform.modules.organization.application.kyb_company import gate_action as kyb_gate_action
+from zid_platform.modules.organization.application.ownership_service import screening_owners
 from zid_platform.modules.organization.application.registry import (
     EstablishedRoot,
     NameMatcher,
@@ -200,6 +201,7 @@ __all__ = [
     "request_registry_refresh",
     "resolve_organization",
     "sanitize_name",
+    "screening_owners",
     "source_is_quarantined",
     "usable_root_for",
 ]

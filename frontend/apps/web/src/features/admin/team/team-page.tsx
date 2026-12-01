@@ -1,46 +1,47 @@
 "use client";
 
-import type { Invitation, InvitableRole, MemberProgress, TenantMember } from "@zoiko/api-client";
-import {
-  Banner,
-  Button,
-  ButtonLink,
-  Card,
-  Checkbox,
-  DataTable,
-  Dialog,
-  EmptyState,
-  PageHeader,
-  RadioCards,
-  RelativeTime,
-  StatusBadge,
-  SummaryStrip,
-  Tabs,
-  TextField,
-  type Column,
-} from "@zoiko/ui";
-import { AlertTriangle, Check, CheckCircle2, Circle, Copy, Fingerprint, LogIn, Mail, RefreshCw, UserPlus, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { Invitation, InvitableRole, MemberProgress, TenantMember, TenantStatus } from "@zoiko/api-client";
+import { Banner, Button, ButtonLink, Checkbox, CopyId, Dialog, EmptyState, RadioCards, RelativeTime, StatusBadge, TextField, cn } from "@zoiko/ui";
+import { AlertTriangle, Check, Columns3, Copy, Mail, Plus, RefreshCw, Users } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Button as AriaButton, Dialog as AriaDialog, DialogTrigger, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 
+import { PageHero } from "@/components/page-hero";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { can } from "@/lib/nav-access";
+import { UserText } from "@/lib/user-text";
 
 import { DelegationsTab } from "./delegations-tab";
 import { OrgStructureTab } from "./org-structure-tab";
 import { CustomRolesTab } from "./custom-roles-tab";
 import { emailNotice, emailProblem } from "./invitation-email";
-import { PersonLabel } from "./person-label";
 import { RolesTab } from "./roles-tab";
 
 const MEMBERS_KEY = ["tenant", "members"];
 const TENANT_KEY = ["tenant", "me"];
 
+const TEAM_TABS = [
+  { id: "people", label: "People" },
+  { id: "roles", label: "Roles and permissions" },
+  { id: "structure", label: "Structure" },
+  { id: "custom-roles", label: "Custom roles" },
+  { id: "delegations", label: "Delegations" },
+];
+
+/** Columns a person may hide from the People table (Person, Role and Action always show). */
+type OptionalColumn = "progress" | "passkey" | "seen";
+const OPTIONAL_COLUMNS: { id: OptionalColumn; label: string }[] = [
+  { id: "progress", label: "Progress" },
+  { id: "passkey", label: "Passkey" },
+  { id: "seen", label: "Last sign-in" },
+];
+
 /** The four steps an invited person goes through, in order (OVERLAY-001 §4). */
-const STEPS: { id: MemberProgress; label: string; icon: typeof Circle }[] = [
-  { id: "INVITED", label: "Link shared", icon: Mail },
-  { id: "PASSKEY_CREATED", label: "Passkey created", icon: Fingerprint },
-  { id: "SIGNED_IN", label: "Signed in", icon: LogIn },
-  { id: "ACTIVE", label: "Joined", icon: CheckCircle2 },
+const STEPS: { id: MemberProgress; label: string }[] = [
+  { id: "INVITED", label: "Link shared" },
+  { id: "PASSKEY_CREATED", label: "Passkey created" },
+  { id: "SIGNED_IN", label: "Signed in" },
+  { id: "ACTIVE", label: "Joined" },
 ];
 
 function stepIndex(p: MemberProgress): number {
@@ -49,33 +50,68 @@ function stepIndex(p: MemberProgress): number {
   return i < 0 ? -1 : i;
 }
 
+/** The design's progress track: a check per step reached, joined by a line, and the current step in words. */
 function Progress({ member }: { member: TenantMember }) {
   if (member.progress === "REVOKED") return <StatusBadge state="REVOKED" kind="Invitation" size="xs" />;
   const at = stepIndex(member.progress);
+  const current = STEPS[Math.max(at, 0)]?.label ?? member.progress;
+  const done = at === STEPS.length - 1;
   return (
-    <ol className="flex items-center gap-1.5" aria-label={`Progress: ${STEPS[Math.max(at, 0)]?.label ?? member.progress}`}>
-      {STEPS.map((s, i) => {
-        const done = i <= at;
-        const Icon = done ? s.icon : Circle;
-        return (
-          <li key={s.id} className="flex items-center gap-1.5">
-            <span
-              title={s.label}
-              className={
-                done
-                  ? "flex size-6 items-center justify-center rounded-full bg-ok-bg text-ok-fg"
-                  : "flex size-6 items-center justify-center rounded-full bg-hover text-ink-subtle"
-              }
-            >
-              <Icon aria-hidden className="size-3.5" />
-            </span>
-            {i < STEPS.length - 1 ? <span aria-hidden className={done && i < at ? "h-px w-4 bg-ok-fg" : "h-px w-4 bg-border"} /> : null}
-          </li>
-        );
-      })}
-      <li className="ml-1 text-xs text-ink-muted">{STEPS[Math.max(at, 0)]?.label}</li>
-    </ol>
+    <div className="flex items-center gap-3" aria-label={`Progress: ${current}`} role="group">
+      <ol className="flex items-center">
+        {STEPS.map((s, i) => {
+          const reached = i <= at;
+          return (
+            <li key={s.id} className="flex items-center">
+              <span
+                title={s.label}
+                className={cn(
+                  "flex size-5 items-center justify-center rounded-full border",
+                  reached ? "border-ok-solid/40 bg-ok-bg text-ok-fg" : "border-border bg-surface text-transparent",
+                )}
+              >
+                <Check aria-hidden className="size-3" strokeWidth={3} />
+                <span className="sr-only">{`${s.label}: ${reached ? "done" : "not yet"}`}</span>
+              </span>
+              {i < STEPS.length - 1 ? <span aria-hidden className={cn("h-px w-3.5", i < at ? "bg-ok-solid" : "bg-border")} /> : null}
+            </li>
+          );
+        })}
+      </ol>
+      <span className={cn("whitespace-nowrap text-[0.95rem] font-medium", done ? "text-ok-fg" : "text-ink-muted")}>{current}</span>
+    </div>
   );
+}
+
+function Big({ children }: { children: ReactNode }) {
+  return <span className="tabular font-display text-2xl font-bold text-ink sm:text-[1.75rem]">{children}</span>;
+}
+
+/** The person as the cell labels them ("M-0001", or "Priya Nair (M-0007)") in bold, with the account id shortened and one click away. */
+function PersonCell({ member }: { member: TenantMember }) {
+  const p = member.person;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      <span className="text-[0.95rem] font-semibold text-ink">{p ? <UserText>{p.label}</UserText> : "Unknown"}</span>
+      <CopyId value={p?.principal_id ?? member.principal_id} label="principal ID" />
+    </span>
+  );
+}
+
+function humanStatus(s: TenantStatus): string {
+  const t = s.replace(/_/g, " ").toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** The People card's one-line summary, from the real list. */
+function peopleSummary(rows: TenantMember[]): string {
+  const live = rows.filter((m) => m.status !== "REVOKED");
+  if (!live.length) return "Nobody has been invited yet.";
+  const joined = live.filter((m) => m.status === "ACTIVE").length;
+  const waiting = live.filter((m) => m.status === "INVITED").length;
+  const parts = [`${joined} joined tenant member${joined === 1 ? "" : "s"}`];
+  if (waiting) parts.push(`${waiting} waiting on their invitation`);
+  return parts.join(" · ");
 }
 
 /** The link names the workspace too: an invitee's browser has no workspace cookie yet, and without it the ticket is
@@ -203,6 +239,8 @@ export function TeamPage() {
   const [newName, setNewName] = useState("");
   const [issued, setIssued] = useState<Invitation | null>(null);
   const [revoking, setRevoking] = useState<TenantMember | null>(null);
+  const [tab, setTab] = useState("people");
+  const [hidden, setHidden] = useState<Set<OptionalColumn>>(new Set());
 
   const invite = useCellMutation((api, v: { role: InvitableRole; name: string; email: string; send: boolean }) => api.tenant.invite(v.role, v.name.trim() || undefined, v.email.trim() || undefined, v.send), {
     invalidate: [MEMBERS_KEY],
@@ -242,147 +280,251 @@ export function TeamPage() {
   const joined = rows.filter((m) => m.status === "ACTIVE").length;
   const withPasskey = rows.filter((m) => m.passkeys > 0 && m.status !== "REVOKED").length;
 
-  const columns: Column<TenantMember>[] = [
-    {
-      key: "who",
-      header: "Person",
-      pinned: true,
-      render: (m) => <PersonLabel person={m.person} fallbackId={m.principal_id} />,
-      sortValue: (m) => m.created_at,
-    },
-    { key: "role", header: "Role", render: (m) => <span className="text-sm font-medium">{m.role}</span>, sortValue: (m) => m.role },
-    { key: "progress", header: "Progress", render: (m) => <Progress member={m} />, sortValue: (m) => stepIndex(m.progress) },
-    {
-      key: "passkey",
-      header: "Passkey",
-      render: (m) =>
-        m.passkeys > 0 ? (
-          <span className="text-sm">
-            {m.passkeys} · <RelativeTime value={m.passkey_registered_at} />
-          </span>
-        ) : (
-          <span className="text-sm text-ink-subtle">Not yet</span>
-        ),
-    },
-    {
-      key: "seen",
-      header: "Last sign-in",
-      render: (m) => (m.last_sign_in_at ? <RelativeTime value={m.last_sign_in_at} /> : <span className="text-sm text-ink-subtle">Never</span>),
-      sortValue: (m) => m.last_sign_in_at ?? "",
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "end",
-      render: (m) => (
-        <div className="flex justify-end gap-2">
-          {canManage && m.status === "INVITED" && m.passkeys === 0 ? (
-            <Button
-              size="xs"
-              variant="secondary"
-              icon={<RefreshCw aria-hidden className="size-3.5" />}
-              pending={reissue.isPending && reissue.variables === m.assignment_id}
-              onPress={() => reissue.mutate(m.assignment_id)}
-            >
-              New link
-            </Button>
-          ) : null}
-          {canManage && m.status !== "REVOKED" ? (
-            <Button
-              size="xs"
-              variant="secondary"
-              onPress={() => {
-                setRenaming(m);
-                setNewName(m.person?.name ?? "");
-              }}
-            >
-              Name
-            </Button>
-          ) : null}
-          {canManage && m.role !== "OWNER" && m.status !== "REVOKED" ? (
-            <Button size="xs" variant="danger-outline" onPress={() => setRevoking(m)}>
-              Remove
-            </Button>
-          ) : null}
-        </div>
-      ),
-    },
-  ];
+  const shown = (c: OptionalColumn) => !hidden.has(c);
+  const memberActions = (m: TenantMember) => (
+    <div className="flex flex-wrap justify-end gap-2">
+      {canManage && m.status === "INVITED" && m.passkeys === 0 ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<RefreshCw aria-hidden className="size-3.5" />}
+          pending={reissue.isPending && reissue.variables === m.assignment_id}
+          onPress={() => reissue.mutate(m.assignment_id)}
+        >
+          New link
+        </Button>
+      ) : null}
+      {canManage && m.status !== "REVOKED" ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onPress={() => {
+            setRenaming(m);
+            setNewName(m.person?.name ?? "");
+          }}
+        >
+          Name
+        </Button>
+      ) : null}
+      {canManage && m.role !== "OWNER" && m.status !== "REVOKED" ? (
+        <Button size="sm" variant="danger-outline" onPress={() => setRevoking(m)}>
+          Remove
+        </Button>
+      ) : null}
+    </div>
+  );
+  const passkeyText = (m: TenantMember) =>
+    m.passkeys > 0 ? (
+      <>
+        {m.passkeys} · <RelativeTime value={m.passkey_registered_at} />
+      </>
+    ) : (
+      <span className="text-ink-subtle">Not yet</span>
+    );
+  const seenText = (m: TenantMember) => (m.last_sign_in_at ? <RelativeTime value={m.last_sign_in_at} /> : <span className="text-ink-subtle">Never</span>);
+
+  const th = "whitespace-nowrap px-4 py-3 text-start text-xs font-semibold uppercase tracking-wider text-ink-muted first:ps-6 last:pe-6";
+  const td = "px-4 py-4 align-middle text-[0.95rem] text-ink first:ps-6 last:pe-6";
 
   const people = (
-      <div className="space-y-5">
-        {tenant.data ? (
-          <SummaryStrip
-            label="Team summary"
-            items={[
-              { label: "Tenant", value: tenant.data.display_name },
-              { label: "Status", value: <StatusBadge state={tenant.data.status} kind="Tenant" size="xs" /> },
-              { label: "Joined", value: joined },
-              { label: "Waiting on invitee", value: pending },
-              { label: "With a passkey", value: withPasskey },
-            ]}
-          />
-        ) : null}
-        {reissue.error ? <ApiErrorView error={reissue.error} /> : null}
-        <Card padded={false}>
-          <QueryView query={members}>
-            {(data) => (
-              <DataTable
-                caption="Team members and invitations"
-                columns={columns}
-                rows={data.items}
-                rowKey={(m) => m.assignment_id}
-                empty={
-                  <EmptyState
-                    icon={Users}
-                    title="Nobody invited yet"
-                    action={
-                      <Button size="sm" onPress={() => setInviting(true)}>
-                        Invite person
-                      </Button>
+    <div className="space-y-5">
+      {tenant.data ? (
+        <section aria-label="Team summary" className="rounded-xl border border-border bg-surface shadow-card">
+          <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+            {[
+              { label: "Tenant", value: <span className="break-words text-xl font-bold uppercase text-ink sm:text-2xl">{tenant.data.display_name}</span>, wide: true },
+              { label: "Status", value: <span className="text-xl font-bold text-brand-600 sm:text-2xl">{humanStatus(tenant.data.status)}</span> },
+              { label: "Joined", value: <Big>{joined}</Big> },
+              { label: "Waiting on invite", value: <Big>{pending}</Big> },
+              { label: "With a passkey", value: <Big>{withPasskey}</Big> },
+            ].map((s) => (
+              <div key={s.label} className={cn("px-5 py-4 sm:px-6 sm:py-5", s.wide && "col-span-2 sm:col-span-1")}>
+                <dt className="text-sm text-ink-muted">{s.label}</dt>
+                <dd className="mt-1.5">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+      {reissue.error ? <ApiErrorView error={reissue.error} /> : null}
+
+      <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-6 pb-4 pt-5">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-ink">People</h2>
+            <p className="mt-1 text-sm text-ink-muted">{peopleSummary(rows)}</p>
+          </div>
+          <DialogTrigger>
+            <AriaButton className="hidden h-10 items-center gap-2 rounded-control border border-border-strong bg-surface px-3.5 text-sm font-medium text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 md:inline-flex">
+              <Columns3 aria-hidden className="size-4" /> Columns
+            </AriaButton>
+            <Popover placement="bottom end" className="w-56 rounded-lg border border-border bg-raised p-3 shadow-pop">
+              <AriaDialog aria-label="Columns to show" className="space-y-2 outline-none">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Show columns</p>
+                {OPTIONAL_COLUMNS.map((c) => (
+                  <Checkbox
+                    key={c.id}
+                    isSelected={shown(c.id)}
+                    onChange={() =>
+                      setHidden((s) => {
+                        const n = new Set(s);
+                        if (n.has(c.id)) n.delete(c.id);
+                        else n.add(c.id);
+                        return n;
+                      })
                     }
                   >
-                    Invite a colleague: they receive a link to create their own passkey. Nobody ever shares a passkey.
-                  </EmptyState>
+                    {c.label}
+                  </Checkbox>
+                ))}
+              </AriaDialog>
+            </Popover>
+          </DialogTrigger>
+        </header>
+        <QueryView query={members}>
+          {(data) =>
+            data.items.length ? (
+              <>
+                {/* Phones: one card per person. */}
+                <ul className="divide-y divide-border border-t border-border md:hidden">
+                  {data.items.map((m) => (
+                    <li key={m.assignment_id} className="space-y-3 px-5 py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <PersonCell member={m} />
+                        <span className="text-sm font-semibold text-ink">{m.role}</span>
+                      </div>
+                      <Progress member={m} />
+                      <dl className="grid grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <dt className="text-xs text-ink-muted">Passkey</dt>
+                          <dd>{passkeyText(m)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-ink-muted">Last sign-in</dt>
+                          <dd>{seenText(m)}</dd>
+                        </div>
+                      </dl>
+                      {memberActions(m)}
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full min-w-[48rem]">
+                    <caption className="sr-only">Team members and invitations</caption>
+                    <thead className="bg-brand-50/70">
+                      <tr>
+                        <th scope="col" className={th}>Person</th>
+                        <th scope="col" className={th}>Role</th>
+                        {shown("progress") ? <th scope="col" className={th}>Progress</th> : null}
+                        {shown("passkey") ? <th scope="col" className={th}>Passkey</th> : null}
+                        {shown("seen") ? <th scope="col" className={th}>Last sign-in</th> : null}
+                        <th scope="col" className={cn(th, "text-end")}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {data.items.map((m) => (
+                        <tr key={m.assignment_id}>
+                          <td className={td}>
+                            <PersonCell member={m} />
+                          </td>
+                          <td className={cn(td, "font-semibold")}>{m.role}</td>
+                          {shown("progress") ? (
+                            <td className={td}>
+                              <Progress member={m} />
+                            </td>
+                          ) : null}
+                          {shown("passkey") ? <td className={cn(td, "whitespace-nowrap")}>{passkeyText(m)}</td> : null}
+                          {shown("seen") ? <td className={cn(td, "whitespace-nowrap")}>{seenText(m)}</td> : null}
+                          <td className={td}>{memberActions(m)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <EmptyState
+                icon={Users}
+                title="Nobody invited yet"
+                action={
+                  canManage ? (
+                    <Button size="sm" onPress={() => setInviting(true)}>
+                      Invite person
+                    </Button>
+                  ) : undefined
                 }
-              />
-            )}
-          </QueryView>
-        </Card>
-        <Card title="How invitations work" description="Passkeys are never shared or copied between people.">
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-muted">
-            <li>You invite a person: the cell creates their account and a single-use passkey setup link.</li>
-            <li>You send that link to them. It works once and expires within 24 hours; you can issue a new one until they use it.</li>
-            <li>They open it on their own device and create a passkey, which only they hold.</li>
-            <li>They sign in with it and join the tenant. Each step shows up here as it happens.</li>
-          </ol>
-        </Card>
-      </div>
+              >
+                Invite a colleague: they receive a link to create their own passkey. Nobody ever shares a passkey.
+              </EmptyState>
+            )
+          }
+        </QueryView>
+      </section>
+
+      <section className="rounded-xl border border-border bg-surface px-6 py-5 shadow-card">
+        <h2 className="text-xl font-bold text-ink">How invitations work</h2>
+        <p className="mt-2 border-b border-border pb-4 text-sm text-ink-muted">Passkeys are never shared or copied between people.</p>
+        <ol className="mt-4 space-y-3.5">
+          {[
+            "Invite a person: the platform creates their account and a single-use passkey setup link.",
+            "Send the link: it works once and expires after 24 hours; issue a new one if unused.",
+            "They open it on their device and create their own passkey.",
+            "They sign in and join the tenant; progress appears on this page.",
+          ].map((step, i) => (
+            <li key={step} className="flex items-start gap-3 text-[0.95rem] text-ink">
+              <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
+                {i + 1}
+              </span>
+              <span className="pt-0.5">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
   );
 
   return (
     <>
-      <PageHeader
-        title="Team & invitations"
-        description="Invite people into this tenant. Each person gets a single-use link to create their own passkey; you can follow them through to their first sign-in."
+      <PageHero
+        icon={Users}
+        title="Team & Invitations"
+        description="Invite people into this tenant. Each person creates their own passkey and joins using a single-use link."
         actions={
           canManage ? (
-            <Button icon={<UserPlus aria-hidden className="size-4" />} onPress={() => setInviting(true)}>
+            <Button className="h-11 w-full px-5 text-[0.95rem] sm:w-auto" icon={<Plus aria-hidden className="size-4" />} onPress={() => setInviting(true)}>
               Invite person
             </Button>
           ) : undefined
         }
       />
-      <Tabs
-        label="Team"
-        tabs={[
-          { id: "people", label: "People", content: people },
-          { id: "roles", label: "Roles and permissions", content: <RolesTab /> },
-          { id: "structure", label: "Structure", content: <OrgStructureTab /> },
-          { id: "custom-roles", label: "Custom roles", content: <CustomRolesTab /> },
-          { id: "delegations", label: "Delegations", content: <DelegationsTab /> },
-        ]}
-      />
+      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))} className="mt-5">
+        <TabList aria-label="Team" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+          {TEAM_TABS.map((t) => (
+            <Tab
+              key={t.id}
+              id={t.id}
+              className="-mb-px cursor-default whitespace-nowrap border-b-2 border-transparent px-4 pb-3 pt-1 text-[1.05rem] font-medium text-ink-muted outline-none hover:text-ink selected:border-brand-600 selected:font-semibold selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+            >
+              {t.label}
+            </Tab>
+          ))}
+        </TabList>
+        <TabPanel id="people" className="outline-none">
+          {people}
+        </TabPanel>
+        <TabPanel id="roles" className="outline-none">
+          <RolesTab />
+        </TabPanel>
+        <TabPanel id="structure" className="outline-none">
+          <OrgStructureTab />
+        </TabPanel>
+        <TabPanel id="custom-roles" className="outline-none">
+          <CustomRolesTab />
+        </TabPanel>
+        <TabPanel id="delegations" className="outline-none">
+          <DelegationsTab />
+        </TabPanel>
+      </Tabs>
 
       <Dialog
         isOpen={inviting}

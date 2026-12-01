@@ -82,6 +82,9 @@ rules:
   - {match: "POST /v1/access-requests/*:withdraw", exempt: OWN_ACCOUNT, why: "the caller takes back their own open request"}
   - {match: "GET /v1/access-requests", gate: {action: d.create-scoped-delegation-request, mode: R}}
   - {match: "POST /v1/access-requests/*", gate: {action: d.create-scoped-delegation-request, mode: S}}
+  - {match: "POST /v1/authority/credentials", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF06 07.09: issuing stays under organization.kyb.mandate.manage and the issuance rules (approved claim, active root, quorum, signed market pack)"}
+  - {match: "GET /v1/authority/credentials/*", exempt: NO_MATRIX_ACTION, why: "a credential's status by its id only (no subject, no company), for any relying party that holds it (07.10 item 4)"}
+  - {match: "POST /v1/authority/verifications", exempt: NO_MATRIX_ACTION, why: "a relying party verifies a credential presented to it; predicates and reason codes only, nonce-protected, no lookup by person (07.10)"}
   - {match: "GET /v1/authority-grants/mine", exempt: OWN_ACCOUNT, why: "the caller's own permissions: what was given to them, and nothing about anyone else"}
   - {match: "GET /v1/authority-grants*", gate: {action: d.create-scoped-delegation-request, mode: R}}
   - {match: "GET /v1/delegation-templates", gate: {action: d.create-scoped-delegation-request, mode: R}}
@@ -116,6 +119,21 @@ rules:
   - {match: "GET /v1/tenant", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "GET /v1/idv/*", gate: {action: b.view-verification-state-expiration, mode: R}}  # CR-110
   - {match: "* /v1/idv/*", exempt: NO_MATRIX_ACTION, why: "the applicant adds evidence to their own case and the platform judges it; a reviewer's signature stays under its protected action (verification.idv.review); the owners decide whether to add a matrix row"}
+  - {match: "POST /v1/pass/eligibility", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 07 PASS-01: the person the case is about asks whether their own final proofing can produce a Pass offer (issuer:offers.read); reason codes only"}
+  - {match: "GET /v1/pass/claim-schemas/*", exempt: NO_MATRIX_ACTION, why: "the approved claim schema version: claim names, grades and formats; no personal data"}
+  - {match: "POST /v1/pass/claim-schemas", exempt: NO_MATRIX_ACTION, why: "proposing a claim schema stays under its protected action (credential.trust.manage)"}
+  - {match: "POST /v1/pass/claim-schemas/*/versions/*/approve", exempt: NO_MATRIX_ACTION, why: "approval under credential.trust.manage, by someone other than the proposer (ZID-CP-WF11 12)"}
+  - {match: "POST /v1/pass/enrollment-notice", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.01 PASS-02: the person the case is about reads the enrollment notice for their own case (issuer:offers.read); claim names only"}
+  - {match: "* /v1/pass/enrollments*", exempt: NO_MATRIX_ACTION, why: "the person's own optional enrollment choice on an exact notice, and its withdrawal; nobody else's"}
+  - {match: "POST /v1/pass/offers", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 07 PASS-03: the person mints a one-time offer for their own accepted enrollment (issuer:offers.create)"}
+  - {match: "POST /v1/pass/credential", exempt: NO_MATRIX_ACTION, why: "the same person redeems it once with the transaction code and their wallet's key proof (OID4VCI 1.0)"}
+  - {match: "GET /v1/pass/credentials", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.03 PASS-04: the person's own Pass inventory (pass:credentials.read); metadata and assurance axes, no claim values"}
+  - {match: "POST /v1/pass/presentation-requests", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.04 PASS-05: a verified company's registered client asks for registered claims to a verified-domain origin (pass:requests.create)"}
+  - {match: "GET /v1/pass/presentation-requests/*", exempt: NO_MATRIX_ACTION, why: "the holder's wallet reads a signed request by its id; untrusted, altered or expired is a hard block"}
+  - {match: "POST /v1/pass/presentation-requests/*/decision", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.05 PASS-06: the holder approves exact claims on the request digest they were shown, or declines; once per request (pass:present)"}
+  - {match: "POST /v1/pass/presentations/*", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.08 PASS-07: the request's OID4VP response_uri, posted by the holder's wallet in their own session after approval (pass:present)"}
+  - {match: "GET /v1/pass/presentations/*/result", exempt: NO_MATRIX_ACTION, why: "the requesting relying party reads the verified result of its own request (pass:verify); separate outcomes, approved claims only"}
+  - {match: "POST /v1/pass/credential-actions", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 05.10 PASS-08: the holder asks to suspend or reissue, or reports a local deletion, for their own Pass (pass:credential.action); never revoke or reinstate"}
   - {match: "GET /v1/kyb/*", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "* /v1/kyb/*", exempt: NO_MATRIX_ACTION, why: "assessing a company and recording, countersigning or revoking a mandate stay under their protected actions (organization.kyb.assess, organization.kyb.mandate.manage); the owners decide whether to add a matrix row"}
   - {match: "GET /v1/tenant/configuration-revisions", gate: {action: a.view-organization-profile, mode: R}}

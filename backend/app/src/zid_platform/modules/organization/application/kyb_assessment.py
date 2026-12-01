@@ -161,8 +161,18 @@ async def record(
                 "claims_revoked": lost,
                 "reasons": list(a.reasons),
                 "trigger": trigger[:80],
+                # ZID-CP-WF06 07.11 item 3: how many current mandates now rest on a weaker company (each is denied at its next use)
+                "mandates_affected": int((await conn.execute(text(
+                    "SELECT count(*) FROM org.kyb_mandate WHERE tenant_id = :t AND revoked_at IS NULL AND (valid_to IS NULL OR valid_to > :n)"),
+                    {"t": uuid.UUID(tenant_id), "n": now})).scalar() or 0),
             },
         )
+    if "SOURCE_UNAVAILABLE" in a.reasons and "SOURCE_UNAVAILABLE" not in (before.reasons if before else ()):
+        # 10.3: a source went quiet. Coverage is unknown; this never says the company changed, dissolved or failed a check
+        await emit(
+            conn, name="kyb.source.coverage_degraded", tenant_id=tenant_id, aggregate_type="kyb_coverage", aggregate_id=tenant_id,
+            aggregate_version=version, data={"version": version, "coverage": "UNKNOWN", "reason_code": "SOURCE_UNAVAILABLE"},
+        )  # fmt: skip
     return Stored(
         version,
         a.grade,

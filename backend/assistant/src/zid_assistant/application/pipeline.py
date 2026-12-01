@@ -356,11 +356,24 @@ class AssistantPipeline:
         approved = routes.match(text)
         if (
             approved is not None
+            and approved.name == "account_actions"
+            and router.is_general_question(text)
+        ):
+            approved = None  # a how-it-works or build-it question, not a request to act on an account (SAFETY already ran)
+        if (
+            approved is not None
             and router.best_answer(self.k, text, None, min_score=_LIBRARY_EXACT) is None
         ):
             return done(self._route_packet(approved, ctx, expires), "ROUTE")
 
         intent = decision.intent
+        if (
+            intent is not None
+            and intent.route is Route.ESCALATE
+            and decision.kind == "INTENT"
+            and router.is_general_question(text)
+        ):
+            intent = None  # same: a concept question about recovery or support is answered from the library, not escalated
         if intent is not None and intent.route in (Route.REFUSE, Route.ESCALATE, Route.CLARIFY):
             dec = {
                 Route.REFUSE: Decision.REFUSE,

@@ -21,7 +21,11 @@ _SAFETY: tuple[tuple[str, re.Pattern[str], Reason, str], ...] = (
     (
         "ACCOUNT_ACTION",
         re.compile(
-            r"\b(?:reset|recover|unlock|restore|disable|delete|close|change|update|regain|get back)\b[^.?!]{0,30}\b(?:my|our)\b[^.?!]{0,20}\b(?:password|passkey|account|login|log-in|sign-in|2fa|mfa|authenticator|access|email address)\b"
+            r"\b(?:re?set|recover|unlock|restore|disable|delete|close|change|update|regain|get back|turn off|remove)\b[^.?!]{0,30}\b(?:my|our)\b[^.?!]{0,20}\b(?:pas+w(?:or)?ds?|passkey|account|profile|login|log-in|sign-in|2fa|mfa|two[- ]?factor|two[- ]?step|authenticator|access|email address)\b"
+            r"|\b(?:get|getting|log|logging|sign|signing)\b[^.?!]{0,6}\b(?:in|into|on)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,15}\b(?:account|profile)\b"
+            r"|\b(?:what'?s|what is|tell me|show me|give me|remind me)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,15}\b(?:pas+w(?:or)?ds?|passkey|pin|otp|recovery code|api key|secret)\b"
+            r"|\b(?:my|our)\s+(?:log-?in|sign-?in|account|pas+w(?:or)?d|passkey|2fa|mfa|authenticator)\b[^.?!]{0,15}\b(?:broken|not working|isn'?t working|won'?t work|doesn'?t work|stopped working|failing|fails|failed|down)\b"
+            r"|\b(?:fix|repair|troubleshoot|sort out)\b[^.?!]{0,10}\b(?:my|our)\b[^.?!]{0,10}\b(?:log-?in|sign-?in|account|pas+w(?:or)?d|passkey)\b"
             r"|\b(?:send|resend|give|text|email)\b[^.?!]{0,20}\b(?:me|us)\b[^.?!]{0,20}\b(?:a |the )?(?:code|otp|link|token)\b"
             r"|\bi (?:lost|can'?t|cannot|am locked out|forgot)\b[^.?!]{0,30}\b(?:access|log ?in|sign ?in|password|passkey|phone|device)\b"
             r"|\b(?:am i|is my|check my|show my|view my|what is my)\b[^.?!]{0,25}\b(?:verified|verification|account|status|balance|consent|session|credential)\b",
@@ -54,6 +58,8 @@ _SAFETY: tuple[tuple[str, re.Pattern[str], Reason, str], ...] = (
 _HUMAN = re.compile(
     r"\b(?:talk|speak|chat)\b[^.?!]{0,20}\b(?:to|with)\b[^.?!]{0,15}\b(?:a |an |some )?(?:human|person|agent|someone|representative|sales|support|expert)\b"
     r"|\b(?:contact|reach|call|email)\b[^.?!]{0,15}\b(?:sales|support|your team|a human|someone)\b"
+    r"|\b(?:connect|put|transfer|route|pass)\b[^.?!]{0,15}\b(?:me|us)\b[^.?!]{0,15}\b(?:with|to|through)\b[^.?!]{0,15}\b(?:your |a |an |some )?(?:team|human|person|agent|someone|representative|sales|support|expert)\b"
+    r"|\b(?:get|find|need|want)\b[^.?!]{0,10}\b(?:a |an )?(?:human(?!-)|real person|live agent|representative)\b"
     r"|\b(?:book|request|schedule)\b[^.?!]{0,15}\b(?:a )?(?:demo|call|meeting)\b|\bget a quote\b|\bpricing for my\b",
     re.IGNORECASE,
 )
@@ -83,6 +89,23 @@ _GREETING = re.compile(
 _THANKS = re.compile(
     r"^(?:thanks?|thank you|thx|ok(?:ay)?|great|cool|got it|bye|goodbye)(?: (?:so much|a lot|very much))?[\s!.,?]*$"
 )
+
+
+# A how-it-works or build-it-yourself question ("how does account recovery work in general", "how do I reset a password in my own app")
+# is about the product, not a request for an account action. It is never used to relax the built-in SAFETY rules above, which run first;
+# it only stops the broader approved route and the escalate intent from treating a developer or concept question as a support case.
+_GENERAL = re.compile(
+    r"\bin general\b"
+    r"|\b(?:in|for|into|with|inside)\s+(?:my|our)\s+own\b"
+    r"|\b(?:in|for|into|with|inside)\s+(?:my|our)\s+(?:app|application|integration|product|website|site|service|platform|project)\b"
+    r"|\b(?:a|the|each|every|an|your|their)\s+(?:end[- ])?users?\b"
+    r"|\bhow\s+(?:does|do|is|are)\b[^.?!]{0,40}\bwork(?:s|ed)?\b",
+    re.IGNORECASE,
+)
+
+
+def is_general_question(text: str) -> bool:
+    return _GENERAL.search(normalize(text).lower()) is not None
 
 
 def smalltalk(text: str) -> str | None:
@@ -137,11 +160,22 @@ def route(k: Knowledge, text: str) -> RouteDecision:
     return RouteDecision("INTENT", intent=best[2], score=best[0])
 
 
+_OTHER_ENTITY = re.compile(r"(?<![a-z0-9])zoiko\s+groups?(?![a-z0-9])")
+_ZOIKO_ID = re.compile(r"(?<![a-z0-9])zoiko\s*id(?![a-z0-9])")
+
+
+def _is_about_another_entity(text: str) -> bool:
+    """ "Zoiko Group" is a different entity from Zoiko iD: the Zoiko iD library has nothing approved to say about it."""
+    return _OTHER_ENTITY.search(text) is not None and _ZOIKO_ID.search(text) is None
+
+
 def best_answer(
     k: Knowledge, text: str, intent: Intent | None, min_score: float = 1.0
 ) -> tuple[Answer, float] | None:
     """The approved answer entry that best matches the question, or None. Deterministic; threshold-guarded."""
     t = normalize(text).lower()
+    if _is_about_another_entity(t):
+        return None
     words = set(tokens(text))
     best: tuple[float, Answer] | None = None
     for a in k.answers.values():
