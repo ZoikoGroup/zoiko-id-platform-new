@@ -1,6 +1,6 @@
 """The deterministic rule engine of the Delegated Authority & Access Readiness agent, DAARA (ZID-AG-WF-001 section 09; CR-091).
 
-Rules R-01 to R-06 are pure functions of the metadata they are given, a versioned rule set and a trusted clock reading the caller
+Rules R-01 to R-14 are pure functions of the metadata they are given, a versioned rule set and a trusted clock reading the caller
 passes in. No clock, no I/O, no model: the same version and the same input always give the same findings and the same digest (AT-13).
 Anything the engine cannot trust (bad metadata, an unsupported adapter, a clock it cannot read) is UNKNOWN and blocked, never a pass
 (R-06, AT-14). A finding is a recommendation for a person; nothing here can change a right.
@@ -16,11 +16,11 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-RULE_SET_VERSION = "daara-rules/1"
+RULE_SET_VERSION = "daara-rules/3"
 POLICY_VERSION = "daara-policy/1"
 PURPOSE = "access_posture_review"
-RESOURCE_KINDS = frozenset({"mandates"})
-SUPPORTED_ADAPTERS = frozenset({"mandate-metadata/1"})
+RESOURCE_KINDS = frozenset({"mandates", "agents"})
+SUPPORTED_ADAPTERS = frozenset({"mandate-metadata/1", "agent-identity/1"})
 DEFAULT_WARNING_WINDOW_DAYS = 14
 UNRESTRICTED = "*"  # an authority scope that names no limit
 
@@ -38,6 +38,14 @@ class Rule(StrEnum):
     R04 = "R-04"
     R05 = "R-05"
     R06 = "R-06"
+    R07 = "R-07"
+    R08 = "R-08"
+    R09 = "R-09"
+    R10 = "R-10"
+    R11 = "R-11"
+    R12 = "R-12"
+    R13 = "R-13"
+    R14 = "R-14"
 
 
 class Outcome(StrEnum):
@@ -54,7 +62,25 @@ FINDINGS: dict[Rule, tuple[str, str]] = {
     Rule.R04: ("SCOPE_VARIANCE", "MEDIUM"),
     Rule.R05: ("EVIDENCE_GAP", "MEDIUM"),
     Rule.R06: ("UNKNOWN_STATE", "INFO"),
+    # daara-rules/2: who the mandate is held by (closes the executor gaps of rules/1)
+    Rule.R07: ("EXECUTOR_NOT_ACTIVE", "HIGH"),
+    Rule.R08: ("AUTHORITY_BEYOND_EXECUTOR", "HIGH"),
+    Rule.R09: ("SELF_REVIEW", "MEDIUM"),
+    # daara-rules/3: the agent identities themselves, whether or not they hold a mandate
+    Rule.R10: ("AGENT_SPONSOR_NOT_ACTIVE", "HIGH"),
+    Rule.R11: ("AGENT_IDENTITY_EXPIRED", "HIGH"),
+    Rule.R12: ("AGENT_IDENTITY_EXPIRING_SOON", "LOW"),
+    Rule.R13: ("AGENT_NOT_PROVEN", "MEDIUM"),
+    Rule.R14: ("SUSPENDED_AGENT_HOLDS_MANDATE", "MEDIUM"),
 }
+KNOWN_AGENT_STATUSES = frozenset(
+    {"DRAFT", "PENDING_APPROVAL", "ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"}
+)
+# a draft or a pending agent is work in progress, and a revoked or retired one is finished: only an agent that can act (or is stopped but not retired) is reviewed
+LIVE_AGENT_STATUSES = frozenset({"ACTIVE", "SUSPENDED"})
+EXECUTOR_AGENT = "AGENT"
+EXECUTOR_PERSON = "PERSON"
+SYNTHETIC_REVIEWER = "synthetic-reviewer"  # the dry run reviews as this id, so rule R-09 can be shown without a live agent
 CONFIDENCE = "DETERMINISTIC"
 
 
@@ -75,7 +101,31 @@ class MandateFacts:
     sponsor_required: bool = False
     sponsor_ref: str | None = None
     sponsor_active: bool | None = None  # None: the registry could not say
+    # daara-rules/2. executor_kind None means the executor was not read, and the executor rules then say nothing (a record from an older adapter).
+    executor_ref: str | None = None
+    executor_kind: str | None = None  # "AGENT" or "PERSON"
+    executor_active: bool | None = (
+        None  # an agent that is ACTIVE; a person who holds at least one active role. None: could not say
+    )
+    executor_allowed_actions: frozenset[str] | None = (
+        None  # an agent's own profile: the actions its tools carry. None: could not say
+    )
     adapter: str = "mandate-metadata/1"
+
+
+@dataclass(frozen=True, slots=True)
+class AgentFacts:
+    """The approved metadata projection of one agent identity: an opaque id, its state, and whether each thing that makes it trustworthy holds. Nothing personal."""
+
+    agent_ref: str
+    status: str
+    sponsor_active: bool | None = None  # None: the registry could not say
+    expires_at: datetime | None = None  # the identity's own end, if it has one
+    blueprint_approved: bool | None = None
+    live_bindings: int | None = None  # live runtime bindings, including a bound API client
+    attested: bool | None = None  # a verified workload attestation at the level the binding needs
+    holds_live_mandates: bool = False
+    adapter: str = "agent-identity/1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +176,9 @@ class RunResult:
     blocked: tuple[
         str, ...
     ] = ()  # why the whole run is blocked (a clock it cannot trust, a rule set it does not hold)
+    incomplete: tuple[
+        str, ...
+    ] = ()  # what the run could not read all of (more records than its limit): findings are still reported, but the run is never called complete
 
     @property
     def findings(self) -> tuple[Finding, ...]:
@@ -138,8 +191,8 @@ class RunResult:
 
     @property
     def complete(self) -> bool:
-        """Healthy only if every record could be judged and the clock could be trusted."""
-        return not self.blocked and self.unknown_count == 0
+        """Healthy only if every record could be judged, the clock could be trusted and nothing was left unread."""
+        return not self.blocked and self.unknown_count == 0 and not self.incomplete
 
 
 def canonical(value: Any) -> str:
@@ -200,7 +253,10 @@ def _unknown(f: MandateFacts, reasons: tuple[str, ...]) -> RecordResult:
 
 
 def evaluate_record(
-    f: MandateFacts, trusted_now: datetime, warning_window: timedelta
+    f: MandateFacts,
+    trusted_now: datetime,
+    warning_window: timedelta,
+    reviewer_ref: str | None = None,
 ) -> RecordResult:
     """R-01 to R-05 for one record, or UNKNOWN (R-06) when it cannot be judged. Findings come out in rule order."""
     reasons = unknown_reasons(f)
@@ -230,9 +286,95 @@ def evaluate_record(
             found.append(_finding(Rule.R05, f, [("reason", "GRANT_UNVERIFIABLE")]))
         elif not f.evidence_ref:
             found.append(_finding(Rule.R05, f, [("reason", "EVIDENCE_REFERENCE_MISSING")]))
+        if f.executor_kind is not None:
+            if (
+                f.executor_active is not True
+            ):  # R-07: nothing living stands behind the authority (never healthy when unreadable)
+                found.append(_finding(Rule.R07, f, [("executor", f.executor_kind)]))
+            if (  # R-08: an agent holds authority its own profile could not exercise, so the mandate is wider than the agent
+                f.executor_kind == EXECUTOR_AGENT
+                and f.assigned_actions is not None
+                and (
+                    f.executor_allowed_actions is None
+                    or _outside(f.assigned_actions, f.executor_allowed_actions)
+                )
+            ):
+                beyond = (
+                    -1
+                    if f.executor_allowed_actions is None
+                    else _outside(f.assigned_actions, f.executor_allowed_actions)
+                )
+                found.append(_finding(Rule.R08, f, [("actions_beyond_agent", beyond)]))
+            if (
+                reviewer_ref and f.executor_ref == reviewer_ref
+            ):  # R-09: the reviewer is judging authority it holds itself
+                found.append(_finding(Rule.R09, f))
     return RecordResult(
         f"mandate:{f.mandate_id}", Outcome.FINDINGS if found else Outcome.CLEAN, tuple(found)
     )
+
+
+def _agent_finding(
+    rule: Rule, f: AgentFacts, detail: Iterable[tuple[str, int | str | bool]] = ()
+) -> Finding:
+    code, severity = FINDINGS[rule]
+    target = f"agent:{f.agent_ref}"
+    return Finding(rule.value, RULE_SET_VERSION, code, severity, target, (target,), tuple(detail))
+
+
+def _unknown_agent(f: AgentFacts, reasons: tuple[str, ...]) -> RecordResult:
+    return RecordResult(
+        f"agent:{f.agent_ref}",
+        Outcome.UNKNOWN,
+        (_agent_finding(Rule.R06, f, [("reasons", len(reasons))]),),
+        reasons,
+    )
+
+
+def evaluate_agent(f: AgentFacts, trusted_now: datetime, warning_window: timedelta) -> RecordResult:
+    """R-10 to R-14 for one agent identity, or UNKNOWN (R-06) when it cannot be judged. Only an agent that can act, or is stopped but not retired, is reviewed.
+    An unreadable fact is never healthy: a sponsor the registry could not read counts as not active."""
+    reasons: list[str] = []
+    if f.adapter not in SUPPORTED_ADAPTERS:
+        reasons.append("ADAPTER_UNSUPPORTED")
+    if not isinstance(f.agent_ref, str) or not f.agent_ref:
+        reasons.append("TARGET_UNKNOWN")
+    if f.status not in KNOWN_AGENT_STATUSES:
+        reasons.append("STATE_UNKNOWN")
+    if f.expires_at is not None and not _aware(f.expires_at):
+        reasons.append("VALIDITY_UNREADABLE")
+    if reasons:
+        return _unknown_agent(f, tuple(reasons))
+    target = f"agent:{f.agent_ref}"
+    if f.status not in LIVE_AGENT_STATUSES:
+        return RecordResult(target, Outcome.CLEAN)
+    found: list[Finding] = []
+    if f.sponsor_active is not True:  # R-10: nobody living answers for this agent
+        found.append(_agent_finding(Rule.R10, f))
+    if f.expires_at is not None:
+        remaining = f.expires_at - trusted_now
+        if remaining < timedelta(0):  # R-11: past its own end and still not retired
+            found.append(
+                _agent_finding(Rule.R11, f, [("days_overdue", (trusted_now - f.expires_at).days)])
+            )
+        elif f.status == "ACTIVE" and remaining <= warning_window:  # R-12
+            found.append(_agent_finding(Rule.R12, f, [("days_remaining", remaining.days)]))
+    if f.status == "ACTIVE":
+        release_ok = f.blueprint_approved is True
+        proof_ok = f.attested is True or (f.live_bindings or 0) > 0
+        if not (
+            release_ok and proof_ok
+        ):  # R-13: acting without an approved release, or without any runtime proof of what it is
+            found.append(
+                _agent_finding(
+                    Rule.R13, f, [("release_approved", release_ok), ("runtime_proof", proof_ok)]
+                )
+            )
+    if (
+        f.status == "SUSPENDED" and f.holds_live_mandates
+    ):  # R-14: stopped, but its authority is still live
+        found.append(_agent_finding(Rule.R14, f))
+    return RecordResult(target, Outcome.FINDINGS if found else Outcome.CLEAN, tuple(found))
 
 
 def evaluate_run(
@@ -241,6 +383,9 @@ def evaluate_run(
     warning_window: timedelta = timedelta(days=DEFAULT_WARNING_WINDOW_DAYS),
     *,
     rule_set_version: str = RULE_SET_VERSION,
+    reviewer_ref: str | None = None,
+    agents: Iterable[AgentFacts] = (),
+    incomplete: Iterable[str] = (),
 ) -> RunResult:
     """Apply the rule set to every record. A version this engine does not hold, or a clock it cannot read, blocks the whole run."""
     blocked: list[str] = []
@@ -251,16 +396,24 @@ def evaluate_run(
     if not isinstance(warning_window, timedelta) or warning_window < timedelta(0):
         blocked.append("WINDOW_INVALID")
     ordered = sorted(records, key=lambda r: str(r.mandate_id))
+    ordered_agents = sorted(agents, key=lambda a: str(a.agent_ref))
+    gaps = tuple(incomplete)
     if blocked:
-        results = tuple(_unknown(r, tuple(blocked)) for r in ordered)
+        results = tuple(_unknown(r, tuple(blocked)) for r in ordered) + tuple(
+            _unknown_agent(a, tuple(blocked)) for a in ordered_agents
+        )
     else:
-        results = tuple(evaluate_record(r, trusted_now, warning_window) for r in ordered)
+        results = tuple(
+            evaluate_record(r, trusted_now, warning_window, reviewer_ref) for r in ordered
+        ) + tuple(evaluate_agent(a, trusted_now, warning_window) for a in ordered_agents)
     body = {
         "rule_set_version": rule_set_version,
         "blocked": blocked,
+        "reviewer": reviewer_ref,
+        "incomplete": list(gaps),
         "records": [r.as_dict() for r in results],
     }
-    return RunResult(rule_set_version, results, digest(body), tuple(blocked))
+    return RunResult(rule_set_version, results, digest(body), tuple(blocked), gaps)
 
 
 def facts_digest(records: Iterable[MandateFacts]) -> str:
@@ -281,17 +434,48 @@ def facts_digest(records: Iterable[MandateFacts]) -> str:
                 "grant": r.grant_ref,
                 "evidence": r.evidence_ref,
                 "sponsor": [r.sponsor_required, r.sponsor_ref, r.sponsor_active],
+                "executor": [
+                    r.executor_ref,
+                    r.executor_kind,
+                    r.executor_active,
+                    sorted(r.executor_allowed_actions)
+                    if r.executor_allowed_actions is not None
+                    else None,
+                ],
                 "adapter": r.adapter,
             }
         )
     return digest(rows)
 
 
-def proposal_key(tenant_id: str, target_ref: str, finding: Finding) -> str:
-    """One proposal per tenant, target, rule, rule version and finding code (idempotent upsert; AT-11)."""
+def agent_facts_digest(agents: Iterable[AgentFacts]) -> str:
+    """What was read about agent identities, as a digest: the evidence keeps this and never the metadata itself."""
     return digest(
-        [tenant_id, target_ref, finding.rule_id, finding.rule_version, finding.finding_code]
+        [
+            {
+                "id": a.agent_ref,
+                "status": a.status,
+                "sponsor": a.sponsor_active,
+                "expires": a.expires_at.isoformat() if isinstance(a.expires_at, datetime) else None,
+                "release": a.blueprint_approved,
+                "bindings": a.live_bindings,
+                "attested": a.attested,
+                "mandates": a.holds_live_mandates,
+                "adapter": a.adapter,
+            }
+            for a in sorted(agents, key=lambda a: str(a.agent_ref))
+        ]
     )
+
+
+def occurrence_key(finding_key: str, occurrence: int) -> str:
+    """The key of one occurrence of a finding. The first occurrence IS the finding key (so every proposal that existed before keeps its key); a recurrence gets its own."""
+    return finding_key if occurrence == 1 else digest([finding_key, occurrence])
+
+
+def proposal_key(tenant_id: str, target_ref: str, finding: Finding) -> str:
+    """One proposal per tenant, target, rule and finding code (idempotent upsert; AT-11). The rule-set version is NOT in the key: a new version must not raise a finding a person has already seen."""
+    return digest([tenant_id, target_ref, finding.rule_id, finding.finding_code])
 
 
 FIXTURES = frozenset({"baseline"})
@@ -331,6 +515,64 @@ def synthetic_fixture(name: str, now: datetime) -> list[MandateFacts]:
         ),
         mandate("synthetic-wide", now + 90 * day, assigned_actions=frozenset({"read", "write"})),
         mandate("synthetic-healthy", now + 90 * day),
+        mandate(
+            "synthetic-idle-agent",
+            now + 90 * day,
+            executor_ref="synthetic-agent-a",
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=False,
+            executor_allowed_actions=read,
+        ),
+        mandate(
+            "synthetic-wider-than-agent",
+            now + 90 * day,
+            executor_ref="synthetic-agent-b",
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=True,
+            executor_allowed_actions=none,
+        ),
+        mandate(
+            "synthetic-self-review",
+            now + 90 * day,
+            executor_ref=SYNTHETIC_REVIEWER,
+            executor_kind=EXECUTOR_AGENT,
+            executor_active=True,
+            executor_allowed_actions=read,
+        ),
+        mandate(
+            "synthetic-gone-person",
+            now + 90 * day,
+            executor_ref="synthetic-person",
+            executor_kind=EXECUTOR_PERSON,
+            executor_active=False,
+        ),
         mandate("synthetic-no-evidence", now + 90 * day, evidence_ref=None),
         MandateFacts("synthetic-unreadable", "ACTIVE", None, read, none, grant_found=False),
+    ]
+
+
+def synthetic_agents(name: str, now: datetime) -> list[AgentFacts]:
+    """Dry-run input for the agent rules (AT-06): invented identities, never live data. One per rule, and one healthy."""
+    if name not in FIXTURES:
+        raise KeyError(name)
+    day = timedelta(days=1)
+
+    def agent(ref: str, **kw: Any) -> AgentFacts:
+        base: dict[str, Any] = {
+            "status": "ACTIVE",
+            "sponsor_active": True,
+            "blueprint_approved": True,
+            "attested": True,
+            "live_bindings": 1,
+        }
+        base.update(kw)
+        return AgentFacts(agent_ref=ref, **base)
+
+    return [
+        agent("synthetic-agent-orphan", sponsor_active=False),
+        agent("synthetic-agent-expired", expires_at=now - 2 * day),
+        agent("synthetic-agent-expiring", expires_at=now + 5 * day),
+        agent("synthetic-agent-unproven", attested=False, live_bindings=0),
+        agent("synthetic-agent-stopped-holder", status="SUSPENDED", holds_live_mandates=True),
+        agent("synthetic-agent-healthy", expires_at=now + 90 * day),
     ]

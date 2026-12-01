@@ -1200,11 +1200,8 @@ export interface components {
             }[];
             /** Target */
             target: string;
-            /**
-             * Threshold
-             * @default 25
-             */
-            threshold: string;
+            /** Threshold */
+            threshold?: string | null;
         };
         /** PrivV2ReceiptIn */
         PrivV2ReceiptIn: {

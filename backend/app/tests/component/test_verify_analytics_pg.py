@@ -86,7 +86,9 @@ def load(rt_url: str, tenant: str, events: list[CloudEvent]) -> list[bool]:
     return asyncio.run(go())
 
 
-def test_facts_land_once_without_personal_fields_and_the_owner_reads_governed_figures(rt_url: str) -> None:
+def test_facts_land_once_without_personal_fields_and_the_owner_reads_governed_figures(
+    rt_url: str,
+) -> None:
     o = onboarded(rt_url)
     evs = [e for i in range(4) for e in journey(o.tenant, f"vs_{uuid.uuid4()}", approved=i < 3)]
     assert all(load(rt_url, o.tenant, evs))
@@ -228,8 +230,16 @@ def test_an_export_downloads_once_and_a_correction_needs_a_second_person(rt_url:
         )  # the same person cannot approve
 
         async def make_member() -> None:  # analytics access goes to an active member only
+            from zid_platform.modules.tenant.domain.lifecycle import TenantError
+
             async with engine(rt_url) as eng, tenant_transaction(eng, ctx(o.tenant)) as c:
-                await give_tenant_role(c, o.tenant, o.second, role="MEMBER")
+                try:
+                    await give_tenant_role(c, o.tenant, o.second, role="MEMBER")
+                except (
+                    TenantError
+                ) as e:  # onboarding may already have made the second person a member
+                    if e.code != "TENANT_ROLE_EXISTS":
+                        raise
 
         asyncio.run(make_member())
         given = api.post(
@@ -244,10 +254,14 @@ def test_an_export_downloads_once_and_a_correction_needs_a_second_person(rt_url:
         )
         after = api.post(f"{P}/query", headers=owner, json={"metric_ids": ["M04"]}).json()
         assert after["results"][0]["numerator"] == 0  # the excluded decision no longer counts
-        assert api.get(f"{P}/snapshots/{snap}", headers=owner).json()["results"][1]["numerator"] == 1  # Q44: the frozen figure never changes
+        assert (
+            api.get(f"{P}/snapshots/{snap}", headers=owner).json()["results"][1]["numerator"] == 1
+        )  # Q44: the frozen figure never changes
 
 
-def test_a_schedule_goes_only_to_members_with_export_access_and_each_run_downloads_once(rt_url: str) -> None:
+def test_a_schedule_goes_only_to_members_with_export_access_and_each_run_downloads_once(
+    rt_url: str,
+) -> None:
     """07.10 item 03: recipients are allow-listed members, never addresses; a run leaves a one-time export per recipient."""
     from zid_platform.modules.verify_analytics.ports import run_due_reports
 
@@ -258,27 +272,54 @@ def test_a_schedule_goes_only_to_members_with_export_access_and_each_run_downloa
         body = {"purpose": "weekly ops review", "interval": "WEEKLY", "sensitivity": "CONFIDENTIAL", "format": "csv", "tz": "UTC",
                 "recipient_principal_ids": [o.second], "expires_at": (NOW + timedelta(days=30)).isoformat()}  # fmt: skip
         refused = api.post(f"{P}/schedules", headers=owner, json=body)
-        assert refused.status_code == 403 and refused.json()["error"]["code"] == "RECIPIENT_NOT_ALLOWED"  # no export access yet
-        too_long = api.post(f"{P}/schedules", headers=owner, json={**body, "expires_at": (NOW + timedelta(days=400)).isoformat()})
+        assert (
+            refused.status_code == 403
+            and refused.json()["error"]["code"] == "RECIPIENT_NOT_ALLOWED"
+        )  # no export access yet
+        too_long = api.post(
+            f"{P}/schedules",
+            headers=owner,
+            json={**body, "expires_at": (NOW + timedelta(days=400)).isoformat()},
+        )
         assert too_long.status_code == 422
-        api.post(f"{P}/grants", headers=owner, json={"grantee_principal_id": o.second, "bundle": "AUDITOR"})
+        api.post(
+            f"{P}/grants",
+            headers=owner,
+            json={"grantee_principal_id": o.second, "bundle": "AUDITOR"},
+        )
         made = api.post(f"{P}/schedules", headers=owner, json=body)
         assert made.status_code == 201, made.text
 
         async def run() -> int:
             async with engine(rt_url) as eng, tenant_transaction(eng, ctx(o.tenant)) as c:
-                return await run_due_reports(c, environment="test", k=1, stale_after=timedelta(hours=1), now=datetime.now(UTC))
+                return await run_due_reports(
+                    c,
+                    environment="test",
+                    k=1,
+                    stale_after=timedelta(hours=1),
+                    now=datetime.now(UTC),
+                )
 
-        assert asyncio.run(run()) == 1 and asyncio.run(run()) == 0  # due once, then not until the next week
+        assert (
+            asyncio.run(run()) == 1 and asyncio.run(run()) == 0
+        )  # due once, then not until the next week
         second = o.bearer(o.second)
-        mine = [x for x in api.get(f"{P}/exports", headers=second).json()["items"] if x["scheduled"]]
+        mine = [
+            x for x in api.get(f"{P}/exports", headers=second).json()["items"] if x["scheduled"]
+        ]
         assert len(mine) == 1 and mine[0]["token_issued"] is False
         eid = mine[0]["export_id"]
         token = api.post(f"{P}/exports/{eid}:issue-token", headers=second).json()["download_token"]
-        assert api.post(f"{P}/exports/{eid}:issue-token", headers=second).status_code == 404  # a token is issued once
-        assert api.post(f"{P}/exports/{eid}:issue-token", headers=owner).status_code == 404  # and only to its recipient
+        assert (
+            api.post(f"{P}/exports/{eid}:issue-token", headers=second).status_code == 404
+        )  # a token is issued once
+        assert (
+            api.post(f"{P}/exports/{eid}:issue-token", headers=owner).status_code == 404
+        )  # and only to its recipient
         got = api.get(f"{P}/exports/{eid}/download", headers={**second, "X-Download-Token": token})
         assert got.status_code == 200 and b"definition_version" in got.content
         sid = made.json()["schedule_id"]
-        assert api.post(f"{P}/schedules/{sid}:stop", headers=second).status_code == 404  # only the owner stops it
+        assert (
+            api.post(f"{P}/schedules/{sid}:stop", headers=second).status_code == 404
+        )  # only the owner stops it
         assert api.post(f"{P}/schedules/{sid}:stop", headers=owner).status_code == 200

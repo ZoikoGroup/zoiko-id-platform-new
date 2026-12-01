@@ -20,18 +20,41 @@ from zid_platform.modules.credential.application import issuer as issuing
 from zid_platform.modules.credential.domain.credentials import CredentialError
 from zid_platform.modules.verification.ports import pass_source_still_valid
 
-HOLDER_ACTIONS = {"REQUEST_SUSPEND": "HOLDER_REQUEST_SUSPEND", "REQUEST_REISSUE": "HOLDER_REQUEST_REISSUE", "DELETED_LOCALLY": "HOLDER_DELETED_LOCAL"}
+HOLDER_ACTIONS = {
+    "REQUEST_SUSPEND": "HOLDER_REQUEST_SUSPEND",
+    "REQUEST_REISSUE": "HOLDER_REQUEST_REISSUE",
+    "DELETED_LOCALLY": "HOLDER_DELETED_LOCAL",
+}
 SWEEP_BATCH = 500
 
 
-async def _event(conn: AsyncConnection, tenant_id: str, credential_id: str, kind: str, actor: str, now: datetime) -> None:
+async def _event(
+    conn: AsyncConnection, tenant_id: str, credential_id: str, kind: str, actor: str, now: datetime
+) -> None:
     await conn.execute(
-        text("INSERT INTO cred.pass_status_event (event_id, tenant_id, credential_id, kind, actor, created_at) VALUES (:e, :t, :c, :k, :a, :now)"),
-        {"e": uuid.uuid4(), "t": uuid.UUID(tenant_id), "c": uuid.UUID(credential_id), "k": kind, "a": actor[:80], "now": now},
+        text(
+            "INSERT INTO cred.pass_status_event (event_id, tenant_id, credential_id, kind, actor, created_at) VALUES (:e, :t, :c, :k, :a, :now)"
+        ),
+        {
+            "e": uuid.uuid4(),
+            "t": uuid.UUID(tenant_id),
+            "c": uuid.UUID(credential_id),
+            "k": kind,
+            "a": actor[:80],
+            "now": now,
+        },
     )
 
 
-async def holder_action(conn: AsyncConnection, *, tenant_id: str, principal_id: str, credential_id: str, action: str, now: datetime) -> dict[str, Any]:
+async def holder_action(
+    conn: AsyncConnection,
+    *,
+    tenant_id: str,
+    principal_id: str,
+    credential_id: str,
+    action: str,
+    now: datetime,
+) -> dict[str, Any]:
     row = (await conn.execute(
         text("SELECT status FROM cred.credential_record WHERE credential_id = :c AND subject_principal_id = :s AND pass_schema_id IS NOT NULL"),
         {"c": uuid.UUID(credential_id), "s": uuid.UUID(principal_id)},
@@ -41,7 +64,9 @@ async def holder_action(conn: AsyncConnection, *, tenant_id: str, principal_id: 
     kind = HOLDER_ACTIONS[action]
     status = row.status
     if action == "REQUEST_SUSPEND" and row.status == "VALID":
-        await issuing.change_status(conn, tenant_id=tenant_id, credential_id=credential_id, status="SUSPENDED", now=now)
+        await issuing.change_status(
+            conn, tenant_id=tenant_id, credential_id=credential_id, status="SUSPENDED", now=now
+        )
         status = "SUSPENDED"
     await _event(conn, tenant_id, credential_id, kind, f"holder:{principal_id}", now)
     notes = {
@@ -49,7 +74,13 @@ async def holder_action(conn: AsyncConnection, *, tenant_id: str, principal_id: 
         "REQUEST_REISSUE": "Reissue requested: enroll again from a current verification to get a new credential.",
         "DELETED_LOCALLY": "Your local copy is gone. This is not a revocation: the issuer status is unchanged.",
     }
-    return {"credential_id": credential_id, "action": action, "issuer_status": status, "recorded_at": now.isoformat(), "note": notes[action]}
+    return {
+        "credential_id": credential_id,
+        "action": action,
+        "issuer_status": status,
+        "recorded_at": now.isoformat(),
+        "note": notes[action],
+    }
 
 
 async def dependency_sweep(conn: AsyncConnection, now: datetime) -> dict[str, Any]:
@@ -65,9 +96,24 @@ async def dependency_sweep(conn: AsyncConnection, now: datetime) -> dict[str, An
         if await pass_source_still_valid(conn, r.pass_evidence_ref, now):
             continue
         try:
-            async with conn.begin_nested():  # one credential that cannot be changed never stops the rest
-                await issuing.change_status(conn, tenant_id=str(r.tenant_id), credential_id=str(r.credential_id), status="SUSPENDED", now=now)
-                await _event(conn, str(r.tenant_id), str(r.credential_id), "SOURCE_CHANGED_SUSPEND", "system:pass_dependencies", now)
+            async with (
+                conn.begin_nested()
+            ):  # one credential that cannot be changed never stops the rest
+                await issuing.change_status(
+                    conn,
+                    tenant_id=str(r.tenant_id),
+                    credential_id=str(r.credential_id),
+                    status="SUSPENDED",
+                    now=now,
+                )
+                await _event(
+                    conn,
+                    str(r.tenant_id),
+                    str(r.credential_id),
+                    "SOURCE_CHANGED_SUSPEND",
+                    "system:pass_dependencies",
+                    now,
+                )
         except (CredentialError, AssertionError):
             failed += 1
             continue
@@ -75,7 +121,9 @@ async def dependency_sweep(conn: AsyncConnection, now: datetime) -> dict[str, An
     return {"checked": len(rows), "suspended": len(suspended), "failed": failed}
 
 
-async def history(conn: AsyncConnection, principal_id: str, credential_id: str) -> list[dict[str, Any]]:
+async def history(
+    conn: AsyncConnection, principal_id: str, credential_id: str
+) -> list[dict[str, Any]]:
     rows = (await conn.execute(
         text("SELECT e.kind, e.created_at FROM cred.pass_status_event e JOIN cred.credential_record r ON r.credential_id = e.credential_id "
              "WHERE e.credential_id = :c AND r.subject_principal_id = :s ORDER BY e.created_at"),

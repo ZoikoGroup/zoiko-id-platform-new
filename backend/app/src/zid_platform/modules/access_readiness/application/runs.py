@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import as_role
 
-from zid_platform.modules.access_readiness.application import common
+from zid_platform.modules.access_readiness.application import common, read_grants
 from zid_platform.modules.access_readiness.application.adapters import (
     LiveMetadataAdapter,
     MetadataAdapter,
@@ -30,10 +30,17 @@ from zid_platform.modules.access_readiness.application.explain import (
     facts_of,
 )
 from zid_platform.modules.access_readiness.application.observe import (
+    alert_integrity,
     alert_policy_drift,
     count_denial,
     count_terminal,
     run_log,
+)
+from zid_platform.modules.access_readiness.application.quota import (
+    PLAN_LIMIT,
+    effective_limits,
+    plan_denial,
+    run_denial,
 )
 from zid_platform.modules.access_readiness.application.setup import current_digest, scope_of
 from zid_platform.modules.access_readiness.application.usage import (
@@ -48,6 +55,8 @@ from zid_platform.modules.access_readiness.domain.policy import (
     ALLOWED_TOOLS,
     BLUEPRINT_ID,
     CREATE_PROPOSAL,
+    READ_AGENT,
+    READ_MANDATE,
     PreflightFacts,
     ReadContext,
     ReadinessError,
@@ -57,6 +66,7 @@ from zid_platform.modules.access_readiness.domain.policy import (
     policy_hash,
     preflight_blockers,
     read_denial,
+    recurrence,
     run_definition_hash,
     run_transition,
     terminal_state,
@@ -66,9 +76,11 @@ from zid_platform.modules.access_readiness.domain.rules import (
     PURPOSE,
     RULE_SET_VERSION,
     RunResult,
+    agent_facts_digest,
     digest,
     evaluate_run,
     facts_digest,
+    occurrence_key,
     proposal_key,
 )
 from zid_platform.modules.access_readiness.domain.untrusted import injection_markers
@@ -155,6 +167,7 @@ async def start_run(
     selector: dict[str, Any],
     mode: str,
     trace_id: str,
+    scheduled_for: datetime | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Accept a run request and queue it. The same Idempotency-Key returns the same run. Whether it may actually run is the preflight's
     answer, so a refused run is a recorded DENIED run and not a missing one."""
@@ -166,11 +179,18 @@ async def start_run(
         )
     if purpose != PURPOSE:
         raise ReadinessError("PURPOSE_NOT_ALLOWED")
-    if mode != "manual":
-        raise ReadinessError("MODE_NOT_ALLOWED", "scheduled runs wait for the Q2 approval")
+    if mode not in ("manual", "scheduled"):
+        raise ReadinessError("MODE_NOT_ALLOWED")
     setup = await store.load_setup(conn, agent_id)
     if setup is None:
         raise ReadinessError("SETUP_NOT_FOUND")
+    if mode == "scheduled" and not (
+        rt.schedules_enabled
+        and setup["status"] == "APPROVED"
+        and str(setup.get("schedule") or "none") != "none"
+    ):
+        # a scheduled run needs the switch, an approved setup and a schedule that is part of what was approved
+        raise ReadinessError("MODE_NOT_ALLOWED", "no approved schedule for this agent")
     run, created = await store.insert_run(
         conn,
         tenant_id,
@@ -194,6 +214,8 @@ async def start_run(
         home_region=setup["home_region"],
         initiated_by=actor,
         trace_id=trace_id,
+        mode=mode,
+        scheduled_for=scheduled_for,
     )
     if created:
         await record(
@@ -371,6 +393,17 @@ def _event_data(run: dict[str, Any], **extra: Any) -> dict[str, Any]:
     }
 
 
+async def _sponsor_of(conn: AsyncConnection, run: dict[str, Any]) -> dict[str, Any]:
+    """The agent's sponsor, for the email route, only while the sponsor is an active person; otherwise nothing, and the route falls back to the Owner."""
+    try:
+        agent = await agent_identity_status(conn, run["agent_principal_id"], now=utcnow())
+    except Exception:  # noqa: BLE001 - a lookup that fails never changes the run's result; the email goes to the Owner
+        return {}
+    if agent is not None and agent.sponsor_active and agent.sponsor_principal_id:
+        return {"sponsor_principal_id": agent.sponsor_principal_id}
+    return {}
+
+
 async def _deny(conn: AsyncConnection, run: dict[str, Any], codes: list[str]) -> None:
     for code in codes:
         await _decide(
@@ -403,7 +436,7 @@ async def _deny(conn: AsyncConnection, run: dict[str, Any], codes: list[str]) ->
         actor_type="AGENT",
         outcome="DENIED",
         reason_code=codes[0],
-        data=_event_data(run, denial_codes=",".join(codes)),
+        data=_event_data(run, denial_codes=",".join(codes), **await _sponsor_of(conn, run)),
     )
     count_terminal(RunState.DENIED.value)
     await alert_policy_drift(conn, run, codes)
@@ -509,6 +542,7 @@ async def _end(
             state=state.value,
             reason=reason,
             **{k: v for k, v in summary.items() if isinstance(v, (int, bool, str))},
+            **await _sponsor_of(conn, run),
         ),
     )
     count_terminal(state.value)
@@ -543,6 +577,23 @@ async def execute_run(
         await _usage_denied(conn, run, STEP_RUN_START, cause)
         await _deny(conn, run, [BUDGET_POLICY_DENY])
         return await _reload(conn, run_id)
+    # The company's own limits (runs a day and a month, proposals waiting for a person). Unset means no limit. A refusal is the usual
+    # BUDGET_POLICY_DENY plus the specific reason, a recorded DENIED run, and the sponsor is told.
+    limits, own, plan_code, _counts = await effective_limits(conn, rt.plan_enforcement)
+    over = await run_denial(conn, run["agent_principal_id"], limits, now=now)
+    if over:
+        by_plan = (
+            await plan_denial(
+                conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now
+            )
+            is not None
+        )
+        await _usage_denied(conn, run, STEP_RUN_START, over)
+        await _deny(conn, run, [BUDGET_POLICY_DENY, over, *([PLAN_LIMIT] if by_plan else [])])
+        return await _reload(conn, run_id)
+    await plan_denial(
+        conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now
+    )  # shadow: logged, never refused
     await _decide(
         conn,
         run,
@@ -613,11 +664,12 @@ async def execute_run(
         home_region=setup["home_region"],
         scope=scope_of(setup),
     )
+    kinds = tuple(scope_of(setup).resource_kinds) if selector.kind == "all" else (selector.kind,)
     ctx = ReadContext(
         run["tenant_id"],
         run["agent_principal_id"],
         run["purpose"],
-        frozenset({selector.kind, "agent"}),
+        frozenset({*kinds, "agent"}),
         run["policy_hash"],
     )
 
@@ -629,6 +681,8 @@ async def execute_run(
         if not problems:
             return None
         return "CREDENTIAL_EXPIRED" if problems == ["CREDENTIAL_EXPIRED"] else "CREDENTIAL_REVOKED"
+
+    pages: dict[tuple[str, str], int] = {}
 
     async def authorize(tool: str, resource: str) -> None:
         reason = read_denial(
@@ -643,6 +697,17 @@ async def execute_run(
                 await _usage_denied(conn, run, tool, cause)
                 reason = BUDGET_POLICY_DENY
         reason = reason or await credential_stop(tool)
+        if not reason and rt.read_grants is not None:
+            # Design item 5: this exact read (tool, resource, page) gets a signed single-use grant, and is served only if it redeems
+            page = pages.get((tool, resource), 0)
+            pages[(tool, resource)] = page + 1
+            at = utcnow()
+            token = await read_grants.issue(
+                conn, rt.read_grants, run, tool=tool, resource=resource, page=page, now=at
+            )
+            reason = await read_grants.redeem(
+                conn, rt.read_grants, run, token, tool=tool, resource=resource, page=page, now=at
+            )
         await _decide(
             conn,
             run,
@@ -654,14 +719,26 @@ async def execute_run(
         if reason:
             raise ReadinessError(reason)
 
+    facts: list[Any] = []
+    agent_facts: list[Any] = []
     try:
-        facts = await (adapter or LiveMetadataAdapter()).read_mandates(
-            conn,
-            authorize=authorize,
-            cell_uuid=rt.cell_uuid,
-            limit=selector.max_records,
-            now=utcnow(),
-        )
+        source = adapter or LiveMetadataAdapter()
+        if "mandates" in kinds:
+            facts = await source.read_mandates(
+                conn,
+                authorize=authorize,
+                cell_uuid=rt.cell_uuid,
+                limit=limits.records_cap(selector.max_records),
+                now=utcnow(),
+            )
+        if "agents" in kinds:
+            agent_facts = await source.read_agents(
+                conn,
+                authorize=authorize,
+                cell_uuid=rt.cell_uuid,
+                limit=limits.records_cap(selector.max_records),
+                now=utcnow(),
+            )
     except ReadinessError as e:
         await end(
             conn,
@@ -690,13 +767,57 @@ async def execute_run(
             codes=["DEPENDENCY_UNAVAILABLE"],
         )
         return await _reload(conn, run_id)
-    await _evidence(
-        conn,
-        run,
-        "metadata_read",
-        "mandate-metadata/1",
-        {"count": len(facts), "facts": facts_digest(facts)},
+    total = len(facts) + len(agent_facts)
+    # what the run could not read all of is said, never left to look complete
+    incomplete = tuple(
+        reason
+        for reason, more in (
+            ("MORE_MANDATES_THAN_THE_LIMIT", getattr(facts, "more", False)),
+            ("MORE_AGENTS_THAN_THE_LIMIT", getattr(agent_facts, "more", False)),
+        )
+        if more
     )
+    if "mandates" in kinds:
+        await _evidence(
+            conn,
+            run,
+            "metadata_read",
+            "mandate-metadata/1",
+            {
+                "count": len(facts),
+                "facts": facts_digest(facts),
+                "more": getattr(facts, "more", False),
+            },
+        )
+    if "agents" in kinds:
+        await _evidence(
+            conn,
+            run,
+            "agent_status_read",
+            "agent-identity/1",
+            {
+                "count": len(agent_facts),
+                "facts": agent_facts_digest(agent_facts),
+                "more": getattr(agent_facts, "more", False),
+            },
+        )
+    if rt.read_grants is not None:
+        # each redeemed grant now also holds the digest of what its read returned; the receipts and the ledger must agree
+        if "mandates" in kinds:
+            await read_grants.record_result(
+                conn, run_id, READ_MANDATE, "mandates:", facts_digest(facts)
+            )
+        if "agents" in kinds:
+            await read_grants.record_result(
+                conn, run_id, READ_AGENT, "agent", agent_facts_digest(agent_facts)
+            )
+        receipts = await read_grants.run_receipts(conn, run_id)
+        await _evidence(
+            conn, run, "read_grants", "read-grant/1", {"count": len(receipts), "receipts": receipts}
+        )
+        problems = await read_grants.mismatch(conn, run_id)
+        if problems:
+            await alert_integrity(conn, run, problems)
     # Section 12: a metadata string that reads like an instruction stays data. A redacted marker (where, which rule, a digest; never the
     # string) is recorded, and the rules below see exactly the same facts.
     for marker in injection_markers(facts):
@@ -728,7 +849,7 @@ async def execute_run(
             run,
             RunState.FAILED,
             reason=BUDGET_POLICY_DENY,
-            summary=_summary(len(facts), None, 0, 0),
+            summary=_summary(total, None, 0, 0),
             codes=[BUDGET_POLICY_DENY],
         )
         return await _reload(conn, run_id)
@@ -739,6 +860,9 @@ async def execute_run(
         clock,
         timedelta(days=int(run["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS),
         rule_set_version=run["rule_set_version"],
+        reviewer_ref=str(run["agent_principal_id"]),
+        agents=agent_facts,
+        incomplete=incomplete,
     )
     rules_event = await _evidence(
         conn,
@@ -748,10 +872,16 @@ async def execute_run(
         {"result": result.result_digest, "complete": result.complete},
     )
 
-    created = existing = 0
+    created = existing = reopened = resolved = held_back = 0
     try:
         async with conn.begin_nested():  # a stopped run discards every proposal it had begun
             for finding in result.findings:
+                if (
+                    limits.proposals_per_run is not None
+                    and created + reopened >= limits.proposals_per_run
+                ):
+                    held_back += 1  # the company's cap on one run's proposals: counted and said, never silently dropped
+                    continue
                 again, _, _ = await _preflight(
                     conn, rt, tenant_id, run, gate
                 )  # the only write is authorized again, each time
@@ -767,7 +897,24 @@ async def execute_run(
                     CREATE_PROPOSAL not in ALLOWED_TOOLS
                 ):  # pragma: no cover - the allowlist is a constant
                     raise _Stop("TOOL_NOT_ALLOWED")
-                key = proposal_key(tenant_id, finding.target_ref, finding)
+                fkey = proposal_key(tenant_id, finding.target_ref, finding)
+                latest = await store.latest_for_finding(conn, fkey)
+                occurrence = 1
+                if latest is not None:
+                    if recurrence(latest["status"], latest["reviewed_at"], clock) == "KEEP":
+                        existing += 1
+                        await _decide(
+                            conn,
+                            run,
+                            action=CREATE_PROPOSAL,
+                            resource=f"proposal:{latest['proposal_id']}",
+                            outcome="ALLOW",
+                            reason="PROPOSAL_DUPLICATE",
+                        )
+                        continue
+                    occurrence = int(latest["occurrence"]) + 1
+                    reopened += 1
+                key = occurrence_key(fkey, occurrence)
                 proposal, is_new = await store.insert_proposal(
                     conn,
                     tenant_id,
@@ -782,6 +929,8 @@ async def execute_run(
                     severity=finding.severity,
                     confidence=finding.confidence,
                     evidence_refs=[*finding.evidence_refs, f"evidence:{rules_event['event_id']}"],
+                    finding_key=fkey,
+                    occurrence=occurrence,
                 )
                 await _decide(
                     conn,
@@ -818,6 +967,27 @@ async def execute_run(
                     )
                 else:
                     existing += 1
+        if (
+            result.complete and not held_back
+        ):  # a review that left records unread or unjudged proves nothing about what it did not see
+            prefixes = [
+                p for k, p in (("mandates", "mandate:%"), ("agents", "agent:%")) if k in kinds
+            ]
+            closed = await store.resolve_stale(
+                conn,
+                run_id=run_id,
+                prefixes=prefixes,
+                live_keys=[proposal_key(tenant_id, f.target_ref, f) for f in result.findings],
+            )
+            resolved = len(closed)
+            if closed:
+                await _evidence(
+                    conn,
+                    run,
+                    "proposals_resolved",
+                    "review-proposal",
+                    {"count": resolved, "run": run_id},
+                )
     except _Stop as stop:
         if stop.cause:
             await _usage_denied(conn, run, CREATE_PROPOSAL, stop.cause)
@@ -835,7 +1005,7 @@ async def execute_run(
             run,
             RunState.CANCELED,
             reason=stop.code,
-            summary=_summary(len(facts), result, 0, 0),
+            summary=_summary(total, result, 0, 0),
             codes=[stop.code],
         )
         return await _reload(conn, run_id)
@@ -853,12 +1023,18 @@ async def execute_run(
             run,
             RunState.FAILED,
             reason="DEPENDENCY_UNAVAILABLE",
-            summary=_summary(len(facts), result, 0, 0),
+            summary=_summary(total, result, 0, 0),
             codes=["DEPENDENCY_UNAVAILABLE"],
         )
         return await _reload(conn, run_id)
     state = terminal_state(proposals=len(result.findings), complete=result.complete)
-    summary = _summary(len(facts), result, created, existing)
+    summary = _summary(total, result, created, existing)
+    summary["proposals_reopened"] = reopened
+    summary["proposals_resolved"] = resolved
+    summary["proposals_held_back"] = held_back
+    if held_back:
+        summary["incomplete"] = [*summary["incomplete"], "MORE_FINDINGS_THAN_THE_PROPOSAL_LIMIT"]
+        summary["complete"] = False
     if rt.ai_explain and bool(setup.get("ai_explanation")):
         # Section 09 step 8: decided above, explained here. Only codes and counts go out, the text is verified against them, and
         # anything else (off, no gateway, an error, a timeout, an unsupported claim) is the fixed template. The result does not move.
@@ -870,9 +1046,7 @@ async def execute_run(
                 await _usage_denied(conn, run, STEP_EXPLAIN, cause)
                 blocked = BUDGET_POLICY_DENY
         explanation = await explain(
-            facts_of(
-                result, state=state.value, records=len(facts), created=created, existing=existing
-            ),
+            facts_of(result, state=state.value, records=total, created=created, existing=existing),
             rt.explainer,
             timeout_seconds=rt.ai_timeout_seconds,
             blocked=blocked,
@@ -900,6 +1074,7 @@ def _summary(read: int, result: RunResult | None, created: int, existing: int) -
         "findings": len(result.findings) if result else 0,
         "unknown": result.unknown_count if result else 0,
         "complete": bool(result and result.complete),
+        "incomplete": list(result.incomplete) if result else [],
         "proposals_created": created,
         "proposals_existing": existing,
         "privileges_changed": 0,

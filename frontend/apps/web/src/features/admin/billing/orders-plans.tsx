@@ -1,8 +1,8 @@
 "use client";
 
-import type { BillingOrder, Catalog, CatalogPlan, PlanRequest } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, Checkbox, DataTable, DateTime, Dialog, EmptyState, StatusBadge, TextField, type Column } from "@zoiko/ui";
-import { Check, CreditCard, FileSignature, Layers, Send } from "lucide-react";
+import type { BillingOrder, Catalog, CatalogPlan } from "@zoiko/api-client";
+import { Badge, Banner, Button, Card, Checkbox, DataTable, Dialog, EmptyState, StatusBadge, TextField, type Column } from "@zoiko/ui";
+import { Check, CreditCard, FileSignature, Layers } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -50,93 +50,9 @@ export function OrdersCard() {
   );
 }
 
-const REQUESTS_KEY = [...BILLING_KEY, "plan-requests"];
-
-/** Where the company's ask for a different price stands, in words. Asking changes nothing by itself: the team answers with a price for this company, the company buys at it and pays,
- * and only then does the plan change. */
-function PlanRequestStatus({ request, onBuy }: { request: PlanRequest; onBuy: (plan: string) => void }) {
-  const withdraw = useCellMutation((api, id: string) => api.billing.withdrawPlanRequest(id), {
-    invalidate: [REQUESTS_KEY],
-    success: "Request withdrawn",
-  });
-  const plan = request.plan.toLowerCase();
-  if (request.status === "OPEN") {
-    return (
-      <Banner
-        tone="info"
-        title="Your request is with our team"
-        action={
-          <Button size="sm" variant="secondary" pending={withdraw.isPending} onPress={() => withdraw.mutate(request.request_id)}>
-            Withdraw
-          </Button>
-        }
-      >
-        You asked about the {plan} plan on <DateTime value={request.created_at} />
-        {request.desired_amount ? `, hoping to pay ${money(request.desired_amount, "USD")} a month` : ""}. Our team will reply with a price for your company. Your plan does not change until you buy it and pay.
-        {withdraw.error ? <ApiErrorView error={withdraw.error} /> : null}
-      </Banner>
-    );
-  }
-  if (request.status === "ACCEPTED") {
-    const o = request.offer;
-    if (o?.state === "OPEN") {
-      return (
-        <Banner
-          tone="ok"
-          title={`Our team agreed a price for you: ${money(o.amount, o.currency)} a month for ${plan}`}
-          action={
-            <Button size="sm" onPress={() => onBuy(request.plan)}>
-              Buy at your price
-            </Button>
-          }
-        >
-          {Number(o.reduction_percent) > 0 ? `That is ${o.reduction_percent}% below the list price of ${money(o.list_amount, o.currency)}. ` : ""}
-          This price is for your company only and is open until <DateTime value={o.expires_at} />. Your plan changes only after you pay.
-          {request.decision_note ? ` Note from our team: ${request.decision_note}` : ""}
-        </Banner>
-      );
-    }
-    if (o?.state === "PENDING_APPROVAL") {
-      return (
-        <Banner tone="info" title={`Our team is confirming your price for ${plan}`}>
-          You will be told as soon as it is ready. Nothing is charged until you buy.
-        </Banner>
-      );
-    }
-    if (o?.state === "USED") {
-      return (
-        <Banner tone="ok" title={`You bought ${plan} at your agreed price`}>
-          {money(o.amount, o.currency)} a month, from your request on <DateTime value={request.created_at} />.
-        </Banner>
-      );
-    }
-    if (o?.state === "WITHDRAWN") {
-      return (
-        <Banner tone="warn" title={`The price our team offered for ${plan} was withdrawn`}>
-          You can still buy the plan at the list price, or ask again.
-        </Banner>
-      );
-    }
-    return (
-      <Banner tone="ok" title={`Your request for ${plan} was accepted`}>
-        Nothing changes until you buy the plan and pay. {request.decision_note ? `Note from our team: ${request.decision_note}` : ""}
-      </Banner>
-    );
-  }
-  if (request.status === "DECLINED") {
-    return (
-      <Banner tone="warn" title={`Your request for ${plan} was not accepted`}>
-        {request.decision_note ?? "Our team did not give a reason."} You can buy the plan at the list price, or ask again.
-      </Banner>
-    );
-  }
-  return null;
-}
-
-
 /** One plan as a card: the name, the monthly fee, what it includes and a single action. Every figure is the published catalogue's; a figure it does
  * not state reads "Agreed per order", and the fee reads "Agreed in the order" when no price book is approved. */
-function PlanCard({ plan, isCurrent, price, deal, onAsk, canAsk, hasOpen, onBuy }: { plan: CatalogPlan; isCurrent: boolean; price: { amount: string | null; currency: string | undefined }; deal: { amount: string; list: string; currency: string; until: string | null } | null; onAsk: () => void; canAsk: boolean; hasOpen: boolean; onBuy: (() => void) | null }) {
+function PlanCard({ plan, isCurrent, price, deal, notice, onBuy }: { plan: CatalogPlan; isCurrent: boolean; price: { amount: string | null; currency: string | undefined }; deal: { amount: string; list: string; currency: string; until: string | null } | null; notice: string; onBuy: (() => void) | null }) {
   const free = price.amount !== null && Number(price.amount) === 0;
   const l = plan.limits;
   const included: [string, string][] = [
@@ -213,12 +129,7 @@ function PlanCard({ plan, isCurrent, price, deal, onAsk, canAsk, hasOpen, onBuy 
                 {deal ? "Buy at your price" : `Buy ${plan.label}`}
               </Button>
             ) : null}
-            {canAsk ? (
-              <Button className="w-full" variant={onBuy ? "secondary" : "primary"} isDisabled={hasOpen} onPress={onAsk}>
-                {hasOpen ? "A request is open" : onBuy ? "Ask for a different price" : "Review and ask for this plan"}
-              </Button>
-            ) : null}
-            {!onBuy && !canAsk ? <p className="text-center text-xs text-ink-muted">Only an owner or billing admin can buy or ask for a plan.</p> : null}
+            {!onBuy ? <p className="text-center text-xs text-ink-muted">{notice}</p> : null}
           </div>
         )}
       </div>
@@ -226,7 +137,7 @@ function PlanCard({ plan, isCurrent, price, deal, onAsk, canAsk, hasOpen, onBuy 
   );
 }
 
-/** The plan side by side with the one the company has now: fee first, then what each includes. Shared by asking for a plan and buying one. */
+/** The plan side by side with the one the company has now: fee first, then what each includes. Shown when buying a plan. */
 function ReviewSection({ plan, current, catalog, children }: { plan: CatalogPlan; current: CatalogPlan | undefined; catalog: Catalog | undefined; children: React.ReactNode }) {
   const rows = reviewRows(current, plan);
   const fee = monthlyFee(catalog, plan.plan);
@@ -267,12 +178,12 @@ function ReviewSection({ plan, current, catalog, children }: { plan: CatalogPlan
   );
 }
 
-/** The plans a company can buy here: Launch, Business and Scale. Developer is automatic and Enterprise is a contract, so both stay a request to our team. */
+/** The plans a company can buy here: Launch, Business and Scale. Developer is automatic and Enterprise is a contract. */
 const SELF_SERVE = new Set(["LAUNCH", "BUSINESS", "SCALE"]);
 
 /** Buying a plan (CR-147): the exact amount from the approved price book, then Stripe's own page. The plan changes only after Stripe confirms the payment,
  * never because this page was reached. The buyer must tick that they authorise the charge; nothing is pre-ticked. */
-function BuyDialog({ plan, current, catalog, onClose, onFallback }: { plan: CatalogPlan; current: CatalogPlan | undefined; catalog: Catalog | undefined; onClose: () => void; onFallback: () => void }) {
+function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; current: CatalogPlan | undefined; catalog: Catalog | undefined; onClose: () => void }) {
   const offer = useCellQuery([...BILLING_KEY, "plan-offer", plan.plan], (api) => api.billing.planOffer(plan.plan));
   const [agreed, setAgreed] = useState(false);
   const [legalName, setLegalName] = useState("");
@@ -310,22 +221,10 @@ function BuyDialog({ plan, current, catalog, onClose, onFallback }: { plan: Cata
     >
       <div className="space-y-4">
         {offer.isPending ? <p role="status" className="text-sm text-ink-muted">Checking today's price…</p> : null}
-        {offer.error ? (
-          <>
-            <ApiErrorView error={offer.error} title="This plan cannot be bought here" />
-            <Button variant="secondary" onPress={onFallback}>
-              Ask our team instead
-            </Button>
-          </>
-        ) : null}
+        {offer.error ? <ApiErrorView error={offer.error} title="This plan cannot be bought here" /> : null}
         {off ? (
           <Banner tone="info" title="Buying online is not switched on yet">
-            Our team sets your plan up for now. You can ask for it instead and nothing is charged.
-            <div className="mt-2">
-              <Button variant="secondary" onPress={onFallback}>
-                Ask our team instead
-              </Button>
-            </div>
+            Paying online is not available right now, and nothing is charged. Please try again later.
           </Banner>
         ) : null}
         {o ? (
@@ -378,81 +277,11 @@ function BuyDialog({ plan, current, catalog, onClose, onFallback }: { plan: Cata
   );
 }
 
-function AskDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; current: CatalogPlan | undefined; catalog: Catalog | undefined; onClose: () => void }) {
-  const [note, setNote] = useState("");
-  const [want, setWant] = useState("");
-  const [understood, setUnderstood] = useState(false);
-  const lost = losses(current, plan);
-  const wantOk = want.trim() === "" || /^\d{1,7}(\.\d{1,2})?$/.test(want.trim().replace(/^\$/, "").replaceAll(",", ""));
-  const ask = useCellMutation((api) => api.billing.requestPlan(plan.plan, note, want.trim().replace(/^\$/, "").replaceAll(",", "")), {
-    invalidate: [REQUESTS_KEY],
-    success: "Request sent. Our team will reply with a price",
-    onSuccess: onClose,
-  });
-  return (
-    <Dialog
-      isOpen
-      onOpenChange={(o) => !o && !ask.isPending && onClose()}
-      title={`Ask for a different price: ${plan.label}`}
-      description="Tell our team what you would like to pay. They reply with a price for your company, you buy the plan at that price, and your plan changes only after you pay."
-      footer={
-        <>
-          <Button variant="secondary" isDisabled={ask.isPending} onPress={onClose}>
-            Cancel
-          </Button>
-          <Button pending={ask.isPending} isDisabled={!understood || !wantOk} icon={<Send aria-hidden className="size-4" />} onPress={() => ask.mutate(undefined)}>
-            Send request
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <ReviewSection plan={plan} current={current} catalog={catalog}>
-          This is the list price. A different price for your company is agreed with our team before you pay, and tax is added where it applies.
-        </ReviewSection>
-        {lost.length ? (
-          <Banner tone="warn" title="You would lose some of what you have now">
-            <ul className="list-disc pl-5">
-              {lost.map((l) => (
-                <li key={l}>{l}</li>
-              ))}
-            </ul>
-          </Banner>
-        ) : null}
-        <TextField
-          label="Price you would like to pay a month (optional)"
-          value={want}
-          onChange={setWant}
-          inputMode="decimal"
-          placeholder="for example 4000"
-          description="In US dollars. It helps our team, and it is not a promise either way."
-          errorMessage={wantOk ? undefined : "Use numbers only, with at most two decimals."}
-        />
-        <TextField
-          label="What do you need it for? (optional)"
-          value={note}
-          onChange={setNote}
-          multiline
-          rows={4}
-          description="For example: two more people with single sign-on, or a higher volume of access decisions."
-        />
-        <Checkbox isSelected={understood} onChange={setUnderstood}>
-          I understand this only asks our team for a price. Nothing is charged and nothing changes until I buy the plan and pay.
-        </Checkbox>
-        {ask.error ? <ApiErrorView error={ask.error} title="The request was not sent" /> : null}
-      </div>
-    </Dialog>
-  );
-}
-
-/** The plans on offer and what each includes, from the same catalogue the public pricing page uses. A company can ask
- * for any plan other than its own; the commercial team answers with an order. */
+/** The plans on offer and what each includes, from the same catalogue the public pricing page uses. A company buys a plan at its published
+ * price and pays on Stripe; nobody has to approve it first. */
 export function PlansCard({ current }: { current: string }) {
-  // Asking for a plan needs billing.subscription.request_change; without it the button is not offered (the cell still decides).
   const access = useCellQuery([...BILLING_KEY, "access"], (api) => api.billing.access());
-  const mayAsk = !access.data?.enforced || access.data.permissions.includes("billing.subscription.request_change");
   const catalog = useCellQuery([...BILLING_KEY, "catalog"], (api) => api.billing.catalog());
-  const requests = useCellQuery(REQUESTS_KEY, (api) => api.billing.planRequests());
   // What each plan costs this company today: the list price, or a lower price the team agreed for it. The cell also says which plans cannot be bought here.
   const offers = useCellQuery([...BILLING_KEY, "plan-offers"], (api) => api.billing.planOffers());
   const offerOf = (code: string) => offers.data?.items.find((x) => x.plan === code);
@@ -460,25 +289,28 @@ export function PlansCard({ current }: { current: string }) {
     const o = offerOf(code);
     return o?.buyable && o.negotiated && o.amount && o.list_amount ? { amount: o.amount, list: o.list_amount, currency: o.currency ?? "USD", until: o.offer_expires_at ?? null } : null;
   };
-  const [asking, setAsking] = useState<CatalogPlan | null>(null);
   const [buying, setBuying] = useState<CatalogPlan | null>(null);
   // Buying needs the payment permission as well; the cell decides regardless. Only the bigger self-serve plans are offered for purchase: a move to a smaller one
   // takes effect at the end of a period and is arranged with our team.
   const mayBuy = !access.data?.enforced || access.data.permissions.includes("billing.payment.initiate");
   const rank = (code: string) => catalog.data?.plans.findIndex((p) => p.plan === code) ?? -1;
   const buyable = (p: CatalogPlan) => mayBuy && Boolean(pricingReady) && SELF_SERVE.has(p.plan) && (offerOf(p.plan)?.buyable ?? rank(p.plan) > rank(current));
-  const latest = requests.data?.items[0];
   // Each plan's monthly platform fee, from the approved price book the catalogue came with (none until one is approved).
   const pricing = catalog.data?.pricing ?? null;
   const pricingReady = pricing !== null;
   const fee = new Map((pricing?.lines ?? []).filter((l) => l.sku === "ZID-BASE").map((l) => [l.plan, l.unit_rate]));
+  // Why a plan has no Buy button, in words: nothing here is a request to anyone.
+  const noticeFor = (p: CatalogPlan): string => {
+    if (!mayBuy) return "Only an owner or billing admin can buy a plan.";
+    if (!pricingReady) return "Prices are not published yet.";
+    return offerOf(p.plan)?.reason ?? (p.plan === "ENTERPRISE" ? "Enterprise is arranged by contract." : "This plan is not available to buy online.");
+  };
   const price = (p: CatalogPlan): string => {
     const rate = fee.get(p.plan);
     if (rate === undefined || !pricing) return "—";
     if (Number(rate) === 0) return "Free";
     return `${p.platform_fee_is_floor ? "From " : ""}${money(rate, pricing.currency)} / month`;
   };
-  const open = requests.data?.items.find((r) => r.status === "OPEN");
   const columns: Column<CatalogPlan>[] = [
     {
       key: "plan",
@@ -488,7 +320,6 @@ export function PlansCard({ current }: { current: string }) {
         <span className="inline-flex items-center gap-2 font-medium">
           {p.label}
           {p.plan === current ? <Badge tone="ok">Your plan</Badge> : null}
-          {open?.plan === p.plan ? <Badge tone="info">Requested</Badge> : null}
         </span>
       ),
     },
@@ -498,31 +329,9 @@ export function PlansCard({ current }: { current: string }) {
     { key: "dec", header: "Decisions", render: (p) => count(p.limits.policy_decisions_included), sortValue: (p) => p.limits.policy_decisions_included ?? -1 },
     { key: "sso", header: "SSO connections", render: (p) => count(p.limits.sso_included), sortValue: (p) => p.limits.sso_included ?? -1 },
     { key: "support", header: "Support", render: (p) => p.limits.support_level },
-    {
-      key: "ask",
-      header: "Change",
-      align: "end",
-      render: (p) =>
-        p.plan === current || !mayAsk ? null : (
-          <Button size="xs" variant="secondary" isDisabled={Boolean(open)} onPress={() => setAsking(p)}>
-            {open ? "Request open" : "Ask for this plan"}
-          </Button>
-        ),
-    },
   ];
   return (
-    <Card title="Choose a plan" description="Buy a plan at its price now, or ask our team for a different price for your company. Either way your plan changes only after you pay." padded={false}>
-      {latest && latest.status !== "WITHDRAWN" ? (
-        <div className="border-b border-border p-4">
-          <PlanRequestStatus
-            request={latest}
-            onBuy={(code) => {
-              const pl = catalog.data?.plans.find((x) => x.plan === code);
-              if (pl) setBuying(pl);
-            }}
-          />
-        </div>
-      ) : null}
+    <Card title="Choose a plan" description="Pick a plan and pay on Stripe. Your plan changes only after the payment is confirmed." padded={false}>
       <QueryView query={catalog} loadingRows={2}>
         {(c) => (
           <>
@@ -538,10 +347,8 @@ export function PlansCard({ current }: { current: string }) {
                     plan={p}
                     isCurrent={p.plan === current}
                     price={{ amount: fee.get(p.plan) ?? null, currency: pricing?.currency }}
-                    canAsk={mayAsk}
                     deal={dealOf(p.plan)}
-                    hasOpen={Boolean(open)}
-                    onAsk={() => setAsking(p)}
+                    notice={noticeFor(p)}
                     onBuy={buyable(p) ? () => setBuying(p) : null}
                   />
                 ))}
@@ -568,13 +375,8 @@ export function PlansCard({ current }: { current: string }) {
           current={catalog.data?.plans.find((p) => p.plan === current)}
           catalog={catalog.data}
           onClose={() => setBuying(null)}
-          onFallback={() => {
-            setAsking(buying);
-            setBuying(null);
-          }}
         />
       ) : null}
-      {asking ? <AskDialog plan={asking} current={catalog.data?.plans.find((p) => p.plan === current)} catalog={catalog.data} onClose={() => setAsking(null)} /> : null}
     </Card>
   );
 }

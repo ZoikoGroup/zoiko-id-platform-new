@@ -253,72 +253,6 @@
         "title": "ClaimCheckIn",
         "type": "object"
       },
-      "ClaimIn": {
-        "additionalProperties": false,
-        "properties": {
-          "country": {
-            "pattern": "^[A-Z]{2}$",
-            "title": "Country",
-            "type": "string"
-          },
-          "entity_form": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Form"
-          },
-          "legal_name": {
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Legal Name",
-            "type": "string"
-          },
-          "lei": {
-            "anyOf": [
-              {
-                "maxLength": 20,
-                "minLength": 20,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lei"
-          },
-          "register_id": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Register Id"
-          },
-          "registration_number": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Registration Number",
-            "type": "string"
-          }
-        },
-        "required": [
-          "country",
-          "registration_number",
-          "legal_name"
-        ],
-        "title": "ClaimIn",
-        "type": "object"
-      },
       "ClaimProposalIn": {
         "additionalProperties": false,
         "properties": {
@@ -1171,6 +1105,72 @@
           "statement"
         ],
         "title": "AppealIn",
+        "type": "object"
+      },
+      "zid_platform__modules__onboarding__api__org_claims__ClaimIn": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "pattern": "^[A-Z]{2}$",
+            "title": "Country",
+            "type": "string"
+          },
+          "entity_form": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Form"
+          },
+          "legal_name": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "lei": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lei"
+          },
+          "register_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Id"
+          },
+          "registration_number": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Registration Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "country",
+          "registration_number",
+          "legal_name"
+        ],
+        "title": "ClaimIn",
         "type": "object"
       },
       "zid_platform__modules__operator_access__api__kyb_policy__ApproveIn": {
@@ -3668,7 +3668,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ClaimIn"
+                "$ref": "#/components/schemas/zid_platform__modules__onboarding__api__org_claims__ClaimIn"
               }
             }
           },

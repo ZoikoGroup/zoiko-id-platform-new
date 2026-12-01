@@ -44,7 +44,12 @@ def _fail(code: str) -> dict[str, Any]:
 
 async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, principal_id: str, request_id: str, state: str, vp_token: str,
                   now: datetime) -> dict[str, Any]:  # fmt: skip
-    r = (await conn.execute(text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"), {"i": uuid.UUID(request_id)})).first()
+    r = (
+        await conn.execute(
+            text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"),
+            {"i": uuid.UUID(request_id)},
+        )
+    ).first()
     if r is None or state != request_id:
         return _fail("RP_UNTRUSTED")
     if r.expires_at <= now:
@@ -61,11 +66,15 @@ async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, pr
         try:
             _, payload = settings.keyring.verify(parts.issuer_jwt, typ="dc+sd-jwt")
         except CryptoError:
-            return _fail("ISSUER_UNTRUSTED")  # QA-PASS-026, 027, 028: tampered, unknown issuer or algorithm
+            return _fail(
+                "ISSUER_UNTRUSTED"
+            )  # QA-PASS-026, 027, 028: tampered, unknown issuer or algorithm
         if payload.get("iss") != settings.issuer:
             return _fail("ISSUER_UNTRUSTED")
         version = str(payload.get("vct", "")).rsplit(":", 1)[-1]
-        if not version.isdigit() or payload.get("vct") != credential_type(r.schema_id, int(version)):
+        if not version.isdigit() or payload.get("vct") != credential_type(
+            r.schema_id, int(version)
+        ):
             return _fail("CREDENTIAL_TYPE_MISMATCH")  # only the schema the request named
         if now.timestamp() >= float(payload.get("exp", 0)):
             return _fail("CREDENTIAL_EXPIRED")
@@ -79,7 +88,9 @@ async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, pr
     if not isinstance(jwk, dict) or parts.kb_jwt is None:
         return _fail("HOLDER_BINDING_MISSING")
     try:
-        _, kb = verify_external_jws(parts.kb_jwt, keys=[jwk], algorithms=["ES256", "Ed25519"], typ=KB_TYP)
+        _, kb = verify_external_jws(
+            parts.kb_jwt, keys=[jwk], algorithms=["ES256", "Ed25519"], typ=KB_TYP
+        )
     except CryptoError:
         return _fail("HOLDER_BINDING_INVALID")  # QA-PASS-029
     iat = kb.get("iat")
@@ -101,7 +112,9 @@ async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, pr
     if rec.credential_id != receipt.credential_id:
         return _fail("CREDENTIAL_NOT_APPROVED")
     if rec.status != "VALID":
-        return _fail("CREDENTIAL_REVOKED" if rec.status == "REVOKED" else f"CREDENTIAL_{rec.status}")  # QA-PASS-031, 032
+        return _fail(
+            "CREDENTIAL_REVOKED" if rec.status == "REVOKED" else f"CREDENTIAL_{rec.status}"
+        )  # QA-PASS-031, 032
     result = {
         "accepted": True,
         "request_id": request_id,
@@ -111,7 +124,11 @@ async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, pr
         "credential_status": "VALID",
         "status_as_of": now.isoformat(),
         "claims": {n: claims.get(n) for n in names},
-        "source_assurance": {"proofing_grade": rec.pass_proofing_grade if "proofing_grade" in names else "NOT_DISCLOSED"},
+        "source_assurance": {
+            "proofing_grade": rec.pass_proofing_grade
+            if "proofing_grade" in names
+            else "NOT_DISCLOSED"
+        },
         "business_decision": "PENDING_RELYING_PARTY",  # the relying party's own policy decides; a valid proof is not acceptance
     }
     done = (await conn.execute(
@@ -121,10 +138,17 @@ async def respond(conn: AsyncConnection, settings: issuing.IssuerSettings, *, pr
     )).first()  # fmt: skip
     if done is None:
         return _fail("PRESENTATION_REPLAY")
-    return {"accepted": True, "request_id": request_id, "receipt_id": str(receipt.receipt_id), "return_origin": r.return_origin}
+    return {
+        "accepted": True,
+        "request_id": request_id,
+        "receipt_id": str(receipt.receipt_id),
+        "return_origin": r.return_origin,
+    }
 
 
-async def rp_result(conn: AsyncConnection, *, tenant_id: str, client_id: str, request_id: str) -> dict[str, Any] | None:
+async def rp_result(
+    conn: AsyncConnection, *, tenant_id: str, client_id: str, request_id: str
+) -> dict[str, Any] | None:
     row = (await conn.execute(
         text("SELECT result FROM cred.pass_presentation_result WHERE request_id = :i AND rp_tenant_id = :t AND client_id = :c"),
         {"i": uuid.UUID(request_id), "t": uuid.UUID(tenant_id), "c": client_id},

@@ -121,7 +121,9 @@ def create_app(
     app.state.ownership_owners = _screening_owners
     from .crypto_runtime import authority_credential_ring
 
-    app.state.authority_credential_ring = authority_credential_ring(settings)  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
+    app.state.authority_credential_ring = authority_credential_ring(
+        settings
+    )  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
     # WF-02 Command Center policy (D-01): smallest group a figure may describe, freshness limit; the cell a customer's incidents are filtered by
     app.state.trust_security_contact = settings.trust_security_contact
     app.state.trust_security_expires = settings.trust_security_expires
@@ -155,6 +157,7 @@ def create_app(
     app.state.access_readiness_enabled = settings.access_readiness_enabled
     app.state.access_readiness_regions = tuple(settings.access_readiness_regions)
     app.state.access_readiness_ai_explain = settings.access_readiness_ai_explain
+    app.state.access_readiness_schedules = settings.access_readiness_schedules
     # no model gateway ships in the platform image (CR-091): a deployment that approves one sets app.state.access_readiness_explainer
     app.state.access_readiness_explainer = None
     # the usage and budget hook (CR-091, section 08): None is the Q1 hook with no thresholds; the Q2 limits are not set. Any hook handed in
@@ -711,6 +714,7 @@ def create_app(
         from .modules.verify_api.api.go_live import router as verify_api_go_live_router
         from .modules.verify_api.api.logos import router as verify_api_logos_router
         from .modules.verify_api.api.operator_admin import router as verify_api_admin_router
+        from .modules.verify_api.api.people_plan import router as verify_api_people_plan_router
         from .modules.verify_api.api.results import router as verify_api_results_router
         from .modules.verify_api.api.review import router as verify_api_review_router
         from .modules.verify_api.api.sessions import router as verify_api_sessions_router
@@ -849,6 +853,7 @@ def create_app(
             verify_api_console_router,
             verify_api_go_live_router,
             verify_api_usage_router,
+            verify_api_people_plan_router,
             verify_api_results_router,
             verify_api_cases_router,
             verify_api_review_router,
@@ -965,7 +970,15 @@ def _operator_origins(settings: Settings) -> frozenset[str]:
 
 
 def _configure_commercial(app: FastAPI, settings: Settings) -> None:
-    from .modules.commercial.ports import plan_throughput_status
+    from .modules.commercial.ports import agent_run_limits_status, plan_throughput_status
+
+    if settings.environment not in ("local", "test") and agent_run_limits_status() != "CONFIRMED":
+        import logging
+
+        logging.getLogger("zid.commercial").warning(
+            "the per-plan access readiness agent run limits are an ENGINEERING DEFAULT, not signed off by Commercial and Finance (config/entitlements/agent-run-limits.yaml); "
+            "do not quote them to a customer"
+        )
 
     if settings.environment not in ("local", "test") and plan_throughput_status() != "CONFIRMED":
         import logging

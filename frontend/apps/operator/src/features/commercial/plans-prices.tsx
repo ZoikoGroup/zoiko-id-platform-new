@@ -39,6 +39,7 @@ export function PlansAndPrices() {
       <QueryView query={books}>
         {() => (
           <>
+            <FirstPrices books={books.data?.items ?? []} live={live} />
             <Checklist live={live} book={book.data} />
             <WhatYouCharge live={live} book={book.data} />
             <ChangePrice live={live} book={book.data} />
@@ -64,6 +65,129 @@ function HowItWorks() {
           <span className="font-medium">Nothing is lost.</span> Every change is saved as a new version of the price list with your name on it. The old versions are kept.
         </li>
       </ol>
+    </Card>
+  );
+}
+
+/** The first publication. Until a price list is approved nothing can be bought, and the way to approve one used to be buried under "Price books, advanced". This shows
+ * the waiting draft's monthly fees, lets the operator correct them, says whether the list is complete, and approves it with one button. The cell still decides:
+ * in governed mode the author cannot approve their own list, and an incomplete list is refused. */
+function FirstPrices({ books, live }: { books: PriceBookSummary[]; live: PriceBookSummary | undefined }) {
+  const direct = useDirectMode();
+  const qc = useQueryClient();
+  const draft = useMemo(() => books.filter((b) => b.status === "DRAFT").sort((a, b) => b.version - a.version)[0], [books]);
+  const id = draft?.price_book_id ?? "none";
+  const detail = useCellQuery([...COMMERCIAL_KEY, "book", id], (api) => api.commercial.book(id), { enabled: Boolean(draft) && !live });
+  const readiness = useCellQuery([...COMMERCIAL_KEY, "readiness", id], (api) => api.commercial.bookReadiness(id), { enabled: Boolean(draft) && !live });
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState(false);
+  const base = PRICE_ITEMS[0]!;
+  const plans = ["LAUNCH", "BUSINESS", "SCALE", "ENTERPRISE"] as const;
+
+  const saved = (p: string) => (detail.data ? (lineOf(detail.data.lines, base.id, p)?.unit_rate ?? null) : null);
+  const shown = (p: string) => typed[p] ?? (saved(p) !== null ? String(Number(saved(p))) : "");
+  const parsedOf = (p: string) => parseAmount(shown(p), base);
+  const changed = plans.filter((p) => typed[p] !== undefined && saved(p) !== null && Number(parsedOf(p).ok ? (parsedOf(p) as { ok: true; value: string }).value : NaN) !== Number(saved(p)));
+  const allValid = plans.every((p) => saved(p) === null || parsedOf(p).ok);
+
+  const saveFees = useCellMutation(
+    async (api) => {
+      for (const p of changed) {
+        const line = lineOf(detail.data!.lines, base.id, p)!;
+        const parsed = parsedOf(p);
+        if (!parsed.ok) continue;
+        await api.commercial.call("PUT", `/v1/commercial/price-books/${encodeURIComponent(id)}/lines`, {
+          sku: base.id,
+          plan: p,
+          unit_rate: parsed.value,
+          unit_divisor: line.unit_divisor,
+          included_quantity: line.included_quantity,
+          minimum_amount: line.minimum_amount ?? null,
+        });
+      }
+    },
+    { invalidate: [COMMERCIAL_KEY], success: "Fees saved in the draft", onSuccess: () => setTyped({}) },
+  );
+  const publish = useCellMutation(
+    (api) => api.commercial.call("POST", `/v1/commercial/price-books/${encodeURIComponent(id)}:approve`, {}),
+    {
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: COMMERCIAL_KEY });
+        setChecked(false);
+      },
+      success: "Prices published. Customers can now buy a plan",
+    },
+  );
+
+  if (live || !draft) return null;
+  const currency = draft.currency;
+  const ready = readiness.data?.ready ?? false;
+  return (
+    <Card title="Publish your first prices" description="Customers cannot buy a plan until a price list is published. Check the fees, correct any that are wrong, then publish.">
+      <div className="space-y-4">
+        <Banner tone="info" title="What publishing does">
+          It makes this price list (version {draft.version}) the one customers are charged from, in {currency}. A published list cannot be edited afterwards. To change a price later, use
+          "Change a price" on this page, which saves a new version and keeps the old one.
+        </Banner>
+        <QueryView query={detail}>
+          {() => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {plans.map((p) =>
+                saved(p) === null ? null : (
+                  <TextField
+                    key={p}
+                    label={`${planLabel(p)} monthly fee (${currency})`}
+                    value={shown(p)}
+                    onChange={(v) => {
+                      setTyped((t) => ({ ...t, [p]: v }));
+                      setChecked(false);
+                    }}
+                    inputMode="decimal"
+                    description={p === "ENTERPRISE" ? "Shown to customers as a starting price. Enterprise is arranged by contract." : "What a company pays each month for this plan."}
+                    errorMessage={typed[p] !== undefined && !parsedOf(p).ok ? (parsedOf(p) as { ok: false; error: string }).error : undefined}
+                  />
+                ),
+              )}
+            </div>
+          )}
+        </QueryView>
+        {changed.length ? (
+          <div className="flex items-center gap-3">
+            <Button variant="secondary" isDisabled={!allValid || saveFees.isPending} onPress={() => saveFees.mutate(undefined)}>
+              {saveFees.isPending ? "Saving…" : "Save the changed fees"}
+            </Button>
+            <span className="text-xs text-ink-subtle">Save your changes before you publish.</span>
+          </div>
+        ) : null}
+        {saveFees.isError ? <ApiErrorView error={saveFees.error} title="The fees were not saved" onRetry={() => saveFees.reset()} /> : null}
+        {readiness.data ? (
+          <Banner tone={ready ? "ok" : "warn"} title={ready ? "This list is complete" : `This list is not complete: ${readiness.data.missing.length} price(s) missing`}>
+            {ready ? (
+              readiness.data.free.length ? `${readiness.data.free.length} line(s) are priced at zero, as free. Check that was meant.` : "Every plan has every price it needs."
+            ) : (
+              <>
+                {readiness.data.missing.slice(0, 6).map((x) => `${x.plan} ${x.sku}`).join(", ")}
+                {readiness.data.missing.length > 6 ? ` and ${readiness.data.missing.length - 6} more` : ""}. Add them under "Price books (advanced)", then come back here.
+              </>
+            )}
+          </Banner>
+        ) : null}
+        {!direct ? (
+          <Banner tone="warn" title="A second operator must publish this">
+            This cell asks for two people: the one who prepared the list cannot publish it. Ask a second operator to open this page and press Publish.
+          </Banner>
+        ) : null}
+        <Checkbox isSelected={checked} onChange={setChecked}>
+          I checked these fees. Customers will be charged these amounts.
+        </Checkbox>
+        <div className="flex items-center gap-3">
+          <Button isDisabled={!ready || !checked || changed.length > 0 || publish.isPending} onPress={() => publish.mutate(undefined)}>
+            {publish.isPending ? "Publishing…" : "Publish these prices"}
+          </Button>
+          {changed.length ? <span className="text-xs text-ink-subtle">Save your changed fees first.</span> : null}
+        </div>
+        {publish.isError ? <ApiErrorView error={publish.error} title="The prices were not published" onRetry={() => publish.reset()} /> : null}
+      </div>
     </Card>
   );
 }
@@ -99,7 +223,7 @@ function WhatYouCharge({ live, book }: { live: PriceBookSummary | undefined; boo
   if (!live || !book) {
     return (
       <Banner tone="warn" title="There are no published prices yet">
-        Approve a price book first (Price books, advanced). After that you can change each price here.
+        Publish the first prices in the card above. After that you can change each price here.
       </Banner>
     );
   }

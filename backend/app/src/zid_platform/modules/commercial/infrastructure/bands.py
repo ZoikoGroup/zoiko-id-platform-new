@@ -125,6 +125,43 @@ def plan_throughput_status() -> str:
     )
 
 
+AGENT_RUN_LIMIT_KEYS = ("runs_per_day", "runs_per_month", "proposals_per_run", "open_proposals")
+
+
+@lru_cache(maxsize=1)
+def agent_run_limits_status() -> str:
+    """CONFIRMED only when Commercial & Finance signed the per-plan agent run limits off (the file names who and when); anything else is the engineering default."""
+    doc = _yaml("agent-run-limits.yaml")
+    return (
+        "CONFIRMED"
+        if doc.get("status") == "CONFIRMED" and doc.get("confirmed_by") and doc.get("confirmed_on")
+        else "ENGINEERING_DEFAULT"
+    )
+
+
+@lru_cache(maxsize=1)
+def agent_run_limits() -> dict[str, dict[str, int]]:
+    """The access readiness agent's limits of every plan (config/entitlements/agent-run-limits.yaml), validated on first use: only known plans and known limits, whole numbers above zero."""
+    from zid_platform.modules.commercial.domain.catalogue import PLAN_CODES
+
+    plans = _yaml("agent-run-limits.yaml").get("plans") or {}
+    out: dict[str, dict[str, int]] = {}
+    for plan, limits in plans.items():
+        if plan not in PLAN_CODES:
+            raise BandError(f"agent-run-limits: unknown plan {plan}")
+        clean: dict[str, int] = {}
+        for key, value in (limits or {}).items():
+            if key not in AGENT_RUN_LIMIT_KEYS:
+                raise BandError(f"agent-run-limits: unknown limit {key} for {plan}")
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise BandError(f"agent-run-limits: {plan}.{key} must be a whole number above zero")
+            clean[key] = value
+        out[str(plan)] = clean
+    return out
+
+
 @lru_cache(maxsize=1)
 def plan_throughput() -> dict[str, int]:
     """The request-allowance multiplier of every plan (config/entitlements/plan-throughput.yaml), validated on first use."""

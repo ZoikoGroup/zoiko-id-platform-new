@@ -8,15 +8,27 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
-from zid_outbox import emit
+from zid_outbox import emit, next_version
 
-MANDATE_EVENTS = {"activated": "authority.mandate.activated", "revoked": "authority.mandate.revoked"}
+MANDATE_EVENTS = {
+    "activated": "authority.mandate.activated",
+    "revoked": "authority.mandate.revoked",
+}
 
 
-async def announce_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: str, *, state: str, reason: str | None = None) -> None:
+async def announce_mandate(
+    conn: AsyncConnection, tenant_id: str, mandate_id: str, *, state: str, reason: str | None = None
+) -> None:
     """authority.mandate.activated / .revoked: the mandate, its terms hash and the root it rests on. Each happens at most once per mandate, so
     the version is fixed (activated 1, revoked 2)."""
-    m = (await conn.execute(text("SELECT terms_hash, authority_document_id FROM org.kyb_mandate WHERE mandate_id = :m"), {"m": uuid.UUID(mandate_id)})).one()
+    m = (
+        await conn.execute(
+            text(
+                "SELECT terms_hash, authority_document_id FROM org.kyb_mandate WHERE mandate_id = :m"
+            ),
+            {"m": uuid.UUID(mandate_id)},
+        )
+    ).one()
     await emit(
         conn, name=MANDATE_EVENTS[state], tenant_id=tenant_id, aggregate_type="kyb_mandate", aggregate_id=mandate_id,
         aggregate_version=1 if state == "activated" else 2,
@@ -31,11 +43,20 @@ async def announce_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: st
         await revoke_for_mandate(conn, tenant_id, mandate_id, reason or "MANDATE_REVOKED")
 
 
-async def ownership_updated(conn: AsyncConnection, tenant_id: str, *, target: str, row: Any, entities: int, links: int, basis: str) -> None:
+async def ownership_updated(
+    conn: AsyncConnection,
+    tenant_id: str,
+    *,
+    target: str,
+    row: Any,
+    entities: int,
+    links: int,
+    basis: str,
+) -> None:
     """kyb.ownership.updated: the accepted revision, as counts and hashes only; never the people in it."""
     await emit(
-        conn, name="kyb.ownership.updated", tenant_id=tenant_id, aggregate_type="ownership_graph", aggregate_id=target,
-        aggregate_version=int(row["version"]),
+        conn, name="kyb.ownership.updated", tenant_id=tenant_id, aggregate_type="ownership_graph", aggregate_id=f"{tenant_id}:{target}",
+        aggregate_version=await next_version(conn, "ownership_graph", f"{tenant_id}:{target}"),  # one aggregate per company and target (a bare target is not unique across companies); the graph's own version is in the payload
         data={"graph_id": str(row["graph_id"]), "version": row["version"], "content_hash": row["content_hash"], "entities": entities, "links": links,
               "threshold_basis": basis},
     )  # fmt: skip
@@ -51,7 +72,9 @@ async def claim_finalized(conn: AsyncConnection, tenant_id: str, row: Any) -> No
     )  # fmt: skip
 
 
-async def credential_status_changed(conn: AsyncConnection, tenant_id: str, credential_id: str, status: str, *, version: int) -> None:
+async def credential_status_changed(
+    conn: AsyncConnection, tenant_id: str, credential_id: str, status: str, *, version: int
+) -> None:
     """authority.credential.status_changed: the credential handle, its status and the trust tier; never its subject (10.3)."""
     await emit(
         conn, name="authority.credential.status_changed", tenant_id=tenant_id, aggregate_type="authority_credential", aggregate_id=credential_id,

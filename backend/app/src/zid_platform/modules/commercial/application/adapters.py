@@ -389,6 +389,16 @@ class OnlinePayment:
 
 
 @dataclass(frozen=True, slots=True)
+class VerifyPlanPayment:
+    """The monthly minimum of an identity-verification plan, paid on Stripe's hosted page for one plan row."""
+
+    payment_intent: str
+    subscription_id: str
+    amount_minor: int
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
 class ActivationPayment:
     """The first month's platform fee paid on Stripe's hosted page for one order (CR-062)."""
 
@@ -568,6 +578,67 @@ class StripeCustomers:
         return ActivationPayment(
             payment_intent=str(intent),
             order_id=str(meta["order_id"]),
+            amount_minor=int(session["amount_total"]),
+            currency=str(session.get("currency") or "").upper(),
+        )
+
+    async def start_verify_plan_payment(
+        self,
+        *,
+        customer_ref: str,
+        subscription_id: str,
+        label: str,
+        amount: Decimal,
+        currency: str,
+        success_url: str,
+        cancel_url: str,
+    ) -> tuple[str, str]:
+        """Stripe's hosted page for the monthly minimum of one identity-verification plan. Returns the page's address and the session's id, which is kept so a payment made while
+        the browser was closed can still be found. The plan row is named in the payment's metadata."""
+        body = await self._call(
+            "POST",
+            "/v1/checkout/sessions",
+            data={
+                "mode": "payment",
+                "customer": customer_ref,
+                "payment_method_types[0]": "card",
+                "line_items[0][quantity]": "1",
+                "line_items[0][price_data][currency]": currency.lower(),
+                "line_items[0][price_data][unit_amount]": str(to_minor_units(amount, currency)),
+                "line_items[0][price_data][product_data][name]": label[:200],
+                "payment_intent_data[metadata][subscription_id]": subscription_id,
+                "metadata[subscription_id]": subscription_id,
+                "metadata[purpose]": "verify_plan",
+                "success_url": success_url,
+                "cancel_url": cancel_url,
+            },
+        )
+        return str(body["url"]), str(body["id"])
+
+    async def complete_verify_plan_payment(
+        self, *, session_id: str, customer_ref: str
+    ) -> VerifyPlanPayment:
+        """Read the session back from Stripe: it must be this customer's, an identity-verification plan payment, paid, and name a plan row."""
+        if not session_id.startswith("cs_") or len(session_id) > 200:
+            raise PaymentSetupError("SESSION_INVALID")
+        session = await self._call("GET", f"/v1/checkout/sessions/{session_id}")
+        meta = session.get("metadata") or {}
+        intent = session.get("payment_intent")
+        if isinstance(intent, dict):
+            intent = intent.get("id")
+        if (
+            session.get("mode") != "payment"
+            or session.get("customer") != customer_ref
+            or session.get("payment_status") != "paid"
+            or meta.get("purpose") != "verify_plan"
+            or not intent
+            or not meta.get("subscription_id")
+            or not isinstance(session.get("amount_total"), int)
+        ):
+            raise PaymentSetupError("PAYMENT_NOT_COMPLETE")
+        return VerifyPlanPayment(
+            payment_intent=str(intent),
+            subscription_id=str(meta["subscription_id"]),
             amount_minor=int(session["amount_total"]),
             currency=str(session.get("currency") or "").upper(),
         )

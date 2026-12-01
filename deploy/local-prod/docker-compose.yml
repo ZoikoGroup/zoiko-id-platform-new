@@ -74,7 +74,12 @@ x-backend: &backend
     ZID_SMTP_HOST: "${ZID_SMTP_HOST:?set ZID_SMTP_HOST in .env.smtp}"
     ZID_SMTP_PORT: "${ZID_SMTP_PORT:?set ZID_SMTP_PORT in .env.smtp}"
     ZID_SMTP_USERNAME: "${ZID_SMTP_USERNAME:?set ZID_SMTP_USERNAME in .env.smtp}"
-    ZID_SMTP_PASSWORD_FILE: /zid/smtp_password
+    ZID_SMTP_PASSWORD: "${ZID_SMTP_PASSWORD:-}"  # the password as a value from .env.smtp, never from this file
+    ZID_SMTP_PASSWORD_FILE: "${ZID_SMTP_PASSWORD_FILE-/zid/smtp_password}"  # default: the file on the secrets volume; set it empty in .env.smtp to use ZID_SMTP_PASSWORD instead
+    # card payments (Stripe): the values come from .env.stripe (gitignored), never from this file. Use TEST-mode keys here. Unset, the cell has no card payments and a plan cannot be bought.
+    ZID_STRIPE_SECRET_KEY: "${ZID_STRIPE_SECRET_KEY:-}"
+    ZID_STRIPE_WEBHOOK_SECRET: "${ZID_STRIPE_WEBHOOK_SECRET:-}"
+    ZID_BILLING_RETURN_ORIGIN: http://localhost:3000  # where Stripe's hosted page returns the buyer
     # identity checks (ZID-DTV-WF-03): no per-country policy file. The photo service reads the document's printed lines, and a real malware scanner checks every
     # upload (a deployed cell with no scanner refuses uploads)
     ZID_OCR_URL: http://ocr:8090

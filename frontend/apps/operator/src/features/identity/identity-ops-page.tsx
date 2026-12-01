@@ -8,6 +8,8 @@ import { ReviewHoldsView } from "@/features/commercial/review-holds";
 import { VerifyCasesView } from "@/features/commercial/verify-cases";
 import { VerifyGoLiveView } from "@/features/commercial/verify-go-live";
 import { VerifyPricesView } from "@/features/commercial/verify-prices";
+import { VerifySettlementView } from "@/features/commercial/verify-settlement";
+import { VerifyTiersView } from "@/features/commercial/verify-tiers";
 
 /** Everything an operator does for the identity verification product, in one place and in the order it comes up: who asked for production, the disputes and appeals people raise, the reviews that are on hold,
  * and what a verification costs. These four used to sit among fourteen tabs on the Commercial page, with nothing to say they belonged together. */
@@ -39,6 +41,8 @@ export function IdentityOpsPage() {
           { id: "go-live", label: "Production access", content: <VerifyGoLiveView /> },
           { id: "cases", label: "Disputes and appeals", content: <VerifyCasesView /> },
           { id: "holds", label: "Reviews on hold", content: <ReviewHoldsView /> },
+          { id: "tiers", label: "Plans and prices", content: <VerifyTiersView /> },
+          { id: "settlement", label: "Monthly settlement", content: <VerifySettlementView /> },
           { id: "prices", label: "What a verification costs", content: <VerifyPricesView /> },
         ]}
       />

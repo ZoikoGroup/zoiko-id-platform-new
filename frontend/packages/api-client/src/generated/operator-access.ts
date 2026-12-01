@@ -392,6 +392,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/verify-api/people-tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List People Tiers */
+        get: operations["list_people_tiers_operator_verify_api_people_tiers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/people-tiers/{tier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set People Tier */
+        put: operations["set_people_tier_operator_verify_api_people_tiers__tier__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/verify-api/prices": {
         parameters: {
             query?: never;
@@ -498,6 +532,43 @@ export interface paths {
          * @description A DIFFERENT operator from the one who placed the hold releases it, with a reason.
          */
         post: operations["release_review_hold_operator_verify_api_review_cases__case_id__release_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/settlements/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Settlements Of Month */
+        get: operations["settlements_of_month_operator_verify_api_settlements__month__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/settlements/{month}:run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Settlement
+         * @description Money moves here, so it needs the same approved, unexpired billing capability as collecting an invoice. A month already settled is skipped; a failed charge is tried again.
+         */
+        post: operations["run_settlement_operator_verify_api_settlements__month__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2004,6 +2075,17 @@ export interface components {
              */
             valid_days: number;
         };
+        /** TierPriceBody */
+        TierPriceBody: {
+            /** Charge */
+            charge: string;
+            /** Currency */
+            currency?: string | null;
+            /** Minimum Monthly */
+            minimum_monthly: string;
+            /** Note */
+            note?: string | null;
+        };
         /** UpdateBody */
         UpdateBody: {
             /** Reason */
@@ -3026,6 +3108,65 @@ export interface operations {
             };
         };
     };
+    list_people_tiers_operator_verify_api_people_tiers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    set_people_tier_operator_verify_api_people_tiers__tier__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TierPriceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_prices_operator_verify_api_prices_get: {
         parameters: {
             query?: never;
@@ -3230,6 +3371,72 @@ export interface operations {
                 "application/json": components["schemas"]["VerifyHoldBody"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settlements_of_month_operator_verify_api_settlements__month__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_settlement_operator_verify_api_settlements__month__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

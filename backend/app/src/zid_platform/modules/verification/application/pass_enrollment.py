@@ -23,9 +23,16 @@ ISSUER = "Zoiko iD credential issuer"
 RETENTION_DAYS = 365
 
 
-async def build_notice(conn: AsyncConnection, case: svc.Case, schema_id: str, fmt: str, locale: str, now: datetime) -> dict[str, Any]:
+async def build_notice(
+    conn: AsyncConnection, case: svc.Case, schema_id: str, fmt: str, locale: str, now: datetime
+) -> dict[str, Any]:
     result = await pel.eligibility(conn, case, schema_id, fmt, now)
-    out: dict[str, Any] = {"eligible": result["eligible"], "reasons": result["reasons"], "locale": pe.served_locale(locale), "fallback": dict(pe.FALLBACK)}
+    out: dict[str, Any] = {
+        "eligible": result["eligible"],
+        "reasons": result["reasons"],
+        "locale": pe.served_locale(locale),
+        "fallback": dict(pe.FALLBACK),
+    }
     if not result["eligible"]:
         return {**out, "code": "ISSUANCE_NOT_ELIGIBLE", "notice": None, "notice_digest": None}
     n = pe.notice(issuer=ISSUER, schema_id=schema_id, schema_version=result["schema"]["version"], fmt=fmt,
@@ -74,5 +81,8 @@ async def withdraw(conn: AsyncConnection, enrollment_id: str, now: datetime) -> 
         {"now": now, "e": uuid.UUID(enrollment_id)},
     )).first()  # fmt: skip
     if done is None:
-        raise pe.EnrollmentError("NOT_WITHDRAWABLE", "Only an accepted enrollment that is not already withdrawn can be withdrawn.")
+        raise pe.EnrollmentError(
+            "NOT_WITHDRAWABLE",
+            "Only an accepted enrollment that is not already withdrawn can be withdrawn.",
+        )
     return await view(conn, enrollment_id) or {}

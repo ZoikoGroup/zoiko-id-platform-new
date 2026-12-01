@@ -25,8 +25,12 @@ def seed_rp(owner_url: str, tenant: str, owner: str, domain: str, *, kyb: str = 
           i=str(uuid.uuid4()), t=tenant, d=domain, tok="x" * 32, o=owner)  # fmt: skip
 
 
-def test_only_a_verified_registered_rp_can_ask_and_the_holder_sees_exactly_who_and_what(rt_url: str, owner_url: str) -> None:
-    o = onboard(rt_url, extra_actions=["credential.trust.manage"], extra_resources=["pass_claim_schema:*"])
+def test_only_a_verified_registered_rp_can_ask_and_the_holder_sees_exactly_who_and_what(
+    rt_url: str, owner_url: str
+) -> None:
+    o = onboard(
+        rt_url, extra_actions=["credential.trust.manage"], extra_resources=["pass_claim_schema:*"]
+    )
     domain = f"p{uuid.uuid4().hex[:10]}.example"
     rp = o.bearer(o.owner, scope="pass:requests.create", client="partner-app")
     holder = o.bearer(o.second, scope="pass:credentials.read")
@@ -34,14 +38,32 @@ def test_only_a_verified_registered_rp_can_ask_and_the_holder_sees_exactly_who_a
                             "optional_claims": ["proofing_grade"], "return_origin": f"https://app.{domain}/return"}  # fmt: skip
     with app_for(rt_url, o, auto_entry()) as api:
         publish(api, o, schema("gb.pass"))
-        ask = lambda h=rp, **k: api.post("/v1/pass/presentation-requests", headers=h, json={**body, **k})
-        assert ask().json()["error"]["code"] == "RP_UNTRUSTED"  # QA-PASS-015: no KYB, no registration
+        ask = lambda h=rp, **k: api.post(
+            "/v1/pass/presentation-requests", headers=h, json={**body, **k}
+        )
+        assert (
+            ask().json()["error"]["code"] == "RP_UNTRUSTED"
+        )  # QA-PASS-015: no KYB, no registration
         seed_rp(owner_url, o.tenant, o.owner, domain)
-        assert ask(o.bearer(o.owner, scope="pass:requests.create", client="other-app")).json()["error"]["code"] == "RP_UNTRUSTED"
+        assert (
+            ask(o.bearer(o.owner, scope="pass:requests.create", client="other-app")).json()[
+                "error"
+            ]["code"]
+            == "RP_UNTRUSTED"
+        )
         assert ask(purpose="marketing").json()["error"]["code"] == "RP_UNTRUSTED"
-        assert ask(optional_claims=["age_over_18"]).json()["error"]["code"] == "CLAIM_NOT_PERMITTED_FOR_PURPOSE"
-        assert ask(return_origin="https://evil.example/return").json()["error"]["code"] == "RETURN_ORIGIN_NOT_VERIFIED"  # QA-PASS-016
-        assert ask(return_origin=f"http://app.{domain}/return").json()["error"]["code"] == "RETURN_ORIGIN_NOT_VERIFIED"
+        assert (
+            ask(optional_claims=["age_over_18"]).json()["error"]["code"]
+            == "CLAIM_NOT_PERMITTED_FOR_PURPOSE"
+        )
+        assert (
+            ask(return_origin="https://evil.example/return").json()["error"]["code"]
+            == "RETURN_ORIGIN_NOT_VERIFIED"
+        )  # QA-PASS-016
+        assert (
+            ask(return_origin=f"http://app.{domain}/return").json()["error"]["code"]
+            == "RETURN_ORIGIN_NOT_VERIFIED"
+        )
         assert ask(verified=True).status_code == 422  # no client-stated trust
         assert ask(o.bearer(o.owner, client="partner-app")).status_code == 403
 
@@ -50,27 +72,53 @@ def test_only_a_verified_registered_rp_can_ask_and_the_holder_sees_exactly_who_a
         req = made.json()
         view = api.get(f"/v1/pass/presentation-requests/{req['request_id']}", headers=holder).json()
         assert view["blocked"] is False and view["request_digest"] == req["request_digest"]
-        assert view["recipient"]["verified_domain"] == domain and view["recipient"]["company_verification"] == "COMPANY_REGISTRY_MATCHED"  # QA-PASS-017
-        assert view["fields"] == [{"claim": "identity_verified", "required": True}, {"claim": "proofing_grade", "required": False, "selected": False}]
+        assert (
+            view["recipient"]["verified_domain"] == domain
+            and view["recipient"]["company_verification"] == "COMPANY_REGISTRY_MATCHED"
+        )  # QA-PASS-017
+        assert view["fields"] == [
+            {"claim": "identity_verified", "required": True},
+            {"claim": "proofing_grade", "required": False, "selected": False},
+        ]
         assert view["retention_days"] == 30 and view["eligible_credentials"] == []
 
         unknown = api.get(f"/v1/pass/presentation-requests/{uuid.uuid4()}", headers=holder).json()
         assert unknown == {"blocked": True, "code": "RP_UNTRUSTED", "report": unknown["report"]}
-        assert api.get(f"/v1/pass/presentation-requests/{req['request_id']}", headers=o.bearer(o.second)).status_code == 403
+        assert (
+            api.get(
+                f"/v1/pass/presentation-requests/{req['request_id']}", headers=o.bearer(o.second)
+            ).status_code
+            == 403
+        )
 
     # a request is never altered, and an expired one is blocked
     rows(owner_url, "SELECT 1")
     try:
-        write(owner_url, "UPDATE cred.pass_presentation_request SET purpose = 'x' WHERE request_id = CAST(:i AS uuid)", i=req["request_id"])
+        write(
+            owner_url,
+            "UPDATE cred.pass_presentation_request SET purpose = 'x' WHERE request_id = CAST(:i AS uuid)",
+            i=req["request_id"],
+        )
         raise AssertionError("a request was altered")
     except Exception as e:  # noqa: BLE001
         assert "never changes" in str(e)
-    write(owner_url, "ALTER TABLE cred.pass_presentation_request DISABLE TRIGGER pass_presentation_request_guard")
+    write(
+        owner_url,
+        "ALTER TABLE cred.pass_presentation_request DISABLE TRIGGER pass_presentation_request_guard",
+    )
     write(owner_url, "UPDATE cred.pass_presentation_request SET created_at = created_at - interval '1 hour', expires_at = created_at - interval '59 minutes' "
           "WHERE request_id = CAST(:i AS uuid)", i=req["request_id"])  # fmt: skip
-    write(owner_url, "ALTER TABLE cred.pass_presentation_request ENABLE TRIGGER pass_presentation_request_guard")
+    write(
+        owner_url,
+        "ALTER TABLE cred.pass_presentation_request ENABLE TRIGGER pass_presentation_request_guard",
+    )
     with app_for(rt_url, o, auto_entry()) as api:
-        assert api.get(f"/v1/pass/presentation-requests/{req['request_id']}", headers=holder).json()["code"] == "PRESENTATION_EXPIRED"
+        assert (
+            api.get(f"/v1/pass/presentation-requests/{req['request_id']}", headers=holder).json()[
+                "code"
+            ]
+            == "PRESENTATION_EXPIRED"
+        )
 
 
 def held_pass(owner_url: str, tenant: str, holder: str) -> str:
@@ -82,8 +130,12 @@ def held_pass(owner_url: str, tenant: str, holder: str) -> str:
     return cid
 
 
-def test_the_holder_approves_exact_claims_once_on_the_request_they_saw(rt_url: str, owner_url: str) -> None:
-    o = onboard(rt_url, extra_actions=["credential.trust.manage"], extra_resources=["pass_claim_schema:*"])
+def test_the_holder_approves_exact_claims_once_on_the_request_they_saw(
+    rt_url: str, owner_url: str
+) -> None:
+    o = onboard(
+        rt_url, extra_actions=["credential.trust.manage"], extra_resources=["pass_claim_schema:*"]
+    )
     domain = f"p{uuid.uuid4().hex[:10]}.example"
     rp = o.bearer(o.owner, scope="pass:requests.create", client="partner-app")
     me = o.bearer(o.second, scope="pass:credentials.read pass:present")
@@ -97,23 +149,51 @@ def test_the_holder_approves_exact_claims_once_on_the_request_they_saw(rt_url: s
         new = lambda: api.post("/v1/pass/presentation-requests", headers=rp, json=body).json()
         req = new()
         url = f"/v1/pass/presentation-requests/{req['request_id']}/decision"
-        go = lambda **k: api.post(url, headers=me, json={"request_digest": req["request_digest"], "decision": "APPROVE", "credential_id": mine, **k})
-        assert go(request_digest="0" * 64).json()["error"]["code"] == "REQUEST_DIGEST_MISMATCH"  # bound to what was shown
-        assert go(optional_claims=["date_of_birth"]).json()["error"]["code"] == "CLAIM_NOT_REQUESTED"  # no silent escalation
-        assert go(credential_id=theirs).json()["error"]["code"] == "CREDENTIAL_NOT_USABLE"  # another person's credential
+        go = lambda **k: api.post(
+            url,
+            headers=me,
+            json={
+                "request_digest": req["request_digest"],
+                "decision": "APPROVE",
+                "credential_id": mine,
+                **k,
+            },
+        )
+        assert (
+            go(request_digest="0" * 64).json()["error"]["code"] == "REQUEST_DIGEST_MISMATCH"
+        )  # bound to what was shown
+        assert (
+            go(optional_claims=["date_of_birth"]).json()["error"]["code"] == "CLAIM_NOT_REQUESTED"
+        )  # no silent escalation
+        assert (
+            go(credential_id=theirs).json()["error"]["code"] == "CREDENTIAL_NOT_USABLE"
+        )  # another person's credential
         ok = go()
         assert ok.status_code == 201, ok.text
-        assert ok.json()["disclosed_claims"] == ["identity_verified"]  # QA-PASS-018: the optional claim was not ticked, so not shared
+        assert ok.json()["disclosed_claims"] == [
+            "identity_verified"
+        ]  # QA-PASS-018: the optional claim was not ticked, so not shared
         assert "erase" in ok.json()["retention_notice"]
-        assert go(optional_claims=["proofing_grade"]).json()["error"]["code"] == "ALREADY_DECIDED"  # more needs a new request
+        assert (
+            go(optional_claims=["proofing_grade"]).json()["error"]["code"] == "ALREADY_DECIDED"
+        )  # more needs a new request
         r = rows(owner_url, "SELECT decision, disclosed_claims, request_digest, rp_domain FROM cred.pass_share_receipt WHERE request_id = CAST(:i AS uuid)",
                  i=req["request_id"])  # fmt: skip
-        assert r[0][0] == "APPROVED" and list(r[0][1]) == ["identity_verified"] and r[0][2] == req["request_digest"] and r[0][3] == domain  # QA-PASS-019
+        assert (
+            r[0][0] == "APPROVED"
+            and list(r[0][1]) == ["identity_verified"]
+            and r[0][2] == req["request_digest"]
+            and r[0][3] == domain
+        )  # QA-PASS-019
 
         second = new()
         d = api.post(f"/v1/pass/presentation-requests/{second['request_id']}/decision", headers=me,
                      json={"request_digest": second["request_digest"], "decision": "DECLINE"})  # fmt: skip
-        assert d.status_code == 201 and d.json()["decision"] == "DECLINED" and d.json()["disclosed_claims"] == []
+        assert (
+            d.status_code == 201
+            and d.json()["decision"] == "DECLINED"
+            and d.json()["disclosed_claims"] == []
+        )
 
 
 def test_a_presentation_must_disclose_exactly_what_was_approved() -> None:
@@ -122,7 +202,9 @@ def test_a_presentation_must_disclose_exactly_what_was_approved() -> None:
 
     from zid_platform.modules.credential.domain import pass_disclosure as pd
 
-    enc = lambda n: base64.urlsafe_b64encode(json.dumps(["salt", n, True]).encode()).decode().rstrip("=")
+    enc = lambda n: (
+        base64.urlsafe_b64encode(json.dumps(["salt", n, True]).encode()).decode().rstrip("=")
+    )
     vp = lambda *ns: "h.p.s~" + "".join(enc(n) + "~" for n in ns) + "k.b.j"
     assert pd.check_exact(vp("identity_verified"), ["identity_verified"]) == ["identity_verified"]
     for token, code in ((vp("identity_verified", "proofing_grade"), "CLAIMS_EXCEED_APPROVAL"), (vp(), "CLAIMS_MISSING"),

@@ -85,6 +85,8 @@ export function fieldIssues(error: unknown): Record<string, string> {
     SCOPE_INVALID: "max_records",
     PURPOSE_NOT_ALLOWED: "purpose",
     AI_EXPLANATION_DISABLED: "ai_explanation",
+    SCHEDULE_INVALID: "schedule",
+    SCHEDULES_DISABLED: "schedule",
   };
   const mapped = byCode[error.code];
   if (mapped) out[mapped] = readinessMessage(error.code, error.message);
@@ -96,7 +98,7 @@ export function fieldIssues(error: unknown): Record<string, string> {
 }
 
 /** The first field, in form order, that the server refused. Focus goes here. */
-export const FIELD_ORDER = ["agent", "sponsor", "display_name", "purpose", "resource_kinds", "max_records", "warning_window_days", "ai_explanation"];
+export const FIELD_ORDER = ["agent", "sponsor", "display_name", "purpose", "resource_kinds", "max_records", "warning_window_days", "ai_explanation", "schedule"];
 export function firstInvalid(issues: Record<string, string>): string | undefined {
   return FIELD_ORDER.find((f) => issues[f]) ?? Object.keys(issues)[0];
 }
@@ -121,6 +123,11 @@ const MESSAGES: Record<string, string> = {
   RUN_NOT_RETRYABLE: "A finished run cannot be retried.",
   SETUP_INVALID_TRANSITION: "That change is not possible from the setup's current state.",
   AI_EXPLANATION_DISABLED: "The optional AI explanation is switched off in this workspace's region.",
+  SCHEDULE_INVALID: "Choose how often the agent should run, from the list.",
+  SCHEDULES_DISABLED: "Scheduled runs are switched off in this workspace's region. Choose Not scheduled, or ask Zoiko to turn them on.",
+  LIMIT_INVALID: "A limit is outside the allowed range. Use whole numbers above zero; a month cannot be below a day, and records per run cannot exceed 500.",
+  REVISION_CONFLICT: "Someone changed the limits. Reload them and make your change again.",
+  SCHEDULE_NOT_PAUSED: "This agent has no paused schedule.",
   EXPORT_PURPOSE_REQUIRED: "State the purpose of the export (at least 3 characters).",
 };
 
@@ -157,6 +164,13 @@ const REASONS: Record<string, string> = {
   WORKLOAD_IDENTITY_UNREGISTERED: "The agent has no live workload binding.",
   WORKLOAD_BINDING_INACTIVE: "The agent's workload binding is not active.",
   BLUEPRINT_REVOKED: "The agent's blueprint release was revoked.",
+  BUDGET_POLICY_DENY: "A usage limit stopped this run. The specific limit is listed with it.",
+  RUNS_PER_DAY_EXCEEDED: "This agent has reached the number of runs allowed in a day.",
+  RUNS_PER_MONTH_EXCEEDED: "This agent has reached the number of runs allowed in a month.",
+  QUEUE_FULL: "Too many review proposals are waiting for a person. Review some, then run again.",
+  PLAN_LIMIT: "The limit came from your plan, not from a setting your company made.",
+  COST_CAP_REACHED: "The monthly cost limit has been reached.",
+  SCHEDULE_PAUSED_AFTER_FAILURES: "The schedule paused itself after three scheduled runs in a row were denied or failed. A person resumes it.",
 };
 export function reasonText(code: string): string {
   return REASONS[code] ?? code;
@@ -189,6 +203,14 @@ export const RULE_TEXT: Record<string, string> = {
   "R-04": "Scope mismatch",
   "R-05": "Evidence gap",
   "R-06": "Unknown state",
+  "R-07": "Holder not active",
+  "R-08": "Wider than the agent",
+  "R-09": "Reviewer holds it",
+  "R-10": "Agent has no active sponsor",
+  "R-11": "Agent identity expired",
+  "R-12": "Agent identity expiring",
+  "R-13": "Agent not proven",
+  "R-14": "Stopped agent holds a mandate",
 };
 
 export type StepState = "done" | "pending" | "stopped" | "unverified";
@@ -215,4 +237,12 @@ export function timelineSteps(run: ReadinessRun, decisions: ReadinessDecision[] 
     { id: "proposal", label: "Proposal created", state: mark(proposals > 0, false) },
     { id: "completed", label: "Completed", state: mark(terminal && !denied && run.state !== "FAILED" && run.state !== "CANCELED", false) },
   ];
+}
+
+/** Why a run is not complete, in words. An unknown code is shown as itself. */
+export function unreadText(code: string): string {
+  if (code === "MORE_MANDATES_THAN_THE_LIMIT") return "Your company holds more live mandates than this run was allowed to read.";
+  if (code === "MORE_AGENTS_THAN_THE_LIMIT") return "Your company holds more agent identities than this run was allowed to read.";
+  if (code === "MORE_FINDINGS_THAN_THE_PROPOSAL_LIMIT") return "More findings were made than your company's proposal limit allows for one run, so some were counted but not raised. Nothing was closed.";
+  return code;
 }

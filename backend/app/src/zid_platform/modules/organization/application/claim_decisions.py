@@ -51,11 +51,20 @@ async def propose(conn: AsyncConnection, tenant_id: str, *, maker: str, case_id:
     if claim not in STATES or state not in STATES[claim]:
         raise MandateError("CLAIM_STATE_INVALID", f"{claim}: {', '.join(STATES.get(claim, ()))}")
     if not reason_codes or not evidence_refs or len(rationale.strip()) < 20:
-        raise MandateError("CLAIM_RATIONALE_REQUIRED", "reason codes, evidence and a rationale of at least 20 characters")  # item 3
-    if (await conn.execute(text("SELECT 1 FROM org.kyb_case WHERE case_id = :c"), {"c": uuid.UUID(case_id)})).first() is None:
+        raise MandateError(
+            "CLAIM_RATIONALE_REQUIRED",
+            "reason codes, evidence and a rationale of at least 20 characters",
+        )  # item 3
+    if (
+        await conn.execute(
+            text("SELECT 1 FROM org.kyb_case WHERE case_id = :c"), {"c": uuid.UUID(case_id)}
+        )
+    ).first() is None:
         raise MandateError("CASE_NOT_FOUND", case_id)
     if await _current(conn, case_id, claim) != expected_version:
-        raise MandateError("CLAIM_VERSION_STALE", "another decision was finalized for this claim; reload it")
+        raise MandateError(
+            "CLAIM_VERSION_STALE", "another decision was finalized for this claim; reload it"
+        )
     row = (await conn.execute(
         text("INSERT INTO org.kyb_claim_decision (decision_id, tenant_id, case_id, claim, version, state, reason_codes, rationale, evidence_refs, "
              "policy_version, maker, made_at, status) VALUES (:d, :t, :c, :k, :v, :s, :rc, :r, :e, :p, :m, :now, 'PROPOSED') RETURNING *"),
@@ -66,8 +75,22 @@ async def propose(conn: AsyncConnection, tenant_id: str, *, maker: str, case_id:
     return view(row)
 
 
-async def check(conn: AsyncConnection, tenant_id: str, *, checker: str, decision_id: str, finalize: bool, note: str, now: datetime) -> dict[str, Any]:
-    r = (await conn.execute(text("SELECT * FROM org.kyb_claim_decision WHERE decision_id = :d FOR UPDATE"), {"d": uuid.UUID(decision_id)})).first()
+async def check(
+    conn: AsyncConnection,
+    tenant_id: str,
+    *,
+    checker: str,
+    decision_id: str,
+    finalize: bool,
+    note: str,
+    now: datetime,
+) -> dict[str, Any]:
+    r = (
+        await conn.execute(
+            text("SELECT * FROM org.kyb_claim_decision WHERE decision_id = :d FOR UPDATE"),
+            {"d": uuid.UUID(decision_id)},
+        )
+    ).first()
     if r is None:
         raise MandateError("CLAIM_DECISION_NOT_FOUND", decision_id)
     if str(r.maker) == checker:
@@ -75,11 +98,21 @@ async def check(conn: AsyncConnection, tenant_id: str, *, checker: str, decision
     if r.status != "PROPOSED":
         raise MandateError("CLAIM_DECISION_ALREADY_CHECKED", r.status)
     if finalize:
-        await conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"{r.case_id}:{r.claim}"})  # one finalization per claim at a time
+        await conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"{r.case_id}:{r.claim}"}
+        )  # one finalization per claim at a time
         if await _current(conn, str(r.case_id), r.claim) != r.version - 1:
-            raise MandateError("CLAIM_VERSION_STALE", "a newer decision was finalized; this one can only be returned")
-        if int((await conn.execute(text(_NEWER_EVIDENCE), {"c": r.case_id, "t": r.made_at})).scalar() or 0):
-            raise MandateError("EVIDENCE_CHANGED_SINCE_PROPOSAL", "new evidence arrived; the maker proposes again")  # QA-27
+            raise MandateError(
+                "CLAIM_VERSION_STALE",
+                "a newer decision was finalized; this one can only be returned",
+            )
+        if int(
+            (await conn.execute(text(_NEWER_EVIDENCE), {"c": r.case_id, "t": r.made_at})).scalar()
+            or 0
+        ):
+            raise MandateError(
+                "EVIDENCE_CHANGED_SINCE_PROPOSAL", "new evidence arrived; the maker proposes again"
+            )  # QA-27
     row = (await conn.execute(
         text("UPDATE org.kyb_claim_decision SET status = :s, checker = :c, checked_at = :now, checker_note = :n WHERE decision_id = :d RETURNING *"),
         {"s": "FINALIZED" if finalize else "RETURNED", "c": uuid.UUID(checker), "now": now, "n": note.strip()[:2000] or None, "d": r.decision_id},

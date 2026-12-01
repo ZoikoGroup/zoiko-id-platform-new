@@ -93,15 +93,21 @@ class MandateIn(BaseModel):
     valid_from: datetime
     valid_to: datetime | None = None
     second_signatory_required: bool = False
-    authority_document_id: uuid.UUID | None = None  # ZID-CP-WF06 07.06: the verified document the mandate rests on
-    max_each_minor: int | None = Field(default=None, gt=0)  # 07.07 item 3: money limits, in minor units of `currency`
+    authority_document_id: uuid.UUID | None = (
+        None  # ZID-CP-WF06 07.06: the verified document the mandate rests on
+    )
+    max_each_minor: int | None = Field(
+        default=None, gt=0
+    )  # 07.07 item 3: money limits, in minor units of `currency`
     max_cumulative_minor: int | None = Field(default=None, gt=0)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
 class CosignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    terms_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")  # the exact terms the co-signer was shown
+    terms_hash: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )  # the exact terms the co-signer was shown
 
 
 class AuthorizeIn(BaseModel):
@@ -229,7 +235,9 @@ async def record_mandate(body: MandateIn, request: Request, caller: CallerDep) -
 
 
 @router.post("/v1/kyb/mandates/{mandate_id}:cosign")
-async def cosign(mandate_id: uuid.UUID, request: Request, caller: CallerDep, body: CosignIn | None = None) -> dict[str, Any]:
+async def cosign(
+    mandate_id: uuid.UUID, request: Request, caller: CallerDep, body: CosignIn | None = None
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(
@@ -241,7 +249,12 @@ async def cosign(mandate_id: uuid.UUID, request: Request, caller: CallerDep, bod
         )
         try:
             await company.cosign_mandate(
-                conn, _tenant(caller), str(mandate_id), cosigner=_me(caller), terms_hash=body.terms_hash if body else None, now=now
+                conn,
+                _tenant(caller),
+                str(mandate_id),
+                cosigner=_me(caller),
+                terms_hash=body.terms_hash if body else None,
+                now=now,
             )
         except MandateError as e:
             raise _fail(e) from e
@@ -377,8 +390,17 @@ async def evidence_export(body: ExportIn, request: Request, caller: CallerDep) -
 
 class AuthorityDocumentIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["OFFICE_RECORD", "CONSTITUTION", "BOARD_RESOLUTION", "POWER_OF_ATTORNEY", "SIGNED_DELEGATION", "VLEI_ROLE"]
-    issuer_class: Literal["GOVERNMENT", "ORGANIZATION", "NOTARIZED", "QVI_VLEI", "DOCUMENT_REVIEWED"]
+    kind: Literal[
+        "OFFICE_RECORD",
+        "CONSTITUTION",
+        "BOARD_RESOLUTION",
+        "POWER_OF_ATTORNEY",
+        "SIGNED_DELEGATION",
+        "VLEI_ROLE",
+    ]
+    issuer_class: Literal[
+        "GOVERNMENT", "ORGANIZATION", "NOTARIZED", "QVI_VLEI", "DOCUMENT_REVIEWED"
+    ]
     source_ref: str = Field(min_length=1, max_length=512)
     proof_id: uuid.UUID | None = None
     document_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -394,19 +416,34 @@ class AuthorityWithdrawIn(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
-_DOC_STATUS = {"AUTHORITY_DOCUMENT_NOT_FOUND": 404, "CASE_NOT_FOUND": 404, "VERIFIER_IS_RECORDER": 403, "AUTHORITY_DOCUMENT_NOT_PENDING": 409}
+_DOC_STATUS = {
+    "AUTHORITY_DOCUMENT_NOT_FOUND": 404,
+    "CASE_NOT_FOUND": 404,
+    "VERIFIER_IS_RECORDER": 403,
+    "AUTHORITY_DOCUMENT_NOT_PENDING": 409,
+}
 
 
 def _doc_fail(e: MandateError) -> ZidError:
-    return ZidError(e.code, e.detail or e.code, http_status=_DOC_STATUS.get(e.code) or _STATUS.get(e.code, 422))
+    return ZidError(
+        e.code, e.detail or e.code, http_status=_DOC_STATUS.get(e.code) or _STATUS.get(e.code, 422)
+    )
 
 
 @router.post("/v1/kyb/cases/{case_id}/authority-evidence", status_code=201)
-async def record_authority_document(case_id: uuid.UUID, body: AuthorityDocumentIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def record_authority_document(
+    case_id: uuid.UUID, body: AuthorityDocumentIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     """Record the document a representative's authority rests on. Nothing may rest on it until a second person verifies it; a client can never mark it verified."""
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.mandate.manage", resource=f"kyb_case:{case_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="organization.kyb.mandate.manage",
+            resource=f"kyb_case:{case_id}",
+            now=now,
+        )
         try:
             return await authority_documents.record(
                 conn, _tenant(caller), recorder=_me(caller), case_id=str(case_id), kind=body.kind, issuer_class=body.issuer_class, source_ref=body.source_ref,
@@ -418,37 +455,67 @@ async def record_authority_document(case_id: uuid.UUID, body: AuthorityDocumentI
 
 
 @router.get("/v1/kyb/cases/{case_id}/authority-evidence")
-async def list_authority_documents(case_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def list_authority_documents(
+    case_id: uuid.UUID, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         return {"items": await authority_documents.documents(conn, str(case_id), datetime.now(UTC))}
 
 
 @router.post("/v1/kyb/authority-evidence/{document_id}:verify")
-async def verify_authority_document(document_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def verify_authority_document(
+    document_id: uuid.UUID, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.mandate.manage", resource=f"kyb_authority_document:{document_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="organization.kyb.mandate.manage",
+            resource=f"kyb_authority_document:{document_id}",
+            now=now,
+        )
         try:
-            return await authority_documents.verify(conn, _tenant(caller), verifier=_me(caller), document_id=str(document_id), now=now)
+            return await authority_documents.verify(
+                conn, _tenant(caller), verifier=_me(caller), document_id=str(document_id), now=now
+            )
         except MandateError as e:
             raise _doc_fail(e) from e
 
 
 @router.post("/v1/kyb/authority-evidence/{document_id}:withdraw")
-async def withdraw_authority_document(document_id: uuid.UUID, body: AuthorityWithdrawIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def withdraw_authority_document(
+    document_id: uuid.UUID, body: AuthorityWithdrawIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.mandate.manage", resource=f"kyb_authority_document:{document_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="organization.kyb.mandate.manage",
+            resource=f"kyb_authority_document:{document_id}",
+            now=now,
+        )
         try:
-            return await authority_documents.withdraw(conn, _tenant(caller), actor=_me(caller), document_id=str(document_id), reason=body.reason, now=now)
+            return await authority_documents.withdraw(
+                conn,
+                _tenant(caller),
+                actor=_me(caller),
+                document_id=str(document_id),
+                reason=body.reason,
+                now=now,
+            )
         except MandateError as e:
             raise _doc_fail(e) from e
 
 
-
 @router.post("/v1/kyb/mandates/{mandate_id}:authorize")
 async def authorize_use(
-    mandate_id: uuid.UUID, body: AuthorizeIn, request: Request, caller: CallerDep, idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
+    mandate_id: uuid.UUID,
+    body: AuthorizeIn,
+    request: Request,
+    caller: CallerDep,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
 ) -> dict[str, Any]:
     """May the mandate holder do this act now (ZID-CP-WF06 08.2)? ALLOW reserves it against the cumulative cap once per Idempotency-Key; DENY names why."""
     now = datetime.now(UTC)
@@ -492,10 +559,14 @@ async def case_claims(case_id: uuid.UUID, request: Request, caller: CallerDep) -
 
 
 @router.post("/v1/kyb/cases/{case_id}/claims/{claim}:propose", status_code=201)
-async def propose_claim(case_id: uuid.UUID, claim: str, body: ClaimProposalIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def propose_claim(
+    case_id: uuid.UUID, claim: str, body: ClaimProposalIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.assess", resource=f"kyb_case:{case_id}", now=now)
+        await protected_action(
+            conn, caller, action="organization.kyb.assess", resource=f"kyb_case:{case_id}", now=now
+        )
         try:
             return await claim_decisions.propose(
                 conn, _tenant(caller), maker=_me(caller), case_id=str(case_id), claim=claim, state=body.state, reason_codes=body.reason_codes,
@@ -505,23 +576,43 @@ async def propose_claim(case_id: uuid.UUID, claim: str, body: ClaimProposalIn, r
             raise _claim_fail(e) from e
 
 
-async def _check_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: Caller, finalize: bool) -> dict[str, Any]:
+async def _check_claim(
+    decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: Caller, finalize: bool
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.assess", resource=f"kyb_claim_decision:{decision_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="organization.kyb.assess",
+            resource=f"kyb_claim_decision:{decision_id}",
+            now=now,
+        )
         try:
-            return await claim_decisions.check(conn, _tenant(caller), checker=_me(caller), decision_id=str(decision_id), finalize=finalize, note=body.note, now=now)
+            return await claim_decisions.check(
+                conn,
+                _tenant(caller),
+                checker=_me(caller),
+                decision_id=str(decision_id),
+                finalize=finalize,
+                note=body.note,
+                now=now,
+            )
         except MandateError as e:
             raise _claim_fail(e) from e
 
 
 @router.post("/v1/kyb/claim-decisions/{decision_id}:finalize")
-async def finalize_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def finalize_claim(
+    decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     return await _check_claim(decision_id, body, request, caller, True)
 
 
 @router.post("/v1/kyb/claim-decisions/{decision_id}:return")
-async def return_claim(decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def return_claim(
+    decision_id: uuid.UUID, body: ClaimCheckIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     return await _check_claim(decision_id, body, request, caller, False)
 
 
@@ -533,6 +624,13 @@ async def current_case(request: Request, caller: CallerDep) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         case_id = await kyb_store.latest_case_id(conn, _tenant(caller))
         if case_id is None:
-            raise ZidError("CASE_NOT_FOUND", "This company has no verification case yet.", http_status=404)
+            raise ZidError(
+                "CASE_NOT_FOUND", "This company has no verification case yet.", http_status=404
+            )
         case = await kyb_store.load_case(conn, _tenant(caller), case_id)
-        return {"case_id": case.case_id, "jurisdiction": case.jurisdiction, "legal_form": case.entity_form, "status": case.status.value}
+        return {
+            "case_id": case.case_id,
+            "jurisdiction": case.jurisdiction,
+            "legal_form": case.entity_form,
+            "status": case.status.value,
+        }

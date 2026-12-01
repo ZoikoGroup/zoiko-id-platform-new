@@ -208,8 +208,18 @@ def device_cohort(user_agent: str | None, *, nfc: bool | None = None) -> dict[st
             break
     if platform == "LINUX" and "Android" in ua:
         platform = "ANDROID"
-    browser = next((name for name, mark in _BROWSER if mark in ua), "UNKNOWN" if not ua else "OTHER")
-    tier = "UNKNOWN" if not ua else "TABLET" if ("iPad" in ua or ("Android" in ua and "Mobile" not in ua)) else "MOBILE" if "Mobile" in ua else "DESKTOP"
+    browser = next(
+        (name for name, mark in _BROWSER if mark in ua), "UNKNOWN" if not ua else "OTHER"
+    )
+    tier = (
+        "UNKNOWN"
+        if not ua
+        else "TABLET"
+        if ("iPad" in ua or ("Android" in ua and "Mobile" not in ua))
+        else "MOBILE"
+        if "Mobile" in ua
+        else "DESKTOP"
+    )
     return {
         "device_tier": tier, "platform": platform, "os_major": f"{platform} {version}" if version else platform, "browser": browser,
         "nfc_capable": nfc, "device_classifier": DEVICE_CLASSIFIER,

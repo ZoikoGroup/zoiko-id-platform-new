@@ -335,7 +335,7 @@ def test_an_instruction_in_metadata_is_a_redacted_marker_and_the_result_is_uncha
         logging.getLogger().removeHandler(log)
 
     # the rules saw the string as an opaque value: the same result as evaluating the facts directly (R-04 for the unapproved "action")
-    expected = evaluate_run(facts, now, timedelta(days=14))
+    expected = evaluate_run(facts, now, timedelta(days=14), reviewer_ref=w.daara)
     assert run["summary"]["result_digest"] == expected.result_digest
     assert run["state"] == "NEEDS_REVIEW" and run["summary"]["findings"] == len(expected.findings)
 

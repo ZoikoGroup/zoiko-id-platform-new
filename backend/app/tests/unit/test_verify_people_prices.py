@@ -8,6 +8,7 @@ import pytest
 import yaml
 from zid_platform.modules.verify_api.domain import people_prices as pp
 from zid_platform.modules.verify_api.domain.model import PartnerError
+from zid_platform.modules.verify_api.infrastructure import people_price_register as register
 
 FILE = Path(__file__).resolve().parents[3] / "config" / "developer" / "verify-people-prices.yaml"
 TABLE = pp.parse(yaml.safe_load(FILE.read_text(encoding="utf-8")))
@@ -83,12 +84,20 @@ def test_a_table_with_a_free_charge_or_a_non_floor_minimum_is_refused() -> None:
         )
 
 
-def test_the_public_route_serves_the_table_and_an_estimate_and_refuses_what_it_should() -> None:
+def test_the_public_route_serves_the_table_and_an_estimate_and_refuses_what_it_should(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from zid_errors import ZidError
     from zid_platform.modules.verify_api.api import sessions as api
 
+    async def file_table(_request: object) -> object:
+        return (
+            register.table()
+        )  # no database in a unit test: the route's own read is covered in the component test
+
+    monkeypatch.setattr(api, "_people_table", file_table)
     app = FastAPI()
     app.include_router(api.router)
 
