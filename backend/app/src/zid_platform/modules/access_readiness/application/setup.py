@@ -38,7 +38,8 @@ from zid_platform.modules.access_readiness.domain.rules import (
     synthetic_agents,
     synthetic_fixture,
 )
-from zid_platform.modules.access_readiness.domain.schedule import next_due, parse as parse_schedule
+from zid_platform.modules.access_readiness.domain.schedule import next_due
+from zid_platform.modules.access_readiness.domain.schedule import parse as parse_schedule
 from zid_platform.modules.access_readiness.infrastructure import store
 from zid_platform.modules.machine.ports import AgentIdentityStatus, agent_identity_status
 
@@ -88,9 +89,7 @@ def _sentence(text: str) -> str | None:
 def _check_schedule(rt: Runtime, wanted: str) -> None:
     """A schedule is only available where the deployment allows it (ZID_ACCESS_READINESS_SCHEDULES, default off)."""
     if wanted not in ("", "none") and not rt.schedules_enabled:
-        raise ReadinessError(
-            "SCHEDULES_DISABLED", "scheduled runs are switched off in this cell"
-        )
+        raise ReadinessError("SCHEDULES_DISABLED", "scheduled runs are switched off in this cell")
 
 
 def _check_ai(rt: Runtime, wanted: bool) -> None:
@@ -352,10 +351,18 @@ async def dry_run(
     at = now or utcnow()
     window = timedelta(days=int(setup["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS)
     first = evaluate_run(
-        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER, agents=synthetic_agents(fixture, at)
+        synthetic_fixture(fixture, at),
+        at,
+        window,
+        reviewer_ref=SYNTHETIC_REVIEWER,
+        agents=synthetic_agents(fixture, at),
     )
     again = evaluate_run(
-        synthetic_fixture(fixture, at), at, window, reviewer_ref=SYNTHETIC_REVIEWER, agents=synthetic_agents(fixture, at)
+        synthetic_fixture(fixture, at),
+        at,
+        window,
+        reviewer_ref=SYNTHETIC_REVIEWER,
+        agents=synthetic_agents(fixture, at),
     )
     rules_seen = {f.rule_id for f in first.findings} | {
         f.rule_id for r in first.records if r.outcome is Outcome.UNKNOWN for f in r.findings
@@ -474,7 +481,9 @@ async def approve_publish(
     await store.record_approval(conn, approval["approval_id"], approver, now)
     updated = await store.update_setup(conn, setup["setup_id"], status=SetupStatus.APPROVED.value)
     sched = parse_schedule(str(setup.get("schedule") or "none"))
-    if sched is not None:  # the approved schedule starts counting from now; it never replays a slot that came before the approval
+    if (
+        sched is not None
+    ):  # the approved schedule starts counting from now; it never replays a slot that came before the approval
         await store.upsert_schedule_state(
             conn, tenant_id, setup["setup_id"], next_due=next_due(sched, now)
         )

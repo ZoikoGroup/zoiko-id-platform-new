@@ -192,7 +192,10 @@ def test_setup_authorization_sponsor_blueprint_tools_region_and_digest(
             and d["setup_status"] == "SANDBOX_READY"
         )
         assert set(d["rules_covered"]) == {f"R-{n:02d}" for n in range(1, 15)}
-        assert all(f["target_ref"].startswith(("mandate:synthetic-", "agent:synthetic-")) for f in d["findings"])
+        assert all(
+            f["target_ref"].startswith(("mandate:synthetic-", "agent:synthetic-"))
+            for f in d["findings"]
+        )
         assert [
             count(w, t)
             for t in (
@@ -414,14 +417,18 @@ def test_run_proposals_idempotency_evidence_handoff_and_kill_switches(
             ).json()
             assert ev["verified"] is True and ev["integrity_exceptions"] == []
             kinds = [e["event_type"] for e in ev["items"]]
-            assert kinds[:6] == [
-                "preflight_passed",
-                "credential_issued",
-                "metadata_read",
-                "read_grants",  # each read had a signed single-use grant; the receipts are part of the evidence
-                "rules_evaluated",
-                "proposal_created",
-            ] and kinds[-3:] == ["credential_revoked", "sponsor_notified", "run_needs_review"]
+            assert (
+                kinds[:6]
+                == [
+                    "preflight_passed",
+                    "credential_issued",
+                    "metadata_read",
+                    "read_grants",  # each read had a signed single-use grant; the receipts are part of the evidence
+                    "rules_evaluated",
+                    "proposal_created",
+                ]
+                and kinds[-3:] == ["credential_revoked", "sponsor_notified", "run_needs_review"]
+            )
             assert all(
                 e["payload_digest"].startswith("sha256:")
                 and e["classification"] == "METADATA"
@@ -1010,7 +1017,9 @@ def test_a_run_judges_who_holds_the_mandate_agent_person_and_the_reviewer_itself
         # held by a person with no role in the company (R-07)
         await w.mandate(c, "by-stranger", w.nobody, w.grants["ok"], ok, later)
         # held by an agent that was never switched on (R-07)
-        await w.add_agent(c, draft_agent, w.sponsor, blueprint="other-bot", tools={"invoice-approve"})
+        await w.add_agent(
+            c, draft_agent, w.sponsor, blueprint="other-bot", tools={"invoice-approve"}
+        )
         await w.mandate(c, "by-draft", draft_agent, w.grants["ok"], ok, later)
 
     w.db(seed)

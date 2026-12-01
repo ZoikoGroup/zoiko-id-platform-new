@@ -33,7 +33,14 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.access_readiness.application import export, quota, read_grants, runs, schedules, setup
+from zid_platform.modules.access_readiness.application import (
+    export,
+    quota,
+    read_grants,
+    runs,
+    schedules,
+    setup,
+)
 from zid_platform.modules.access_readiness.application import review as review_service
 from zid_platform.modules.access_readiness.application.common import Runtime
 from zid_platform.modules.access_readiness.application.observe import chain_problems
@@ -196,7 +203,10 @@ class ReadinessLimitsBody(BaseModel):
 async def read_limits(request: Request, caller: CallerDep) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await _allow(conn, caller, "access_readiness.read", "access_readiness:limits")
-        return {**await quota.get_limits(conn), "plan": await quota.plan_view(conn, runtime(request).plan_enforcement)}
+        return {
+            **await quota.get_limits(conn),
+            "plan": await quota.plan_view(conn, runtime(request).plan_enforcement),
+        }
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
 

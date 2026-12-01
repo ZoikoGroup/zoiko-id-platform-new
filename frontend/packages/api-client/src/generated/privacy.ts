@@ -2430,21 +2430,6 @@ export interface components {
              */
             access: "UNSUPPORTED" | "USER_DECLINED" | "READ_FAILED";
         };
-        /** NoticeIn */
-        NoticeIn: {
-            /**
-             * Biometric Consent
-             * @default false
-             */
-            biometric_consent: boolean;
-            /**
-             * Consent
-             * @default false
-             */
-            consent: boolean;
-            /** Language */
-            language: string;
-        };
         /** OnBehalfBody */
         OnBehalfBody: {
             /** Authorized Agent Ref */
@@ -3130,6 +3115,21 @@ export interface components {
             notice_version: string;
             /** Purpose Code */
             purpose_code: string;
+        };
+        /** NoticeIn */
+        zid_platform__modules__verification__api__applicant__NoticeIn: {
+            /**
+             * Biometric Consent
+             * @default false
+             */
+            biometric_consent: boolean;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /** Language */
+            language: string;
         };
         /**
          * AttestationIn
@@ -7360,7 +7360,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NoticeIn"];
+                "application/json": components["schemas"]["zid_platform__modules__verification__api__applicant__NoticeIn"];
             };
         };
         responses: {

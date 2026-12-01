@@ -121,7 +121,9 @@ def create_app(
     app.state.ownership_owners = _screening_owners
     from .crypto_runtime import authority_credential_ring
 
-    app.state.authority_credential_ring = authority_credential_ring(settings)  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
+    app.state.authority_credential_ring = authority_credential_ring(
+        settings
+    )  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
     # WF-02 Command Center policy (D-01): smallest group a figure may describe, freshness limit; the cell a customer's incidents are filtered by
     app.state.trust_security_contact = settings.trust_security_contact
     app.state.trust_security_expires = settings.trust_security_expires

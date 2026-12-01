@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import as_role
 
-from zid_platform.modules.access_readiness.application import common
+from zid_platform.modules.access_readiness.application import common, read_grants
 from zid_platform.modules.access_readiness.application.adapters import (
     LiveMetadataAdapter,
     MetadataAdapter,
@@ -36,7 +36,6 @@ from zid_platform.modules.access_readiness.application.observe import (
     count_terminal,
     run_log,
 )
-from zid_platform.modules.access_readiness.application import read_grants
 from zid_platform.modules.access_readiness.application.quota import (
     PLAN_LIMIT,
     effective_limits,
@@ -56,9 +55,9 @@ from zid_platform.modules.access_readiness.domain.policy import (
     ALLOWED_TOOLS,
     BLUEPRINT_ID,
     CREATE_PROPOSAL,
-    PreflightFacts,
     READ_AGENT,
     READ_MANDATE,
+    PreflightFacts,
     ReadContext,
     ReadinessError,
     ReadRequest,
@@ -584,13 +583,17 @@ async def execute_run(
     over = await run_denial(conn, run["agent_principal_id"], limits, now=now)
     if over:
         by_plan = (
-            await plan_denial(conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now)
+            await plan_denial(
+                conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now
+            )
             is not None
         )
         await _usage_denied(conn, run, STEP_RUN_START, over)
         await _deny(conn, run, [BUDGET_POLICY_DENY, over, *([PLAN_LIMIT] if by_plan else [])])
         return await _reload(conn, run_id)
-    await plan_denial(conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now)  # shadow: logged, never refused
+    await plan_denial(
+        conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now
+    )  # shadow: logged, never refused
     await _decide(
         conn,
         run,
@@ -780,7 +783,11 @@ async def execute_run(
             run,
             "metadata_read",
             "mandate-metadata/1",
-            {"count": len(facts), "facts": facts_digest(facts), "more": getattr(facts, "more", False)},
+            {
+                "count": len(facts),
+                "facts": facts_digest(facts),
+                "more": getattr(facts, "more", False),
+            },
         )
     if "agents" in kinds:
         await _evidence(
@@ -788,16 +795,26 @@ async def execute_run(
             run,
             "agent_status_read",
             "agent-identity/1",
-            {"count": len(agent_facts), "facts": agent_facts_digest(agent_facts), "more": getattr(agent_facts, "more", False)},
+            {
+                "count": len(agent_facts),
+                "facts": agent_facts_digest(agent_facts),
+                "more": getattr(agent_facts, "more", False),
+            },
         )
     if rt.read_grants is not None:
         # each redeemed grant now also holds the digest of what its read returned; the receipts and the ledger must agree
         if "mandates" in kinds:
-            await read_grants.record_result(conn, run_id, READ_MANDATE, "mandates:", facts_digest(facts))
+            await read_grants.record_result(
+                conn, run_id, READ_MANDATE, "mandates:", facts_digest(facts)
+            )
         if "agents" in kinds:
-            await read_grants.record_result(conn, run_id, READ_AGENT, "agent", agent_facts_digest(agent_facts))
+            await read_grants.record_result(
+                conn, run_id, READ_AGENT, "agent", agent_facts_digest(agent_facts)
+            )
         receipts = await read_grants.run_receipts(conn, run_id)
-        await _evidence(conn, run, "read_grants", "read-grant/1", {"count": len(receipts), "receipts": receipts})
+        await _evidence(
+            conn, run, "read_grants", "read-grant/1", {"count": len(receipts), "receipts": receipts}
+        )
         problems = await read_grants.mismatch(conn, run_id)
         if problems:
             await alert_integrity(conn, run, problems)
@@ -859,7 +876,10 @@ async def execute_run(
     try:
         async with conn.begin_nested():  # a stopped run discards every proposal it had begun
             for finding in result.findings:
-                if limits.proposals_per_run is not None and created + reopened >= limits.proposals_per_run:
+                if (
+                    limits.proposals_per_run is not None
+                    and created + reopened >= limits.proposals_per_run
+                ):
                     held_back += 1  # the company's cap on one run's proposals: counted and said, never silently dropped
                     continue
                 again, _, _ = await _preflight(
@@ -947,8 +967,12 @@ async def execute_run(
                     )
                 else:
                     existing += 1
-        if result.complete and not held_back:  # a review that left records unread or unjudged proves nothing about what it did not see
-            prefixes = [p for k, p in (("mandates", "mandate:%"), ("agents", "agent:%")) if k in kinds]
+        if (
+            result.complete and not held_back
+        ):  # a review that left records unread or unjudged proves nothing about what it did not see
+            prefixes = [
+                p for k, p in (("mandates", "mandate:%"), ("agents", "agent:%")) if k in kinds
+            ]
             closed = await store.resolve_stale(
                 conn,
                 run_id=run_id,
@@ -957,7 +981,13 @@ async def execute_run(
             )
             resolved = len(closed)
             if closed:
-                await _evidence(conn, run, "proposals_resolved", "review-proposal", {"count": resolved, "run": run_id})
+                await _evidence(
+                    conn,
+                    run,
+                    "proposals_resolved",
+                    "review-proposal",
+                    {"count": resolved, "run": run_id},
+                )
     except _Stop as stop:
         if stop.cause:
             await _usage_denied(conn, run, CREATE_PROPOSAL, stop.cause)
@@ -1016,9 +1046,7 @@ async def execute_run(
                 await _usage_denied(conn, run, STEP_EXPLAIN, cause)
                 blocked = BUDGET_POLICY_DENY
         explanation = await explain(
-            facts_of(
-                result, state=state.value, records=total, created=created, existing=existing
-            ),
+            facts_of(result, state=state.value, records=total, created=created, existing=existing),
             rt.explainer,
             timeout_seconds=rt.ai_timeout_seconds,
             blocked=blocked,

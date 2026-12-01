@@ -50,7 +50,9 @@ def test_a_full_review_queue_refuses_a_new_run(rt_url: str, owner_url: str) -> N
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         release_both(http, w)
-        set_expiry(w, "now() - interval '2 days'")  # one real finding, so one proposal waits for a person
+        set_expiry(
+            w, "now() - interval '2 days'"
+        )  # one real finding, so one proposal waits for a person
         first = execute(w, make_run(w, "idem-q-1", AGENTS)["run_id"])
         assert first["state"] == "NEEDS_REVIEW"
         waiting = int(
@@ -75,15 +77,24 @@ def test_proposals_beyond_the_cap_are_counted_and_the_review_says_it_is_incomple
     summary = execute(w, make_run(w, "idem-cap-1", AGENTS)["run_id"])["summary"]
     assert summary["proposals_created"] <= 1
     assert summary["proposals_held_back"] == max(summary["findings"] - 1, 0)
-    if summary["proposals_held_back"]:  # nothing is dropped silently, and an incomplete review closes nothing
-        assert summary["complete"] is False and "MORE_FINDINGS_THAN_THE_PROPOSAL_LIMIT" in summary["incomplete"]
+    if summary[
+        "proposals_held_back"
+    ]:  # nothing is dropped silently, and an incomplete review closes nothing
+        assert (
+            summary["complete"] is False
+            and "MORE_FINDINGS_THAN_THE_PROPOSAL_LIMIT" in summary["incomplete"]
+        )
 
 
-def test_the_limits_are_validated_and_a_stale_edit_is_a_conflict(rt_url: str, owner_url: str) -> None:
+def test_the_limits_are_validated_and_a_stale_edit_is_a_conflict(
+    rt_url: str, owner_url: str
+) -> None:
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         release(http, w, w.daara)
-        assert put(http, w, runs_per_day=5, runs_per_month=2).status_code == 422  # a month cannot be below a day
+        assert (
+            put(http, w, runs_per_day=5, runs_per_month=2).status_code == 422
+        )  # a month cannot be below a day
         assert put(http, w, records_per_run=501).status_code == 422
         assert put(http, w, runs_per_day=0).status_code == 422
         assert put(http, w, runs_per_day=3).status_code == 200
@@ -102,15 +113,25 @@ def test_the_plan_limits_the_agent_only_when_enforcement_is_on_and_never_loosens
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         release(http, w, w.daara)
         shown = http.get(f"{BASE}/limits", headers=w.bearer(w.admin)).json()
-        assert shown["plan"]["plan_code"] == "DEVELOPER" and shown["plan"]["limits"]["runs_per_day"] == 1
-        assert shown["plan"]["counts_now"] is False and shown["plan"]["status"] == "ENGINEERING_DEFAULT"
+        assert (
+            shown["plan"]["plan_code"] == "DEVELOPER"
+            and shown["plan"]["limits"]["runs_per_day"] == 1
+        )
+        assert (
+            shown["plan"]["counts_now"] is False
+            and shown["plan"]["status"] == "ENGINEERING_DEFAULT"
+        )
     first = execute(w, make_run(w, "idem-plan-1")["run_id"], rt=runtime(plan_enforcement="enforce"))
     assert first["state"] != "DENIED"
     shadow = execute(w, make_run(w, "idem-plan-2")["run_id"], rt=runtime(plan_enforcement="shadow"))
     assert shadow["state"] != "DENIED"  # shadow: logged, not refused
-    blocked = execute(w, make_run(w, "idem-plan-3")["run_id"], rt=runtime(plan_enforcement="enforce"))
+    blocked = execute(
+        w, make_run(w, "idem-plan-3")["run_id"], rt=runtime(plan_enforcement="enforce")
+    )
     assert blocked["state"] == "DENIED"
-    assert {"BUDGET_POLICY_DENY", "RUNS_PER_DAY_EXCEEDED", "PLAN_LIMIT"} <= set(blocked["denial_codes"])
+    assert {"BUDGET_POLICY_DENY", "RUNS_PER_DAY_EXCEEDED", "PLAN_LIMIT"} <= set(
+        blocked["denial_codes"]
+    )
     # the company's own limit that is already stricter refuses without blaming the plan
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         assert put(http, w, runs_per_day=1).status_code == 200

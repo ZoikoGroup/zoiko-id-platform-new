@@ -616,7 +616,9 @@ async def latest_for_finding(conn: AsyncConnection, finding_key: str) -> dict[st
     return _map(
         (
             await conn.execute(
-                text("SELECT * FROM agent.access_review_proposal WHERE finding_key = :k ORDER BY occurrence DESC LIMIT 1"),
+                text(
+                    "SELECT * FROM agent.access_review_proposal WHERE finding_key = :k ORDER BY occurrence DESC LIMIT 1"
+                ),
                 {"k": finding_key},
             )
         ).first()

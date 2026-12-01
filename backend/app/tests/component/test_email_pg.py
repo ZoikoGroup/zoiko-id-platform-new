@@ -697,17 +697,55 @@ def test_the_access_readiness_sponsor_is_emailed_about_proposals_and_stops_and_t
     async def go() -> None:
         async with engine(rt_url) as eng:
             async with tenant_transaction(eng, ctx(o.tenant)) as c:
-                await contacts.set_principal_contact(c, o.tenant, o.owner, "sponsor@example.com", actor=o.owner)
-                await contacts.add_role_contact(c, o.tenant, "OWNER", "owner-role@example.com", actor=o.owner)
+                await contacts.set_principal_contact(
+                    c, o.tenant, o.owner, "sponsor@example.com", actor=o.owner
+                )
+                await contacts.add_role_contact(
+                    c, o.tenant, "OWNER", "owner-role@example.com", actor=o.owner
+                )
             handle = email_handler(eng, "uk-1", make_cfg(), sender)
             sponsor = {"sponsor_principal_id": o.owner}
-            await handle(event("agent.run.completed", {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 2}))
-            await handle(event("agent.run.policy_denied", {**base, **sponsor, "denial_codes": "BUDGET_POLICY_DENY,RUNS_PER_DAY_EXCEEDED"}))
-            await handle(event("agent.run.completed", {**base, **sponsor, "state": "FAILED", "proposals_created": 0}))
-            await handle(event("agent.run.completed", {**base, **sponsor, "state": "COMPLETED", "proposals_created": 0}))  # nothing to say
-            await handle(event("agent.run.completed", {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 0}))  # nothing waiting
-            await handle(event("agent.run.completed", {**base, **sponsor, "state": "CANCELED", "proposals_created": 0}))  # the person's own choice
-            await handle(event("agent.run.completed", {**base, "state": "NEEDS_REVIEW", "proposals_created": 1}))  # no active sponsor: the Owner
+            await handle(
+                event(
+                    "agent.run.completed",
+                    {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 2},
+                )
+            )
+            await handle(
+                event(
+                    "agent.run.policy_denied",
+                    {**base, **sponsor, "denial_codes": "BUDGET_POLICY_DENY,RUNS_PER_DAY_EXCEEDED"},
+                )
+            )
+            await handle(
+                event(
+                    "agent.run.completed",
+                    {**base, **sponsor, "state": "FAILED", "proposals_created": 0},
+                )
+            )
+            await handle(
+                event(
+                    "agent.run.completed",
+                    {**base, **sponsor, "state": "COMPLETED", "proposals_created": 0},
+                )
+            )  # nothing to say
+            await handle(
+                event(
+                    "agent.run.completed",
+                    {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 0},
+                )
+            )  # nothing waiting
+            await handle(
+                event(
+                    "agent.run.completed",
+                    {**base, **sponsor, "state": "CANCELED", "proposals_created": 0},
+                )
+            )  # the person's own choice
+            await handle(
+                event(
+                    "agent.run.completed", {**base, "state": "NEEDS_REVIEW", "proposals_created": 1}
+                )
+            )  # no active sponsor: the Owner
 
         got = [(to, r.template_id) for to, r, _ in sender.sent]
         assert got == [

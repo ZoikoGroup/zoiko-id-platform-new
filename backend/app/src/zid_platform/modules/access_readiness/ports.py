@@ -8,12 +8,12 @@ queued runs (the worker's `access_readiness` step), the types of the usage and b
 from __future__ import annotations
 
 from zid_platform.modules.access_readiness.application.common import Runtime
+from zid_platform.modules.access_readiness.application.read_grants import authority_from_ring
 from zid_platform.modules.access_readiness.application.runs import (
     cancel_queued,
     drain_queued,
     execute_queued,
 )
-from zid_platform.modules.access_readiness.application.read_grants import authority_from_ring
 from zid_platform.modules.access_readiness.application.schedules import run_due_schedules
 from zid_platform.modules.access_readiness.application.usage import (
     BUDGET_POLICY_DENY,
@@ -35,10 +35,10 @@ __all__ = [
     "Runtime",
     "UsagePolicy",
     "UsageRequest",
+    "authority_from_ring",
     "cancel_queued",
     "drain_queued",
-    "authority_from_ring",
     "evaluate_run",
-    "run_due_schedules",
     "execute_queued",
+    "run_due_schedules",
 ]

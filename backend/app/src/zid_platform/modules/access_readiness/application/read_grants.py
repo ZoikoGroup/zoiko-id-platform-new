@@ -183,10 +183,17 @@ async def redeem(
                 "UPDATE agent.access_review_read_grant SET redeemed_at = :now WHERE jti = :j AND redeemed_at IS NULL AND tenant_id = :t AND run_id = :r "
                 "RETURNING jti"
             ),
-            {"now": now, "j": jti, "t": uuid.UUID(str(run["tenant_id"])), "r": uuid.UUID(str(run["run_id"]))},
+            {
+                "now": now,
+                "j": jti,
+                "t": uuid.UUID(str(run["tenant_id"])),
+                "r": uuid.UUID(str(run["run_id"])),
+            },
         )
     ).first()
-    return None if row is not None else GRANT_REPLAYED  # unknown id or already redeemed: the same refusal
+    return (
+        None if row is not None else GRANT_REPLAYED
+    )  # unknown id or already redeemed: the same refusal
 
 
 async def record_result(
@@ -239,4 +246,8 @@ async def mismatch(conn: AsyncConnection, run_id: str) -> list[str]:
         )
     ).first()
     assert row is not None
-    return [] if int(row.allowed) == int(row.redeemed) else [f"READ_GRANTS_{int(row.redeemed)}_OF_{int(row.allowed)}_READS"]
+    return (
+        []
+        if int(row.allowed) == int(row.redeemed)
+        else [f"READ_GRANTS_{int(row.redeemed)}_OF_{int(row.allowed)}_READS"]
+    )

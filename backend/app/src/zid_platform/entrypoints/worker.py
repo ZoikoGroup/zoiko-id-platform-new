@@ -651,7 +651,10 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("owner_grant_top_up", owner_grant_top_up),
         ("approval_reminders", approval_reminders),
         ("agent_lifecycle", agent_lifecycle),
-        ("access_readiness_schedule", access_readiness_schedule),  # queues the due runs; the step below executes them in the same pass
+        (
+            "access_readiness_schedule",
+            access_readiness_schedule,
+        ),  # queues the due runs; the step below executes them in the same pass
         (
             "access_readiness",
             access_readiness,

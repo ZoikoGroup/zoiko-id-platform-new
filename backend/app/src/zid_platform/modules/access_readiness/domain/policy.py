@@ -14,7 +14,6 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from zid_platform.modules.access_readiness.domain.schedule import normalise as schedule_normalise
 from zid_platform.modules.access_readiness.domain.rules import (
     POLICY_VERSION,
     PURPOSE,
@@ -22,6 +21,7 @@ from zid_platform.modules.access_readiness.domain.rules import (
     RULE_SET_VERSION,
     digest,
 )
+from zid_platform.modules.access_readiness.domain.schedule import normalise as schedule_normalise
 
 READ_MANDATE = "read_mandate_metadata"
 READ_AGENT = "read_agent_identity_status"
@@ -160,7 +160,9 @@ def scope_digest(
         "rules": RULE_SET_VERSION,
         "policy": POLICY_VERSION,
     }
-    if scope.schedule != "none":  # only a schedule changes the digest, so every setup approved before schedules keeps its approval
+    if (
+        scope.schedule != "none"
+    ):  # only a schedule changes the digest, so every setup approved before schedules keeps its approval
         body["schedule"] = scope.schedule
     return digest(body)
 
@@ -208,7 +210,9 @@ def check_selector(
         raise ReadinessError("SELECTOR_TENANT_MISMATCH")
     if "region" in raw and raw["region"] != home_region:
         raise ReadinessError("SELECTOR_REGION_MISMATCH")
-    kind = raw.get("kind", "all")  # "all" is every kind the approved scope enables; naming one narrows it
+    kind = raw.get(
+        "kind", "all"
+    )  # "all" is every kind the approved scope enables; naming one narrows it
     if kind != "all" and (kind not in RESOURCE_KINDS or kind not in scope.resource_kinds):
         raise ReadinessError("SOURCE_NOT_APPROVED")
     limit = raw.get("max_records", scope.max_records)

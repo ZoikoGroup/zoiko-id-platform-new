@@ -37,9 +37,7 @@ PARKED_DAYS = 30  # a state row whose setup no longer has an approved schedule i
 FAILED_STATES = frozenset({"DENIED", "FAILED"})
 
 
-async def _pause(
-    conn: AsyncConnection, tenant_id: str, row: dict[str, Any], now: datetime
-) -> None:
+async def _pause(conn: AsyncConnection, tenant_id: str, row: dict[str, Any], now: datetime) -> None:
     await store.upsert_schedule_state(
         conn,
         tenant_id,
@@ -151,9 +149,19 @@ async def run_due_schedules(
     if not (rt.enabled and rt.schedules_enabled):
         return {"enabled": False}
     clock = now or utcnow()
-    counts = {"adopted": 0, "started": 0, "already": 0, "parked": 0, "paused": 0, "refused": 0, "errors": 0}
+    counts = {
+        "adopted": 0,
+        "started": 0,
+        "already": 0,
+        "parked": 0,
+        "paused": 0,
+        "refused": 0,
+        "errors": 0,
+    }
     try:
-        for row in await store.schedulable_setups(conn, limit):  # an approved schedule that has no state yet starts counting from now
+        for row in await store.schedulable_setups(
+            conn, limit
+        ):  # an approved schedule that has no state yet starts counting from now
             sched = parse(str(row["schedule"]))
             if sched is None:
                 continue

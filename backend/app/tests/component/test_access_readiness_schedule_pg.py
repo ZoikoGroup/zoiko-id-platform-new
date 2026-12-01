@@ -5,7 +5,6 @@ A schedule is part of the approved scope; a due slot starts exactly one run; dow
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -66,15 +65,24 @@ def test_a_schedule_is_refused_while_the_cell_has_schedules_off_and_changes_the_
     adm = w.bearer(w.admin)
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:  # schedules switched off
         refused = http.post(f"{BASE}/agents", headers=adm, json=body(agent=w.daara, schedule=DAILY))
-        assert refused.status_code == 422 and refused.json()["error"]["code"] == "SCHEDULES_DISABLED"
+        assert (
+            refused.status_code == 422 and refused.json()["error"]["code"] == "SCHEDULES_DISABLED"
+        )
     with TestClient(on(w), base_url="https://id.zoiko.test") as http:
         bad = http.post(f"{BASE}/agents", headers=adm, json=body(agent=w.daara, schedule="hourly"))
         assert bad.status_code == 422 and bad.json()["error"]["code"] == "SCHEDULE_INVALID"
         none = http.post(f"{BASE}/agents", headers=adm, json=body(agent=w.daara)).json()
         assert none["scope"]["schedule"] == "none"
-        changed = http.patch(f"{BASE}/agents/{w.daara}", headers=adm, json={"schedule": DAILY}).json()
-        assert changed["scope"]["schedule"] == DAILY and changed["scope"]["schedule_sentence"] == "Every day at 07:00 UTC"
-        assert changed["scope_digest"] != none["scope_digest"]  # turning it on is a new thing for an independent person to approve
+        changed = http.patch(
+            f"{BASE}/agents/{w.daara}", headers=adm, json={"schedule": DAILY}
+        ).json()
+        assert (
+            changed["scope"]["schedule"] == DAILY
+            and changed["scope"]["schedule_sentence"] == "Every day at 07:00 UTC"
+        )
+        assert (
+            changed["scope_digest"] != none["scope_digest"]
+        )  # turning it on is a new thing for an independent person to approve
         assert changed["status"] == "DRAFT" and changed["validated"] is False
 
 
@@ -85,14 +93,21 @@ def test_a_due_slot_starts_one_run_even_when_two_workers_race_and_downtime_is_on
     with TestClient(on(w), base_url="https://id.zoiko.test") as http:
         release(http, w)
         first = http.get(f"{BASE}/agents/{w.daara}/schedule", headers=w.bearer(w.admin)).json()
-        assert first["approved"] and first["sentence"] == "Every day at 07:00 UTC" and first["next_due"]
+        assert (
+            first["approved"]
+            and first["sentence"] == "Every day at 07:00 UTC"
+            and first["next_due"]
+        )
     # nothing is due before the first slot
     assert scheduled_runs(w) == []
     assert passes(w, datetime.now(UTC))["started"] == 0
 
     # three days later (the system was "down"): exactly one run, for the first missed slot
     later = datetime.now(UTC) + timedelta(days=3, hours=2)
-    one, two = passes(w, later), passes(w, later)  # a second worker in the same instant finds nothing owed
+    one, two = (
+        passes(w, later),
+        passes(w, later),
+    )  # a second worker in the same instant finds nothing owed
     assert one["started"] == 1 and two["started"] == 0
     runs = scheduled_runs(w)
     assert len(runs) == 1 and runs[0][2] == "scheduled" and runs[0][3] is not None
@@ -127,10 +142,17 @@ def test_an_unapproved_or_paused_setup_starts_nothing_and_three_failures_pause_t
         back = http.post(f"{BASE}/agents/{w.daara}/schedule:resume", headers=w.bearer(w.admin))
         assert back.status_code == 200 and back.json()["paused_reason"] is None, back.text
         assert passes(w, now + timedelta(days=9))["started"] == 0
-        assert http.post(f"{BASE}/agents/{w.daara}/schedule:resume", headers=w.bearer(w.admin)).status_code == 409
+        assert (
+            http.post(
+                f"{BASE}/agents/{w.daara}/schedule:resume", headers=w.bearer(w.admin)
+            ).status_code
+            == 409
+        )
 
         # pausing the setup withdraws the approval: the schedule starts nothing
-        assert http.post(f"{BASE}/agents/{w.daara}:pause", headers=w.bearer(w.admin), json={}).status_code in (200, 202)
+        assert http.post(
+            f"{BASE}/agents/{w.daara}:pause", headers=w.bearer(w.admin), json={}
+        ).status_code in (200, 202)
         far = now + timedelta(days=12)
         before = len(scheduled_runs(w))
         assert passes(w, far)["started"] == 0 and len(scheduled_runs(w)) == before

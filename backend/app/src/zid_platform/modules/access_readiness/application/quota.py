@@ -138,13 +138,18 @@ async def plan_view(conn: AsyncConnection, enforcement: str) -> dict[str, Any]:
     plan_code, plan, counts = await agent_run_plan_limits(conn, enforcement=enforcement)  # type: ignore[arg-type]
     return {
         "plan_code": plan_code,
-        "limits": {f: plan.get(f) for f in ("runs_per_day", "runs_per_month", "proposals_per_run", "open_proposals")},
+        "limits": {
+            f: plan.get(f)
+            for f in ("runs_per_day", "runs_per_month", "proposals_per_run", "open_proposals")
+        },
         "counts_now": counts,
         "status": agent_run_limits_status(),
     }
 
 
-async def effective_limits(conn: AsyncConnection, enforcement: str) -> tuple[Limits, Limits, str, bool]:
+async def effective_limits(
+    conn: AsyncConnection, enforcement: str
+) -> tuple[Limits, Limits, str, bool]:
     """(the limits this run is held to, the company's own limits, the plan code, whether the plan's limits count now). In `shadow` the plan's numbers do not tighten
     anything: the caller logs what they would have refused. A plan that cannot be read adds no limit."""
     from zid_platform.modules.commercial.ports import agent_run_plan_limits
@@ -152,7 +157,7 @@ async def effective_limits(conn: AsyncConnection, enforcement: str) -> tuple[Lim
     own = await limits_for_run(conn)
     try:
         plan_code, plan, counts = await agent_run_plan_limits(conn, enforcement=enforcement)  # type: ignore[arg-type]
-    except Exception:  # noqa: BLE001 - an unreadable plan never refuses a run
+    except Exception:
         log.exception("plan lookup for the access readiness limits failed")
         return own, own, "", False
     return (own.tightened(plan) if counts else own), own, plan_code, counts
