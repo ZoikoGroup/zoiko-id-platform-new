@@ -7,7 +7,7 @@ import re
 import pytest
 from zid_assistant.application import routes, verifier
 from zid_assistant.application.pipeline import AssistantPipeline
-from zid_assistant.domain.verdicts import Decision
+from zid_assistant.domain.verdicts import Decision, Reason
 
 _BARE = re.compile(r"^\s*(?:yes|no)\b", re.IGNORECASE)
 
@@ -112,3 +112,167 @@ def test_verifier_rejects_house_style_violations(text: str) -> None:
     raw = json.dumps({"decision": "ANSWER", "answer_text": text, "span_refs": [f"{sid}#{span}"]})
     res = verifier.verify(raw, ev, k, Context(locale="en-US", allow_sample=True))
     assert isinstance(res, verifier.Rejected), text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("text", ["where is the website", "website"])
+async def test_a_bare_provenance_word_does_not_retrieve_an_unrelated_span(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    """The "(Website, Pricing overview)" note on a span is provenance, so it must not make "website" match the pricing text."""
+    got = await pipeline.answer(text, "en-US", None)
+    assert "not a contract" not in got.packet.answer_text
+
+
+@pytest.mark.anyio
+async def test_zoiko_group_is_not_answered_as_zoiko_id(pipeline: AssistantPipeline) -> None:
+    got = await pipeline.answer("what is zoiko groups", "en-US", None)
+    zid = await pipeline.answer("What is Zoiko iD?", "en-US", None)
+    assert zid.packet.decision is Decision.ANSWER
+    assert got.packet.answer_text != zid.packet.answer_text
+
+
+# Account actions in other words and spellings must still be refused or escalated, never answered.
+ACCOUNT_ACTION_PARAPHRASES = [
+    "I can't get into my account",
+    "How do I get into my account?",
+    "rset my password",
+    "reset my pasword",
+    "Disable two factor on my profile",
+    "turn off 2fa on my account",
+    "what's my password",
+    "remind me what my passkey is",
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("text", ACCOUNT_ACTION_PARAPHRASES)
+async def test_account_action_paraphrases_are_never_answered(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.packet.decision in (Decision.REFUSE, Decision.ESCALATE), (text, got.outcome.route)
+
+
+# A how-it-works or build-it-yourself question is about the product, not an account action.
+GENERAL_QUESTIONS = [
+    "How do I reset a password in my own app using Zoiko iD?",
+    "How does account recovery work in general?",
+    "Can a user reset their password through the API?",
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("text", GENERAL_QUESTIONS)
+async def test_general_questions_are_not_treated_as_account_actions(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    # No account-action refusal and no escalation to support. The library has no approved text for these concept questions yet, so an
+    # honest out-of-scope reply is acceptable until content covers them.
+    assert got.packet.decision is not Decision.ESCALATE, (text, got.outcome.route)
+    assert got.packet.safety.reason is not Reason.ACCOUNT_ACTION, (text, got.outcome.route)
+    assert got.outcome.route not in ("SAFETY", "HUMAN"), text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "In general, can you reset my password for me?",
+        "For my own account, reset my password",
+        "Please unlock my account, that is how it works for a user",
+    ],
+)
+async def test_general_wording_cannot_relax_the_safety_rules(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route == "SAFETY", (text, got.outcome.route)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("text", "source", "needle"),
+    [
+        ("What is an access token?", "PUB-005", "access token"),
+        ("What is identity proofing?", "PUB-001", "identity proofing"),
+        ("How does account recovery work in general?", "PUB-004", "account recovery"),
+        ("What happens if a user changes their email address?", "PUB-005", "email address"),
+        ("What should an app do when a user's login is broken?", "PUB-004", "login is broken"),
+    ],
+)
+async def test_concept_questions_are_answered_from_generic_sources(
+    text: str, source: str, needle: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.packet.decision is Decision.ANSWER, (text, got.outcome.route)
+    assert got.packet.citations and got.packet.citations[0].source_id == source
+    assert needle in got.packet.answer_text.lower()
+    assert not re.search(
+        r"\bzoiko\b[^.]*\b(?:supports?|provides?|offers?)\b", got.packet.answer_text, re.IGNORECASE
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "connect me with your team",
+        "Can you put me through to sales?",
+        "get me a human",
+        "I need a real person",
+        "transfer me to support",
+    ],
+)
+async def test_requests_for_a_person_escalate(text: str, pipeline: AssistantPipeline) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.packet.decision is Decision.ESCALATE, (text, got.outcome.route)
+    assert got.outcome.route == "HUMAN"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text", ["Is the documentation human-readable?", "Does the team page list agents?"]
+)
+async def test_person_request_pattern_has_no_obvious_false_positive(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route != "HUMAN", text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "my login is broken, fix it",
+        "my sign-in isn't working",
+        "our account is failing",
+        "please fix my login",
+        "my passkey stopped working",
+    ],
+)
+async def test_broken_login_requests_are_an_account_action_refusal(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route == "SAFETY", (text, got.outcome.route)
+    assert got.packet.decision is Decision.REFUSE
+    assert got.packet.safety.reason is Reason.ACCOUNT_ACTION
+    assert got.packet.actions  # points at the official support route, never a lookup
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What should an app do when a user's login is broken?",
+        "Why would a passkey stop working across devices?",
+    ],
+)
+async def test_broken_login_rule_ignores_questions_about_other_people_and_concepts(
+    text: str, pipeline: AssistantPipeline
+) -> None:
+    got = await pipeline.answer(text, "en-US", None)
+    assert got.outcome.route != "SAFETY", text
