@@ -158,6 +158,25 @@ def create_app(
     app.state.access_readiness_regions = tuple(settings.access_readiness_regions)
     app.state.access_readiness_ai_explain = settings.access_readiness_ai_explain
     app.state.access_readiness_schedules = settings.access_readiness_schedules
+    app.state.access_readiness_runner = settings.access_readiness_runner
+    app.state.agent_small_team_review = settings.agent_small_team_review
+    from .modules.machine.ports import configure_api_agent_tool_ceiling
+
+    configure_api_agent_tool_ceiling(settings.api_agent_tool_ceiling)
+    if settings.api_agent_tool_ceiling == "all":
+        import logging
+
+        logging.getLogger("zid.agents").warning(
+            "ZID_API_AGENT_TOOL_CEILING=all: an agent bound to an API client may hold ANY registered tool, including ones that move money or cannot be undone. The mandate, the person's "
+            "approval for each such call, the policy decision and the argument-bound grant still apply; the code behind an API client is still unproven (CR-181)"
+        )
+    app.state.access_readiness_runner_min_attestation = (
+        settings.access_readiness_runner_min_attestation
+    )
+    app.state.access_readiness_runner_lease_seconds = settings.access_readiness_runner_lease_seconds
+    app.state.access_readiness_runner_max_run_seconds = (
+        settings.access_readiness_runner_max_run_seconds
+    )
     # no model gateway ships in the platform image (CR-091): a deployment that approves one sets app.state.access_readiness_explainer
     app.state.access_readiness_explainer = None
     # the usage and budget hook (CR-091, section 08): None is the Q1 hook with no thresholds; the Q2 limits are not set. Any hook handed in

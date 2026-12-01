@@ -35,6 +35,9 @@ from zid_platform.modules.machine.application.leases import (
 )
 from zid_platform.modules.machine.application.workload import WorkloadPrincipal, resolve_workload
 from zid_platform.modules.machine.domain.agents import MachineError
+from zid_platform.modules.machine.domain.api_agents import (
+    configure_ceiling as configure_api_agent_tool_ceiling,
+)
 
 __all__ = [
     "LEASE_LIFETIME",
@@ -47,6 +50,7 @@ __all__ = [
     "agent_status",
     "agents_to_review",
     "configure_agent_governance",
+    "configure_api_agent_tool_ceiling",
     "daara_schedule_due",
     "daara_work_queue",
     "emergency_frozen",

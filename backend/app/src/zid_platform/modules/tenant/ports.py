@@ -52,6 +52,7 @@ from zid_platform.modules.tenant.application.lifecycle import (
     live_roles,
     register_acceptance_hook,
     register_invitation_hook,
+    role_holders,
     self_signup,
     transition,
 )
@@ -198,6 +199,7 @@ __all__ = [
     "register_acceptance_hook",
     "register_executor",
     "register_invitation_hook",
+    "role_holders",
     "roles_of_principal",
     "route_guard",
     "self_signup",

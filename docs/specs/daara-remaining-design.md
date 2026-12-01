@@ -1,6 +1,6 @@
 # Access readiness agent (DAARA): design of the remaining work
 
-Status: PROPOSED (30 Nov 2026). Nothing in this document is built. It covers the five items that `daara-agent-design.md` section 18 lists as not built, except the AI provider, which is deliberately left out.
+Status: built 1 Dec 2026 as CR-176 (items 1 to 3), CR-177 and CR-179 (items 4 and 5) and CR-178 (per-plan limits). Written as PROPOSED on 30 Nov 2026. It covers the five items that `daara-agent-design.md` section 18 lists as not built, except the AI provider, which is deliberately left out.
 
 The agent today: `access_readiness` module, nine deterministic rules (`daara-rules/2`), runs started by a person (`mode = manual`), executed in the cell or worker process under a short-lived workload lease, proposals reviewed by a person. It never changes a right.
 

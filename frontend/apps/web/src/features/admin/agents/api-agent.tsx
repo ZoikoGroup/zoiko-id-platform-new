@@ -135,8 +135,9 @@ export function RegisterApiClientDialog({ isOpen, onClose }: { isOpen: boolean; 
         ) : (
           <>
             <Banner tone="info" title="What this proves, and what it does not">
-              An API client proves it holds a key, not what code runs behind it. An agent bound to one may hold only tools that read or can be undone, never one that moves
-              money or cannot be reversed. Changing a key is a new registration that needs its own approval.
+              An API client proves it holds a key, not what code runs behind it. Which tools an agent bound to one may hold is set for this deployment: by default only tools that read
+              or can be undone. Where the deployment allows every tool, a tool that moves money still needs a mandate and a person&apos;s approval for each call. The exact limit for this
+              agent is shown once it is bound. Changing a key is a new registration that needs its own approval.
             </Banner>
             <TextField label="Client name" isRequired value={name} onChange={setName} placeholder="Invoice reader" />
             <TextField label="Audiences" isRequired value={audiences} onChange={setAudiences} description="The exact addresses it may call, separated by spaces or commas." mono />

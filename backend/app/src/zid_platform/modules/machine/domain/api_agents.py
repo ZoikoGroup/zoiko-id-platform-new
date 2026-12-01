@@ -23,6 +23,27 @@ MAX_AUDIENCES = 5
 MIN_RSA_BITS = 2048
 API_MAX_RISK_CLASS = 1  # an API-bound agent may not hold a tool above this risk class
 API_ALLOWED_SIDE_EFFECTS = frozenset({"NONE", "REVERSIBLE"})
+ALL_SIDE_EFFECTS = frozenset({"NONE", "REVERSIBLE", "IRREVERSIBLE", "EXTERNAL_TRANSACTION"})
+HIGHEST_RISK_CLASS = 3  # the highest class a tool carries (R0 to R3)
+
+# What an API-bound agent may hold is the deployment's choice (ZID_API_AGENT_TOOL_CEILING, CR-181): "low" (the default) keeps the cap above; "all" lifts it so an API-bound agent
+# may hold any registered tool. Lifting it removes only THIS cap. Every other control on a tool still applies on every call: the agent's chain, the mandate a side-effecting tool
+# always needs, the human approval bound to the exact call, the policy decision, and the single-use grant bound to the arguments.
+CEILINGS = ("low", "all")
+_ceiling = "low"
+
+
+def configure_ceiling(value: str) -> None:
+    global _ceiling
+    if value not in CEILINGS:
+        raise ValueError(f"the API tool ceiling must be one of {CEILINGS}")
+    _ceiling = value
+
+
+def tool_ceiling() -> str:
+    return _ceiling
+
+
 API_ATTESTATION_CAP = (
     1  # the highest runtime attestation an API client can show: it proves a key, never the code
 )
@@ -132,8 +153,13 @@ def descriptor_digest(client_id: str, jwks: Mapping[str, Any], audiences: Sequen
     return digest(descriptor(client_id, jwks, audiences))
 
 
-def api_tool_blockers(side_effect: str, risk_class: int) -> list[str]:
-    """What an API-bound agent may never hold: a tool that cannot be undone, one that moves money, or one above the API risk ceiling."""
+def api_tool_blockers(
+    side_effect: str, risk_class: int, *, ceiling: str | None = None
+) -> list[str]:
+    """What an API-bound agent may not hold: a tool that cannot be undone, one that moves money, or one above the API risk ceiling. With the ceiling lifted ("all") nothing is
+    refused here; the mandate, the human approval and the policy decision still decide every call."""
+    if (ceiling or _ceiling) == "all":
+        return []
     out = []
     if side_effect not in API_ALLOWED_SIDE_EFFECTS:
         out.append("API_AGENT_TOOL_NOT_ALLOWED")

@@ -12,6 +12,7 @@ import functools
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -38,6 +39,7 @@ from zid_platform.modules.access_readiness.application.observe import (
 )
 from zid_platform.modules.access_readiness.application.quota import (
     PLAN_LIMIT,
+    Limits,
     effective_limits,
     plan_denial,
     run_denial,
@@ -62,6 +64,7 @@ from zid_platform.modules.access_readiness.domain.policy import (
     ReadinessError,
     ReadRequest,
     RunState,
+    Selector,
     check_selector,
     policy_hash,
     preflight_blockers,
@@ -549,17 +552,132 @@ async def _end(
     run_log(run, "ended state=%s reason=%s", state.value, reason)
 
 
-async def execute_run(
+@dataclass
+class _Ctx:
+    """What a run carries between its phases: begin (preflight, limits, credential), read, finish (rules and the one write). In the cell the three run back to back; for a
+    separate runner they are separate requests and the context is rebuilt from the records (`_resume`)."""
+
+    conn: AsyncConnection
+    rt: Runtime
+    tenant_id: str
+    run: dict[str, Any]
+    setup: dict[str, Any]
+    lease: WorkloadLease
+    limits: Limits
+    selector: Selector
+    kinds: tuple[str, ...]
+    gate: PolicyGate | None
+    now: datetime | None
+    credential_stop: Callable[[str], Awaitable[str | None]]
+    authorize: Callable[[str, str], Awaitable[None]]
+    end: Callable[..., Awaitable[None]]
+
+
+def _prepare(
+    conn: AsyncConnection,
+    rt: Runtime,
+    tenant_id: str,
+    run: dict[str, Any],
+    setup: dict[str, Any],
+    lease: WorkloadLease,
+    limits: Limits,
+    gate: PolicyGate | None,
+    now: datetime | None,
+) -> _Ctx:
+    """Derive the selector, the kinds and the read context, and bind the closures every phase uses."""
+
+    # every way out of a running run revokes its credential
+    end = functools.partial(_end, lease=lease)
+
+    selector = check_selector(
+        run["resource_selector"],
+        tenant_id=tenant_id,
+        home_region=setup["home_region"],
+        scope=scope_of(setup),
+    )
+    kinds = tuple(scope_of(setup).resource_kinds) if selector.kind == "all" else (selector.kind,)
+    ctx = ReadContext(
+        run["tenant_id"],
+        run["agent_principal_id"],
+        run["purpose"],
+        frozenset({*kinds, "agent"}),
+        run["policy_hash"],
+    )
+
+    async def credential_stop(use: str) -> str | None:
+        """None while the run's credential may be used for this step; else why it stopped (revoked or expired: no broader one)."""
+        problems = await lease_problems(
+            conn, lease, audience=CREDENTIAL_AUDIENCE, purpose=run["purpose"], use=use
+        )
+        if not problems:
+            return None
+        return "CREDENTIAL_EXPIRED" if problems == ["CREDENTIAL_EXPIRED"] else "CREDENTIAL_REVOKED"
+
+    pages: dict[tuple[str, str], int] = {}
+
+    async def authorize(tool: str, resource: str) -> None:
+        reason = read_denial(
+            ctx,
+            ReadRequest(
+                tenant_id, run["agent_principal_id"], run["purpose"], resource, tool, policy_hash()
+            ),
+        )
+        if not reason:
+            cause = await _usage(rt, run, tool)  # before each read
+            if cause:
+                await _usage_denied(conn, run, tool, cause)
+                reason = BUDGET_POLICY_DENY
+        reason = reason or await credential_stop(tool)
+        if not reason and rt.read_grants is not None:
+            # Design item 5: this exact read (tool, resource, page) gets a signed single-use grant, and is served only if it redeems
+            page = pages.get((tool, resource), 0)
+            pages[(tool, resource)] = page + 1
+            at = utcnow()
+            token = await read_grants.issue(
+                conn, rt.read_grants, run, tool=tool, resource=resource, page=page, now=at
+            )
+            reason = await read_grants.redeem(
+                conn, rt.read_grants, run, token, tool=tool, resource=resource, page=page, now=at
+            )
+        await _decide(
+            conn,
+            run,
+            action=tool,
+            resource=resource,
+            outcome="DENY" if reason else "ALLOW",
+            reason=reason or "READ_PERMITTED",
+        )
+        if reason:
+            raise ReadinessError(reason)
+
+    return _Ctx(
+        conn=conn,
+        rt=rt,
+        tenant_id=tenant_id,
+        run=run,
+        setup=setup,
+        lease=lease,
+        limits=limits,
+        selector=selector,
+        kinds=kinds,
+        gate=gate,
+        now=now,
+        credential_stop=credential_stop,
+        authorize=authorize,
+        end=end,
+    )
+
+
+async def _begin(
     conn: AsyncConnection,
     rt: Runtime,
     tenant_id: str,
     run_id: str,
-    *,
-    adapter: MetadataAdapter | None = None,
-    gate: PolicyGate | None = None,
-    now: datetime | None = None,
-) -> dict[str, Any]:
-    """Run one queued run to its end. `now` is the trusted clock the rules use (the server clock by default)."""
+    gate: PolicyGate | None,
+    now: datetime | None,
+) -> _Ctx | dict[str, Any]:
+    """Phase 1: take the queued run through preflight, the limits, the usage hook and the credential to RUNNING. A run that is refused ends here and comes back as its final row."""
+
     run = await store.load_run(conn, run_id, lock=True)
     if run is None:
         raise ReadinessError("RUN_NOT_FOUND")
@@ -655,75 +773,23 @@ async def execute_run(
     await store.set_run_state(
         conn, run_id, RunState.RUNNING.value, attestation_id=agent.attestation_id
     )
-    # every way out of a running run revokes its credential
-    end = functools.partial(_end, lease=lease)
+    return _prepare(conn, rt, tenant_id, run, setup, lease, limits, gate, now)
 
-    selector = check_selector(
-        run["resource_selector"],
-        tenant_id=tenant_id,
-        home_region=setup["home_region"],
-        scope=scope_of(setup),
-    )
-    kinds = tuple(scope_of(setup).resource_kinds) if selector.kind == "all" else (selector.kind,)
-    ctx = ReadContext(
-        run["tenant_id"],
-        run["agent_principal_id"],
-        run["purpose"],
-        frozenset({*kinds, "agent"}),
-        run["policy_hash"],
-    )
 
-    async def credential_stop(use: str) -> str | None:
-        """None while the run's credential may be used for this step; else why it stopped (revoked or expired: no broader one)."""
-        problems = await lease_problems(
-            conn, lease, audience=CREDENTIAL_AUDIENCE, purpose=run["purpose"], use=use
-        )
-        if not problems:
-            return None
-        return "CREDENTIAL_EXPIRED" if problems == ["CREDENTIAL_EXPIRED"] else "CREDENTIAL_REVOKED"
-
-    pages: dict[tuple[str, str], int] = {}
-
-    async def authorize(tool: str, resource: str) -> None:
-        reason = read_denial(
-            ctx,
-            ReadRequest(
-                tenant_id, run["agent_principal_id"], run["purpose"], resource, tool, policy_hash()
-            ),
-        )
-        if not reason:
-            cause = await _usage(rt, run, tool)  # before each read
-            if cause:
-                await _usage_denied(conn, run, tool, cause)
-                reason = BUDGET_POLICY_DENY
-        reason = reason or await credential_stop(tool)
-        if not reason and rt.read_grants is not None:
-            # Design item 5: this exact read (tool, resource, page) gets a signed single-use grant, and is served only if it redeems
-            page = pages.get((tool, resource), 0)
-            pages[(tool, resource)] = page + 1
-            at = utcnow()
-            token = await read_grants.issue(
-                conn, rt.read_grants, run, tool=tool, resource=resource, page=page, now=at
-            )
-            reason = await read_grants.redeem(
-                conn, rt.read_grants, run, token, tool=tool, resource=resource, page=page, now=at
-            )
-        await _decide(
-            conn,
-            run,
-            action=tool,
-            resource=resource,
-            outcome="DENY" if reason else "ALLOW",
-            reason=reason or "READ_PERMITTED",
-        )
-        if reason:
-            raise ReadinessError(reason)
+async def _read(
+    c: _Ctx, adapter: MetadataAdapter | None, only: tuple[str, ...] | None = None
+) -> tuple[list[Any], list[Any]] | dict[str, Any]:
+    """Phase 2: read the metadata, a page at a time, each read authorized (and granted) again. `only` limits it to some kinds (a runner reads one kind per request).
+    A read that fails ends the run and comes back as its final row."""
+    conn, rt, run, kinds, selector, limits = c.conn, c.rt, c.run, c.kinds, c.selector, c.limits
+    run_id, authorize, end = run["run_id"], c.authorize, c.end
+    read_kinds = kinds if only is None else tuple(k for k in kinds if k in only)
 
     facts: list[Any] = []
     agent_facts: list[Any] = []
     try:
         source = adapter or LiveMetadataAdapter()
-        if "mandates" in kinds:
+        if "mandates" in read_kinds:
             facts = await source.read_mandates(
                 conn,
                 authorize=authorize,
@@ -731,7 +797,7 @@ async def execute_run(
                 limit=limits.records_cap(selector.max_records),
                 now=utcnow(),
             )
-        if "agents" in kinds:
+        if "agents" in read_kinds:
             agent_facts = await source.read_agents(
                 conn,
                 authorize=authorize,
@@ -767,7 +833,13 @@ async def execute_run(
             codes=["DEPENDENCY_UNAVAILABLE"],
         )
         return await _reload(conn, run_id)
-    total = len(facts) + len(agent_facts)
+    return facts, agent_facts
+
+
+def evaluate_facts(
+    run: dict[str, Any], facts: list[Any], agent_facts: list[Any], clock: datetime
+) -> RunResult:
+    """The rules applied to what a run read, at a given clock. The one place it happens: the cell calls it to judge a run, and to recompute what a separate runner says it found."""
     # what the run could not read all of is said, never left to look complete
     incomplete = tuple(
         reason
@@ -777,6 +849,24 @@ async def execute_run(
         )
         if more
     )
+    return evaluate_run(
+        facts,
+        clock,
+        timedelta(days=int(run["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS),
+        rule_set_version=run["rule_set_version"],
+        reviewer_ref=str(run["agent_principal_id"]),
+        agents=agent_facts,
+        incomplete=incomplete,
+    )
+
+
+async def _finish(c: _Ctx, facts: list[Any], agent_facts: list[Any]) -> dict[str, Any]:
+    """Phase 3: the evidence of what was read, the rules, the one write (review proposals), the explanation, and the end of the run."""
+    conn, rt, tenant_id, run, setup = c.conn, c.rt, c.tenant_id, c.run, c.setup
+    limits, kinds, gate, now = c.limits, c.kinds, c.gate, c.now
+    run_id, credential_stop, end = run["run_id"], c.credential_stop, c.end
+
+    total = len(facts) + len(agent_facts)
     if "mandates" in kinds:
         await _evidence(
             conn,
@@ -855,15 +945,7 @@ async def execute_run(
         return await _reload(conn, run_id)
 
     clock = now if now is not None else utcnow()
-    result = evaluate_run(
-        facts,
-        clock,
-        timedelta(days=int(run["warning_window_days"]) or DEFAULT_WARNING_WINDOW_DAYS),
-        rule_set_version=run["rule_set_version"],
-        reviewer_ref=str(run["agent_principal_id"]),
-        agents=agent_facts,
-        incomplete=incomplete,
-    )
+    result = evaluate_facts(run, facts, agent_facts, clock)
     rules_event = await _evidence(
         conn,
         run,
@@ -1068,6 +1150,26 @@ async def execute_run(
     return await _reload(conn, run_id)
 
 
+async def execute_run(
+    conn: AsyncConnection,
+    rt: Runtime,
+    tenant_id: str,
+    run_id: str,
+    *,
+    adapter: MetadataAdapter | None = None,
+    gate: PolicyGate | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Run one queued run to its end. `now` is the trusted clock the rules use (the server clock by default)."""
+    begun = await _begin(conn, rt, tenant_id, run_id, gate, now)
+    if isinstance(begun, dict):
+        return begun
+    got = await _read(begun, adapter)
+    if isinstance(got, dict):
+        return got
+    return await _finish(begun, got[0], got[1])
+
+
 def _summary(read: int, result: RunResult | None, created: int, existing: int) -> dict[str, Any]:
     return {
         "records_read": read,
@@ -1180,6 +1282,11 @@ async def drain_queued(
     a pause, a drift or a revocation is denied now; a run that breaks is rolled back and denied without stopping the others."""
     if not rt.enabled:
         return {"enabled": False}
+    if rt.runner_mode == "service":
+        return {
+            "enabled": True,
+            "runner": "service",
+        }  # a separate runner claims the queue; nothing runs in the worker
     states: dict[str, int] = {}
     picked = errors = 0
     try:

@@ -118,3 +118,30 @@ def test_an_api_bound_agent_may_hold_only_tools_that_read_or_can_be_undone():
     assert a.api_tool_blockers("NONE", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]
     assert a.api_tool_blockers("IRREVERSIBLE", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]  # reported once
     assert a.API_ATTESTATION_CAP == 1
+
+
+def test_with_the_ceiling_lifted_nothing_is_refused_here_and_it_goes_back_to_the_default() -> None:
+    """CR-181: ZID_API_AGENT_TOOL_CEILING=all removes only this cap; the default stays exactly as it was."""
+    try:
+        assert a.tool_ceiling() == "low"
+        assert a.api_tool_blockers("EXTERNAL_TRANSACTION", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]
+        a.configure_ceiling("all")
+        assert a.tool_ceiling() == "all"
+        for side_effect in ("NONE", "REVERSIBLE", "IRREVERSIBLE", "EXTERNAL_TRANSACTION"):
+            for risk in (0, 1, 2, 3):
+                assert a.api_tool_blockers(side_effect, risk) == []
+        assert a.api_tool_blockers("EXTERNAL_TRANSACTION", 3, ceiling="low") == [
+            "API_AGENT_TOOL_NOT_ALLOWED"
+        ]  # the default can still be asked for
+        assert a.API_ATTESTATION_CAP == 1  # a key still proves a key, never the code
+    finally:
+        a.configure_ceiling("low")
+    assert a.api_tool_blockers("IRREVERSIBLE", 1) == ["API_AGENT_TOOL_NOT_ALLOWED"]
+
+
+def test_the_ceiling_accepts_only_the_two_known_values() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        a.configure_ceiling("most")
+    assert a.tool_ceiling() == "low"

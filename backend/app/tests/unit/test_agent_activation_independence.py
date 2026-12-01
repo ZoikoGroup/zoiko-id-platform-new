@@ -8,6 +8,7 @@ from zid_platform.modules.machine.domain.agents import (
     AgentStatus,
     activator_blockers,
     attestor_blockers,
+    independent_reviewer_exists,
 )
 
 
@@ -95,3 +96,42 @@ def test_the_role_rule_sits_on_top_of_independence_not_instead_of_it() -> None:
 
     assert attestor_blockers("SECURITY_REVIEW", "sp", agent()) == ["AGENT_REVIEW_NOT_INDEPENDENT"]
     assert reviewer_role_blockers(["OWNER"]) == []
+
+
+# ---- the small-team waiver (ZID_AGENT_SMALL_TEAM_REVIEW): only pure rules here; the live check is in test_agent_small_team_review_pg.py
+
+
+def test_the_waiver_lifts_the_chain_rule_for_the_review_and_activation_and_nothing_else() -> None:
+    a = agent(registered_by="builder")
+    for who in ("sp", "op", "pub", "builder"):
+        assert attestor_blockers("SECURITY_REVIEW", who, a, independence_waived=True) == []
+        assert activator_blockers(who, a, independence_waived=True) == []
+    # the other gates were never subject to it, and a revoked agent is still refused whatever the waiver says
+    assert attestor_blockers("KILL_PATH_TESTED", "sp", a) == []
+    gone = agent(status=AgentStatus.REVOKED)
+    assert attestor_blockers("SECURITY_REVIEW", "anyone", gone, independence_waived=True) == [
+        "AGENT_INVALID_TRANSITION"
+    ]
+    assert attestor_blockers("NOT_A_GATE", "sp", a, independence_waived=True) == [
+        "AGENT_GATE_UNKNOWN"
+    ]
+
+
+def test_without_the_waiver_nothing_changed() -> None:
+    a = agent()
+    assert attestor_blockers("SECURITY_REVIEW", "sp", a) == ["AGENT_REVIEW_NOT_INDEPENDENT"]
+    assert activator_blockers("sp", a) == ["AGENT_REVIEW_NOT_INDEPENDENT"]
+    assert attestor_blockers("SECURITY_REVIEW", "sp", a, independence_waived=False) == [
+        "AGENT_REVIEW_NOT_INDEPENDENT"
+    ]
+
+
+def test_an_independent_reviewer_exists_only_when_an_owner_or_admin_is_outside_the_chain() -> None:
+    a = agent(registered_by="builder")
+    assert (
+        independent_reviewer_exists({"sp", "op", "pub", "builder"}, a) is False
+    )  # everyone is in the chain
+    assert independent_reviewer_exists({"sp", "outsider"}, a) is True
+    assert independent_reviewer_exists(set(), a) is False
+    # an agent with an unknown registrant must not make "None" look like an outside reviewer
+    assert independent_reviewer_exists({"sp"}, agent(registered_by=None)) is False

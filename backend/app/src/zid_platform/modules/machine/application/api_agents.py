@@ -126,7 +126,37 @@ async def bind_api_client(
         conn, tenant_id, name="agent_registry.api_client_bound", event=False, aggregate_type="agent", aggregate_id=agent_id, actor=actor,
         data={"binding_id": binding_id, "build_id": build["build_id"]},
     )  # fmt: skip
+    # With the ceiling lifted, say in the audit trail which tools the default cap would have refused for this agent: a reviewer can always see what was accepted on trust in a key
+    elevated = sorted(
+        t
+        for t in agent.allowed_tools
+        if t in registry
+        and d.api_tool_blockers(
+            registry[t].side_effect.value, registry[t].default_risk_class, ceiling="low"
+        )
+    )
+    if elevated and d.tool_ceiling() == "all":
+        await agent_service._record(
+            conn, tenant_id, name="agent_registry.api_high_risk_tools_accepted", event=False, aggregate_type="agent", aggregate_id=agent_id, actor=actor,
+            data={"binding_id": binding_id, "tools": ",".join(elevated)},
+        )  # fmt: skip
     return await view(conn, agent_id)
+
+
+def _limits() -> dict[str, Any]:
+    if d.tool_ceiling() == "all":
+        return {
+            "max_risk_class": d.HIGHEST_RISK_CLASS,
+            "side_effects": sorted(d.ALL_SIDE_EFFECTS),
+            "attestation_cap": d.API_ATTESTATION_CAP,
+            "note": "An API client proves it holds a key, not what code runs behind it. This deployment lets an API-bound agent hold any tool. A tool that has a side effect still needs a mandate, and one that cannot be undone still needs a person's approval for each call.",
+        }
+    return {
+        "max_risk_class": d.API_MAX_RISK_CLASS,
+        "side_effects": sorted(d.API_ALLOWED_SIDE_EFFECTS),
+        "attestation_cap": d.API_ATTESTATION_CAP,
+        "note": "An API client proves it holds a key, not what code runs behind it, so this agent may hold only tools that read or can be undone.",
+    }
 
 
 async def view(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
@@ -143,10 +173,7 @@ async def view(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
             "thumbprints": desc.get("thumbprints", []), "audiences": desc.get("audiences", []), "valid_to": b["valid_to"].isoformat(),
             "created_at": b["created_at"].isoformat(), "revoke_reason": b["revoke_reason"],
         },
-        "limits": {
-            "max_risk_class": d.API_MAX_RISK_CLASS, "side_effects": sorted(d.API_ALLOWED_SIDE_EFFECTS), "attestation_cap": d.API_ATTESTATION_CAP,
-            "note": "An API client proves it holds a key, not what code runs behind it, so this agent may hold only tools that read or can be undone.",
-        },
+        "limits": _limits(),
     }  # fmt: skip
 
 

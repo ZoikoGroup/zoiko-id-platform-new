@@ -1169,6 +1169,11 @@ tables:
     module: access_readiness
     tenant_scoped: true
     source: "daara-remaining-design item 5; CR-177"
+  agent.access_review_runner_facts:
+    role: cell
+    module: access_readiness
+    tenant_scoped: true
+    source: "daara-remaining-design item 4; CR-179"
   agent.environment_quarantine:
     role: cell
     module: machine
