@@ -66,6 +66,12 @@ class Runtime:
     schedules_enabled: bool = False
     # shadow | enforce | off: whether the plan's limits on the agent count (the commercial enforcement mode); only `enforce` refuses
     plan_enforcement: str = "shadow"
+    # Design item 4: `inprocess` (default) runs a queued run in the cell or worker; `service` leaves it for a separate runner to claim. The attestation level the runner
+    # image must hold (1 locally, 2 where an attestor exists) and how long a claim lasts without a heartbeat.
+    runner_mode: str = "inprocess"
+    runner_min_attestation: int = 1
+    runner_lease_seconds: int = 300
+    runner_max_run_seconds: int = 1800
     # Design item 5: when set, every read needs a signed single-use grant issued and redeemed for exactly that read (None: reads are authorised in-process as before)
     read_grants: ReadGrantAuthority | None = None
 

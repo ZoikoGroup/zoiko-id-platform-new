@@ -361,6 +361,15 @@ class Settings(ServiceSettings):
     access_readiness_ai_explain: bool = False
     # ZID_ACCESS_READINESS_SCHEDULES: may an access readiness setup carry a schedule and does the worker start scheduled runs? Default OFF, like the agent itself.
     access_readiness_schedules: bool = False
+    # ZID_ACCESS_READINESS_RUNNER: `inprocess` (default) runs a queued run in the worker; `service` leaves it for a separate runner process (no database credential) that claims
+    # it over the API. ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: the attestation level the runner's agent must hold (1 locally, 2 where an attestor exists).
+    # ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS: how long a claim lasts without a heartbeat before the cell takes the run back.
+    access_readiness_runner: Literal["inprocess", "service"] = "inprocess"
+    access_readiness_runner_min_attestation: int = 1
+    access_readiness_runner_lease_seconds: int = 300
+    # ZID_ACCESS_READINESS_RUNNER_MAX_RUN_SECONDS: the longest a run may hold its credential in all. The credential lasts five minutes at a time and each heartbeat renews it
+    # (only while the agent still passes every check) up to this ceiling, so a long run needs no long-lived credential and a stuck one cannot renew for ever.
+    access_readiness_runner_max_run_seconds: int = 1800
     # ZID_FAIRNESS_CHECK (ZID-RCG-003 T44, CR-092): run the disaggregated disparity check on automated name matches? off (default) never runs it and
     # holds nothing. on = the worker pass holds, for a person, the automated "different person" answers of a name cohort with a material disparity,
     # and, until the owners approve a threshold in config/credential-trust/fairness-thresholds.yaml (none ships), of EVERY cohort with outcomes.

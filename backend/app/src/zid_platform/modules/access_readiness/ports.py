@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from zid_platform.modules.access_readiness.application.common import Runtime
 from zid_platform.modules.access_readiness.application.read_grants import authority_from_ring
+from zid_platform.modules.access_readiness.application.runner import sweep_lost_claims
 from zid_platform.modules.access_readiness.application.runs import (
     cancel_queued,
     drain_queued,
@@ -41,4 +42,5 @@ __all__ = [
     "evaluate_run",
     "execute_queued",
     "run_due_schedules",
+    "sweep_lost_claims",
 ]

@@ -491,7 +491,29 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
                 schedules_enabled=settings.access_readiness_schedules,
                 read_grants=_read_grant_authority(),  # type: ignore[arg-type]
                 plan_enforcement=settings.commercial_enforcement,
+                runner_mode=settings.access_readiness_runner,
             ),
+        )
+
+    async def access_readiness_runner_sweep(conn: AsyncConnection, now: datetime) -> object:
+        """Design item 4: take back a run whose separate runner stopped heartbeating (queued again once, then failed visibly). Off unless the runner runs as a service."""
+        if not (
+            settings.access_readiness_enabled and settings.access_readiness_runner == "service"
+        ):
+            return "off"
+        from zid_platform.modules.access_readiness.ports import Runtime, sweep_lost_claims
+
+        return await sweep_lost_claims(
+            conn,
+            Runtime(
+                enabled=True,
+                regions=frozenset(settings.access_readiness_regions),
+                region=settings.cell_id,
+                cell_uuid=settings.cell_uuid,
+                run_role=settings.agent_run_role,
+                runner_mode=settings.access_readiness_runner,
+            ),
+            now,
         )
 
     async def access_readiness_schedule(conn: AsyncConnection, now: datetime) -> object:
@@ -651,6 +673,10 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("owner_grant_top_up", owner_grant_top_up),
         ("approval_reminders", approval_reminders),
         ("agent_lifecycle", agent_lifecycle),
+        (
+            "access_readiness_runner_sweep",
+            access_readiness_runner_sweep,
+        ),  # takes back a run whose runner went quiet
         (
             "access_readiness_schedule",
             access_readiness_schedule,

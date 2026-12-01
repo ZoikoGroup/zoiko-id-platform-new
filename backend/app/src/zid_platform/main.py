@@ -158,6 +158,14 @@ def create_app(
     app.state.access_readiness_regions = tuple(settings.access_readiness_regions)
     app.state.access_readiness_ai_explain = settings.access_readiness_ai_explain
     app.state.access_readiness_schedules = settings.access_readiness_schedules
+    app.state.access_readiness_runner = settings.access_readiness_runner
+    app.state.access_readiness_runner_min_attestation = (
+        settings.access_readiness_runner_min_attestation
+    )
+    app.state.access_readiness_runner_lease_seconds = settings.access_readiness_runner_lease_seconds
+    app.state.access_readiness_runner_max_run_seconds = (
+        settings.access_readiness_runner_max_run_seconds
+    )
     # no model gateway ships in the platform image (CR-091): a deployment that approves one sets app.state.access_readiness_explainer
     app.state.access_readiness_explainer = None
     # the usage and budget hook (CR-091, section 08): None is the Q1 hook with no thresholds; the Q2 limits are not set. Any hook handed in

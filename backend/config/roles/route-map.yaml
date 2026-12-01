@@ -287,6 +287,7 @@ rules:
   - {match: "POST /v1/mandates/*:countersign", gate: {action: d.approve-authority-delegation, mode: A}}
   - {match: "POST /v1/machine/tools", gate: {action: e.create-privileged-service-principal, mode: S}}
   - {match: "GET /v1/access-readiness/*", gate: {action: e.view-integration-directory-status, mode: R}}
+  - {match: "POST /v1/access-readiness/runner/*", exempt: PROTOCOL, why: "the runner calls as its own attested agent identity; the cell refuses any caller that is not an active, attested agent at the configured level"}
   - {match: "POST /v1/access-readiness/agents", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "PATCH /v1/access-readiness/agents/*", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "PUT /v1/access-readiness/limits", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
