@@ -34,7 +34,8 @@ def schema(schema_id: str, **over: Any) -> dict[str, Any]:
                        {"claim": "age_over_18", "required_assertions": ["CHIP_DATA_ISSUER_SIGNED"]}], **over}  # fmt: skip
 
 
-def publish(api: Any, o: Any, body: dict[str, Any]) -> None:
+def publish(api: Any, o: Any, body: dict[str, Any]) -> int:
+    """Propose and approve a claim schema; returns the version it was given (a schema id is shared by every test in the database, so the version is not always 1)."""
     a, b = o.bearer(o.owner), o.bearer(o.second)
     v = api.post("/v1/pass/claim-schemas", headers=a, json=body)
     assert v.status_code == 201, v.text
@@ -43,6 +44,7 @@ def publish(api: Any, o: Any, body: dict[str, Any]) -> None:
         api.post(url, headers=a).json()["error"]["code"] == "SECOND_APPROVER_REQUIRED"
     )  # the proposer cannot approve
     assert api.post(url, headers=b).status_code == 200
+    return int(v.json()["version"])
 
 
 def test_pass_eligibility_reads_the_final_decision_and_offers_only_cited_claims(

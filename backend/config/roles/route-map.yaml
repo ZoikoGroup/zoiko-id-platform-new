@@ -289,6 +289,7 @@ rules:
   - {match: "GET /v1/access-readiness/*", gate: {action: e.view-integration-directory-status, mode: R}}
   - {match: "POST /v1/access-readiness/agents", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "PATCH /v1/access-readiness/agents/*", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
+  - {match: "PUT /v1/access-readiness/limits", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/access-readiness/agents/*/dry-runs", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/access-readiness/agents/*/publish-requests:approve", gate: {action: e.approve-agent-authority-sensitive-tool-grant, mode: A}}
   - {match: "POST /v1/access-readiness/agents/*/publish-requests", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}

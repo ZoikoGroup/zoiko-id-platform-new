@@ -709,19 +709,22 @@ async def save_limits(
         and current["revision"] != expected_revision
     ):
         raise ReadinessError("REVISION_CONFLICT", "the limits changed; reload and try again")
-    params: dict[str, Any] = {"t": uuid.UUID(tenant_id), "by": uuid.UUID(actor)}
-    params.update({f: values.get(f) for f in LIMIT_FIELDS})
-    cols = ", ".join(LIMIT_FIELDS)
-    marks = ", ".join(f":{f}" for f in LIMIT_FIELDS)
-    sets = ", ".join(f"{f} = EXCLUDED.{f}" for f in LIMIT_FIELDS)
     row = (
         await conn.execute(
             text(
-                f"INSERT INTO agent.access_review_limits (tenant_id, {cols}, updated_by) VALUES (:t, {marks}, :by) "
-                f"ON CONFLICT (tenant_id) DO UPDATE SET {sets}, updated_by = EXCLUDED.updated_by, updated_at = now(), "
-                "revision = agent.access_review_limits.revision + 1 RETURNING *"
+                "INSERT INTO agent.access_review_limits (tenant_id, runs_per_day, runs_per_month, records_per_run, proposals_per_run, "
+                "open_proposals, cost_units_per_month, updated_by) VALUES (:t, :runs_per_day, :runs_per_month, :records_per_run, "
+                ":proposals_per_run, :open_proposals, :cost_units_per_month, :by) "
+                "ON CONFLICT (tenant_id) DO UPDATE SET runs_per_day = EXCLUDED.runs_per_day, runs_per_month = EXCLUDED.runs_per_month, "
+                "records_per_run = EXCLUDED.records_per_run, proposals_per_run = EXCLUDED.proposals_per_run, "
+                "open_proposals = EXCLUDED.open_proposals, cost_units_per_month = EXCLUDED.cost_units_per_month, "
+                "updated_by = EXCLUDED.updated_by, updated_at = now(), revision = agent.access_review_limits.revision + 1 RETURNING *"
             ),
-            params,
+            {
+                "t": uuid.UUID(tenant_id),
+                "by": uuid.UUID(actor),
+                **{f: values.get(f) for f in LIMIT_FIELDS},
+            },
         )
     ).first()
     assert row is not None

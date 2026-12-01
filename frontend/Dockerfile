@@ -20,6 +20,9 @@ FROM ${NODE_IMAGE} AS runtime
 ARG APP=web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 APP_DIR=apps/${APP}
 RUN groupadd --system --gid 10001 zid && useradd --system --uid 10001 --gid zid --no-create-home zid
+# The server runs as `node server.js` and nothing at runtime needs a package manager. The base image's own npm and corepack carry copies of libraries
+# (cross-spawn among them) that image scanners count against this image, so they are removed rather than kept as attack surface.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /srv
 # Standalone output keeps the monorepo layout: <root>/apps/<app>/server.js
 COPY --from=build --chown=zid:zid /repo/apps/${APP}/.next/standalone ./
