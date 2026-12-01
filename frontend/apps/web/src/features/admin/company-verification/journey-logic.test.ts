@@ -41,8 +41,11 @@ describe("the path to a verified company", () => {
     expect(identityApproved([{ decision: "REJECTED" }, { decision: "APPROVED" }])).toBe(true);
   });
 
-  it("reads the company as verified only once the workspace has moved past company verification", () => {
-    for (const s of ["DRAFT", "ORGANIZATION_VERIFYING", undefined, null, "", "BLOCKED", "SUSPENDED", "CLOSED", "OFFBOARDING"]) expect(companyVerified(s as string)).toBe(false);
-    for (const s of ["CONFIGURING", "INTEGRATING", "SHADOW", "PILOT", "ACTIVE"]) expect(companyVerified(s)).toBe(true);
+  it("reads the company as verified only from its KYB grade, never from the workspace stage", () => {
+    const kyb = (grade: string, now?: string) => ({ grade, label: grade, claims: [], reasons: [], recheck_due: null, permitted_actions: [], ...(now ? { now: { grade: now, label: now, reasons: [], lowered_since_assessed: true } } : {}) }) as never;
+    expect(companyVerified(undefined)).toBe(false); // a grade that could not be read is never verified
+    for (const g of ["K0", "K1"]) expect(companyVerified(kyb(g))).toBe(false);
+    for (const g of ["K2", "K3", "K4"]) expect(companyVerified(kyb(g))).toBe(true);
+    expect(companyVerified(kyb("K3", "K1"))).toBe(false); // time alone lowered it since it was assessed
   });
 });

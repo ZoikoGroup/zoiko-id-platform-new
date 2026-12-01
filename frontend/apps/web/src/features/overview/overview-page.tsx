@@ -25,6 +25,7 @@ import { useState, type ReactNode } from "react";
 
 import { PageHero } from "@/components/page-hero";
 import { PendingInvitation } from "@/features/account/invitation";
+import { KYB_KEY } from "@/features/admin/company-verification/logic";
 import { ApprovalsWaiting } from "@/features/approvals/guided-approval";
 import { DevelopmentNotice, LIFECYCLE, lifecycleIndex, standing, useTenant } from "@/features/onboarding/shared";
 import { QueryView, useCellQuery } from "@/lib/cell";
@@ -78,8 +79,8 @@ function Lifecycle({ tenant }: { tenant: TenantView }) {
 
 function Tile({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   return (
-    <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600", className)}>
-      <Icon aria-hidden className="size-6" />
+    <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600", className)}>
+      <Icon aria-hidden className="size-5" />
     </span>
   );
 }
@@ -124,42 +125,44 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
   const domains = useCellQuery(["tenant", "domains"], (api) => api.tenant.domains());
   const apps = useCellQuery(["integration", "applications"], (api) => api.integration.applications());
   const connectors = useCellQuery(["integration", "connectors"], (api) => api.integration.connectors());
+  // The same query key as the Company verification page, so both always show the same grade.
+  const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
 
   const joined = (members.data?.items ?? []).filter((m) => m.progress === "ACTIVE").length;
   const verifiedDomains = (domains.data?.items ?? []).filter((d) => d.status === "VERIFIED").length;
-  const verification = verificationState(tenant.status);
-  const steps = companySteps({ status: tenant.status, domains: domains.data?.items, apps: apps.data?.items, connectors: connectors.data?.items });
-  const loadingSteps = domains.isPending || apps.isPending || connectors.isPending;
+  const verification = verificationState(tenant.status, kyb.data);
+  const steps = companySteps({ status: tenant.status, kyb: kyb.data, domains: domains.data?.items, apps: apps.data?.items, connectors: connectors.data?.items });
+  const loadingSteps = domains.isPending || apps.isPending || connectors.isPending || kyb.isPending;
   const complete = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Company summary row */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <Panel className="flex items-center gap-4 p-4 sm:col-span-2 xl:col-span-1">
+        <Panel className="flex items-center gap-3 p-3.5 sm:p-4 sm:col-span-2 xl:col-span-1">
           <Tile icon={Building2} />
           <div className="min-w-0 flex-1 border-s border-border ps-4">
             <p className="text-sm text-ink-muted">Tenant</p>
-            <p className="truncate text-xl font-bold uppercase text-ink">{tenant.display_name}</p>
+            <p className="truncate text-lg font-bold uppercase text-ink">{tenant.display_name}</p>
             <p className="text-sm text-ink-muted">{ENV_LABEL[environment] ?? environment}</p>
           </div>
           <EnvPill environment={environment} />
         </Panel>
         <SummaryCard icon={Users} label="Team" href="/admin/team" value={members.isPending ? <Skeleton className="h-7 w-8" /> : joined} note={joined === 1 ? "Member" : "Members"} />
         <SummaryCard icon={Globe} label="Domains" href="/admin/domains" value={domains.isPending ? <Skeleton className="h-7 w-8" /> : verifiedDomains} note="Verified" />
-        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={<StateChip {...verification} />} />
+        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={kyb.isPending ? <Skeleton className="h-7 w-24" /> : <StateChip label={verification.label} tone={verification.tone} />} />
       </div>
 
       <RecoveryPrompt />
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         {/* Onboarding checklist */}
-        <Panel className="p-5">
+        <Panel className="p-4 sm:p-5">
           <header className="flex flex-wrap items-start gap-3 border-b border-border pb-4">
-            <Rocket aria-hidden className="mt-0.5 size-7 shrink-0 text-brand-600" />
+            <Rocket aria-hidden className="mt-0.5 size-6 shrink-0 text-brand-600" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl font-bold text-ink">Onboarding progress</h2>
+              <h2 className="text-lg font-bold text-ink">Onboarding progress</h2>
               <p className="text-sm text-ink-muted">Set up your company for identity verification and access to Zoiko iD.</p>
             </div>
             <span className="rounded-full bg-sunken px-3 py-1 text-sm font-semibold text-ink">
@@ -173,12 +176,12 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           </ol>
         </Panel>
 
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Next required action */}
-          <Panel className="p-5">
+          <Panel className="p-4 sm:p-5">
             <header className="flex items-center gap-3 border-b border-border pb-3">
-              <Target aria-hidden className="size-7 text-brand-600" />
-              <h2 className="text-lg font-bold text-ink">Next required action</h2>
+              <Target aria-hidden className="size-6 text-brand-600" />
+              <h2 className="text-base font-bold text-ink">Next required action</h2>
             </header>
             {loadingSteps ? (
               <div className="mt-4 space-y-2">
@@ -191,7 +194,7 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
                 <p className="mt-1 text-sm text-ink-muted">{next.description}</p>
                 <a
                   href={next.href}
-                  className="mt-4 inline-flex h-11 items-center gap-2 rounded-control bg-brand-600 px-5 text-[0.95rem] font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                  className="mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand-600 px-4 text-sm font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
                 >
                   Do this <ArrowRight aria-hidden className="size-4" />
                 </a>
@@ -205,33 +208,23 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           </Panel>
 
           {/* Verification status */}
-          <Panel className="p-5">
+          <Panel className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-3">
-              <ShieldCheck aria-hidden className="size-7 text-brand-600" />
-              <h2 className="flex-1 text-lg font-bold text-ink">Verification status</h2>
-              <StateChip {...verification} />
+              <ShieldCheck aria-hidden className="size-6 text-brand-600" />
+              <h2 className="flex-1 text-base font-bold text-ink">Verification status</h2>
+              {kyb.isPending ? <Skeleton className="h-7 w-24" /> : <StateChip label={verification.label} tone={verification.tone} />}
             </div>
-            <p className="mt-3 text-sm text-ink-muted">
-              {verification.label === "Verified"
-                ? "Your company is verified against its official register."
-                : verification.label === "In progress"
-                  ? "Company verification is under way. Finish the remaining checks to unlock more features."
-                  : verification.label === "Not started"
-                    ? "Complete company verification to unlock more features, including domain verification."
-                    : `Your workspace is ${verification.label.toLowerCase()}. An owner can see why in Onboarding.`}
-            </p>
-            {verification.label !== "Verified" ? (
-              <a href="/admin/organization" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
-                Open company verification <ArrowRight aria-hidden className="size-4" />
-              </a>
-            ) : null}
+            <p className="mt-3 text-sm text-ink-muted">{kyb.isPending ? "Checking the company's verification grade…" : verification.detail}</p>
+            <a href="/admin/company-verification" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
+              {verification.label === "Verified" ? "View company grade" : "Open company verification"} <ArrowRight aria-hidden className="size-4" />
+            </a>
           </Panel>
 
           {/* Team */}
-          <Panel className="flex flex-wrap items-center gap-4 p-5">
-            <Users aria-hidden className="size-7 text-brand-600" />
+          <Panel className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
+            <Users aria-hidden className="size-6 text-brand-600" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-bold text-ink">Team</h2>
+              <h2 className="text-base font-bold text-ink">Team</h2>
               <p className="text-sm text-ink-muted">{members.isPending ? "…" : `${joined} member${joined === 1 ? "" : "s"}`}</p>
             </div>
             <a
@@ -249,11 +242,11 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
 
 function SummaryCard({ icon, label, value, note, href }: { icon: LucideIcon; label: string; value: ReactNode; note?: string; href: string }) {
   return (
-    <a href={href} className="flex items-center gap-4 rounded-xl border border-border bg-surface p-4 shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500">
+    <a href={href} className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5 sm:p-4 shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500">
       <Tile icon={icon} className="bg-transparent" />
       <span className="min-w-0 flex-1 border-s border-border ps-4">
         <span className="block font-semibold text-ink">{label}</span>
-        <span className="tabular mt-0.5 block text-2xl font-bold text-ink">{value}</span>
+        <span className="tabular mt-0.5 block text-xl font-bold text-ink">{value}</span>
         {note ? <span className="block text-sm text-ink-muted">{note}</span> : null}
       </span>
     </a>
@@ -262,11 +255,11 @@ function SummaryCard({ icon, label, value, note, href }: { icon: LucideIcon; lab
 
 function StepRow({ step, n, current, last }: { step: CompanyStep; n: number; current: boolean; last: boolean }) {
   return (
-    <li className={cn("relative flex items-center gap-4 rounded-lg px-3 py-3", current && "bg-brand-50")}>
-      {!last ? <span aria-hidden className="absolute start-[1.85rem] top-11 h-[calc(100%-1.5rem)] w-px bg-border" /> : null}
+    <li className={cn("relative flex items-center gap-3 rounded-lg px-2.5 py-2", current && "bg-brand-50")}>
+      {!last ? <span aria-hidden className="absolute start-[1.5rem] top-9 h-[calc(100%-1.75rem)] w-px bg-border" /> : null}
       <span
         className={cn(
-          "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold",
+          "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold",
           step.done ? "border-ok-solid bg-ok-bg text-ok-fg" : current ? "border-brand-600 bg-surface text-brand-700" : "border-border-strong bg-surface text-ink-muted",
         )}
       >
@@ -307,7 +300,7 @@ function RecoveryPrompt() {
   if (dismissed || !passkeys.data || !codes.data || active !== 1 || codes.data.codes_remaining > 0) return null; // the warning is about a single passkey; none at all is a different story
   return (
     <div role="status" className="flex flex-wrap items-center gap-4 rounded-xl border border-warn-solid/40 bg-warn-bg px-5 py-4">
-      <TriangleAlert aria-hidden className="size-8 shrink-0 text-warn-solid" />
+      <TriangleAlert aria-hidden className="size-6 shrink-0 text-warn-solid" />
       <div className="min-w-0 flex-1">
         <p className="font-bold text-ink">Passkey recovery not enabled</p>
         <p className="text-sm text-ink">No recovery codes are set and you have one passkey. If you lose it, you could be locked out of your account.</p>

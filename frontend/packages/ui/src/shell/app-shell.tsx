@@ -150,8 +150,8 @@ export function AppShell(props: AppShellProps) {
           <aside
             aria-label="Primary"
             className={cn(
-              "sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 flex-col bg-nav-bg text-nav-fg lg:flex",
-              collapsed ? "w-16" : "w-60",
+              "sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 flex-col bg-nav-bg text-nav-fg lg:flex",
+              collapsed ? "w-16" : "w-56",
             )}
           >
             <SideNav nav={props.nav} currentPath={props.currentPath} collapsed={collapsed} />
@@ -270,14 +270,14 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
           <div key={gi} className={cn("px-3", gi > 0 && "mt-2 border-t border-nav-border pt-3")}>
             {g.label && !collapsed ? (
               gi === 0 ? (
-                <div className="px-2 pb-2 text-[0.95rem] font-semibold tracking-tight text-white">{g.label}</div>
+                <div className="px-2 pb-2 text-sm font-semibold tracking-tight text-white">{g.label}</div>
               ) : (
                 <button
                   type="button"
                   aria-expanded={open}
                   aria-controls={listId}
                   onClick={() => toggle(g.label!)}
-                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-[0.95rem] font-semibold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-sm font-semibold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   {g.label}
                   <ChevronDown aria-hidden className={cn("size-4 text-nav-muted transition-transform", !open && "-rotate-90")} />
@@ -350,7 +350,7 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
 export function ZoikoWordmark({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center rounded-md bg-white px-2.5 py-1 shadow-sm", className)}>
-      <span className="text-base font-black italic leading-none tracking-tight text-nav-bg sm:text-lg">
+      <span className="text-base font-black italic leading-none tracking-tight text-nav-bg">
         ZOIKO<span className="text-brand-600">iD</span>
       </span>
     </span>
@@ -385,14 +385,14 @@ function TopBar({
   const iconBtn =
     "relative rounded-full p-2 text-white/90 outline-none hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500";
   return (
-    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-1 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
+    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-1 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
       <button type="button" onClick={onOpenDrawer} aria-label="Open navigation" className={cn(iconBtn, "lg:hidden")}>
         <MenuIcon aria-hidden className="size-5" />
       </button>
       <AriaLink
         href={homeHref}
         aria-label={`ZOIKO iD ${surface}`}
-        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-48"
+        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-44"
       >
         <ZoikoWordmark />
       </AriaLink>
@@ -403,7 +403,7 @@ function TopBar({
         <MenuTrigger>
           <AriaButton
             aria-label={`Tenant: ${tenant.name}. Switch tenant`}
-            className="hidden min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[0.95rem] outline-none hover:bg-nav-hover focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
+            className="hidden min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-nav-hover focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
           >
             <span className="text-nav-muted">Tenant</span>
             <span className="max-w-48 truncate font-semibold uppercase text-white">{tenant.name}</span>
@@ -466,7 +466,7 @@ function TopBar({
       <button
         type="button"
         onClick={onOpenPalette}
-        className="hidden h-10 w-[26rem] max-w-[34vw] items-center gap-3 rounded-lg border border-white/25 bg-transparent px-3.5 text-sm text-nav-fg/80 outline-none hover:border-white/45 focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
+        className="hidden h-9 w-[22rem] max-w-[32vw] items-center gap-3 rounded-lg border border-white/25 bg-transparent px-3.5 text-sm text-nav-fg/80 outline-none hover:border-white/45 focus-visible:ring-2 focus-visible:ring-brand-500 md:flex"
       >
         <Search aria-hidden className="size-4.5 shrink-0" />
         <span className="flex-1 truncate text-start">Search objects, tasks, and configurations…</span>
@@ -478,7 +478,7 @@ function TopBar({
 
       <DialogTrigger>
         <AriaButton aria-label={`Alerts, ${alerts.length} open${critical ? `, ${critical} critical` : ""}`} className={iconBtn}>
-          <Bell aria-hidden className="size-6" />
+          <Bell aria-hidden className="size-5" />
           {alerts.length ? (
             <span
               aria-hidden
@@ -532,13 +532,13 @@ function TopBar({
 
       {helpHref ? (
         <AriaLink href={helpHref} aria-label="Help and support" className={cn(iconBtn, "hidden sm:block")}>
-          <CircleHelp aria-hidden className="size-6" />
+          <CircleHelp aria-hidden className="size-5" />
         </AriaLink>
       ) : null}
 
       <MenuTrigger>
         <AriaButton aria-label={`Account: ${user.name}`} className="flex items-center gap-1.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-          <span className="flex size-10 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-600">{initials(user.name)}</span>
+          <span className="flex size-8 items-center justify-center rounded-full bg-white text-xs font-bold text-brand-600">{initials(user.name)}</span>
           <ChevronDown aria-hidden className="hidden size-4 text-white/80 sm:block" />
         </AriaButton>
         <Popover placement="bottom end" className="min-w-60 rounded-lg border border-border bg-raised p-1 shadow-pop">

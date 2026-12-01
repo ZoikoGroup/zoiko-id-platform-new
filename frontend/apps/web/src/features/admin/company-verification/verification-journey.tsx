@@ -4,10 +4,10 @@ import { Badge, ButtonLink, Card, LoadingRows } from "@zoiko/ui";
 import { Check, Lock } from "lucide-react";
 
 import { MY_IDV_KEY } from "@/features/account/idv/logic";
-import { useTenant } from "@/features/onboarding/shared";
 import { useCellQuery } from "@/lib/cell";
 
 import { companyVerified, identityApproved, journey, nextStep, type JourneyState } from "./journey-logic";
+import { KYB_KEY } from "./logic";
 
 const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: string }> = {
   done: { tone: "ok", text: "Done" },
@@ -18,9 +18,10 @@ const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: strin
 /** The three steps from sign-up to onboarding, with where each stands and one button for the step to do now. It reads what the server decided; it decides nothing. */
 export function VerificationJourney() {
   const idv = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases());
-  const tenant = useTenant();
+  // The company's real grade, the same query as the rest of this page: what the server proved, not where the workspace is in onboarding.
+  const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
 
-  if ((idv.isPending && idv.fetchStatus !== "idle") || (tenant.isPending && tenant.fetchStatus !== "idle")) {
+  if ((idv.isPending && idv.fetchStatus !== "idle") || (kyb.isPending && kyb.fetchStatus !== "idle")) {
     return (
       <Card title="Get your company verified">
         <LoadingRows rows={3} />
@@ -30,7 +31,7 @@ export function VerificationJourney() {
 
   const steps = journey({
     identityDone: identityApproved(idv.data?.items ?? []),
-    companyVerified: companyVerified(tenant.data?.status),
+    companyVerified: companyVerified(kyb.data),
   });
   const next = nextStep(steps);
 

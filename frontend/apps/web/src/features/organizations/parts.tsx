@@ -41,19 +41,33 @@ export function ChecklistItem({ item, children }: { item: OnboardingItem; childr
 /** An inbox card: action title, requester, A1 or A2, quorum, expiry and next action. No payload and no evidence appear here. */
 export function RequestCard({ orgId, r }: { orgId: string; r: OrgApprovalSummary }) {
   return (
-    <li className="rounded-lg border border-border bg-surface p-4" data-request={r.request_id}>
+    <li className="rounded-xl border border-border bg-surface p-4 shadow-card transition-shadow hover:shadow-pop" data-request={r.request_id}>
       <div className="flex flex-wrap items-center gap-2">
-        <Link className="inline-flex min-h-11 items-center text-base font-semibold text-brand-700 underline-offset-2 hover:underline" href={requestHref(orgId, r.request_id)}>
+        <Link
+          className="inline-flex min-h-11 min-w-0 items-center break-words font-display text-base font-semibold text-brand-700 underline-offset-2 hover:underline"
+          href={requestHref(orgId, r.request_id)}
+        >
           {r.title}
         </Link>
         <StatusWord word={r.status_label} tone={statusTone(r.state)} />
         <Badge tone={r.level === "A2" ? "danger" : "warn"}>{r.level === "A2" ? "Critical (A2)" : "Sensitive (A1)"}</Badge>
       </div>
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+      <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-xs uppercase tracking-wide text-ink-muted">Approvals</dt>
-          <dd>
-            {r.approvals_received} of {r.approvals_required}
+          <dd className="flex items-center gap-2">
+            <span>
+              {r.approvals_received} of {r.approvals_required}
+            </span>
+            <span
+              aria-hidden
+              className="h-1.5 w-20 overflow-hidden rounded-full bg-sunken"
+            >
+              <span
+                className="block h-full rounded-full bg-ok-solid"
+                style={{ width: `${r.approvals_required ? Math.min(100, (r.approvals_received / r.approvals_required) * 100) : 0}%` }}
+              />
+            </span>
           </dd>
         </div>
         <div>
@@ -67,8 +81,8 @@ export function RequestCard({ orgId, r }: { orgId: string; r: OrgApprovalSummary
           </dd>
         </div>
       </dl>
-      <p className="mt-2 text-sm text-ink-muted">
-        <span className="text-ink">Next: </span>
+      <p className="mt-3 rounded-lg bg-canvas px-3 py-2 text-sm text-ink-muted">
+        <span className="font-medium text-ink">Next: </span>
         {r.next_action}
       </p>
       {r.shortage ? (

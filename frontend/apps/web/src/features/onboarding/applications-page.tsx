@@ -106,26 +106,26 @@ export function ApplicationsPage() {
   return (
     <div className="-mx-4 -mt-6 sm:-mx-6">
       {/* Header band: title, actions and the page tabs (design: light wash fading to blue at the end). */}
-      <div className="border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pt-5 sm:px-6 lg:pt-8">
-        <div className="flex flex-wrap items-start gap-4 sm:gap-5">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card sm:size-16">
-            <Layers aria-hidden className="size-6 text-brand-600 sm:size-8" />
+      <div className="border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pt-4 sm:px-6 lg:pt-5">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-card sm:size-12">
+            <Layers aria-hidden className="size-5 text-brand-600 sm:size-6" />
           </div>
-          <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
-            <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.5rem]">Applications &amp; OAuth Clients</h1>
-            <p className="mt-1 max-w-3xl text-[0.95rem] text-ink-muted sm:text-lg">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[1.75rem]">Applications &amp; OAuth Clients</h1>
+            <p className="mt-0.5 max-w-3xl text-sm text-ink-muted">
               Manage your applications, OAuth clients, enforcement points (AUTHZEN) and access to Zoiko iD.
             </p>
           </div>
           <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <ButtonLink href="/admin/developers" variant="secondary" className="h-11 justify-center bg-surface px-3 text-sm sm:px-4 sm:text-[0.95rem]">
+            <ButtonLink href="/admin/developers" variant="secondary" className="h-10 justify-center bg-surface px-3 text-sm sm:px-4">
               <BookOpen aria-hidden className="size-4.5" /> Developer Docs
             </ButtonLink>
-            <div className="flex h-11 overflow-hidden rounded-control bg-brand-600 text-on-brand shadow-sm">
+            <div className="flex h-10 overflow-hidden rounded-control bg-brand-600 text-on-brand shadow-sm">
               <button
                 type="button"
                 onClick={() => setAdding("app")}
-                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm font-semibold outline-none sm:px-4 sm:text-[0.95rem] hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm font-semibold outline-none sm:px-4 hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
               >
                 <Plus aria-hidden className="size-4.5" /> Add Application
               </button>
@@ -244,13 +244,13 @@ function useWide(): boolean {
 
 function PageTabs({ tab, onChange }: { tab: TabId; onChange: (t: TabId) => void }) {
   return (
-    <Tabs selectedKey={tab} onSelectionChange={(k) => onChange(k as TabId)} className="mt-6">
+    <Tabs selectedKey={tab} onSelectionChange={(k) => onChange(k as TabId)} className="mt-4">
       <TabList aria-label="Applications sections" className="-mb-px flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
           <Tab
             key={t.id}
             id={t.id}
-            className="cursor-default whitespace-nowrap border-b-2 border-transparent px-3.5 pb-3 pt-1 font-display text-[0.95rem] font-semibold text-ink outline-none hover:text-brand-700 selected:border-brand-600 selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+            className="cursor-default whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 font-display text-sm font-semibold text-ink outline-none hover:text-brand-700 selected:border-brand-600 selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
           >
             {t.label}
           </Tab>
@@ -291,7 +291,7 @@ function Panel({
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-4 sm:gap-4 sm:px-5">
         <IconTile icon={icon} className="size-10 rounded-xl border border-border bg-surface" />
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
+          <h2 className="font-display text-base font-semibold text-ink">{title}</h2>
           {description ? <p className="text-sm text-ink-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">{actions}</div> : null}
@@ -360,7 +360,7 @@ function StatCards({
               <IconTile icon={c.icon} />
               <span className="min-w-0 font-display text-[0.8rem] font-semibold leading-snug text-ink sm:text-sm">{c.label}</span>
             </span>
-            <span className="tabular mt-2.5 text-2xl font-bold text-ink sm:mt-3 sm:text-center sm:text-3xl">
+            <span className="tabular mt-2.5 text-2xl font-bold text-ink sm:mt-3 sm:text-center sm:text-[1.75rem]">
               {loading ? <span className="inline-block h-8 w-10 animate-pulse rounded bg-sunken" /> : c.value}
             </span>
             <span className="mt-1.5 text-xs text-ink-muted sm:text-center">{loading ? null : c.note}</span>
@@ -418,7 +418,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 const th = "whitespace-nowrap px-3 py-3 text-start text-sm font-medium text-ink first:ps-5 last:pe-5";
-const td = "px-3 py-4 align-middle text-sm text-ink first:ps-5 last:pe-5";
+const td = "px-3 py-3 align-middle text-sm text-ink first:ps-5 last:pe-5";
 
 function ApplicationsCard({
   query,
@@ -530,7 +530,7 @@ function ApplicationsCard({
                 <li key={a.application_id} className="flex gap-2 px-4 py-4">
                   <button type="button" onClick={() => onSelect(a.application_id)} className="min-w-0 flex-1 space-y-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="break-all text-[0.95rem] font-semibold text-brand-600">{a.name}</span>
+                      <span className="break-all text-sm font-semibold text-brand-600">{a.name}</span>
                       <StatusPill status={a.status} />
                     </span>
                     <span className="block text-xs text-ink-muted">ID: {shortId(a.application_id)}</span>
@@ -576,7 +576,7 @@ function ApplicationsCard({
                               e.stopPropagation();
                               onSelect(a.application_id);
                             }}
-                            className="text-start text-[0.95rem] font-semibold text-brand-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500"
+                            className="text-start text-sm font-semibold text-brand-600 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-500"
                           >
                             {a.name}
                           </button>
@@ -682,7 +682,7 @@ function ClientsCard({
         <button
           type="button"
           onClick={onCreate}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-control bg-brand-600 px-4 text-[0.95rem] sm:w-auto font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-control bg-brand-600 px-4 text-sm sm:w-auto font-semibold text-on-brand shadow-sm outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
           <Plus aria-hidden className="size-4.5" /> Create Client
         </button>
@@ -698,7 +698,7 @@ function ClientsCard({
                 <li key={c.client_id} className="flex gap-2 px-4 py-4">
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[0.95rem] font-semibold text-ink">{clientName(c)}</span>
+                      <span className="text-sm font-semibold text-ink">{clientName(c)}</span>
                       <Chip>{clientKind(c)}</Chip>
                       <StatusPill status={c.status} />
                     </div>
@@ -807,7 +807,7 @@ function GuideCards({ onOpen }: { onOpen: (t: TabId) => void }) {
           <>
             <IconTile icon={c.icon} className="size-10 rounded-xl" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-display text-[0.95rem] font-semibold text-ink">{c.title}</span>
+              <span className="font-display text-sm font-semibold text-ink">{c.title}</span>
               <span className="mt-1 text-sm text-ink-muted">{c.body}</span>
               <ArrowRight aria-hidden className="ms-auto mt-3 size-5 text-brand-600 transition-transform group-hover:translate-x-0.5" />
             </span>
@@ -862,7 +862,7 @@ function DetailsPanel({
     <aside aria-label="Application details" className={cn("bg-surface px-5 py-6", sheet ? "min-h-dvh" : "border-s border-border")}>
       <div className="flex items-center gap-3">
         <LayoutGrid aria-hidden className="size-6 text-brand-600" />
-        <h2 className="flex-1 font-display text-lg font-semibold text-ink">Application details</h2>
+        <h2 className="flex-1 font-display text-base font-semibold text-ink">Application details</h2>
         <button type="button" onClick={onClose} aria-label="Close details" className="rounded-md p-1 text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500">
           <X aria-hidden className="size-5" />
         </button>
@@ -898,7 +898,7 @@ function DetailsPanel({
         />
       </div>
 
-      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(k as DetailTab)} className="mt-6">
+      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(k as DetailTab)} className="mt-4">
         <TabList aria-label="Application details sections" className="flex gap-5 border-b border-border">
           {(["summary", "configuration", "security", "activity"] as const).map((t) => (
             <Tab
@@ -924,7 +924,7 @@ function DetailsPanel({
           />
           <section className="mt-6 rounded-xl border border-border p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-[0.95rem] font-semibold text-ink">Configuration checks</h3>
+              <h3 className="font-display text-sm font-semibold text-ink">Configuration checks</h3>
               <span className={cn("text-sm font-semibold", passing === checks.length ? "text-ok-fg" : "text-warn-fg")}>
                 {passing} of {checks.length} passing
               </span>

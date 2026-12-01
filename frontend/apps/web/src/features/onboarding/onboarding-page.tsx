@@ -9,6 +9,7 @@ import { ApprovalsWaiting } from "@/features/approvals/guided-approval";
 import { APPS_KEY } from "@/features/onboarding/applications-page";
 import { ConnectGuide, PilotReadiness, ShadowProgress } from "@/features/onboarding/connect-guide";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { KYB_KEY, companyIsVerified } from "@/features/admin/company-verification/logic";
 import { RegionText } from "@/features/admin/residency/region-text";
 
 import {
@@ -248,6 +249,8 @@ function Wizard({ tenant }: { tenant: TenantView }) {
   const plans = useCellQuery(PLANS_KEY, (api) => api.onboarding.plans());
   const domains = useCellQuery(DOMAINS_KEY, (api) => api.tenant.domains());
   const apps = useCellQuery(APPS_KEY, (api) => api.integration.applications());
+  // Step 1 says the company is verified only when its KYB grade says so; the stage alone is not proof (a live workspace can hold a K0 company).
+  const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
   const [report, setReport] = useState<GateReport | null>(null);
 
   const plan = plans.data?.items.find((p) => p.status !== "SUPERSEDED") ?? null;
@@ -290,11 +293,21 @@ function Wizard({ tenant }: { tenant: TenantView }) {
         <Step
           n={1}
           title="Organization"
-          state={state(past("ORGANIZATION_VERIFYING"), at <= lifecycleIndex("ORGANIZATION_VERIFYING"))}
-          summary="Company verified against its official register; you are its owner."
+          state={
+            companyIsVerified(kyb.data)
+              ? state(past("ORGANIZATION_VERIFYING"), at <= lifecycleIndex("ORGANIZATION_VERIFYING"))
+              : state(false, true) // the workspace may be past this stage, but an unverified company is still the thing to do
+          }
+          summary={
+            companyIsVerified(kyb.data)
+              ? "Company verified against its official register; you are its owner."
+              : kyb.isPending
+                ? "Checking the company's verification grade…"
+                : "The company is not verified against its official register yet. Verify it to unlock more features."
+          }
         >
-          <ButtonLink href="/admin/company-verification" variant="secondary" size="sm">
-            Company verification
+          <ButtonLink href="/admin/company-verification" variant={companyIsVerified(kyb.data) ? "secondary" : "primary"} size="sm">
+            {companyIsVerified(kyb.data) ? "Company verification" : "Verify your company"}
           </ButtonLink>
         </Step>
         <Step
