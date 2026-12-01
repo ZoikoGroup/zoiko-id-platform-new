@@ -91,7 +91,10 @@ async def start(
     """Hold the plan for payment and return the exact amount to pay. A plan with no minimum starts at once (there is nothing to pay)."""
     now = now or datetime.now(UTC)
     if tier not in TIERS:
-        raise PartnerError("PLAN_UNKNOWN", "Choose Essentials, Business or Advanced. Enterprise is arranged with our team.")
+        raise PartnerError(
+            "PLAN_UNKNOWN",
+            "Choose Essentials, Business or Advanced. Enterprise is arranged with our team.",
+        )
     price = (await tiers.current(conn)).get(tier)
     if price is None:
         raise PartnerError("PRICE_NOT_PUBLISHED", "This plan has no published price yet.")
@@ -116,7 +119,10 @@ async def start(
     account = await orders.account_of(conn, tenant_id)
     if account is None:
         if not legal_name or not legal_name.strip():
-            raise PartnerError("BILLING_DETAILS_REQUIRED", "Enter your company's legal name and country so the invoice is issued to the right company.")
+            raise PartnerError(
+                "BILLING_DETAILS_REQUIRED",
+                "Enter your company's legal name and country so the invoice is issued to the right company.",
+            )
         account = await orders.create_account(
             conn,
             legal_name=legal_name.strip(),
@@ -128,17 +134,40 @@ async def start(
         )
         await orders.link_tenant(conn, account, tenant_id, now)
     held = await sub.waiting(conn, tenant_id, tier)
-    if held is not None and (held["charge"], held["minimum_monthly"], held["currency"]) != (price["charge"], price["minimum_monthly"], price["currency"]):
+    if held is not None and (held["charge"], held["minimum_monthly"], held["currency"]) != (
+        price["charge"],
+        price["minimum_monthly"],
+        price["currency"],
+    ):
         await _cancel(conn, tenant_id, held)
         held = None
     if held is None:
         held = await sub.insert_waiting(
-            conn, tenant_id=tenant_id, tier=tier, currency=price["currency"], charge=price["charge"], minimum_monthly=price["minimum_monthly"], created_by=principal
+            conn,
+            tenant_id=tenant_id,
+            tier=tier,
+            currency=price["currency"],
+            charge=price["charge"],
+            minimum_monthly=price["minimum_monthly"],
+            created_by=principal,
         )
     if held["minimum_monthly"] == 0:
         await sub.supersede_active(conn, tenant_id, now)
-        await sub.mark_active(conn, tenant_id, str(held["subscription_id"]), payment_ref=f"no-payment-{held['subscription_id']}", amount_minor=0, now=now)
-        return {"subscription": view(await sub.get(conn, tenant_id, str(held["subscription_id"]))), "amount": "0.00", "currency": price["currency"], "label": LABEL[tier], "activated": True}
+        await sub.mark_active(
+            conn,
+            tenant_id,
+            str(held["subscription_id"]),
+            payment_ref=f"no-payment-{held['subscription_id']}",
+            amount_minor=0,
+            now=now,
+        )
+        return {
+            "subscription": view(await sub.get(conn, tenant_id, str(held["subscription_id"]))),
+            "amount": "0.00",
+            "currency": price["currency"],
+            "label": LABEL[tier],
+            "activated": True,
+        }
     return {
         "subscription": view(held),
         "amount": format(held["minimum_monthly"], "f"),
@@ -150,7 +179,9 @@ async def start(
 
 async def _cancel(conn: AsyncConnection, tenant_id: str, held: dict[str, Any]) -> None:
     await conn.execute(
-        text("UPDATE verify.people_subscription SET status = 'CANCELLED', ended_at = now() WHERE tenant_id = :t AND subscription_id = :i AND status = 'PENDING_PAYMENT'"),
+        text(
+            "UPDATE verify.people_subscription SET status = 'CANCELLED', ended_at = now() WHERE tenant_id = :t AND subscription_id = :i AND status = 'PENDING_PAYMENT'"
+        ),
         {"t": held["tenant_id"], "i": held["subscription_id"]},
     )
 
@@ -174,20 +205,36 @@ async def activate(
         return {"activated": True, "subscription": view(row)}
     if row["status"] != "PENDING_PAYMENT":
         raise PartnerError("PLAN_STATE_INVALID", "That plan is not waiting for payment.")
-    if currency.upper() != row["currency"] or amount_minor != to_minor_units(row["minimum_monthly"], row["currency"]):
-        raise PartnerError("PAYMENT_AMOUNT_MISMATCH", "The payment is not for the amount this plan costs, so the plan was not switched on.")
+    if currency.upper() != row["currency"] or amount_minor != to_minor_units(
+        row["minimum_monthly"], row["currency"]
+    ):
+        raise PartnerError(
+            "PAYMENT_AMOUNT_MISMATCH",
+            "The payment is not for the amount this plan costs, so the plan was not switched on.",
+        )
     await sub.supersede_active(conn, tenant_id, now)
-    await sub.mark_active(conn, tenant_id, subscription_id, payment_ref=payment_ref, amount_minor=amount_minor, now=now)
+    await sub.mark_active(
+        conn,
+        tenant_id,
+        subscription_id,
+        payment_ref=payment_ref,
+        amount_minor=amount_minor,
+        now=now,
+    )
     done = await sub.get(conn, tenant_id, subscription_id)
     return {"activated": True, "subscription": view(done)}
 
 
-async def find(conn: AsyncConnection, tenant_id: str, subscription_id: str | None) -> dict[str, Any] | None:
+async def find(
+    conn: AsyncConnection, tenant_id: str, subscription_id: str | None
+) -> dict[str, Any] | None:
     """The plan row the caller names, or the newest one waiting for payment."""
     if subscription_id:
         return await sub.get(conn, tenant_id, subscription_id)
     return await sub.latest_waiting(conn, tenant_id)
 
 
-async def remember_session(conn: AsyncConnection, tenant_id: str, subscription_id: str, session_id: str) -> None:
+async def remember_session(
+    conn: AsyncConnection, tenant_id: str, subscription_id: str, session_id: str
+) -> None:
     await sub.remember_session(conn, tenant_id, subscription_id, session_id)

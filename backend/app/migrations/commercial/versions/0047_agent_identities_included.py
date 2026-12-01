@@ -30,8 +30,14 @@ depends_on = None
 PLANS = ("DEVELOPER", "LAUNCH", "BUSINESS", "SCALE", "ENTERPRISE")
 # what this migration adds to the Estate (capability -> label and the mode of each plan), and the counts: read by the test that pins the Estate against the record, after the 0001 seed
 ADDED = {
-    "agent_identity": ("AI agent identities", ("SANDBOX", "NONE", "METERED", "METERED", "CONTRACT")),
-    "agent_governance": ("Agent governance (policy, approvals, delegates, budgets)", ("NONE", "NONE", "NONE", "INCLUDED", "INCLUDED")),
+    "agent_identity": (
+        "AI agent identities",
+        ("SANDBOX", "NONE", "METERED", "METERED", "CONTRACT"),
+    ),
+    "agent_governance": (
+        "Agent governance (policy, approvals, delegates, budgets)",
+        ("NONE", "NONE", "NONE", "INCLUDED", "INCLUDED"),
+    ),
 }
 COUNTS = {("agent_identity", "BUSINESS"): 5, ("agent_identity", "SCALE"): 25}
 

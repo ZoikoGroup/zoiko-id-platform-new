@@ -30,10 +30,14 @@ def _view(s: pe.ClaimSchema) -> dict[str, Any]:
             "claims": [{"claim": c.claim, "required_assertions": list(c.required_assertions)} for c in s.claims]}  # fmt: skip
 
 
-_COLS = "schema_id, version, market, claims, min_grade, allowed_formats, max_source_age_days, status"
+_COLS = (
+    "schema_id, version, market, claims, min_grade, allowed_formats, max_source_age_days, status"
+)
 
 
-async def propose(conn: AsyncConnection, body: dict[str, Any], *, actor: str, now: datetime) -> dict[str, Any]:
+async def propose(
+    conn: AsyncConnection, body: dict[str, Any], *, actor: str, now: datetime
+) -> dict[str, Any]:
     s = pe.parse_schema(body)
     if not s.schema_id or len(s.schema_id) > 64:
         raise pe.PassSchemaError("SCHEMA_INVALID", "schema_id is required (at most 64 characters).")
@@ -48,7 +52,9 @@ async def propose(conn: AsyncConnection, body: dict[str, Any], *, actor: str, no
     return {**_view(s), "version": version, "status": "DRAFT"}
 
 
-async def approve(conn: AsyncConnection, schema_id: str, version: int, *, actor: str, now: datetime) -> dict[str, Any]:
+async def approve(
+    conn: AsyncConnection, schema_id: str, version: int, *, actor: str, now: datetime
+) -> dict[str, Any]:
     row = (await conn.execute(text(f"SELECT {_COLS}, proposed_by FROM verify.pass_claim_schema WHERE schema_id = :i AND version = :v FOR UPDATE"),
                               {"i": schema_id, "v": version})).first()  # fmt: skip
     if row is None:
@@ -56,10 +62,19 @@ async def approve(conn: AsyncConnection, schema_id: str, version: int, *, actor:
     if row.status != "DRAFT":
         raise pe.PassSchemaError("SCHEMA_NOT_DRAFT", f"Version {version} is {row.status}.")
     if str(row.proposed_by) == actor:
-        raise pe.PassSchemaError("SECOND_APPROVER_REQUIRED", "The proposer cannot approve their own schema.")
-    await conn.execute(text("UPDATE verify.pass_claim_schema SET status = 'RETIRED' WHERE schema_id = :i AND status = 'APPROVED'"), {"i": schema_id})
+        raise pe.PassSchemaError(
+            "SECOND_APPROVER_REQUIRED", "The proposer cannot approve their own schema."
+        )
     await conn.execute(
-        text("UPDATE verify.pass_claim_schema SET status = 'APPROVED', approved_by = :by, approved_at = :now WHERE schema_id = :i AND version = :v"),
+        text(
+            "UPDATE verify.pass_claim_schema SET status = 'RETIRED' WHERE schema_id = :i AND status = 'APPROVED'"
+        ),
+        {"i": schema_id},
+    )
+    await conn.execute(
+        text(
+            "UPDATE verify.pass_claim_schema SET status = 'APPROVED', approved_by = :by, approved_at = :now WHERE schema_id = :i AND version = :v"
+        ),
         {"by": uuid.UUID(actor), "now": now, "i": schema_id, "v": version},
     )
     return {**_view(_schema(row)), "status": "APPROVED"}
@@ -84,7 +99,9 @@ async def source_for(conn: AsyncConnection, case: svc.Case) -> pe.Source:
     )  # fmt: skip
 
 
-async def eligibility(conn: AsyncConnection, case: svc.Case, schema_id: str, fmt: str, now: datetime) -> dict[str, Any]:
+async def eligibility(
+    conn: AsyncConnection, case: svc.Case, schema_id: str, fmt: str, now: datetime
+) -> dict[str, Any]:
     source = await source_for(conn, case)
     schema = await approved_schema(conn, schema_id)
     return pe.evaluate(source, schema, fmt, now).to_contract(source, schema, fmt)

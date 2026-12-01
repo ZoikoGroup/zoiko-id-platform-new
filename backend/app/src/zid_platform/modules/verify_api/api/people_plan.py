@@ -59,14 +59,22 @@ def _payment_error(e: PaymentSetupError) -> ZidError:
 def _setup(request: Request) -> Any:
     setup = getattr(request.app.state, "payment_setup", None)
     if setup is None:
-        raise ZidError("PAYMENTS_NOT_CONFIGURED", "Card payments are not set up on this platform yet.", http_status=501)
+        raise ZidError(
+            "PAYMENTS_NOT_CONFIGURED",
+            "Card payments are not set up on this platform yet.",
+            http_status=501,
+        )
     return setup
 
 
 def _origin(request: Request) -> str:
     origin = getattr(request.app.state, "billing_return_origin", None)
     if not origin:
-        raise ZidError("PAYMENTS_NOT_CONFIGURED", "The billing return address is not configured.", http_status=501)
+        raise ZidError(
+            "PAYMENTS_NOT_CONFIGURED",
+            "The billing return address is not configured.",
+            http_status=501,
+        )
     return str(origin)
 
 
@@ -85,23 +93,35 @@ class PeoplePlanConfirmBody(BaseModel):
     session_id: str | None = Field(default=None, max_length=200)
 
 
-@router.get("/v1/verify-api/plan", dependencies=[Depends(billing_gate.permission("billing.overview.read"))])
+@router.get(
+    "/v1/verify-api/plan", dependencies=[Depends(billing_gate.permission("billing.overview.read"))]
+)
 async def plan(request: Request, caller: CallerDep) -> dict[str, Any]:
     tenant = caller.ctx.tenant_id or ""
-    payable = getattr(request.app.state, "payment_setup", None) is not None and getattr(request.app.state, "billing_return_origin", None) is not None
+    payable = (
+        getattr(request.app.state, "payment_setup", None) is not None
+        and getattr(request.app.state, "billing_return_origin", None) is not None
+    )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
         return await svc.offer(conn, tenant, payable=payable)
 
 
-@router.post("/v1/verify-api/plan/{tier}:purchase", dependencies=[Depends(billing_gate.permission("billing.payment.initiate"))])
-async def purchase(tier: str, body: PeoplePlanPurchaseBody, request: Request, caller: CallerDep) -> dict[str, Any]:
+@router.post(
+    "/v1/verify-api/plan/{tier}:purchase",
+    dependencies=[Depends(billing_gate.permission("billing.payment.initiate"))],
+)
+async def purchase(
+    tier: str, body: PeoplePlanPurchaseBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     setup = _setup(request)
     origin = _origin(request)
     tenant = caller.ctx.tenant_id or ""
     principal = caller.ctx.principal_id or ""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="commercial.payment.manage", resource="billable:*")
+        await protected_action(
+            conn, caller, action="commercial.payment.manage", resource="billable:*"
+        )
         try:
             held = await svc.start(
                 conn,
@@ -123,11 +143,25 @@ async def purchase(tier: str, body: PeoplePlanPurchaseBody, request: Request, ca
     sid = held["subscription"]["subscription_id"]
     try:
         if customer is None and account is not None:
-            customer = await setup.create_customer(name=account["legal_name"], tenant_id=tenant, idempotency_key=f"customer-{account['account_id']}")
+            customer = await setup.create_customer(
+                name=account["legal_name"],
+                tenant_id=tenant,
+                idempotency_key=f"customer-{account['account_id']}",
+            )
             async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-                await invoicing.set_payment_customer(conn, account["account_id"], provider="stripe", customer_ref=customer, actor=principal)
+                await invoicing.set_payment_customer(
+                    conn,
+                    account["account_id"],
+                    provider="stripe",
+                    customer_ref=customer,
+                    actor=principal,
+                )
         if customer is None:
-            raise ZidError("NO_PAYMENT_CUSTOMER", "Billing is not set up for this company yet. Contact your account manager.", http_status=409)
+            raise ZidError(
+                "NO_PAYMENT_CUSTOMER",
+                "Billing is not set up for this company yet. Contact your account manager.",
+                http_status=409,
+            )
         url, session_id = await setup.start_verify_plan_payment(
             customer_ref=customer,
             subscription_id=sid,
@@ -144,13 +178,20 @@ async def purchase(tier: str, body: PeoplePlanPurchaseBody, request: Request, ca
     return {"activated": False, "url": url, **held}
 
 
-@router.post("/v1/verify-api/plan:confirm", dependencies=[Depends(billing_gate.permission("billing.payment.initiate"))])
-async def confirm(body: PeoplePlanConfirmBody, request: Request, caller: CallerDep) -> dict[str, Any]:
+@router.post(
+    "/v1/verify-api/plan:confirm",
+    dependencies=[Depends(billing_gate.permission("billing.payment.initiate"))],
+)
+async def confirm(
+    body: PeoplePlanConfirmBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     """Verify at Stripe and switch the plan on. The session is the one just returned, or the one the plan last opened (so a payment made with the browser closed is still found)."""
     setup = _setup(request)
     tenant = caller.ctx.tenant_id or ""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="commercial.payment.manage", resource="billable:*")
+        await protected_action(
+            conn, caller, action="commercial.payment.manage", resource="billable:*"
+        )
         row = await svc.find(conn, tenant, body.subscription_id)
         if row is None:
             raise ZidError("PLAN_NOT_FOUND", "No plan is waiting for payment.", http_status=404)
@@ -159,17 +200,36 @@ async def confirm(body: PeoplePlanConfirmBody, request: Request, caller: CallerD
         return {"activated": True, "subscription": svc.view(row)}
     session_id = body.session_id or row["session_id"]
     if customer is None or not session_id:
-        return {"activated": False, "subscription": svc.view(row), "reason": "No payment has been started for this plan yet."}
+        return {
+            "activated": False,
+            "subscription": svc.view(row),
+            "reason": "No payment has been started for this plan yet.",
+        }
     try:
-        paid = await setup.complete_verify_plan_payment(session_id=session_id, customer_ref=customer)
+        paid = await setup.complete_verify_plan_payment(
+            session_id=session_id, customer_ref=customer
+        )
     except PaymentSetupError as e:
         if e.code == "PAYMENT_NOT_COMPLETE":
-            return {"activated": False, "subscription": svc.view(row), "reason": "Stripe has not confirmed the payment yet."}
+            return {
+                "activated": False,
+                "subscription": svc.view(row),
+                "reason": "Stripe has not confirmed the payment yet.",
+            }
         raise _payment_error(e) from e
     if paid.subscription_id != str(row["subscription_id"]):
-        raise ZidError("PLAN_MISMATCH", "That payment was made for a different plan.", http_status=409)
+        raise ZidError(
+            "PLAN_MISMATCH", "That payment was made for a different plan.", http_status=409
+        )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         try:
-            return await svc.activate(conn, tenant, str(row["subscription_id"]), payment_ref=paid.payment_intent, amount_minor=paid.amount_minor, currency=paid.currency)
+            return await svc.activate(
+                conn,
+                tenant,
+                str(row["subscription_id"]),
+                payment_ref=paid.payment_intent,
+                amount_minor=paid.amount_minor,
+                currency=paid.currency,
+            )
         except PartnerError as e:
             raise _fail(e) from e

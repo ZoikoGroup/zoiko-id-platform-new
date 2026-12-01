@@ -10,9 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = (
-    "settlement_id, tenant_id, subscription_id, month, tier, currency, charge, minimum_monthly, checks, usage_amount, prepaid, amount_due, status, payment_ref, failure_code, attempts, created_at, settled_at"
-)
+_COLS = "settlement_id, tenant_id, subscription_id, month, tier, currency, charge, minimum_monthly, checks, usage_amount, prepaid, amount_due, status, payment_ref, failure_code, attempts, created_at, settled_at"
 
 
 def _row(r: Any) -> dict[str, Any]:
@@ -37,7 +35,9 @@ async def plans_in_month(conn: AsyncConnection, month: date, nxt: date) -> list[
 async def get(conn: AsyncConnection, tenant_id: str, month: date) -> dict[str, Any] | None:
     r = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_settlement WHERE tenant_id = :t AND month = :m"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_settlement WHERE tenant_id = :t AND month = :m"
+            ),
             {"t": uuid.UUID(tenant_id), "m": month},
         )
     ).first()
@@ -95,14 +95,25 @@ async def record_result(
         text(
             "UPDATE verify.people_settlement SET status = :s, payment_ref = :p, failure_code = :f, attempts = :a, settled_at = :n WHERE settlement_id = :i"
         ),
-        {"s": status, "p": payment_ref, "f": failure_code, "a": attempts, "n": now, "i": uuid.UUID(settlement_id)},
+        {
+            "s": status,
+            "p": payment_ref,
+            "f": failure_code,
+            "a": attempts,
+            "n": now,
+            "i": uuid.UUID(settlement_id),
+        },
     )
 
 
-async def for_tenant(conn: AsyncConnection, tenant_id: str, *, limit: int = 12) -> list[dict[str, Any]]:
+async def for_tenant(
+    conn: AsyncConnection, tenant_id: str, *, limit: int = 12
+) -> list[dict[str, Any]]:
     rows = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_settlement WHERE tenant_id = :t ORDER BY month DESC LIMIT :n"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_settlement WHERE tenant_id = :t ORDER BY month DESC LIMIT :n"
+            ),
             {"t": uuid.UUID(tenant_id), "n": limit},
         )
     ).all()
@@ -112,7 +123,9 @@ async def for_tenant(conn: AsyncConnection, tenant_id: str, *, limit: int = 12) 
 async def for_month(conn: AsyncConnection, month: date) -> list[dict[str, Any]]:
     rows = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_settlement WHERE month = :m ORDER BY tenant_id"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_settlement WHERE month = :m ORDER BY tenant_id"
+            ),
             {"m": month},
         )
     ).all()

@@ -30,7 +30,9 @@ from zid_platform.modules.tenant.ports import live_roles
 # (tool, resource) -> None, or raises ReadinessError after recording the denial
 Authorize = Callable[[str, str], Awaitable[None]]
 
-PAGE_SIZE = 500  # one read of the data store; a run of up to the scope's limit is read page after page
+PAGE_SIZE = (
+    500  # one read of the data store; a run of up to the scope's limit is read page after page
+)
 
 
 class FactList(list[Any]):
@@ -132,7 +134,6 @@ class LiveMetadataAdapter:
             )
         return out
 
-
     async def read_agents(
         self,
         conn: AsyncConnection,
@@ -144,7 +145,9 @@ class LiveMetadataAdapter:
     ) -> list[AgentFacts]:
         """The agents a review looks at (those that can act, or are stopped but not retired), each with what makes it trustworthy. Read page after page like the mandates."""
         if cell_uuid is None:
-            raise RuntimeError("no cell configured")  # fail closed: the run is FAILED, nothing is written
+            raise RuntimeError(
+                "no cell configured"
+            )  # fail closed: the run is FAILED, nothing is written
         await authorize(READ_AGENT, "agents:page")
         holders = await live_executor_ids(conn, home_cell=cell_uuid, statuses=sorted(LIVE_STATUSES))
         listed: list[tuple[str, str]] = []

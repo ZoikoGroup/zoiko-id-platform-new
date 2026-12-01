@@ -11,7 +11,18 @@ import json
 from collections.abc import Iterable
 
 # never disclosed by a Pass, whatever a request or a wallet says (05.05 item 1, 08 "False minimal disclosure")
-FORBIDDEN = frozenset({"date_of_birth", "birth_date", "birthdate", "portrait", "face_image", "document_number", "mrz", "document_image"})
+FORBIDDEN = frozenset(
+    {
+        "date_of_birth",
+        "birth_date",
+        "birthdate",
+        "portrait",
+        "face_image",
+        "document_number",
+        "mrz",
+        "document_image",
+    }
+)
 
 
 class DisclosureError(ValueError):
@@ -20,9 +31,15 @@ class DisclosureError(ValueError):
         self.code = code
 
 
-def approved_set(required: Iterable[str], optional_offered: Iterable[str], optional_chosen: Iterable[str]) -> tuple[str, ...]:
+def approved_set(
+    required: Iterable[str], optional_offered: Iterable[str], optional_chosen: Iterable[str]
+) -> tuple[str, ...]:
     """Required claims plus only the optional ones the holder chose; nothing pre-selected, nothing outside the request."""
-    req, offered, chosen = list(required), set(optional_offered), list(dict.fromkeys(optional_chosen))
+    req, offered, chosen = (
+        list(required),
+        set(optional_offered),
+        list(dict.fromkeys(optional_chosen)),
+    )
     if not set(chosen) <= offered:
         raise DisclosureError("CLAIM_NOT_REQUESTED", ",".join(sorted(set(chosen) - offered)))
     out = (*req, *chosen)

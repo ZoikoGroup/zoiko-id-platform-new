@@ -47,7 +47,9 @@ class OwnershipGraphIn(BaseModel):
     target: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
     entities: list[dict[str, Any]] = Field(min_length=1, max_length=200)
     links: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
-    threshold: str | None = Field(default=None, max_length=10)  # None: the company's signed market pack decides (WF-06 07.03 item 4)
+    threshold: str | None = Field(
+        default=None, max_length=10
+    )  # None: the company's signed market pack decides (WF-06 07.03 item 4)
 
 
 def _ids() -> dict[str, str]:
@@ -72,7 +74,9 @@ async def analyze(body: OwnershipGraphIn, request: Request, caller: CallerDep) -
             conn, caller, action="org.ownership.manage", resource="ownership:analyze"
         )
         try:
-            th, basis = await service.resolve_threshold(conn, caller.ctx.tenant_id or "", body.threshold, now=datetime.now(UTC))
+            th, basis = await service.resolve_threshold(
+                conn, caller.ctx.tenant_id or "", body.threshold, now=datetime.now(UTC)
+            )
         except OwnershipError as e:
             raise _fail(e) from e
     try:
@@ -200,10 +204,14 @@ _LEAD_STATUS = {"LEAD_NOT_FOUND": 404, "CASE_NOT_FOUND": 404, "LEAD_NOT_DECIDABL
 
 
 @router.post("/v1/kyb/cases/{case_id}/research-leads", status_code=201)
-async def propose_lead(case_id: uuid.UUID, body: LeadIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def propose_lead(
+    case_id: uuid.UUID, body: LeadIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     """Record a cited lead. It is quarantined: nothing in the graph or any claim changes until another person accepts it."""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="org.ownership.manage", resource="ownership:lead")
+        await protected_action(
+            conn, caller, action="org.ownership.manage", resource="ownership:lead"
+        )
         try:
             out = await ubo_leads.propose(conn, caller.ctx.tenant_id or "", actor=caller.ctx.principal_id or "", case_id=str(case_id), target=body.target,
                                           proposal=body.proposal, citations=body.citations, origin=body.origin, model_version=body.model_version,
@@ -220,9 +228,13 @@ async def list_leads(case_id: uuid.UUID, request: Request, caller: CallerDep) ->
         return {**_ids(), "items": await ubo_leads.leads(conn, str(case_id))}
 
 
-async def _decide_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: Caller, accept: bool) -> dict[str, Any]:
+async def _decide_lead(
+    lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: Caller, accept: bool
+) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="org.ownership.manage", resource=f"ownership:lead:{lead_id}")
+        await protected_action(
+            conn, caller, action="org.ownership.manage", resource=f"ownership:lead:{lead_id}"
+        )
         try:
             out = await ubo_leads.decide(conn, caller.ctx.tenant_id or "", actor=caller.ctx.principal_id or "", lead_id=str(lead_id), accept=accept,
                                          reason=body.reason, now=datetime.now(UTC))  # fmt: skip
@@ -232,16 +244,22 @@ async def _decide_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Reques
 
 
 @router.post("/v1/kyb/research-leads/{lead_id}:accept")
-async def accept_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def accept_lead(
+    lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     return await _decide_lead(lead_id, body, request, caller, True)
 
 
 @router.post("/v1/kyb/research-leads/{lead_id}:reject")
-async def reject_lead(lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def reject_lead(
+    lead_id: uuid.UUID, body: LeadDecisionIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     return await _decide_lead(lead_id, body, request, caller, False)
 
 
 def _lead_fail(e: OwnershipError) -> ZidError:
     if e.code in _LEAD_STATUS:
-        return ZidError(e.code, e.code.replace("_", " ").capitalize() + ".", http_status=_LEAD_STATUS[e.code])
+        return ZidError(
+            e.code, e.code.replace("_", " ").capitalize() + ".", http_status=_LEAD_STATUS[e.code]
+        )
     return _fail(e)

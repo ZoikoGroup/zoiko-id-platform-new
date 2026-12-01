@@ -209,7 +209,10 @@ class World:
                     ),
                 )
             # daara-rules/2 (R-08): an executing agent must hold tools that carry the actions its mandates allow
-            for tool_id, action in (("invoice-approve", "invoice.approve"), ("invoice-delete", "invoice.delete")):
+            for tool_id, action in (
+                ("invoice-approve", "invoice.approve"),
+                ("invoice-delete", "invoice.delete"),
+            ):
                 await save_tool(
                     c, t, Tool(tool_id, "1.0.0", self.publisher, action, 1, SideEffect.NONE, False, False, ToolStatus.ACTIVE)
                 )  # fmt: skip

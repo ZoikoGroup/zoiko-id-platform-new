@@ -64,7 +64,9 @@ async def emergency_frozen(conn: AsyncConnection, agent_ids: list[str]) -> bool:
     return bool(await _frozen_codes(conn, agent_ids))
 
 
-async def agents_to_review(conn: AsyncConnection, *, after: str | None, limit: int) -> list[tuple[str, str]]:
+async def agents_to_review(
+    conn: AsyncConnection, *, after: str | None, limit: int
+) -> list[tuple[str, str]]:
     """(id, status) of the agents a readiness review looks at, after a cursor. Read only."""
     from zid_platform.modules.machine.infrastructure import agent_store
 

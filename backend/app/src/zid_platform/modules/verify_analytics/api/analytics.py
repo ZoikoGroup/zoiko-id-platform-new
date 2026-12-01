@@ -374,13 +374,19 @@ class ScheduleIn(BaseModel):
     format: str = Field(default="csv", pattern=r"^(csv|json)$")
     tz: str = Field(default="UTC", max_length=64)
     market: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
-    recipient_principal_ids: list[Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]] = Field(min_length=1, max_length=20)
+    recipient_principal_ids: list[Annotated[str, Field(pattern=r"^[0-9a-f-]{36}$")]] = Field(
+        min_length=1, max_length=20
+    )
     expires_at: datetime
 
 
 @router.get(f"{P}/schedules")
 async def schedules(request: Request, caller: CallerDep) -> dict[str, Any]:
-    return {"items": await _run(request, caller, "analytics.export", lambda conn, t, me: svc.schedules(conn, me))}
+    return {
+        "items": await _run(
+            request, caller, "analytics.export", lambda conn, t, me: svc.schedules(conn, me)
+        )
+    }
 
 
 @router.post(f"{P}/schedules", status_code=201)
@@ -393,13 +399,23 @@ async def create_schedule(body: ScheduleIn, request: Request, caller: CallerDep)
 
 @router.post(f"{P}/schedules/{{schedule_id}}:stop")
 async def stop_schedule(schedule_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
-    await _run(request, caller, "analytics.export", lambda conn, tenant, me: svc.stop_schedule(conn, tenant, me, schedule_id))
+    await _run(
+        request,
+        caller,
+        "analytics.export",
+        lambda conn, tenant, me: svc.stop_schedule(conn, tenant, me, schedule_id),
+    )
     return {"schedule_id": schedule_id, "status": "STOPPED"}
 
 
 @router.post(f"{P}/exports/{{export_id}}:issue-token")
 async def issue_token(export_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
-    return await _run(request, caller, "analytics.export", lambda conn, tenant, me: svc.issue_token(conn, tenant, me, export_id))
+    return await _run(
+        request,
+        caller,
+        "analytics.export",
+        lambda conn, tenant, me: svc.issue_token(conn, tenant, me, export_id),
+    )
 
 
 class GrantIn(BaseModel):

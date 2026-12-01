@@ -73,7 +73,9 @@ FINDINGS: dict[Rule, tuple[str, str]] = {
     Rule.R13: ("AGENT_NOT_PROVEN", "MEDIUM"),
     Rule.R14: ("SUSPENDED_AGENT_HOLDS_MANDATE", "MEDIUM"),
 }
-KNOWN_AGENT_STATUSES = frozenset({"DRAFT", "PENDING_APPROVAL", "ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"})
+KNOWN_AGENT_STATUSES = frozenset(
+    {"DRAFT", "PENDING_APPROVAL", "ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"}
+)
 # a draft or a pending agent is work in progress, and a revoked or retired one is finished: only an agent that can act (or is stopped but not retired) is reviewed
 LIVE_AGENT_STATUSES = frozenset({"ACTIVE", "SUSPENDED"})
 EXECUTOR_AGENT = "AGENT"
@@ -102,8 +104,12 @@ class MandateFacts:
     # daara-rules/2. executor_kind None means the executor was not read, and the executor rules then say nothing (a record from an older adapter).
     executor_ref: str | None = None
     executor_kind: str | None = None  # "AGENT" or "PERSON"
-    executor_active: bool | None = None  # an agent that is ACTIVE; a person who holds at least one active role. None: could not say
-    executor_allowed_actions: frozenset[str] | None = None  # an agent's own profile: the actions its tools carry. None: could not say
+    executor_active: bool | None = (
+        None  # an agent that is ACTIVE; a person who holds at least one active role. None: could not say
+    )
+    executor_allowed_actions: frozenset[str] | None = (
+        None  # an agent's own profile: the actions its tools carry. None: could not say
+    )
     adapter: str = "mandate-metadata/1"
 
 
@@ -281,7 +287,9 @@ def evaluate_record(
         elif not f.evidence_ref:
             found.append(_finding(Rule.R05, f, [("reason", "EVIDENCE_REFERENCE_MISSING")]))
         if f.executor_kind is not None:
-            if f.executor_active is not True:  # R-07: nothing living stands behind the authority (never healthy when unreadable)
+            if (
+                f.executor_active is not True
+            ):  # R-07: nothing living stands behind the authority (never healthy when unreadable)
                 found.append(_finding(Rule.R07, f, [("executor", f.executor_kind)]))
             if (  # R-08: an agent holds authority its own profile could not exercise, so the mandate is wider than the agent
                 f.executor_kind == EXECUTOR_AGENT
@@ -297,14 +305,18 @@ def evaluate_record(
                     else _outside(f.assigned_actions, f.executor_allowed_actions)
                 )
                 found.append(_finding(Rule.R08, f, [("actions_beyond_agent", beyond)]))
-            if reviewer_ref and f.executor_ref == reviewer_ref:  # R-09: the reviewer is judging authority it holds itself
+            if (
+                reviewer_ref and f.executor_ref == reviewer_ref
+            ):  # R-09: the reviewer is judging authority it holds itself
                 found.append(_finding(Rule.R09, f))
     return RecordResult(
         f"mandate:{f.mandate_id}", Outcome.FINDINGS if found else Outcome.CLEAN, tuple(found)
     )
 
 
-def _agent_finding(rule: Rule, f: AgentFacts, detail: Iterable[tuple[str, int | str | bool]] = ()) -> Finding:
+def _agent_finding(
+    rule: Rule, f: AgentFacts, detail: Iterable[tuple[str, int | str | bool]] = ()
+) -> Finding:
     code, severity = FINDINGS[rule]
     target = f"agent:{f.agent_ref}"
     return Finding(rule.value, RULE_SET_VERSION, code, severity, target, (target,), tuple(detail))
@@ -312,7 +324,10 @@ def _agent_finding(rule: Rule, f: AgentFacts, detail: Iterable[tuple[str, int | 
 
 def _unknown_agent(f: AgentFacts, reasons: tuple[str, ...]) -> RecordResult:
     return RecordResult(
-        f"agent:{f.agent_ref}", Outcome.UNKNOWN, (_agent_finding(Rule.R06, f, [("reasons", len(reasons))]),), reasons
+        f"agent:{f.agent_ref}",
+        Outcome.UNKNOWN,
+        (_agent_finding(Rule.R06, f, [("reasons", len(reasons))]),),
+        reasons,
     )
 
 
@@ -339,15 +354,25 @@ def evaluate_agent(f: AgentFacts, trusted_now: datetime, warning_window: timedel
     if f.expires_at is not None:
         remaining = f.expires_at - trusted_now
         if remaining < timedelta(0):  # R-11: past its own end and still not retired
-            found.append(_agent_finding(Rule.R11, f, [("days_overdue", (trusted_now - f.expires_at).days)]))
+            found.append(
+                _agent_finding(Rule.R11, f, [("days_overdue", (trusted_now - f.expires_at).days)])
+            )
         elif f.status == "ACTIVE" and remaining <= warning_window:  # R-12
             found.append(_agent_finding(Rule.R12, f, [("days_remaining", remaining.days)]))
     if f.status == "ACTIVE":
         release_ok = f.blueprint_approved is True
         proof_ok = f.attested is True or (f.live_bindings or 0) > 0
-        if not (release_ok and proof_ok):  # R-13: acting without an approved release, or without any runtime proof of what it is
-            found.append(_agent_finding(Rule.R13, f, [("release_approved", release_ok), ("runtime_proof", proof_ok)]))
-    if f.status == "SUSPENDED" and f.holds_live_mandates:  # R-14: stopped, but its authority is still live
+        if not (
+            release_ok and proof_ok
+        ):  # R-13: acting without an approved release, or without any runtime proof of what it is
+            found.append(
+                _agent_finding(
+                    Rule.R13, f, [("release_approved", release_ok), ("runtime_proof", proof_ok)]
+                )
+            )
+    if (
+        f.status == "SUSPENDED" and f.holds_live_mandates
+    ):  # R-14: stopped, but its authority is still live
         found.append(_agent_finding(Rule.R14, f))
     return RecordResult(target, Outcome.FINDINGS if found else Outcome.CLEAN, tuple(found))
 
@@ -374,11 +399,13 @@ def evaluate_run(
     ordered_agents = sorted(agents, key=lambda a: str(a.agent_ref))
     gaps = tuple(incomplete)
     if blocked:
-        results = tuple(_unknown(r, tuple(blocked)) for r in ordered) + tuple(_unknown_agent(a, tuple(blocked)) for a in ordered_agents)
-    else:
-        results = tuple(evaluate_record(r, trusted_now, warning_window, reviewer_ref) for r in ordered) + tuple(
-            evaluate_agent(a, trusted_now, warning_window) for a in ordered_agents
+        results = tuple(_unknown(r, tuple(blocked)) for r in ordered) + tuple(
+            _unknown_agent(a, tuple(blocked)) for a in ordered_agents
         )
+    else:
+        results = tuple(
+            evaluate_record(r, trusted_now, warning_window, reviewer_ref) for r in ordered
+        ) + tuple(evaluate_agent(a, trusted_now, warning_window) for a in ordered_agents)
     body = {
         "rule_set_version": rule_set_version,
         "blocked": blocked,
@@ -531,7 +558,13 @@ def synthetic_agents(name: str, now: datetime) -> list[AgentFacts]:
     day = timedelta(days=1)
 
     def agent(ref: str, **kw: Any) -> AgentFacts:
-        base: dict[str, Any] = {"status": "ACTIVE", "sponsor_active": True, "blueprint_approved": True, "attested": True, "live_bindings": 1}
+        base: dict[str, Any] = {
+            "status": "ACTIVE",
+            "sponsor_active": True,
+            "blueprint_approved": True,
+            "attested": True,
+            "live_bindings": 1,
+        }
         base.update(kw)
         return AgentFacts(agent_ref=ref, **base)
 

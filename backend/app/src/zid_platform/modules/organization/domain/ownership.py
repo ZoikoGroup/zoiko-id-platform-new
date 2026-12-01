@@ -158,8 +158,16 @@ def build(entities: Iterable[Mapping[str, Any]], links: Iterable[Mapping[str, An
             raise OwnershipError("LINK_DATES_INVALID", f"{owner}->{owned}")
         raw = item.get("sources") or []
         # an evidence id, or a reconciled source {kind, ref, percent} (ownership_sources.reconcile): the ref is what is cited
-        sources = [x.get("ref") if isinstance(x, Mapping) else x for x in raw] if isinstance(raw, list) else None
-        if sources is None or len(sources) > MAX_SOURCES or not all(isinstance(x, str) and 0 < len(x) <= 256 for x in sources):
+        sources = (
+            [x.get("ref") if isinstance(x, Mapping) else x for x in raw]
+            if isinstance(raw, list)
+            else None
+        )
+        if (
+            sources is None
+            or len(sources) > MAX_SOURCES
+            or not all(isinstance(x, str) and 0 < len(x) <= 256 for x in sources)
+        ):
             raise OwnershipError("LINK_SOURCES_INVALID", f"{owner}->{owned}")
         ctype = item.get("control_type")
         if ctype is not None and (not control or ctype not in CONTROL_TYPES):
@@ -236,7 +244,9 @@ class Candidate:
     paths: int
     status: str  # NEEDS_CONFIRMATION | NEEDS_EVIDENCE
     control_types: tuple[str, ...] = ()  # how they control, when by other means
-    sources: tuple[str, ...] = ()  # every evidence id cited along their paths (WF-06 07.04 item 4: the trace a reviewer checks)
+    sources: tuple[
+        str, ...
+    ] = ()  # every evidence id cited along their paths (WF-06 07.04 item 4: the trace a reviewer checks)
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,13 +316,17 @@ def analyze(
 
     effective: dict[str, Decimal] = defaultdict(Decimal)
     paths: dict[str, int] = defaultdict(int)
-    cited: dict[str, set[str]] = defaultdict(set)  # entity -> sources cited on the way down to the target
+    cited: dict[str, set[str]] = defaultdict(
+        set
+    )  # entity -> sources cited on the way down to the target
     unevidenced: set[str] = set()
     reach: dict[str, Decimal] = defaultdict(
         Decimal
     )  # share of the target held (in total) by each entity above it
     count = 0
-    stack: list[tuple[str, Decimal, bool, frozenset[str]]] = [(target, Decimal(1), False, frozenset())]
+    stack: list[tuple[str, Decimal, bool, frozenset[str]]] = [
+        (target, Decimal(1), False, frozenset())
+    ]
     while stack:
         node, share, weak, trail = stack.pop()
         for link in owners_of.get(node, ()):
@@ -450,7 +464,13 @@ def analyze(
         if not candidates and complete
         else None,
         # WF-06 07.03 item 1: links marked evidenced that cite no source, for the reviewer (not a gap: no share is unknown)
-        uncited=tuple(sorted(f"{link.owner}->{link.owned}" for link in graph.links if link.evidenced and not link.sources)),
+        uncited=tuple(
+            sorted(
+                f"{link.owner}->{link.owned}"
+                for link in graph.links
+                if link.evidenced and not link.sources
+            )
+        ),
     )
 
 

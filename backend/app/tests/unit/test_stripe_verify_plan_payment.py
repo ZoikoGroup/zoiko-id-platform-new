@@ -16,7 +16,9 @@ SESSION = "cs_test_plan12345"
 
 
 def stripe(handler: Any) -> StripeCustomers:
-    return StripeCustomers("sk_test_unit", base_url="https://stripe.test", transport=httpx.MockTransport(handler))
+    return StripeCustomers(
+        "sk_test_unit", base_url="https://stripe.test", transport=httpx.MockTransport(handler)
+    )
 
 
 def paid(**over: Any) -> dict[str, Any]:
@@ -53,13 +55,24 @@ def test_the_payment_page_carries_the_plan_and_the_minimum_and_never_a_card() ->
     assert (url, sid) == ("https://checkout.stripe.test/pay", SESSION)
     assert form["mode"] == "payment" and form["customer"] == CUSTOMER
     assert form["line_items[0][price_data][unit_amount]"] == "14900"
-    assert form["metadata[purpose]"] == "verify_plan" and form["metadata[subscription_id]"] == "sub-1"
+    assert (
+        form["metadata[purpose]"] == "verify_plan" and form["metadata[subscription_id]"] == "sub-1"
+    )
     assert not any("card[" in k or "number" in k for k in form)
 
 
 def test_a_paid_session_of_this_customer_for_a_plan_is_accepted() -> None:
-    p = asyncio.run(stripe(lambda r: httpx.Response(200, json=paid())).complete_verify_plan_payment(session_id=SESSION, customer_ref=CUSTOMER))
-    assert (p.payment_intent, p.subscription_id, p.amount_minor, p.currency) == ("pi_1", "sub-1", 14900, "USD")
+    p = asyncio.run(
+        stripe(lambda r: httpx.Response(200, json=paid())).complete_verify_plan_payment(
+            session_id=SESSION, customer_ref=CUSTOMER
+        )
+    )
+    assert (p.payment_intent, p.subscription_id, p.amount_minor, p.currency) == (
+        "pi_1",
+        "sub-1",
+        14900,
+        "USD",
+    )
 
 
 @pytest.mark.parametrize(
@@ -68,14 +81,20 @@ def test_a_paid_session_of_this_customer_for_a_plan_is_accepted() -> None:
         {"payment_status": "unpaid"},
         {"customer": "cus_OTHER"},
         {"mode": "setup"},
-        {"metadata": {"purpose": "plan_activation", "subscription_id": "sub-1"}},  # a platform plan payment is not a verification plan payment
+        {
+            "metadata": {"purpose": "plan_activation", "subscription_id": "sub-1"}
+        },  # a platform plan payment is not a verification plan payment
         {"metadata": {"purpose": "verify_plan"}},
         {"payment_intent": None},
     ],
 )
 def test_anything_else_is_not_a_confirmed_plan_payment(over: dict[str, Any]) -> None:
     with pytest.raises(PaymentSetupError) as e:
-        asyncio.run(stripe(lambda r: httpx.Response(200, json=paid(**over))).complete_verify_plan_payment(session_id=SESSION, customer_ref=CUSTOMER))
+        asyncio.run(
+            stripe(lambda r: httpx.Response(200, json=paid(**over))).complete_verify_plan_payment(
+                session_id=SESSION, customer_ref=CUSTOMER
+            )
+        )
     assert e.value.code == "PAYMENT_NOT_COMPLETE"
 
 
@@ -84,5 +103,7 @@ def test_a_session_id_that_is_not_a_stripe_session_is_refused_without_a_call() -
         raise AssertionError("no call expected")
 
     with pytest.raises(PaymentSetupError) as e:
-        asyncio.run(stripe(handler).complete_verify_plan_payment(session_id="../x", customer_ref=CUSTOMER))
+        asyncio.run(
+            stripe(handler).complete_verify_plan_payment(session_id="../x", customer_ref=CUSTOMER)
+        )
     assert e.value.code == "SESSION_INVALID"

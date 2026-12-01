@@ -76,7 +76,9 @@ async def _roles(conn: AsyncConnection, principal: str) -> tuple[str, ...]:
 async def _granted(conn: AsyncConnection, principal: str, now: datetime) -> frozenset[str]:
     rows = (
         await conn.execute(
-            text(f"SELECT permissions FROM metering.va_grant WHERE {_MINE} AND grantee = :p AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)"),
+            text(
+                f"SELECT permissions FROM metering.va_grant WHERE {_MINE} AND grantee = :p AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)"
+            ),
             {"p": uuid.UUID(principal), "now": now},
         )
     ).all()
@@ -260,7 +262,14 @@ async def facts_of(
 
 
 async def watermarks(conn: AsyncConnection) -> list[dict[str, Any]]:
-    return [dict(r._mapping) for r in (await conn.execute(text(f"SELECT * FROM metering.va_watermark WHERE {_MINE} ORDER BY source"))).all()]
+    return [
+        dict(r._mapping)
+        for r in (
+            await conn.execute(
+                text(f"SELECT * FROM metering.va_watermark WHERE {_MINE} ORDER BY source")
+            )
+        ).all()
+    ]
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ views
@@ -317,7 +326,17 @@ async def overview(
 
 
 SESSION_METRICS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10")
-DIMENSIONS = ("market", "method", "environment", "day", "device_tier", "platform", "os_major", "browser", "locale")  # device cohorts: WF-02.03
+DIMENSIONS = (
+    "market",
+    "method",
+    "environment",
+    "day",
+    "device_tier",
+    "platform",
+    "os_major",
+    "browser",
+    "locale",
+)  # device cohorts: WF-02.03
 
 
 async def query(conn: AsyncConnection, *, metric_ids: list[str], dimension: str | None, cohort: str, lo: datetime, hi: datetime, tz: str, environment: str,
@@ -713,7 +732,9 @@ async def download(
         why = "EXPORT_ALREADY_DOWNLOADED"
     elif r.expires_at <= now:
         why = "EXPORT_EXPIRED"
-    elif r.token_hash is None or not secrets.compare_digest(r.token_hash, hashlib.sha256(token.encode()).hexdigest()):
+    elif r.token_hash is None or not secrets.compare_digest(
+        r.token_hash, hashlib.sha256(token.encode()).hexdigest()
+    ):
         why = "EXPORT_TOKEN_INVALID"
     if why:
         await audit(
@@ -757,7 +778,15 @@ async def revoke_export(conn: AsyncConnection, tenant: str, actor: str, export_i
     )
     if not gone.rowcount:
         raise AnalyticsError("NOT_FOUND", "No such export.", 404)
-    await audit(conn, tenant, actor, action="export.revoked", outcome="SUCCESS", target=export_id, details={})
+    await audit(
+        conn,
+        tenant,
+        actor,
+        action="export.revoked",
+        outcome="SUCCESS",
+        target=export_id,
+        details={},
+    )
 
 
 # ------------------------------------------------------------------------------------------------------------------------- schedules
@@ -786,7 +815,11 @@ async def create_schedule(conn: AsyncConnection, tenant: str, actor: str, *, pur
     if refused:
         await audit(conn, tenant, actor, action="schedule.created", outcome="DENIED", target="schedule", details={"refused": str(len(refused))},
                     reason="RECIPIENT_NOT_ALLOWED")  # fmt: skip
-        return AnalyticsError("RECIPIENT_NOT_ALLOWED", "Every recipient must be a member of this organization with export access.", 403)
+        return AnalyticsError(
+            "RECIPIENT_NOT_ALLOWED",
+            "Every recipient must be a member of this organization with export access.",
+            403,
+        )
     sid = uuid.uuid4()
     await conn.execute(
         text("INSERT INTO metering.va_schedule (schedule_id, tenant_id, owner, purpose, interval, sensitivity, format, timezone, market, recipients, "
@@ -817,15 +850,27 @@ async def schedules(conn: AsyncConnection, actor: str) -> list[dict[str, Any]]:
 
 async def stop_schedule(conn: AsyncConnection, tenant: str, actor: str, schedule_id: str) -> None:
     gone = await conn.execute(
-        text("UPDATE metering.va_schedule SET stopped_at = now(), stopped_by = :a WHERE schedule_id = :s AND owner = :a AND stopped_at IS NULL"),
+        text(
+            "UPDATE metering.va_schedule SET stopped_at = now(), stopped_by = :a WHERE schedule_id = :s AND owner = :a AND stopped_at IS NULL"
+        ),
         {"s": uuid.UUID(schedule_id), "a": uuid.UUID(actor)},
     )
     if not gone.rowcount:
         raise AnalyticsError("NOT_FOUND", "No such schedule.", 404)
-    await audit(conn, tenant, actor, action="schedule.stopped", outcome="SUCCESS", target=schedule_id, details={})
+    await audit(
+        conn,
+        tenant,
+        actor,
+        action="schedule.stopped",
+        outcome="SUCCESS",
+        target=schedule_id,
+        details={},
+    )
 
 
-async def run_due(conn: AsyncConnection, *, environment: str, k: int, stale_after: timedelta, now: datetime) -> int:
+async def run_due(
+    conn: AsyncConnection, *, environment: str, k: int, stale_after: timedelta, now: datetime
+) -> int:
     """The worker's step: each due schedule freezes the last whole interval's figures once and leaves an export for every recipient who still
     holds export access (one who lost it is skipped and recorded). An owner who lost export access gets no run, and that is recorded."""
     due = (await conn.execute(text("SELECT * FROM metering.va_schedule WHERE stopped_at IS NULL AND next_run_at <= :now AND expires_at > :now "
@@ -833,11 +878,22 @@ async def run_due(conn: AsyncConnection, *, environment: str, k: int, stale_afte
     made = 0
     for s in due:
         owner, tenant = str(s.owner), str(s.tenant_id)
-        await conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant})  # every read below is this tenant's alone
+        await conn.execute(
+            text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant}
+        )  # every read below is this tenant's alone
         await conn.execute(text("UPDATE metering.va_schedule SET last_run_at = :now, next_run_at = :n WHERE schedule_id = :s"),
                            {"now": now, "n": now + STEP[s.interval], "s": s.schedule_id})  # fmt: skip
         if "analytics.export" not in await permissions(conn, owner):
-            await audit(conn, tenant, owner, action="schedule.run", outcome="DENIED", target=str(s.schedule_id), details={}, reason="OWNER_LOST_ACCESS")
+            await audit(
+                conn,
+                tenant,
+                owner,
+                action="schedule.run",
+                outcome="DENIED",
+                target=str(s.schedule_id),
+                details={},
+                reason="OWNER_LOST_ACCESS",
+            )
             continue
         end = now.date() - timedelta(days=1)
         lo, hi = window(end - STEP[s.interval] + timedelta(days=1), end, s.timezone, now)
@@ -857,11 +913,21 @@ async def run_due(conn: AsyncConnection, *, environment: str, k: int, stale_afte
                  "exp": now + EXPORT_TTL, "c": content, "s": s.schedule_id},
             )  # fmt: skip
             made += 1
-        await audit(conn, tenant, owner, action="schedule.run", outcome="SUCCESS", target=str(s.schedule_id), details={"snapshot_id": snap})
+        await audit(
+            conn,
+            tenant,
+            owner,
+            action="schedule.run",
+            outcome="SUCCESS",
+            target=str(s.schedule_id),
+            details={"snapshot_id": snap},
+        )
     return made
 
 
-async def issue_token(conn: AsyncConnection, tenant: str, actor: str, export_id: str) -> dict[str, Any]:
+async def issue_token(
+    conn: AsyncConnection, tenant: str, actor: str, export_id: str
+) -> dict[str, Any]:
     """A scheduled export's download token, issued once to its recipient when they come for it (no link ever travels outside the console)."""
     token = secrets.token_urlsafe(32)
     got = await conn.execute(
@@ -871,5 +937,13 @@ async def issue_token(conn: AsyncConnection, tenant: str, actor: str, export_id:
     )  # fmt: skip
     if not got.rowcount:
         raise AnalyticsError("NOT_FOUND", "No such export waiting for a download.", 404)
-    await audit(conn, tenant, actor, action="export.token_issued", outcome="SUCCESS", target=export_id, details={})
+    await audit(
+        conn,
+        tenant,
+        actor,
+        action="export.token_issued",
+        outcome="SUCCESS",
+        target=export_id,
+        details={},
+    )
     return {"export_id": export_id, "download_token": token}

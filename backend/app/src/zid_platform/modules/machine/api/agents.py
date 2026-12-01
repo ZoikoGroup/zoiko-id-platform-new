@@ -395,7 +395,9 @@ async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> 
     mode = getattr(request.app.state, "commercial_enforcement", "shadow")
     await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
     if new_identity:
-        await require_entitlement(conn, "agent_identity", used=await agent_store.count_live(conn), enforcement=mode)
+        await require_entitlement(
+            conn, "agent_identity", used=await agent_store.count_live(conn), enforcement=mode
+        )
 
 
 @router.post("/agents", status_code=201)

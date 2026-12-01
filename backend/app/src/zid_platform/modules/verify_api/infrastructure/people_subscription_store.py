@@ -10,9 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = (
-    "subscription_id, tenant_id, tier, currency, charge, minimum_monthly, status, session_id, payment_ref, amount_minor, created_by, created_at, activated_at, ended_at"
-)
+_COLS = "subscription_id, tenant_id, tier, currency, charge, minimum_monthly, status, session_id, payment_ref, amount_minor, created_by, created_at, activated_at, ended_at"
 
 
 def _row(r: Any) -> dict[str, Any]:
@@ -22,7 +20,9 @@ def _row(r: Any) -> dict[str, Any]:
 async def active(conn: AsyncConnection, tenant_id: str) -> dict[str, Any] | None:
     r = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND status = 'ACTIVE'"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND status = 'ACTIVE'"
+            ),
             {"t": uuid.UUID(tenant_id)},
         )
     ).first()
@@ -32,17 +32,24 @@ async def active(conn: AsyncConnection, tenant_id: str) -> dict[str, Any] | None
 async def waiting(conn: AsyncConnection, tenant_id: str, tier: str) -> dict[str, Any] | None:
     r = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND tier = :k AND status = 'PENDING_PAYMENT'"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND tier = :k AND status = 'PENDING_PAYMENT'"
+            ),
             {"t": uuid.UUID(tenant_id), "k": tier},
         )
     ).first()
     return _row(r) if r else None
 
 
-async def get(conn: AsyncConnection, tenant_id: str, subscription_id: str, *, lock: bool = False) -> dict[str, Any] | None:
+async def get(
+    conn: AsyncConnection, tenant_id: str, subscription_id: str, *, lock: bool = False
+) -> dict[str, Any] | None:
     r = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND subscription_id = :i" + (" FOR UPDATE" if lock else "")),
+            text(
+                f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND subscription_id = :i"
+                + (" FOR UPDATE" if lock else "")
+            ),
             {"t": uuid.UUID(tenant_id), "i": uuid.UUID(subscription_id)},
         )
     ).first()
@@ -52,7 +59,9 @@ async def get(conn: AsyncConnection, tenant_id: str, subscription_id: str, *, lo
 async def latest_waiting(conn: AsyncConnection, tenant_id: str) -> dict[str, Any] | None:
     r = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND status = 'PENDING_PAYMENT' ORDER BY created_at DESC LIMIT 1"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_subscription WHERE tenant_id = :t AND status = 'PENDING_PAYMENT' ORDER BY created_at DESC LIMIT 1"
+            ),
             {"t": uuid.UUID(tenant_id)},
         )
     ).first()
@@ -60,7 +69,14 @@ async def latest_waiting(conn: AsyncConnection, tenant_id: str) -> dict[str, Any
 
 
 async def insert_waiting(
-    conn: AsyncConnection, *, tenant_id: str, tier: str, currency: str, charge: Decimal, minimum_monthly: Decimal, created_by: str
+    conn: AsyncConnection,
+    *,
+    tenant_id: str,
+    tier: str,
+    currency: str,
+    charge: Decimal,
+    minimum_monthly: Decimal,
+    created_by: str,
 ) -> dict[str, Any]:
     r = (
         await conn.execute(
@@ -68,33 +84,58 @@ async def insert_waiting(
                 "INSERT INTO verify.people_subscription (tenant_id, tier, currency, charge, minimum_monthly, created_by) "
                 f"VALUES (:t, :k, :c, :ch, :m, :by) RETURNING {_COLS}"
             ),
-            {"t": uuid.UUID(tenant_id), "k": tier, "c": currency, "ch": charge, "m": minimum_monthly, "by": uuid.UUID(created_by)},
+            {
+                "t": uuid.UUID(tenant_id),
+                "k": tier,
+                "c": currency,
+                "ch": charge,
+                "m": minimum_monthly,
+                "by": uuid.UUID(created_by),
+            },
         )
     ).one()
     return _row(r)
 
 
-async def remember_session(conn: AsyncConnection, tenant_id: str, subscription_id: str, session_id: str) -> None:
+async def remember_session(
+    conn: AsyncConnection, tenant_id: str, subscription_id: str, session_id: str
+) -> None:
     await conn.execute(
-        text("UPDATE verify.people_subscription SET session_id = :s WHERE tenant_id = :t AND subscription_id = :i AND status = 'PENDING_PAYMENT'"),
+        text(
+            "UPDATE verify.people_subscription SET session_id = :s WHERE tenant_id = :t AND subscription_id = :i AND status = 'PENDING_PAYMENT'"
+        ),
         {"s": session_id, "t": uuid.UUID(tenant_id), "i": uuid.UUID(subscription_id)},
     )
 
 
 async def supersede_active(conn: AsyncConnection, tenant_id: str, now: datetime) -> None:
     await conn.execute(
-        text("UPDATE verify.people_subscription SET status = 'SUPERSEDED', ended_at = :n WHERE tenant_id = :t AND status = 'ACTIVE'"),
+        text(
+            "UPDATE verify.people_subscription SET status = 'SUPERSEDED', ended_at = :n WHERE tenant_id = :t AND status = 'ACTIVE'"
+        ),
         {"t": uuid.UUID(tenant_id), "n": now},
     )
 
 
 async def mark_active(
-    conn: AsyncConnection, tenant_id: str, subscription_id: str, *, payment_ref: str, amount_minor: int, now: datetime
+    conn: AsyncConnection,
+    tenant_id: str,
+    subscription_id: str,
+    *,
+    payment_ref: str,
+    amount_minor: int,
+    now: datetime,
 ) -> None:
     await conn.execute(
         text(
             "UPDATE verify.people_subscription SET status = 'ACTIVE', payment_ref = :p, amount_minor = :a, activated_at = :n, ended_at = NULL "
             "WHERE tenant_id = :t AND subscription_id = :i AND status = 'PENDING_PAYMENT'"
         ),
-        {"p": payment_ref, "a": amount_minor, "n": now, "t": uuid.UUID(tenant_id), "i": uuid.UUID(subscription_id)},
+        {
+            "p": payment_ref,
+            "a": amount_minor,
+            "n": now,
+            "t": uuid.UUID(tenant_id),
+            "i": uuid.UUID(subscription_id),
+        },
     )

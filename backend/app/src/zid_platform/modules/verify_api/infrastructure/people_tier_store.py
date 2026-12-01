@@ -17,7 +17,9 @@ async def current(conn: AsyncConnection) -> dict[str, dict[str, Any]]:
     """The price in force for each tier that has one."""
     rows = (
         await conn.execute(
-            text(f"SELECT DISTINCT ON (tier) {_COLS} FROM verify.people_tier_price ORDER BY tier, created_at DESC, price_id DESC")
+            text(
+                f"SELECT DISTINCT ON (tier) {_COLS} FROM verify.people_tier_price ORDER BY tier, created_at DESC, price_id DESC"
+            )
         )
     ).all()
     return {r.tier: dict(r._mapping) for r in rows}
@@ -26,7 +28,9 @@ async def current(conn: AsyncConnection) -> dict[str, dict[str, Any]]:
 async def history(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str, Any]]:
     rows = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.people_tier_price ORDER BY created_at DESC, price_id DESC LIMIT :n"),
+            text(
+                f"SELECT {_COLS} FROM verify.people_tier_price ORDER BY created_at DESC, price_id DESC LIMIT :n"
+            ),
             {"n": limit},
         )
     ).all()
@@ -49,7 +53,14 @@ async def insert(
                 "INSERT INTO verify.people_tier_price (tier, currency, charge, minimum_monthly, set_by, note) "
                 f"VALUES (:t, :c, :ch, :m, :by, :n) RETURNING {_COLS}"
             ),
-            {"t": tier, "c": currency, "ch": charge, "m": minimum_monthly, "by": uuid.UUID(set_by), "n": note},
+            {
+                "t": tier,
+                "c": currency,
+                "ch": charge,
+                "m": minimum_monthly,
+                "by": uuid.UUID(set_by),
+                "n": note,
+            },
         )
     ).one()
     return dict(row._mapping)

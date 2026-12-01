@@ -16,7 +16,12 @@ import pytest
 from conftest import ctx, engine
 from sqlalchemy import text
 from zid_db import tenant_transaction
-from zid_platform.modules.commercial.ports import PaymentResult, RecordingPayments, invoicing, to_minor_units
+from zid_platform.modules.commercial.ports import (
+    PaymentResult,
+    RecordingPayments,
+    invoicing,
+    to_minor_units,
+)
 from zid_platform.modules.verify_api.application import people_plan_service as plans
 from zid_platform.modules.verify_api.application import people_settlement_service as settle
 from zid_platform.modules.verify_api.application import usage_service
@@ -36,7 +41,11 @@ class Payments(RecordingPayments):
 
     async def capture(self, **kw: Any) -> PaymentResult:
         done = await super().capture(**kw)
-        return PaymentResult(done.status, provider_ref=f"pi_{uuid.uuid4().hex}" if done.status == "CAPTURED" else None, failure_code=done.failure_code)
+        return PaymentResult(
+            done.status,
+            provider_ref=f"pi_{uuid.uuid4().hex}" if done.status == "CAPTURED" else None,
+            failure_code=done.failure_code,
+        )
 
 
 def previous_month(now: datetime | None = None) -> date:
@@ -48,22 +57,47 @@ def at(month: date, day: int = 10) -> datetime:
     return datetime(month.year, month.month, day, 12, tzinfo=UTC)
 
 
-async def buy(eng: Any, oeng: Any, tenant: str, tier: str, when: datetime, *, customer: bool = True) -> dict[str, Any]:
+async def buy(
+    eng: Any, oeng: Any, tenant: str, tier: str, when: datetime, *, customer: bool = True
+) -> dict[str, Any]:
     """A company that chose a plan and paid, with the plan's start moved into the month asked for. Returns the plan's signed price."""
     async with tenant_transaction(eng, ctx(tenant)) as c:
         offer = await plans.offer(c, tenant, payable=True)
         p = next(x for x in offer["plans"] if x["tier"] == tier)
         held = await plans.start(
-            c, tenant, tier, expected_charge=p["charge"], expected_minimum=p["minimum_monthly"], expected_currency="USD", principal=uid(), legal_name="Acme Ltd", country="GB"
+            c,
+            tenant,
+            tier,
+            expected_charge=p["charge"],
+            expected_minimum=p["minimum_monthly"],
+            expected_currency="USD",
+            principal=uid(),
+            legal_name="Acme Ltd",
+            country="GB",
         )
         sid = held["subscription"]["subscription_id"]
-        await plans.activate(c, tenant, sid, payment_ref="pi_" + sid[:10], amount_minor=to_minor_units(D(p["minimum_monthly"]), "USD"), currency="USD")
+        await plans.activate(
+            c,
+            tenant,
+            sid,
+            payment_ref="pi_" + sid[:10],
+            amount_minor=to_minor_units(D(p["minimum_monthly"]), "USD"),
+            currency="USD",
+        )
         if customer:
             account = await invoicing.account_of_tenant(c, tenant)
-            await invoicing.set_payment_customer(c, account["account_id"], provider="stripe", customer_ref="cus_" + tenant[:8], actor=OPERATOR)
+            await invoicing.set_payment_customer(
+                c,
+                account["account_id"],
+                provider="stripe",
+                customer_ref="cus_" + tenant[:8],
+                actor=OPERATOR,
+            )
     async with oeng.begin() as owner:
         await owner.execute(
-            text("UPDATE verify.people_subscription SET activated_at = :a WHERE tenant_id = :t AND status = 'ACTIVE'"),
+            text(
+                "UPDATE verify.people_subscription SET activated_at = :a WHERE tenant_id = :t AND status = 'ACTIVE'"
+            ),
             {"a": when, "t": uuid.UUID(tenant)},
         )
     return p
@@ -79,24 +113,35 @@ def run(rt_url: str, owner_url: str, work: Any) -> Any:
 
 async def settle_month(eng: Any, month: date, payments: Any) -> dict[str, Any]:
     async with eng.begin() as c, operator_scope(c):
-        return await settle.run_month(c, month, payments=payments, operator=OPERATOR, now=datetime.now(UTC))
+        return await settle.run_month(
+            c, month, payments=payments, operator=OPERATOR, now=datetime.now(UTC)
+        )
 
 
 def fake_counts(monkeypatch: pytest.MonkeyPatch, counts: dict[str, int]) -> None:
     async def billable(conn: Any, month: date) -> int:
-        return counts.get((await conn.execute(text("SELECT current_setting('app.tenant_id', true)"))).scalar(), 0)
+        return counts.get(
+            (await conn.execute(text("SELECT current_setting('app.tenant_id', true)"))).scalar(), 0
+        )
 
     monkeypatch.setattr(usage_service, "billable_checks", billable)
 
 
 def test_the_arithmetic_is_the_greater_of_usage_and_the_minimum_less_what_was_prepaid() -> None:
     a = settle.amounts(charge=D("1.29"), minimum=D("149"), checks=600, bought_in_month=True)
-    assert (a["usage"], a["month_charge"], a["prepaid"], a["due"]) == (D("774.00"), D("774.00"), D("149"), D("625.00"))
+    assert (a["usage"], a["month_charge"], a["prepaid"], a["due"]) == (
+        D("774.00"),
+        D("774.00"),
+        D("149"),
+        D("625.00"),
+    )
     b = settle.amounts(charge=D("1.29"), minimum=D("149"), checks=10, bought_in_month=True)
     assert (b["month_charge"], b["due"]) == (D("149"), D("0.00"))  # the minimum was already paid
     c = settle.amounts(charge=D("1.29"), minimum=D("149"), checks=10, bought_in_month=False)
     assert c["due"] == D("149")  # a later month pays the minimum at month end
-    assert settle.amounts(charge=D("0.333333"), minimum=D("0"), checks=3, bought_in_month=False)["due"] == D("1.00")  # rounded once to the cent
+    assert settle.amounts(charge=D("0.333333"), minimum=D("0"), checks=3, bought_in_month=False)[
+        "due"
+    ] == D("1.00")  # rounded once to the cent
 
 
 def test_a_month_that_has_not_ended_cannot_be_settled() -> None:
@@ -118,8 +163,16 @@ def test_each_company_is_charged_what_its_month_came_to_beyond_the_minimum_and_a
     payments = Payments()
 
     async def work(eng: Any, oeng: Any) -> None:
-        bought = await buy(eng, oeng, new, "business", at(month))  # bought in the month: its minimum was paid up front
-        older = await buy(eng, oeng, old, "essentials", at(date(month.year - (month.month <= 2), (month.month - 3) % 12 + 1, 5)))  # bought earlier
+        bought = await buy(
+            eng, oeng, new, "business", at(month)
+        )  # bought in the month: its minimum was paid up front
+        older = await buy(
+            eng,
+            oeng,
+            old,
+            "essentials",
+            at(date(month.year - (month.month <= 2), (month.month - 3) % 12 + 1, 5)),
+        )  # bought earlier
         await buy(eng, oeng, quiet, "advanced", at(month, 3))
         await buy(eng, oeng, nocard, "business", at(month, 4), customer=False)
         fake_counts(monkeypatch, {new: 600, old: 10, quiet: 0, nocard: 600})
@@ -127,13 +180,24 @@ def test_each_company_is_charged_what_its_month_came_to_beyond_the_minimum_and_a
         first = await settle_month(eng, month, payments)
         by = {i["tenant_id"]: i for i in first["items"]}
         usage_new = (D(bought["charge"]) * 600).quantize(D("0.01"))
-        assert by[new]["status"] == "PAID" and D(by[new]["amount_due"]) == max(usage_new, D(bought["minimum_monthly"])) - D(bought["minimum_monthly"])
-        assert (by[new]["checks"], by[new]["prepaid"]) == (600, format(D(bought["minimum_monthly"]), "f"))
-        assert by[old]["status"] == "PAID" and D(by[old]["amount_due"]) == D(older["minimum_monthly"])  # a later month pays its minimum at month end
+        assert by[new]["status"] == "PAID" and D(by[new]["amount_due"]) == max(
+            usage_new, D(bought["minimum_monthly"])
+        ) - D(bought["minimum_monthly"])
+        assert (by[new]["checks"], by[new]["prepaid"]) == (
+            600,
+            format(D(bought["minimum_monthly"]), "f"),
+        )
+        assert by[old]["status"] == "PAID" and D(by[old]["amount_due"]) == D(
+            older["minimum_monthly"]
+        )  # a later month pays its minimum at month end
         assert by[quiet]["status"] == "NOTHING_DUE"  # its prepaid minimum covered the whole month
-        assert by[nocard]["status"] == "FAILED" and by[nocard]["failure_code"] == "NO_PAYMENT_CUSTOMER"
+        assert (
+            by[nocard]["status"] == "FAILED" and by[nocard]["failure_code"] == "NO_PAYMENT_CUSTOMER"
+        )
         charged = {ref: amount for ref, amount, _ in payments.captured}
-        assert len(charged) == 2 and sorted(charged.values()) == sorted([D(by[new]["amount_due"]), D(by[old]["amount_due"])])
+        assert len(charged) == 2 and sorted(charged.values()) == sorted(
+            [D(by[new]["amount_due"]), D(by[old]["amount_due"])]
+        )
 
         again = await settle_month(eng, month, payments)  # nothing is charged twice
         by2 = {i["tenant_id"]: i for i in again["items"]}
@@ -143,7 +207,9 @@ def test_each_company_is_charged_what_its_month_came_to_beyond_the_minimum_and_a
     run(rt_url, owner_url, work)
 
 
-def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     month = previous_month()
     tenant = uid()
     payments = Payments(decline_next=1)
@@ -151,9 +217,21 @@ def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(
     async def work(eng: Any, oeng: Any) -> None:
         await buy(eng, oeng, tenant, "business", at(month))
         fake_counts(monkeypatch, {tenant: 5000})
-        first = next(i for i in (await settle_month(eng, month, payments))["items"] if i["tenant_id"] == tenant)
-        assert first["status"] == "FAILED" and first["failure_code"] == "CARD_DECLINED" and first["attempts"] == 1
-        second = next(i for i in (await settle_month(eng, month, payments))["items"] if i["tenant_id"] == tenant)
+        first = next(
+            i
+            for i in (await settle_month(eng, month, payments))["items"]
+            if i["tenant_id"] == tenant
+        )
+        assert (
+            first["status"] == "FAILED"
+            and first["failure_code"] == "CARD_DECLINED"
+            and first["attempts"] == 1
+        )
+        second = next(
+            i
+            for i in (await settle_month(eng, month, payments))["items"]
+            if i["tenant_id"] == tenant
+        )
         assert second["status"] == "PAID" and second["attempts"] == 2 and not second["skipped"]
         assert len(payments.captured) == 1
         async with tenant_transaction(eng, ctx(tenant)) as c:  # the company sees its own settlement
@@ -163,7 +241,9 @@ def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(
     run(rt_url, owner_url, work)
 
 
-def test_only_completed_production_checks_with_a_final_result_are_counted(rt_url: str, owner_url: str) -> None:
+def test_only_completed_production_checks_with_a_final_result_are_counted(
+    rt_url: str, owner_url: str
+) -> None:
     month = previous_month()
     tenant, other = uid(), uid()
 
@@ -172,7 +252,9 @@ def test_only_completed_production_checks_with_a_final_result_are_counted(rt_url
         async with oeng.begin() as owner:
             await _plant_rows(owner, tenant_id, app, rows)
 
-    async def _plant_rows(owner: Any, tenant_id: str, app: uuid.UUID, rows: list[tuple[str, str | None]]) -> None:
+    async def _plant_rows(
+        owner: Any, tenant_id: str, app: uuid.UUID, rows: list[tuple[str, str | None]]
+    ) -> None:
         await owner.execute(
             text(
                 "INSERT INTO verify.api_application (application_id, tenant_id, name, environment, status, scopes, redirect_origins, created_by) "
@@ -187,7 +269,14 @@ def test_only_completed_production_checks_with_a_final_result_are_counted(rt_url
                     "INSERT INTO verify.api_session (session_id, tenant_id, application_id, environment, customer_reference, workflow_id, workflow_version, country, region, purpose_code, locale, status, created_at, expires_at) "
                     "VALUES (:s, :t, :a, :e, 'ref', 'default', '2026-11', 'GB', 'uk', 'customer_onboarding', 'en', 'completed', :c, :x)"
                 ),
-                {"s": sid, "t": uuid.UUID(tenant_id), "a": app, "e": env, "c": at(month), "x": at(month, 20)},
+                {
+                    "s": sid,
+                    "t": uuid.UUID(tenant_id),
+                    "a": app,
+                    "e": env,
+                    "c": at(month),
+                    "x": at(month, 20),
+                },
             )
             if outcome:
                 await owner.execute(
@@ -195,18 +284,39 @@ def test_only_completed_production_checks_with_a_final_result_are_counted(rt_url
                         "INSERT INTO verify.api_decision (decision_id, session_id, tenant_id, decision_version, outcome, checks, reason_codes, sandbox, policy_version, region, completed_at) "
                         "VALUES (:d, :s, :t, 1, :o, '{}'::jsonb, '{}', :sb, 'p1', 'uk', :c)"
                     ),
-                    {"d": "dec_" + uuid.uuid4().hex, "s": sid, "t": uuid.UUID(tenant_id), "o": outcome, "sb": env == "SANDBOX", "c": at(month)},
+                    {
+                        "d": "dec_" + uuid.uuid4().hex,
+                        "s": sid,
+                        "t": uuid.UUID(tenant_id),
+                        "o": outcome,
+                        "sb": env == "SANDBOX",
+                        "c": at(month),
+                    },
                 )
 
     async def work(eng: Any, oeng: Any) -> None:
         await plant(
             oeng,
             tenant,
-            [("PRODUCTION", "verified"), ("PRODUCTION", "not_verified"), ("PRODUCTION", "inconclusive"), ("PRODUCTION", "review_required"), ("PRODUCTION", None), ("SANDBOX", "verified")],
+            [
+                ("PRODUCTION", "verified"),
+                ("PRODUCTION", "not_verified"),
+                ("PRODUCTION", "inconclusive"),
+                ("PRODUCTION", "review_required"),
+                ("PRODUCTION", None),
+                ("SANDBOX", "verified"),
+            ],
         )
         await plant(oeng, other, [("PRODUCTION", "verified")] * 3)
         async with tenant_transaction(eng, ctx(tenant)) as c:
-            assert await usage_service.billable_checks(c, month) == 2  # not the open, undecided, inconclusive, review or sandbox ones, and not another company's
-            assert await usage_service.billable_checks(c, date(month.year - (month.month == 1), (month.month - 2) % 12 + 1, 1)) == 0
+            assert (
+                await usage_service.billable_checks(c, month) == 2
+            )  # not the open, undecided, inconclusive, review or sandbox ones, and not another company's
+            assert (
+                await usage_service.billable_checks(
+                    c, date(month.year - (month.month == 1), (month.month - 2) % 12 + 1, 1)
+                )
+                == 0
+            )
 
     run(rt_url, owner_url, work)

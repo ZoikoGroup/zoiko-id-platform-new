@@ -43,12 +43,19 @@ def check_month(value: str, now: datetime | None = None) -> date:
     return month
 
 
-def amounts(*, charge: Decimal, minimum: Decimal, checks: int, bought_in_month: bool) -> dict[str, Decimal]:
+def amounts(
+    *, charge: Decimal, minimum: Decimal, checks: int, bought_in_month: bool
+) -> dict[str, Decimal]:
     """The usage, what was already paid and what is due now. Money is Decimal, rounded once to the cent."""
     usage = (charge * checks).quantize(_CENT, ROUND_HALF_EVEN)
     month_charge = max(usage, minimum)
     prepaid = minimum if bought_in_month else Decimal("0.00")
-    return {"usage": usage, "month_charge": month_charge, "prepaid": prepaid, "due": max(month_charge - prepaid, Decimal("0.00"))}
+    return {
+        "usage": usage,
+        "month_charge": month_charge,
+        "prepaid": prepaid,
+        "due": max(month_charge - prepaid, Decimal("0.00")),
+    }
 
 
 def view(r: dict[str, Any]) -> dict[str, Any]:
@@ -88,18 +95,47 @@ async def settle_company(
         return {**view(existing), "skipped": True}
     checks = await usage_service.billable_checks(conn, month)
     bought_in_month = plan["activated_at"].date().replace(day=1) == month
-    a = amounts(charge=plan["charge"], minimum=plan["minimum_monthly"], checks=checks, bought_in_month=bought_in_month)
+    a = amounts(
+        charge=plan["charge"],
+        minimum=plan["minimum_monthly"],
+        checks=checks,
+        bought_in_month=bought_in_month,
+    )
     row = existing or await store.insert(
-        conn, tenant_id=tenant, plan=plan, month=month, checks=checks, usage_amount=a["usage"], prepaid=a["prepaid"], amount_due=a["due"], created_by=operator
+        conn,
+        tenant_id=tenant,
+        plan=plan,
+        month=month,
+        checks=checks,
+        usage_amount=a["usage"],
+        prepaid=a["prepaid"],
+        amount_due=a["due"],
+        created_by=operator,
     )
     sid = str(row["settlement_id"])
     attempts = int(row["attempts"])
     if a["due"] == 0:
-        await store.record_result(conn, sid, status="NOTHING_DUE", payment_ref=None, failure_code=None, attempts=attempts, now=now)
+        await store.record_result(
+            conn,
+            sid,
+            status="NOTHING_DUE",
+            payment_ref=None,
+            failure_code=None,
+            attempts=attempts,
+            now=now,
+        )
         return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
     customer = await invoicing.payment_customer(conn, tenant)
     if customer is None:
-        await store.record_result(conn, sid, status="FAILED", payment_ref=None, failure_code="NO_PAYMENT_CUSTOMER", attempts=attempts, now=now)
+        await store.record_result(
+            conn,
+            sid,
+            status="FAILED",
+            payment_ref=None,
+            failure_code="NO_PAYMENT_CUSTOMER",
+            attempts=attempts,
+            now=now,
+        )
         return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
     result = await payments.capture(
         invoice_id=f"verify-settlement-{sid}",
@@ -109,20 +145,42 @@ async def settle_company(
         customer_ref=customer,
     )
     if result.status == "CAPTURED":
-        await store.record_result(conn, sid, status="PAID", payment_ref=result.provider_ref, failure_code=None, attempts=attempts + 1, now=now)
+        await store.record_result(
+            conn,
+            sid,
+            status="PAID",
+            payment_ref=result.provider_ref,
+            failure_code=None,
+            attempts=attempts + 1,
+            now=now,
+        )
     else:
-        await store.record_result(conn, sid, status="FAILED", payment_ref=None, failure_code=result.failure_code or "PAYMENT_FAILED", attempts=attempts + 1, now=now)
+        await store.record_result(
+            conn,
+            sid,
+            status="FAILED",
+            payment_ref=None,
+            failure_code=result.failure_code or "PAYMENT_FAILED",
+            attempts=attempts + 1,
+            now=now,
+        )
     return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
 
 
-async def run_month(conn: AsyncConnection, month: date, *, payments: Any, operator: str, now: datetime | None = None) -> dict[str, Any]:
+async def run_month(
+    conn: AsyncConnection, month: date, *, payments: Any, operator: str, now: datetime | None = None
+) -> dict[str, Any]:
     """Settle every company that had a plan in the month. The caller holds the operator scope; each company is then handled inside its own tenant scope."""
     now = now or datetime.now(UTC)
     plans = await store.plans_in_month(conn, month, next_month(month))
     items: list[dict[str, Any]] = []
     for plan in plans:
         async with in_tenant(conn, str(plan["tenant_id"])):
-            items.append(await settle_company(conn, plan, month, payments=payments, operator=operator, now=now))
+            items.append(
+                await settle_company(
+                    conn, plan, month, payments=payments, operator=operator, now=now
+                )
+            )
     charged = [i for i in items if i["status"] == "PAID" and not i["skipped"]]
     return {
         "month": month.isoformat()[:7],
@@ -131,13 +189,18 @@ async def run_month(conn: AsyncConnection, month: date, *, payments: Any, operat
         "nothing_due": sum(1 for i in items if i["status"] == "NOTHING_DUE" and not i["skipped"]),
         "failed": sum(1 for i in items if i["status"] == "FAILED"),
         "already_settled": sum(1 for i in items if i["skipped"]),
-        "total_charged": format(sum((Decimal(i["amount_due"]) for i in charged), Decimal("0.00")), "f"),
+        "total_charged": format(
+            sum((Decimal(i["amount_due"]) for i in charged), Decimal("0.00")), "f"
+        ),
         "items": items,
     }
 
 
 async def month_view(conn: AsyncConnection, month: date) -> dict[str, Any]:
-    return {"month": month.isoformat()[:7], "items": [view(r) for r in await store.for_month(conn, month)]}
+    return {
+        "month": month.isoformat()[:7],
+        "items": [view(r) for r in await store.for_month(conn, month)],
+    }
 
 
 async def own(conn: AsyncConnection, tenant_id: str) -> list[dict[str, Any]]:

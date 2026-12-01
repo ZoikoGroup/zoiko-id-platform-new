@@ -352,7 +352,9 @@ async def set_people_tier(
         operator_scope(conn),
     ):
         try:
-            return await people_tier_service.set_price(conn, op.principal_id, tier, body.model_dump())
+            return await people_tier_service.set_price(
+                conn, op.principal_id, tier, body.model_dump()
+            )
         except PartnerError as e:
             raise go_live_fail(e) from e
 
@@ -364,7 +366,9 @@ async def settlements_of_month(month: str, request: Request, op: OperatorDep) ->
         operator_scope(conn),
     ):
         try:
-            return await people_settlement_service.month_view(conn, people_settlement_service.usage_service.check_month(month))
+            return await people_settlement_service.month_view(
+                conn, people_settlement_service.usage_service.check_month(month)
+            )
         except PartnerError as e:
             raise go_live_fail(e) from e
 
@@ -374,16 +378,28 @@ async def run_settlement(month: str, request: Request, op: OperatorDep) -> dict[
     """Money moves here, so it needs the same approved, unexpired billing capability as collecting an invoice. A month already settled is skipped; a failed charge is tried again."""
     payments = getattr(request.app.state, "payment_port", None)
     if payments is None:
-        raise ZidError("PAYMENT_NOT_CONFIGURED", "No payment processor is configured in this cell.", http_status=503)
+        raise ZidError(
+            "PAYMENT_NOT_CONFIGURED",
+            "No payment processor is configured in this cell.",
+            http_status=503,
+        )
     now = datetime.now(UTC)
     async with (
         tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
         operator_scope(conn),
     ):
-        if not await has_capability(conn, op.principal_id, "commercial.billing.manage", None, "verify_settlement:*", now):
-            raise ZidError("OPERATOR_CAPABILITY_REQUIRED", "This needs an approved, unexpired commercial.billing.manage grant.", http_status=403)
+        if not await has_capability(
+            conn, op.principal_id, "commercial.billing.manage", None, "verify_settlement:*", now
+        ):
+            raise ZidError(
+                "OPERATOR_CAPABILITY_REQUIRED",
+                "This needs an approved, unexpired commercial.billing.manage grant.",
+                http_status=403,
+            )
         try:
             first = people_settlement_service.check_month(month, now)
-            return await people_settlement_service.run_month(conn, first, payments=payments, operator=op.principal_id, now=now)
+            return await people_settlement_service.run_month(
+                conn, first, payments=payments, operator=op.principal_id, now=now
+            )
         except PartnerError as e:
             raise go_live_fail(e) from e

@@ -93,7 +93,9 @@ def test_the_public_route_serves_the_table_and_an_estimate_and_refuses_what_it_s
     from zid_platform.modules.verify_api.api import sessions as api
 
     async def file_table(_request: object) -> object:
-        return register.table()  # no database in a unit test: the route's own read is covered in the component test
+        return (
+            register.table()
+        )  # no database in a unit test: the route's own read is covered in the component test
 
     monkeypatch.setattr(api, "_people_table", file_table)
     app = FastAPI()

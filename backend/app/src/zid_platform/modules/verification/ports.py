@@ -350,7 +350,12 @@ async def pass_enrollment_for_issuance(
     from zid_platform.modules.verification.application import pass_enrollment as pen
 
     e = await pen.view(conn, enrollment_id)
-    if e is None or e["subject"] != principal_id or e["decision"] != "ACCEPTED" or e["withdrawn_at"] is not None:
+    if (
+        e is None
+        or e["subject"] != principal_id
+        or e["decision"] != "ACCEPTED"
+        or e["withdrawn_at"] is not None
+    ):
         return None
     case = await svc.get(conn, e["case_id"])
     if case is None:
@@ -358,7 +363,10 @@ async def pass_enrollment_for_issuance(
     result = await pel.eligibility(conn, case, e["schema_id"], e["format"], now)
     source = await pel.source_for(conn, case)
     reasons = list(result["reasons"])
-    if result["eligible"] and (result["schema"]["version"] != e["schema_version"] or [c["claim"] for c in result["claims"]] != e["claims"]):
+    if result["eligible"] and (
+        result["schema"]["version"] != e["schema_version"]
+        or [c["claim"] for c in result["claims"]] != e["claims"]
+    ):
         reasons.append("ENROLLMENT_STALE")
     return {
         "enrollment_id": e["enrollment_id"], "schema_id": e["schema_id"], "schema_version": e["schema_version"], "format": e["format"],
@@ -372,7 +380,11 @@ async def pass_schema_claims(conn: AsyncConnection, schema_id: str) -> dict[str,
     from zid_platform.modules.verification.application import pass_eligibility as pel
 
     s = await pel.approved_schema(conn, schema_id)
-    return {"version": s.version, "market": s.market, "claims": [c.claim for c in s.claims]} if s else None
+    return (
+        {"version": s.version, "market": s.market, "claims": [c.claim for c in s.claims]}
+        if s
+        else None
+    )
 
 
 async def route_decisions_for_session(
@@ -408,4 +420,10 @@ async def pass_source_still_valid(conn: AsyncConnection, evidence_ref: str, now:
              "WHERE c.case_id = :c AND k.claim_id = :k"),
         {"c": uuid.UUID(m.group(1)), "k": uuid.UUID(m.group(3))},
     )).first()  # fmt: skip
-    return bool(row and row.decision == "APPROVED" and row.version == int(m.group(2)) and row.status == "VALID" and row.valid_until > now)
+    return bool(
+        row
+        and row.decision == "APPROVED"
+        and row.version == int(m.group(2))
+        and row.status == "VALID"
+        and row.valid_until > now
+    )

@@ -289,7 +289,12 @@ class MandateMetadata:
 
 
 async def mandate_metadata_page(
-    conn: AsyncConnection, *, home_cell: str, statuses: Iterable[str], limit: int, after: str | None = None
+    conn: AsyncConnection,
+    *,
+    home_cell: str,
+    statuses: Iterable[str],
+    limit: int,
+    after: str | None = None,
 ) -> list[MandateMetadata]:
     """Live mandates homed in this cell, in a stable order (RLS scopes the read to the caller's tenant). A mandate whose home is
     another cell is not read from here: raw metadata stays in its region."""
@@ -318,11 +323,15 @@ async def mandate_metadata_page(
     ]
 
 
-async def live_executor_ids(conn: AsyncConnection, *, home_cell: str, statuses: Iterable[str]) -> frozenset[str]:
+async def live_executor_ids(
+    conn: AsyncConnection, *, home_cell: str, statuses: Iterable[str]
+) -> frozenset[str]:
     """Who holds a live mandate in this cell (opaque ids only). Lets a review say that a stopped agent still holds live authority."""
     rows = (
         await conn.execute(
-            text("SELECT DISTINCT executor_principal_id FROM agent.mandate WHERE home_cell_id = :cell AND status::text = ANY(:st)"),
+            text(
+                "SELECT DISTINCT executor_principal_id FROM agent.mandate WHERE home_cell_id = :cell AND status::text = ANY(:st)"
+            ),
             {"cell": uuid.UUID(home_cell), "st": list(statuses)},
         )
     ).all()

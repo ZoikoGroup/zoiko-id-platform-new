@@ -36,7 +36,16 @@ def served_locale(asked: str) -> str:
     return base if base in NOTICE_LOCALES else DEFAULT_LOCALE
 
 
-def notice(*, issuer: str, schema_id: str, schema_version: int, fmt: str, claims: Sequence[str], market: str, retention_days: int) -> dict[str, Any]:
+def notice(
+    *,
+    issuer: str,
+    schema_id: str,
+    schema_version: int,
+    fmt: str,
+    claims: Sequence[str],
+    market: str,
+    retention_days: int,
+) -> dict[str, Any]:
     """The notice text, as structured fields the screen renders. No personal data: claim names, not values."""
     return {
         "notice_version": NOTICE_VERSION,
@@ -58,14 +67,27 @@ def digest(n: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(n, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def check_decision(*, decision: str, enroll_wallet: bool | None, shown_digest: str, current_digest: str, eligible: bool) -> None:
+def check_decision(
+    *,
+    decision: str,
+    enroll_wallet: bool | None,
+    shown_digest: str,
+    current_digest: str,
+    eligible: bool,
+) -> None:
     """Raise unless the decision is a deliberate, informed choice on the notice in force."""
     if shown_digest != current_digest:
-        raise EnrollmentError("NOTICE_CHANGED", "The notice has changed; show the current notice and ask again.")
+        raise EnrollmentError(
+            "NOTICE_CHANGED", "The notice has changed; show the current notice and ask again."
+        )
     if decision == "ACCEPT":
         if enroll_wallet is not True:  # never inferred, never defaulted (item 3)
-            raise EnrollmentError("EXPLICIT_CHOICE_REQUIRED", "Enrolling needs the person's own explicit choice.")
+            raise EnrollmentError(
+                "EXPLICIT_CHOICE_REQUIRED", "Enrolling needs the person's own explicit choice."
+            )
         if not eligible:
-            raise EnrollmentError("ISSUANCE_NOT_ELIGIBLE", "This verification cannot produce a Pass.")
+            raise EnrollmentError(
+                "ISSUANCE_NOT_ELIGIBLE", "This verification cannot produce a Pass."
+            )
     elif decision != "DECLINE":
         raise EnrollmentError("DECISION_INVALID")

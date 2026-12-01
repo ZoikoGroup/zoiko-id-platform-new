@@ -31,7 +31,10 @@ from zid_platform.modules.verification.ports import pass_schema_claims
 
 REQUEST_TTL = timedelta(minutes=5)
 REQUEST_TYP = "oauth-authz-req+jwt"
-REPORT = {"route": "REPORT_REQUEST", "detail": "Do not share. You can report this request to Zoiko iD support."}
+REPORT = {
+    "route": "REPORT_REQUEST",
+    "detail": "Do not share. You can report this request to Zoiko iD support.",
+}
 
 
 def _blocked(code: str) -> dict[str, Any]:
@@ -49,18 +52,27 @@ async def create(
     )).first()  # fmt: skip
     kyb = await company_claim(conn, tenant_id)
     if reg is None or kyb is None:
-        raise CredentialError("RP_UNTRUSTED", "No verified company with an active registration for this purpose.")
+        raise CredentialError(
+            "RP_UNTRUSTED", "No verified company with an active registration for this purpose."
+        )
     asked = [*required, *optional]
     if not required or len(set(asked)) != len(asked):
-        raise CredentialError("CLAIMS_INVALID", "Ask for each claim once, with at least one required.")
+        raise CredentialError(
+            "CLAIMS_INVALID", "Ask for each claim once, with at least one required."
+        )
     if not set(asked) <= set(reg.allowed_attributes):
         raise CredentialError("CLAIM_NOT_PERMITTED_FOR_PURPOSE")
     schema = await pass_schema_claims(conn, schema_id)
-    if schema is None or not set(asked) <= {*schema["claims"], "proofing_grade"}:  # the issuer adds the grade to every Pass
+    if schema is None or not set(asked) <= {
+        *schema["claims"],
+        "proofing_grade",
+    }:  # the issuer adds the grade to every Pass
         raise CredentialError("CLAIM_NOT_IN_SCHEMA")
     parts = urlsplit(return_origin)
     host = (parts.hostname or "").lower()
-    domain = next((d for d in await verified_domains(conn) if host == d or host.endswith("." + d)), None)
+    domain = next(
+        (d for d in await verified_domains(conn) if host == d or host.endswith("." + d)), None
+    )
     if parts.scheme != "https" or domain is None:
         raise CredentialError("RETURN_ORIGIN_NOT_VERIFIED")
     origin = f"{parts.scheme}://{parts.netloc}"
@@ -85,12 +97,28 @@ async def create(
          "rd": reg.retention_days, "d": domain, "k": kyb[0], "ro": origin, "e": environment, "n": nonce, "j": jwt, "g": digest,
          "now": now, "exp": now + REQUEST_TTL},
     )  # fmt: skip
-    return {"request_id": str(request_id), "request": jwt, "request_digest": digest, "expires_at": (now + REQUEST_TTL).isoformat()}
+    return {
+        "request_id": str(request_id),
+        "request": jwt,
+        "request_digest": digest,
+        "expires_at": (now + REQUEST_TTL).isoformat(),
+    }
 
 
-async def holder_view(conn: AsyncConnection, settings: issuing.IssuerSettings, request_id: str, principal_id: str, now: datetime) -> dict[str, Any]:
+async def holder_view(
+    conn: AsyncConnection,
+    settings: issuing.IssuerSettings,
+    request_id: str,
+    principal_id: str,
+    now: datetime,
+) -> dict[str, Any]:
     """What the wallet shows before any approval (05.04 items 3, 5, 6). Unknown, altered or expired requests are hard-blocked."""
-    r = (await conn.execute(text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"), {"i": uuid.UUID(request_id)})).first()
+    r = (
+        await conn.execute(
+            text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"),
+            {"i": uuid.UUID(request_id)},
+        )
+    ).first()
     if r is None:
         return _blocked("RP_UNTRUSTED")
     try:
@@ -122,7 +150,12 @@ async def decide(
     credential_id: str | None, optional_chosen: list[str], now: datetime,
 ) -> dict[str, Any]:  # fmt: skip
     """The holder's one decision on one signed request (05.05 items 3, 4, 6). Raises CredentialError or DisclosureError."""
-    r = (await conn.execute(text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"), {"i": uuid.UUID(request_id)})).first()
+    r = (
+        await conn.execute(
+            text("SELECT * FROM cred.pass_presentation_request WHERE request_id = :i"),
+            {"i": uuid.UUID(request_id)},
+        )
+    ).first()
     if r is None:
         raise CredentialError("RP_UNTRUSTED")
     if r.request_digest != request_digest:
@@ -149,7 +182,9 @@ async def decide(
          "cid": uuid.UUID(credential_id) if decision == "APPROVE" and credential_id else None, "cl": list(claims), "now": now},
     )).first()  # fmt: skip
     if done is None:
-        raise CredentialError("ALREADY_DECIDED", "A request is decided once; asking for more needs a new request.")
+        raise CredentialError(
+            "ALREADY_DECIDED", "A request is decided once; asking for more needs a new request."
+        )
     return {"receipt_id": str(receipt_id), "request_id": request_id, "request_digest": r.request_digest, "decision": "APPROVED" if claims else "DECLINED",
             "recipient": {"verified_domain": r.rp_domain, "client_id": r.client_id}, "purpose": r.purpose, "credential_id": credential_id if claims else None,
             "disclosed_claims": list(claims), "decided_at": now.isoformat(),

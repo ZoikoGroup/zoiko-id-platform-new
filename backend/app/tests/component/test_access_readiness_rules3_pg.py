@@ -38,7 +38,9 @@ def findings_of(w: World, run: dict[str, Any]) -> dict[str, set[str]]:
     return out
 
 
-def test_a_run_over_its_limit_says_so_and_still_reports_what_it_found(rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_run_over_its_limit_says_so_and_still_reports_what_it_found(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(adapters, "PAGE_SIZE", 3)  # 7 mandates are 3 pages
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
@@ -50,17 +52,23 @@ def test_a_run_over_its_limit_says_so_and_still_reports_what_it_found(rt_url: st
     assert run["state"] == "NEEDS_REVIEW" and s["findings"] > 0  # what it did read is still judged
 
 
-def test_a_run_with_room_reads_every_page_and_is_complete(rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_run_with_room_reads_every_page_and_is_complete(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(adapters, "PAGE_SIZE", 3)
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         release_with(http, w, w.daara, max_records=100)
     run = execute(w, make_run(w, "idem-whole")["run_id"])
     s = run["summary"]
-    assert s["records_read"] == 7 and s["incomplete"] == [] and s["complete"] is True, s  # three pages, none missed, none read twice
+    assert s["records_read"] == 7 and s["incomplete"] == [] and s["complete"] is True, (
+        s
+    )  # three pages, none missed, none read twice
 
 
-def test_a_run_reviews_agent_identities_that_hold_no_mandate(rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_run_reviews_agent_identities_that_hold_no_mandate(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(adapters, "PAGE_SIZE", 2)  # 3 agents are 2 pages
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
@@ -69,7 +77,10 @@ def test_a_run_reviews_agent_identities_that_hold_no_mandate(rt_url: str, owner_
     assert run["summary"]["records_read"] == 7 + 3, run["summary"]
     found = findings_of(w, run)
     orphan, ok, reviewer = f"agent:{w.exec_orphan}", f"agent:{w.exec_ok}", f"agent:{w.daara}"
-    assert found[orphan] == {"AGENT_SPONSOR_NOT_ACTIVE", "AGENT_NOT_PROVEN"}  # its sponsor was disabled, and it has no runtime proof
+    assert found[orphan] == {
+        "AGENT_SPONSOR_NOT_ACTIVE",
+        "AGENT_NOT_PROVEN",
+    }  # its sponsor was disabled, and it has no runtime proof
     assert found[ok] == {"AGENT_NOT_PROVEN"}  # sponsor fine, but nothing proves what is running
     assert reviewer not in found  # the reviewer has a live binding and an active sponsor
 
@@ -83,11 +94,17 @@ def test_a_run_may_review_agents_only(rt_url: str, owner_url: str) -> None:
     assert all(t.startswith("agent:") for t in findings_of(w, run))  # no mandate was read
 
 
-def test_the_same_finding_is_not_raised_twice_when_the_run_is_repeated(rt_url: str, owner_url: str) -> None:
+def test_the_same_finding_is_not_raised_twice_when_the_run_is_repeated(
+    rt_url: str, owner_url: str
+) -> None:
     w = World(rt_url, owner_url).start()
     with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
         release_with(http, w, w.daara, resource_kinds=["agents", "mandates"])
     first = execute(w, make_run(w, "idem-first", {"kind": "agents"})["run_id"])
     second = execute(w, make_run(w, "idem-second", {"kind": "agents"})["run_id"])
-    assert first["summary"]["proposals_created"] == 3  # sponsor and proof for one agent, proof for the other
-    assert second["summary"]["proposals_created"] == 0 and second["summary"]["proposals_existing"] == 3
+    assert (
+        first["summary"]["proposals_created"] == 3
+    )  # sponsor and proof for one agent, proof for the other
+    assert (
+        second["summary"]["proposals_created"] == 0 and second["summary"]["proposals_existing"] == 3
+    )

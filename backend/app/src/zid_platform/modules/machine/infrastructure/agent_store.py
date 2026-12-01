@@ -26,7 +26,9 @@ def _iso(v: Any) -> str | None:
     return v.isoformat() if v is not None else None
 
 
-async def review_agent_ids(conn: AsyncConnection, *, after: str | None, limit: int) -> list[tuple[str, str]]:
+async def review_agent_ids(
+    conn: AsyncConnection, *, after: str | None, limit: int
+) -> list[tuple[str, str]]:
     """(id, status) of the agents a readiness review looks at: those that can act (ACTIVE) or are stopped but not retired (SUSPENDED), in a stable order, after a cursor."""
     rows = (
         await conn.execute(
@@ -46,7 +48,9 @@ async def count_live(conn: AsyncConnection) -> int:
     return int(
         (
             await conn.execute(
-                text("SELECT count(*) FROM agent.agent_profile WHERE status NOT IN ('REVOKED', 'RETIRED')")
+                text(
+                    "SELECT count(*) FROM agent.agent_profile WHERE status NOT IN ('REVOKED', 'RETIRED')"
+                )
             )
         ).scalar_one()
     )

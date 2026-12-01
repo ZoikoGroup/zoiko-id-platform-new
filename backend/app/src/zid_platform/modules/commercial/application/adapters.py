@@ -615,7 +615,9 @@ class StripeCustomers:
         )
         return str(body["url"]), str(body["id"])
 
-    async def complete_verify_plan_payment(self, *, session_id: str, customer_ref: str) -> VerifyPlanPayment:
+    async def complete_verify_plan_payment(
+        self, *, session_id: str, customer_ref: str
+    ) -> VerifyPlanPayment:
         """Read the session back from Stripe: it must be this customer's, an identity-verification plan payment, paid, and name a plan row."""
         if not session_id.startswith("cs_") or len(session_id) > 200:
             raise PaymentSetupError("SESSION_INVALID")
