@@ -1772,6 +1772,8 @@ export type AgentReadiness = {
   attestations: Partial<Record<AgentGate, { attested_by: string; note: string; attested_at: Iso }>>;
   attestable_gates: AgentGate[];
   live_bindings: number;
+  /** True when the small-team waiver applies to the person asking right now: they are in this agent's chain, the deployment allows it, and the company has no Owner or Admin outside the chain. They may then record the security review and activate the agent; the review is noted as not independent. */
+  independence_waiver_available?: boolean;
 };
 export type AgentDetail = AgentItem & { readiness: AgentReadiness; sub_agents: number };
 export type AgentCreate = {

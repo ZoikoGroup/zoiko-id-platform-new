@@ -151,7 +151,7 @@ export function AppShell(props: AppShellProps) {
             aria-label="Primary"
             className={cn(
               "sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 flex-col bg-nav-bg text-nav-fg lg:flex",
-              collapsed ? "w-16" : "w-56",
+              collapsed ? "w-16" : "w-72",
             )}
           >
             <SideNav nav={props.nav} currentPath={props.currentPath} collapsed={collapsed} />
@@ -160,7 +160,7 @@ export function AppShell(props: AppShellProps) {
                 type="button"
                 onClick={() => setCollapsed((c) => !c)}
                 aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-muted hover:bg-nav-hover hover:text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-[1.0625rem] text-nav-muted hover:bg-nav-hover hover:text-white"
               >
                 {collapsed ? <ChevronsRight aria-hidden className="size-4 rtl:rotate-180" /> : <ChevronsLeft aria-hidden className="size-4 rtl:rotate-180" />}
                 {collapsed ? null : "Collapse"}
@@ -270,14 +270,14 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
           <div key={gi} className={cn("px-3", gi > 0 && "mt-2 border-t border-nav-border pt-3")}>
             {g.label && !collapsed ? (
               gi === 0 ? (
-                <div className="px-2 pb-2 text-sm font-semibold tracking-tight text-white">{g.label}</div>
+                <div className="px-2 pb-2 text-[1.25rem] font-bold tracking-tight text-white">{g.label}</div>
               ) : (
                 <button
                   type="button"
                   aria-expanded={open}
                   aria-controls={listId}
                   onClick={() => toggle(g.label!)}
-                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-sm font-semibold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-[1.25rem] font-bold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   {g.label}
                   <ChevronDown aria-hidden className={cn("size-4 text-nav-muted transition-transform", !open && "-rotate-90")} />
@@ -296,18 +296,18 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
                         aria-current={current ? "page" : undefined}
                         aria-label={collapsed ? it.label : undefined}
                         className={cn(
-                          "group flex items-center gap-3 rounded-md px-2 py-[0.4rem] text-[0.8125rem] font-medium outline-none transition-colors",
+                          "group flex items-center gap-3 rounded-md px-2.5 py-[0.45rem] text-[1.125rem] font-medium outline-none transition-colors",
                           "text-nav-fg/90 hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500",
                           "current:bg-nav-active current:text-white current:shadow-sm",
                           collapsed && "justify-center px-0",
                         )}
                       >
-                        <Icon aria-hidden className="size-4 shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
+                        <Icon aria-hidden className="size-5 shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
                         {collapsed ? null : <span className="min-w-0 flex-1 break-words leading-tight">{it.label}</span>}
                         {it.badge && !collapsed ? (
                           <span
                             className={cn(
-                              "tabular flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-2xs font-semibold text-white",
+                              "tabular flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold text-white",
                               it.badgeTone === "danger" ? "bg-danger-solid" : "bg-brand-500",
                             )}
                           >
@@ -392,7 +392,7 @@ function TopBar({
       <AriaLink
         href={homeHref}
         aria-label={`ZOIKO iD ${surface}`}
-        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-44"
+        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-60"
       >
         <ZoikoWordmark />
       </AriaLink>

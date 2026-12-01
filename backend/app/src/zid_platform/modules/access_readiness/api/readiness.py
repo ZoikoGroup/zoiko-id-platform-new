@@ -16,6 +16,7 @@ the tenant is never in the path; it comes from the authenticated principal. The 
     POST   /v1/access-readiness/agents/{id}/runs/{run_id}:retry
     GET    /v1/access-readiness/limits | PUT                             the company's ceilings (runs, records, proposals)   access_readiness.read | manage
     GET    /v1/access-readiness/agents/{id}/schedule | POST :resume       the schedule, the next run, a paused schedule resumed by a person
+    POST   /v1/access-readiness/runner/claim | /runs/{id}/grant | /read | /heartbeat | /result   a separate runner, as the attested agent itself
     GET    /v1/access-readiness/review-proposals | /{proposal_id}
     POST   /v1/access-readiness/review-proposals/{id}:dismiss | :assign | :handoff   access_readiness.review
 
@@ -25,7 +26,7 @@ has its own permissions, a fresh policy evaluation and an explicit human executi
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,6 +38,7 @@ from zid_platform.modules.access_readiness.application import (
     export,
     quota,
     read_grants,
+    runner,
     runs,
     schedules,
     setup,
@@ -93,7 +95,11 @@ def http(e: ReadinessError) -> ZidError:
         status = 404
     elif code in _UNPROCESSABLE:
         status = 422
-    elif code == "APPROVAL_NOT_INDEPENDENT":
+    elif code in (
+        "APPROVAL_NOT_INDEPENDENT",
+        "RUNNER_NOT_AGENT",
+        "RUNNER_NOT_ATTESTED",
+    ) or code.startswith("READ_GRANT_"):
         status = 403
     elif code == "SIGNING_UNAVAILABLE":
         status = 503
@@ -123,6 +129,10 @@ def runtime(request: Request) -> Runtime:
         schedules_enabled=bool(getattr(state, "access_readiness_schedules", False)),
         read_grants=read_grants.authority_from_ring(keyrings.set) if keyrings is not None else None,
         plan_enforcement=str(getattr(state, "commercial_enforcement", "shadow")),
+        runner_mode=str(getattr(state, "access_readiness_runner", "inprocess")),
+        runner_min_attestation=int(getattr(state, "access_readiness_runner_min_attestation", 1)),
+        runner_lease_seconds=int(getattr(state, "access_readiness_runner_lease_seconds", 300)),
+        runner_max_run_seconds=int(getattr(state, "access_readiness_runner_max_run_seconds", 1800)),
     )
 
 
@@ -257,6 +267,97 @@ async def create_setup(
             warning_window_days=body.warning_window_days,
             ai_explanation=body.ai_explanation,
             schedule=body.schedule,
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+# ---------------------------------------------------------------- the separate runner (design item 4)
+
+
+class RunnerGrantBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["mandates", "agents"]
+
+
+class RunnerReadBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["mandates", "agents"]
+    grant: str | None = Field(
+        default=None, max_length=4096
+    )  # the single-use grant /grant gave, where the cell signs them
+
+
+class RunnerResultBody(BaseModel):
+    """What the runner says it found: the rule set it applied and the digest of the result. The cell recomputes it and writes nothing it has not verified."""
+
+    model_config = ConfigDict(extra="forbid")
+    rule_set_version: str = Field(min_length=1, max_length=64)
+    result_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+
+
+@router.post("/runner/claim")
+async def runner_claim(request: Request, caller: CallerDep) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        await _readiness_plan(conn, request)
+        return await runner.claim(conn, runtime(request), _tenant(caller), _actor(caller))
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.post("/runner/runs/{run_id}/grant")
+async def runner_grant(
+    run_id: str, body: RunnerGrantBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        return await runner.grant(
+            conn, runtime(request), _tenant(caller), _actor(caller), run_id, body.kind
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.post("/runner/runs/{run_id}/read")
+async def runner_read(
+    run_id: str, body: RunnerReadBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        return await runner.read(
+            conn,
+            runtime(request),
+            _tenant(caller),
+            _actor(caller),
+            run_id,
+            body.kind,
+            grant=body.grant,
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.post("/runner/runs/{run_id}/heartbeat")
+async def runner_heartbeat(run_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        return await runner.heartbeat(
+            conn, runtime(request), _tenant(caller), _actor(caller), run_id
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.post("/runner/runs/{run_id}/result")
+async def runner_result(
+    run_id: str, body: RunnerResultBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        return await runner.result(
+            conn,
+            runtime(request),
+            _tenant(caller),
+            _actor(caller),
+            run_id,
+            rule_set_version=body.rule_set_version,
+            result_digest=body.result_digest,
         )
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]

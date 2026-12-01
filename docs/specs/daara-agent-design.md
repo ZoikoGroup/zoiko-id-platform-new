@@ -189,7 +189,7 @@ Console: Agents (Register API client, Register agent), Access readiness and its 
 
 ## 18. Not built, and open decisions
 
-- A separate attested service for the runner (D-08). Not built: it needs the run split into phases, a lease with a lost-run sweep, an attestation gate and a runner process, and the owners' decisions on where it runs first and the attestation level. Each read does now need a signed single-use grant (CR-177), in the cell and the worker.
+- A separate attested runner (D-08) is built (CR-179): a process with no database credential that claims a run over the API as the attested agent, whose result the cell recomputes before it writes. Each read needs a signed single-use grant (CR-177). The defaults (a second container, attestation level 2 where an attestor exists, 1 locally) await the owners' formal decision, and level 2 needs a real attestor to be shown.
 - Built since this design (CR-176 to CR-178): company limits on runs, records and proposals; per-plan limits (an engineering default, counted only in enforce mode); schedules inside the approved scope; email to the sponsor in person (ZID-EM-161 and ZID-EM-086, Owner fallback). A real model provider is still not built, and the cost-unit limit stays zero because the agent makes no paid call.
 - The company baseline now has a console form (Governance, an agent's Permissions, "Set the company baseline"). It covers tools and regions; quotas, AI providers and the schedule switch are kept as they are and are not edited there.
 - The Security owner's answers to section C of the decision pack on API-only agents; the cap stays at risk class 1 until they answer.

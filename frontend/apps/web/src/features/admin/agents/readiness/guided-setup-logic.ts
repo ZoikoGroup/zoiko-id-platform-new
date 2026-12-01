@@ -100,7 +100,9 @@ export function planSteps(i: Inputs): Step[] {
   const setup = agent ? i.setups.find((s) => s.agent_id === agent.agent_principal_id) : undefined;
   const attested = new Set(Object.keys(i.detail?.readiness?.attestations ?? {}) as AgentGate[]);
   const gatesDone = GATES.every((g) => attested.has(g));
-  const mine = inChain(agent, i.me);
+  // In the agent's chain. Where the small-team waiver applies to this person right now (the server says so), being in the chain no longer keeps them from the review and the switch-on.
+  const waived = inChain(agent, i.me) && Boolean(i.detail?.readiness?.independence_waiver_available);
+  const mine = inChain(agent, i.me) && !waived;
   const bound = Boolean(i.binding?.bound && i.binding.binding?.status === "ACTIVE");
   const steps: Step[] = [];
   const add = (s: Step) => steps.push(s);
@@ -218,7 +220,7 @@ export function planSteps(i: Inputs): Step[] {
         : mineToDo.length
           ? {
               state: "you" as const,
-              detail: `Confirm: ${mineToDo.map((g) => GATE_PLAIN[g].title).join(", ")}.${missing.includes("SECURITY_REVIEW") && !mayReview ? " The security review is for someone else." : ""}`,
+              detail: `Confirm: ${mineToDo.map((g) => GATE_PLAIN[g].title).join(", ")}.${missing.includes("SECURITY_REVIEW") && !mayReview ? " The security review is for someone else." : ""}${missing.includes("SECURITY_REVIEW") && waived ? " Your company has no other Owner or Admin, so you may record the security review yourself. It will be noted as not independent, and the rule applies again as soon as a second Owner or Admin joins." : ""}`,
             }
           : { state: "waiting" as const, detail: "The security review must be done by someone who is not the sponsor, operator or publisher of this agent. Ask a colleague to open this page and press the button." }),
   });

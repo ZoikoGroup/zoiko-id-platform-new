@@ -48,6 +48,8 @@ type Ctx = {
   serverId: string | null;
   organizationId: string | null;
   missingGates: string[];
+  /** The small-team waiver applies to this person now (the server decides), so the security review is theirs to record even though they are in the agent's chain. */
+  waiver: boolean;
 };
 
 /** The one button (or small form) of a step that is the person's to do. Each runs the same calls the registry pages run; the platform still decides every one. */
@@ -162,7 +164,7 @@ function StepAction({ step, ctx, onRegisterClient }: { step: Step; ctx: Ctx; onR
     case "binding":
       return <Act m={bind} label="Connect the key to the agent" onPress={go(bind)} />;
     case "gates": {
-      const mine = GATES.filter((g) => ctx.missingGates.includes(g) && (g !== "SECURITY_REVIEW" || !inChain(ctx.agent, ctx.me)));
+      const mine = GATES.filter((g) => ctx.missingGates.includes(g) && (g !== "SECURITY_REVIEW" || !inChain(ctx.agent, ctx.me) || ctx.waiver));
       return (
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium text-ink">Tick only what is true. The platform records who confirmed each one.</legend>
@@ -284,6 +286,7 @@ export function GuidedSetupPage() {
     serverId,
     organizationId: company.data?.organization_id ?? null,
     missingGates: GATES.filter((g) => !attested.includes(g)),
+    waiver: Boolean(detail.data?.readiness.independence_waiver_available),
   };
 
   return (

@@ -1,14 +1,13 @@
 "use client";
 
 import type { ApprovalScope, OrgApprovalSummary } from "@zoiko/api-client";
-import { Button, EmptyState, LoadingRows, Select, TextField, cn } from "@zoiko/ui";
-import { ArrowRight, ClipboardCheck, Filter, History, Inbox, Plus, Send, Settings2, Users, type LucideIcon } from "lucide-react";
+import { Button, EmptyState, LoadingRows, Select, TextField } from "@zoiko/ui";
+import { ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components";
 
-import { PageHero } from "@/components/page-hero";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import {
@@ -28,6 +27,14 @@ import { NewRequestDialog } from "./new-request";
 import { RequestCard } from "./parts";
 import { useOrgId } from "./shared";
 
+const APPROVAL_RULES = [
+  { num: "01", title: "Sensitive changes (A1)", detail: "Require one independent approver other than the requester." },
+  { num: "02", title: "Critical changes (A2)", detail: "Require two independent approvers before execution." },
+  { num: "03", title: "Independence enforced", detail: "A requester can never vote on their own request." },
+  { num: "04", title: "Passkey verification", detail: "Every Approve or Reject vote requires fresh passkey step-up." },
+  { num: "05", title: "Explicit apply step", detail: "Nothing changes until an approved request is applied." },
+] as const;
+
 /** WF-13C-02: what this person may review, what they submitted, and what ended. Built from object-level authorization on the server,
  * so a filter or a count can show nothing the person could not open. */
 export function InboxPage({ orgParam }: { orgParam: string }) {
@@ -38,7 +45,6 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
   const [more, setMore] = useState<{ key: string; items: OrgApprovalSummary[]; cursor: string | null } | null>(null);
   const wanted = useSearchParams().get("new") ?? undefined; // e.g. ?new=privileged-role-grant-or-elevation, from the Team page
   const [asking, setAsking] = useState(Boolean(wanted));
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const key = `${scope}|${JSON.stringify(filters)}`;
 
   const first = useCellQuery(["org-approvals", orgId, key], (api) => api.org.approvals(orgId as string, inboxQuery(scope, filters)), {
@@ -53,7 +59,20 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
     if (loading) return <LoadingRows rows={4} />;
     return error ? <ApiErrorView error={error} /> : <EmptyState title="No organization">Sign in to an organization to see its approvals.</EmptyState>;
   }
+
   const extra = more?.key === key ? more : null;
+  const counts = first.data?.counts;
+  const activeTab = TABS.find((t) => t.id === scope);
+  const activeTabLabel = activeTab?.label ?? scope;
+  const filtersActive = hasFilters(filters);
+
+  const emptyMessage =
+    scope === "review"
+      ? "Requests you can approve appear here. A request you made yourself never does."
+      : scope === "mine"
+        ? "Requests you submit appear here."
+        : "Requests that ended appear here.";
+
   const body = (
     <QueryView query={first}>
       {(d) => {
@@ -65,15 +84,17 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
               {countsAnnouncement(d.counts, scope, items.length)}
             </p>
             {items.length === 0 ? (
-              <EmptyState title={hasFilters(filters) ? "Nothing matches these filters" : "Nothing here"}>
-                {scope === "review"
-                  ? "Requests you can approve appear here. A request you made yourself never does."
-                  : scope === "mine"
-                    ? "Requests you submit appear here."
-                    : "Requests that ended appear here."}
-              </EmptyState>
+              <div className="rounded-xl border border-border bg-canvas/70 px-6 py-10 text-center">
+                <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
+                  <ClipboardCheck aria-hidden className="size-5" />
+                </span>
+                <h3 className="mt-4 font-serif text-xl font-bold text-ink">
+                  {filtersActive ? "Nothing matches these filters" : "No requests in this queue"}
+                </h3>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-muted">{emptyMessage}</p>
+              </div>
             ) : (
-              <ul className="space-y-3" aria-label={TABS.find((t) => t.id === scope)?.label}>
+              <ul className="space-y-3" aria-label={activeTabLabel}>
                 {items.map((r) => (
                   <RequestCard key={r.request_id} orgId={orgId} r={r} />
                 ))}
@@ -86,167 +107,137 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
                 </Button>
               </div>
             ) : null}
-            {loadMore.error ? <div className="mt-3"><ApiErrorView error={loadMore.error} title="More requests could not be loaded" /></div> : null}
+            {loadMore.error ? (
+              <div className="mt-3">
+                <ApiErrorView error={loadMore.error} title="More requests could not be loaded" />
+              </div>
+            ) : null}
           </>
         );
       }}
     </QueryView>
   );
 
-  const counts = first.data?.counts;
-  const pick = (s: ApprovalScope) => {
-    setScope(s);
-    setMore(null);
-  };
-  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const filterCard = (
+    <section className="rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+      <h2 className="mb-4 font-serif text-lg font-bold text-ink">Filter</h2>
+      <form
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setFilters(draft);
+          setMore(null);
+        }}
+      >
+        <Select label="Level" value={draft.risk} onChange={(v) => setDraft((f) => ({ ...f, risk: v }))} options={RISK_OPTIONS} />
+        <Select label="State" value={draft.state} onChange={(v) => setDraft((f) => ({ ...f, state: v }))} options={STATE_FILTER_OPTIONS} />
+        <TextField label="Created since" type="date" value={draft.from} onChange={(v) => setDraft((f) => ({ ...f, from: v }))} inputClassName="min-h-11" />
+        <TextField label="Request id" value={draft.q} onChange={(v) => setDraft((f) => ({ ...f, q: v }))} mono inputClassName="min-h-11" description="The start of a request id." />
+        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+          <Button type="submit" className="min-h-11">
+            Apply filters
+          </Button>
+          <Button
+            variant="secondary"
+            className="min-h-11"
+            isDisabled={!hasFilters(draft) && !filtersActive}
+            onPress={() => {
+              setDraft(noFilters);
+              setFilters(noFilters);
+              setMore(null);
+            }}
+          >
+            Clear
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+
   return (
-    <div className="space-y-4">
-      <PageHero
-        icon={ClipboardCheck}
-        title="Approvals"
-        description="Sensitive and critical changes need independent people. Nothing changes until an approved request is applied."
-        actions={
-          <>
-            <Button className="min-h-11 w-full px-5 sm:w-auto" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAsking(true)}>
-              New request
-            </Button>
-            <Link
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-hover sm:flex-none"
-              href={GOVERNANCE_HREF}
-            >
-              <Users aria-hidden className="size-4" /> Governance
-            </Link>
-            <Link
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-hover sm:flex-none"
-              href={setupHref(orgId)}
-            >
-              <Settings2 aria-hidden className="size-4" /> Organization setup
-            </Link>
-          </>
-        }
+    <div className="space-y-5">
+      <ApprovalsHeroHeader
+        orgId={orgId}
+        onNewRequest={() => setAsking(true)}
       />
 
-      {/* One card per queue, from the server's own counts; each opens its tab. */}
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" aria-label="Approval queues">
-        {TABS.map((t) => {
-          const meta = QUEUE_META[t.id];
-          const Icon = meta.icon;
-          const on = scope === t.id;
-          return (
-            <li key={t.id}>
-              <button
-                type="button"
-                aria-pressed={on}
-                onClick={() => pick(t.id)}
-                className={cn(
-                  "flex h-full w-full items-center gap-3 rounded-xl border bg-surface p-3.5 text-start shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500 sm:p-4",
-                  on ? "border-brand-500 ring-1 ring-brand-500" : "border-border",
-                )}
-              >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                  <Icon aria-hidden className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-ink-muted">{t.label}</span>
-                  <span className="tabular block font-display text-2xl font-bold text-ink">
-                    {counts ? counts[t.id] : <span className="inline-block h-8 w-10 animate-pulse rounded bg-sunken align-middle" />}
-                  </span>
-                  <span className="block text-xs text-ink-muted">{meta.note}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryKpi title="To review" value={counts ? String(counts.review) : "…"} note="Requests awaiting your decision" />
+        <SummaryKpi title="Submitted by me" value={counts ? String(counts.mine) : "…"} note="Requests you created" />
+        <SummaryKpi title="History" value={counts ? String(counts.history) : "…"} note="Completed, denied, or closed" />
+        <SummaryKpi
+          title="Active view"
+          value={activeTabLabel}
+          note={filtersActive ? "Filtered results active" : "Showing all authorized items"}
+        />
+      </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <section className="min-w-0 rounded-xl border border-border bg-surface shadow-card">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 pt-4 sm:px-5">
-            <Tabs selectedKey={scope} onSelectionChange={(k) => pick(k as ApprovalScope)} className="min-w-0 max-w-full">
-              <TabList aria-label="Approval requests" className="-mb-px flex gap-1 overflow-x-auto">
-                {TABS.map((t) => (
-                  <Tab
-                    key={t.id}
-                    id={t.id}
-                    className="min-h-10 cursor-default whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-ink-muted outline-none hover:text-ink selected:border-brand-600 selected:font-semibold selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
-                  >
-                    {tabLabel(t, counts)}
-                  </Tab>
-                ))}
-              </TabList>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          <AriaTabs
+            selectedKey={scope}
+            onSelectionChange={(id) => {
+              setScope(String(id) as ApprovalScope);
+              setMore(null);
+            }}
+          >
+            <TabList
+              aria-label="Approval requests"
+              className="mb-5 flex flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-border/70 bg-[#F1F5F9] p-1.5 dark:bg-sunken"
+            >
               {TABS.map((t) => (
-                <TabPanel key={t.id} id={t.id} className="hidden" />
-              ))}
-            </Tabs>
-            <button
-              type="button"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((o) => !o)}
-              className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-3.5 text-sm font-medium text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
-              <Filter aria-hidden className="size-4" /> Filters
-              {activeFilters ? <span className="tabular rounded-full bg-brand-600 px-1.5 text-2xs font-semibold text-on-brand">{activeFilters}</span> : null}
-            </button>
-          </header>
-
-          {filtersOpen ? (
-            <form
-              className="grid gap-3 border-b border-border bg-canvas px-4 py-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setFilters(draft);
-                setMore(null);
-              }}
-            >
-              <Select label="Level" value={draft.risk} onChange={(v) => setDraft((f) => ({ ...f, risk: v }))} options={RISK_OPTIONS} />
-              <Select label="State" value={draft.state} onChange={(v) => setDraft((f) => ({ ...f, state: v }))} options={STATE_FILTER_OPTIONS} />
-              <TextField label="Created since" type="date" value={draft.from} onChange={(v) => setDraft((f) => ({ ...f, from: v }))} inputClassName="min-h-11" />
-              <TextField label="Request id" value={draft.q} onChange={(v) => setDraft((f) => ({ ...f, q: v }))} mono inputClassName="min-h-11" description="The start of a request id." />
-              <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-4">
-                <Button type="submit" className="min-h-11 flex-1 sm:flex-none">
-                  Apply filters
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="min-h-11 flex-1 sm:flex-none"
-                  isDisabled={!hasFilters(draft) && !hasFilters(filters)}
-                  onPress={() => {
-                    setDraft(noFilters);
-                    setFilters(noFilters);
-                    setMore(null);
-                  }}
+                <Tab
+                  key={t.id}
+                  id={t.id}
+                  className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium text-ink-muted outline-none transition-all hover:text-ink focus-visible:ring-2 focus-visible:ring-[#2563EB] selected:bg-surface selected:font-semibold selected:text-[#2563EB] selected:shadow-[0_1px_2px_rgba(15,23,42,0.08)] selected:ring-1 selected:ring-border/70 dark:selected:text-brand-500"
                 >
-                  Clear
-                </Button>
-              </div>
-            </form>
-          ) : null}
-
-          <div className="p-4 sm:p-5">{body}</div>
-        </section>
-
-        <aside className="space-y-4">
-          <section className="rounded-xl border border-border bg-surface p-5 shadow-card">
-            <h2 className="font-display text-lg font-bold text-ink">How approvals work</h2>
-            <ol className="mt-4 space-y-4">
-              {RULES.map((r, i) => (
-                <li key={r.title} className="flex gap-3">
-                  <span className="tabular w-7 shrink-0 pt-0.5 text-sm font-bold text-brand-600">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-ink">{r.title}</span>
-                    <span className="block text-sm text-ink-muted">{r.body}</span>
-                  </span>
-                </li>
+                  {tabLabel(t, counts)}
+                </Tab>
               ))}
-            </ol>
-          </section>
-          <section className="rounded-xl border border-border bg-surface p-5 shadow-card">
-            <h2 className="font-semibold text-ink">Not enough independent approvers?</h2>
-            <p className="mt-1 text-sm text-ink-muted">A request that cannot be approved by enough independent people waits. It is never waived or simulated.</p>
-            <Link className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-600 hover:underline" href={GOVERNANCE_HREF}>
-              Appoint reviewers <ArrowRight aria-hidden className="size-4" />
+            </TabList>
+
+            {TABS.map((t) => (
+              <TabPanel key={t.id} id={t.id} className="space-y-5 outline-none">
+                {filterCard}
+                <section className="rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+                  <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <h2 className="font-serif text-2xl font-bold text-ink">{t.label}</h2>
+                      <p className="mt-0.5 text-sm text-ink-muted">{emptyMessage}</p>
+                    </div>
+                    {counts ? (
+                      <span className="text-xs font-medium text-ink-subtle">{counts[t.id]} total</span>
+                    ) : null}
+                  </div>
+                  {scope === t.id ? body : null}
+                </section>
+              </TabPanel>
+            ))}
+          </AriaTabs>
+        </div>
+
+        <aside className="min-w-0 rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+          <h2 className="font-serif text-2xl font-bold text-ink">How approvals work</h2>
+          <p className="mt-1 text-sm text-ink-muted">Enforced by the server for every governed request</p>
+          <ol className="mt-5 space-y-4">
+            {APPROVAL_RULES.map((rule) => (
+              <li key={rule.num} className="space-y-0.5">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-sm font-bold text-[#2563EB] dark:text-brand-500">{rule.num}</span>
+                  <span className="text-base font-bold text-ink">{rule.title}</span>
+                </div>
+                <p className="ps-7 text-sm text-ink-muted">{rule.detail}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-6 flex flex-wrap gap-4 border-t border-border/70 pt-4 text-sm">
+            <Link className="inline-flex min-h-11 items-center font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-500" href={GOVERNANCE_HREF}>
+              Governance and reviewers
             </Link>
-          </section>
+            <Link className="inline-flex min-h-11 items-center font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-500" href={setupHref(orgId)}>
+              Organization setup
+            </Link>
+          </div>
         </aside>
       </div>
 
@@ -255,17 +246,82 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
   );
 }
 
-/** What each queue holds, under its count. */
-const QUEUE_META: Record<ApprovalScope, { icon: LucideIcon; note: string }> = {
-  review: { icon: Inbox, note: "Waiting for your decision" },
-  mine: { icon: Send, note: "Requests you submitted" },
-  history: { icon: History, note: "Approved, rejected or expired" },
-};
+function ApprovalsHeroHeader({
+  orgId,
+  onNewRequest,
+}: {
+  orgId: string;
+  onNewRequest: () => void;
+}) {
+  return (
+    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 560 160"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-y-0 end-0 h-full w-72 sm:w-[26rem] lg:w-[32rem]"
+      >
+        <defs>
+          <linearGradient id="zid-approvals-ribbon-a" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
+            <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#2563EB" stopOpacity="0.45" />
+          </linearGradient>
+          <linearGradient id="zid-approvals-ribbon-b" x1="10%" y1="100%" x2="100%" y2="10%">
+            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0" />
+            <stop offset="60%" stopColor="#06B6D4" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.55" />
+          </linearGradient>
+        </defs>
+        <path d="M40 160 C 170 155, 340 120, 560 12 L 560 160 Z" fill="url(#zid-approvals-ribbon-a)" />
+        <path
+          d="M120 160 C 260 142, 405 104, 560 28 L 560 66 C 415 124, 285 152, 165 160 Z"
+          fill="url(#zid-approvals-ribbon-b)"
+        />
+        <path d="M90 158 C 235 148, 395 106, 560 18" fill="none" stroke="#60A5FA" strokeOpacity="0.35" strokeWidth="1.5" />
+      </svg>
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-4">
+          <span className="mt-0.5 flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
+            <ClipboardCheck aria-hidden className="size-7" />
+          </span>
+          <div className="min-w-0 max-w-2xl">
+            <h1 className="font-serif text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">
+              Approvals
+            </h1>
+            <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+              Sensitive and critical changes need independent people. A critical change needs two people other than the one who asked. Nothing changes until an approved request is applied.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <Button className="min-h-11" onPress={onNewRequest}>
+            New request
+          </Button>
+          <Link
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface/95 px-3.5 py-2 font-medium text-brand-700 shadow-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-500"
+            href={GOVERNANCE_HREF}
+          >
+            Governance and reviewers
+          </Link>
+          <Link
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface/95 px-3.5 py-2 font-medium text-brand-700 shadow-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-500"
+            href={setupHref(orgId)}
+          >
+            Organization setup
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}
 
-/** The approval rules this page enforces, in the words the page already uses (WF-13C-02). */
-const RULES: { title: string; body: string }[] = [
-  { title: "Sensitive (A1)", body: "Needs one independent person to approve." },
-  { title: "Critical (A2)", body: "Needs two people other than the one who asked." },
-  { title: "Never your own", body: "A request you made yourself never appears in your review queue." },
-  { title: "Applied, not just approved", body: "Nothing changes until an approved request is applied." },
-];
+function SummaryKpi({ title, value, note }: { title: string; value: string; note: string }) {
+  return (
+    <div className="rounded-2xl border border-border/90 bg-surface px-6 py-4 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+      <div className="text-sm font-bold text-ink-muted">{title}</div>
+      <div className="mt-2 font-serif text-2xl font-bold leading-tight text-[#2563EB] dark:text-brand-500">{value}</div>
+      <p className="mt-1.5 text-xs text-ink-subtle">{note}</p>
+    </div>
+  );
+}

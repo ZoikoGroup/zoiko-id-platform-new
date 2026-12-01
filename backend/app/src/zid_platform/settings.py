@@ -361,6 +361,23 @@ class Settings(ServiceSettings):
     access_readiness_ai_explain: bool = False
     # ZID_ACCESS_READINESS_SCHEDULES: may an access readiness setup carry a schedule and does the worker start scheduled runs? Default OFF, like the agent itself.
     access_readiness_schedules: bool = False
+    # ZID_ACCESS_READINESS_RUNNER: `inprocess` (default) runs a queued run in the worker; `service` leaves it for a separate runner process (no database credential) that claims
+    # it over the API. ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: the attestation level the runner's agent must hold (1 locally, 2 where an attestor exists).
+    # ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS: how long a claim lasts without a heartbeat before the cell takes the run back.
+    access_readiness_runner: Literal["inprocess", "service"] = "inprocess"
+    # ZID_API_AGENT_TOOL_CEILING (CR-181, default `low`): what an agent bound to an API client may hold. `low`: only tools that read or can be undone, at risk class 1 or below
+    # (an API client proves it holds a key, never what code runs behind it). `all`: any registered tool. `all` removes only that cap: a tool with a side effect still needs a
+    # mandate, one that cannot be undone still needs a person's approval for the exact call, and the policy decision and the grant bound to the arguments still apply.
+    api_agent_tool_ceiling: Literal["low", "all"] = "low"
+    # ZID_AGENT_SMALL_TEAM_REVIEW (default OFF): lets the one Owner or Admin of a company that has no other Owner or Admin record the security review of, and activate, an agent they
+    # answer for. It holds only while no Owner or Admin exists outside the agent's chain (sponsor, operator, publisher, registrant); when a second one is added the ordinary rule
+    # applies again. Each use is recorded in the review's note and in the audit trail. For a company too small to have an independent reviewer; it weakens separation of duties.
+    agent_small_team_review: bool = False
+    access_readiness_runner_min_attestation: int = 1
+    access_readiness_runner_lease_seconds: int = 300
+    # ZID_ACCESS_READINESS_RUNNER_MAX_RUN_SECONDS: the longest a run may hold its credential in all. The credential lasts five minutes at a time and each heartbeat renews it
+    # (only while the agent still passes every check) up to this ceiling, so a long run needs no long-lived credential and a stuck one cannot renew for ever.
+    access_readiness_runner_max_run_seconds: int = 1800
     # ZID_FAIRNESS_CHECK (ZID-RCG-003 T44, CR-092): run the disaggregated disparity check on automated name matches? off (default) never runs it and
     # holds nothing. on = the worker pass holds, for a person, the automated "different person" answers of a name cohort with a material disparity,
     # and, until the owners approve a threshold in config/credential-trust/fairness-thresholds.yaml (none ships), of EVERY cohort with outcomes.

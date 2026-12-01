@@ -366,3 +366,91 @@ def test_an_api_client_build_cannot_be_given_a_workload_binding(
     r.activate(a["agent_id"])
     assert r.status(a["agent_id"]) == "ACTIVE"
     assert r.w.owner("SELECT count(*) FROM agent.workload_binding WHERE tenant_id = :t")[0][0] == 0
+
+
+def test_with_the_ceiling_lifted_an_api_agent_may_hold_a_money_tool_but_every_call_still_needs_a_mandate(
+    rt_url: str, owner_url: str
+) -> None:
+    """CR-181. The default refuses the binding; with ZID_API_AGENT_TOOL_CEILING=all it is accepted and recorded, and the gateway still refuses the call without its mandate."""
+    from zid_platform.modules.machine.domain import api_agents as ceiling
+
+    r = Registry(rt_url, owner_url)
+    w = r.w
+
+    async def pay(c: Any) -> None:
+        await machine_store.save_tool(
+            c,
+            r.t,
+            Tool(
+                "pay.release",
+                "1",
+                w.server,
+                READ,
+                3,
+                SideEffect.EXTERNAL_TRANSACTION,
+                True,
+                True,
+                ToolStatus.ACTIVE,
+            ),
+        )
+
+    r.run(pay)
+    payer = r.api_agent("Payer", ["docs.read", "pay.release"], bind=False)
+
+    with pytest.raises(
+        MachineError
+    ) as refused:  # the default: an API-bound agent may not hold a tool that moves money
+        r.run(lambda c: svc.bind_api_client(c, r.t, payer["agent_id"], actor=w.human))
+    assert refused.value.code == "API_AGENT_TOOL_NOT_ALLOWED" and "pay.release" in str(
+        refused.value
+    )
+
+    async def decide(_q: Any) -> dict[str, Any]:
+        return {
+            "decision": True,
+            "context": {"decision_id": str(uuid.uuid4()), "valid_until": None},
+        }
+
+    def ask(tool: str) -> tuple[str, ...]:
+        async def go(c: Any) -> tuple[str, ...]:
+            res = await gateway.authorize_tool_call(
+                c,
+                r.t,
+                gateway.ToolCall(payer["agent_id"], tool, "agent", "any", ARGS),
+                decide=decide,
+                sign=lambda claims, typ: "grant",
+                issuer="https://id.zoiko.test",
+                action_catalogued=lambda action: True,
+            )
+            return res.codes
+
+        return r.run(go)  # type: ignore[no-any-return]
+
+    ceiling.configure_ceiling("all")
+    try:
+        bound = r.run(lambda c: svc.bind_api_client(c, r.t, payer["agent_id"], actor=w.human))
+        assert bound["bound"] is True
+        assert (
+            bound["limits"]["max_risk_class"] == 3
+            and "EXTERNAL_TRANSACTION" in bound["limits"]["side_effects"]
+        )
+        assert "any tool" in bound["limits"]["note"]
+        seen = r.w.owner(
+            "SELECT count(*) FROM evidence.audit_record WHERE tenant_id = :t AND event_type = 'agent_registry.api_high_risk_tools_accepted'"
+        )[0][0]
+        assert seen == 1  # what was accepted on trust in a key is on the record
+        r.activate(payer["agent_id"])
+
+        codes = ask("pay.release")
+        assert "API_AGENT_TOOL_NOT_ALLOWED" not in codes  # this cap no longer applies ...
+        assert codes  # ... but the call is still refused, and for the reasons that never went away:
+        assert codes == ("MANDATE_REQUIRED",), (
+            codes
+        )  # a money tool needs a mandate; the gateway stops there (the person's approval for the exact call is the next check, unchanged)
+        assert ask("docs.read") == ()  # an ordinary read is unaffected
+    finally:
+        ceiling.configure_ceiling("low")
+
+    assert "API_AGENT_TOOL_NOT_ALLOWED" in ask(
+        "pay.release"
+    )  # back to the default, the gateway refuses it again

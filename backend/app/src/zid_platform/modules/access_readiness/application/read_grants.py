@@ -240,7 +240,7 @@ async def mismatch(conn: AsyncConnection, run_id: str) -> list[str]:
         await conn.execute(
             text(
                 "SELECT (SELECT count(*) FROM agent.access_review_policy_decision WHERE run_id = :r AND outcome = 'ALLOW' AND reason_code = 'READ_PERMITTED') AS allowed, "
-                "(SELECT count(*) FROM agent.access_review_read_grant WHERE run_id = :r AND redeemed_at IS NOT NULL) AS redeemed"
+                "(SELECT count(*) FROM agent.access_review_read_grant WHERE run_id = :r AND redeemed_at IS NOT NULL AND resource NOT LIKE 'runner:%') AS redeemed"
             ),
             {"r": uuid.UUID(run_id)},
         )

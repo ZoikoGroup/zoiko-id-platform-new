@@ -1,7 +1,7 @@
 import type { RouteRelease, RoutingCapability } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { attemptActions, attemptHelp, capabilityGaps, capabilityNext, coverageRows, dataPathLine, decisionHeadline, evidenceLine, hopsOutside, parseHops, preflightHeadline, reasonLine, rejectionLines, releaseNext } from "./routing-logic";
+import { attemptActions, attemptHelp, buildCoverageCsv, capabilityEligibility, capabilityGaps, capabilityLiveState, capabilityNext, coverageRows, dataPathLine, decisionHeadline, evidenceLine, formatMethodLabel, hopsOutside, parseHops, preflightHeadline, reasonLine, rejectionLines, releaseNext } from "./routing-logic";
 
 const NOW = new Date("2026-11-25T10:00:00Z");
 const cap = (over: Partial<RoutingCapability> = {}): RoutingCapability => ({
@@ -98,5 +98,42 @@ describe("data flow", () => {
     expect(reasonLine("QUALITY_QUARANTINED")).toContain("even though the provider is up");
     expect(reasonLine("ENTITLEMENT:NO_ENTITLEMENT")).toContain("no entitlement");
     expect(evidenceLine({ event_type: "route.selected", outcome: "SUCCESS", evidence_class: "E3" })).toBe("route.selected (success, evidence class E3)");
+  });
+});
+
+describe("matrix helpers", () => {
+  it("formats method labels cleanly", () => {
+    expect(formatMethodLabel("NFC_CHIP")).toBe("NFC chip");
+    expect(formatMethodLabel("DOCUMENT_FACE")).toBe("Document & face");
+    expect(formatMethodLabel("CUSTOM_METHOD")).toBe("custom method");
+  });
+
+  it("derives separate eligibility and live state from capability state, evidence dates, and health", () => {
+    const eligible = capabilityEligibility(cap({ state: "APPROVED" }), NOW);
+    expect(eligible.status).toBe("ELIGIBLE");
+    expect(eligible.label).toBe("Eligible");
+
+    const blockedGaps = capabilityEligibility(cap({ state: "APPROVED", legal_determination_ref: null }), NOW);
+    expect(blockedGaps.status).toBe("BLOCKED");
+    expect(blockedGaps.detail).toContain("legal determination");
+
+    const suspended = capabilityEligibility(cap({ state: "SUSPENDED", reason: "Paused by ops" }), NOW);
+    expect(suspended.status).toBe("BLOCKED");
+    expect(suspended.detail).toBe("Paused by ops");
+
+    const underReview = capabilityEligibility(cap({ state: "UNDER_REVIEW" }), NOW);
+    expect(underReview.status).toBe("UNKNOWN");
+
+    expect(capabilityLiveState({ state: "UNDER_REVIEW", health: "UP" })).toEqual({ status: "NOT_ENABLED", label: "Not enabled" });
+    expect(capabilityLiveState({ state: "APPROVED", health: "UP" })).toEqual({ status: "HEALTHY", label: "Healthy" });
+    expect(capabilityLiveState({ state: "APPROVED", health: "DEGRADED" })).toEqual({ status: "DEGRADED", label: "Degraded" });
+    expect(capabilityLiveState({ state: "APPROVED", health: "DOWN" })).toEqual({ status: "DOWN", label: "Down" });
+  });
+
+  it("builds RFC-4180 CSV with escaped quotes", () => {
+    const csv = buildCoverageCsv([
+      { market: 'GB, "UK"', provider: "prov-a", product: "IDV", method: "NFC chip", eligibility: "Eligible", liveState: "Healthy" },
+    ]);
+    expect(csv).toBe('"Market","Provider","Product","Method","Eligibility","Live state"\r\n"GB, ""UK""","prov-a","IDV","NFC chip","Eligible","Healthy"');
   });
 });

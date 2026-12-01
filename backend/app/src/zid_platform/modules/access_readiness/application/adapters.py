@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.access_readiness.domain.factlist import FactList
 from zid_platform.modules.access_readiness.domain.policy import READ_AGENT, READ_MANDATE
 from zid_platform.modules.access_readiness.domain.rules import (
     EXECUTOR_AGENT,
@@ -33,12 +34,6 @@ Authorize = Callable[[str, str], Awaitable[None]]
 PAGE_SIZE = (
     500  # one read of the data store; a run of up to the scope's limit is read page after page
 )
-
-
-class FactList(list[Any]):
-    """The facts of one kind a run read. `more` is true when the data held more than the run's limit, so a run can say it left some unread instead of looking complete."""
-
-    more: bool = False
 
 
 class MetadataAdapter(Protocol):

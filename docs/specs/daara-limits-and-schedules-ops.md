@@ -46,4 +46,31 @@ A cancelled run, a clean run and a run with no proposals send nothing. If the sp
 
 ## Database
 
-Migrations `access_readiness_0004` (limits) and `access_readiness_0005` (schedules) are additive. Run the usual `migrate` step before starting the new cell and worker images.
+Migrations `access_readiness_0004` (limits), `0005` (schedules), `0006` (read grants) and `0007` (the runner's claim and facts) are additive. Run the usual `migrate` step before starting the new cell and worker images.
+
+## The separate runner
+
+By default a queued run is executed by the worker (`ZID_ACCESS_READINESS_RUNNER=inprocess`). With `service` the worker leaves the queue alone and a separate runner process claims runs over the API (CR-179).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ZID_ACCESS_READINESS_RUNNER` | `inprocess` | `service` hands the queue to the runner |
+| `ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION` | 1 | the attestation level the runner's agent must hold (use 2 where an attestor verifies its image) |
+| `ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS` | 300 | how long a claim lasts without a heartbeat before the cell takes the run back |
+| `ZID_ACCESS_READINESS_RUNNER_MAX_RUN_SECONDS` | 1800 | the longest a run may hold its credential in all; the credential lasts five minutes at a time and each heartbeat renews it up to this ceiling |
+
+The runner needs only `ZID_RUNNER_CELL_URL`, `ZID_RUNNER_TOKEN_FILE` (the agent's access token, re-read before every call) and `ZID_RUNNER_AGENT_ID`. It has no database setting. In the local-prod stack: put the token in `deploy/local-prod/.env.runner-token` (ignored by git), set `ZID_RUNNER_AGENT_ID` and `ZID_ACCESS_READINESS_RUNNER=service`, then `docker compose --profile runner up -d access-readiness-runner`.
+
+- A runner that is not the attested agent gets 403 (`RUNNER_NOT_AGENT`, `RUNNER_NOT_ATTESTED`) and the run stays queued.
+- The runner asks for a grant for each kind it reads and presents it with the read; a read without the right grant is refused (403, `READ_GRANT_*`). Heartbeats renew the run's credential up to the ceiling above.
+- A claim whose runner stops heartbeating is taken back once and queued again, and the second loss fails the run (`RUNNER_LOST`) and tells the sponsor.
+- The cell recomputes every result from what it served. A result that differs fails the run (`RESULT_MISMATCH`) and writes nothing.
+- If no runner is running in `service` mode, queued runs wait; nothing runs in the worker. Switch back to `inprocess` to run them there.
+
+## Small teams: reviewing and activating your own agent
+
+By default nobody in an agent's chain (sponsor, operator, publisher, registrant) may record its security review or activate it. A company with only an Owner and an Admin, both in that chain, can then never finish an agent. `ZID_AGENT_SMALL_TEAM_REVIEW=true` (default false; CR-180) lets the one Owner or Admin do both while the company has no other Owner or Admin outside the chain. Add a second one and the ordinary rule applies again at once. Each use is written into the review's note (`[independence waived: ...]`) and the audit trail (`agent_registry.independence_waived`). In the local-prod stack it is set in `deploy/local-prod/.env` and passed through `docker-compose.yml`.
+
+## API-bound agents and risky tools
+
+By default an agent bound to an API client may hold only tools that read or can be undone, at risk class 1 or below. `ZID_API_AGENT_TOOL_CEILING=all` (default `low`; CR-181) lets it hold any registered tool, including ones that move money. Lifting the cap removes only the cap: such a call still needs a mandate, a person's approval for the exact call where it cannot be undone, the policy decision and the argument-bound grant. Binding an agent with a tool the default cap would refuse is recorded as `agent_registry.api_high_risk_tools_accepted`. In the local-prod stack it is set in `deploy/local-prod/.env` and passed through `docker-compose.yml`.

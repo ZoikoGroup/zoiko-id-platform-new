@@ -193,14 +193,26 @@ def _chain_of_accountability(agent: AgentProfile) -> set[str | None]:
     }
 
 
-def attestor_blockers(gate: str, attestor: str, agent: AgentProfile) -> list[str]:
+def independent_reviewer_exists(holders: Iterable[str], agent: AgentProfile) -> bool:
+    """Is there an Owner or Admin (`holders`) outside the agent's chain who could review and activate it? When there is, nobody in the chain may stand in for them."""
+    return bool(set(holders) - _chain_of_accountability(agent))
+
+
+def attestor_blockers(
+    gate: str, attestor: str, agent: AgentProfile, *, independence_waived: bool = False
+) -> list[str]:
     """Who may attest. The security review must be independent of the agent's own chain of
-    accountability: the sponsor, operator and publisher cannot review their own agent (separation of duties)."""
+    accountability: the sponsor, operator and publisher cannot review their own agent (separation of duties).
+    `independence_waived` is true only when the company has chosen the small-team waiver AND has no Owner or Admin outside the chain (the caller decides that, live)."""
     if gate not in ATTESTABLE_GATES:
         return ["AGENT_GATE_UNKNOWN"]
     if agent.status in (AgentStatus.REVOKED, AgentStatus.RETIRED):
         return ["AGENT_INVALID_TRANSITION"]
-    if gate == "SECURITY_REVIEW" and attestor in _chain_of_accountability(agent):
+    if (
+        gate == "SECURITY_REVIEW"
+        and not independence_waived
+        and attestor in _chain_of_accountability(agent)
+    ):
         return ["AGENT_REVIEW_NOT_INDEPENDENT"]
     return []
 
@@ -215,12 +227,14 @@ def reviewer_role_blockers(roles: Iterable[str]) -> list[str]:
     return [] if SECURITY_REVIEW_ROLES & set(roles) else ["AGENT_REVIEW_ROLE_REQUIRED"]
 
 
-def activator_blockers(actor: str, agent: AgentProfile) -> list[str]:
+def activator_blockers(
+    actor: str, agent: AgentProfile, *, independence_waived: bool = False
+) -> list[str]:
     """Who may switch an agent on (ZID-AG-WF-002 section 04: the author, requester or deployer cannot be the sole approver).
     The people in the agent's own chain of accountability, its sponsor, operator, publisher and the person who registered it,
     cannot activate it. The same people are barred from attesting its security review, and the registry already bars the publisher
     from approving the release and the registrant from approving the build; this closes the last step of the chain."""
-    if actor in _chain_of_accountability(agent):
+    if not independence_waived and actor in _chain_of_accountability(agent):
         return ["AGENT_REVIEW_NOT_INDEPENDENT"]
     return []
 
