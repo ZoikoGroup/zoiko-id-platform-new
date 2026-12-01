@@ -1,6 +1,5 @@
 import type { OnboardingItem, OrgApprovalSummary } from "@zoiko/api-client";
 import { Badge, ButtonLink, DateTime } from "@zoiko/ui";
-import { CircleCheck, CircleDashed, CircleX, Clock, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -14,35 +13,27 @@ export function StatusWord({ word, tone }: { word: string; tone: "ok" | "warn" |
 /** One line of the setup checklist or the trust header: the plain status word, why it is restricted and what to do next. */
 export function ChecklistItem({ item, children }: { item: OnboardingItem; children?: ReactNode }) {
   const href = item.done ? null : remediationHref(item.key);
-  // The icon repeats what the word says (never colour alone): a check for done, a cross for restricted, a clock for in review, a warning for action needed.
-  const Icon = item.done ? CircleCheck : item.status === "Restricted" ? CircleX : item.status === "In review" ? Clock : item.status === "Needs action" ? TriangleAlert : CircleDashed;
-  const tone = item.done ? "text-ok-solid" : item.status === "Restricted" ? "text-danger-solid" : item.status === "Needs action" ? "text-warn-solid" : item.status === "In review" ? "text-info-solid" : "text-ink-subtle";
   return (
-    <li className="flex gap-3 py-3" data-item={item.key}>
-      <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${tone}`} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <span className="text-sm font-semibold text-ink sm:text-base">{item.title}</span>
-          <span className="flex items-center gap-2">
-            {!item.required ? <span className="text-xs text-ink-muted">Recommended</span> : null}
-            <StatusWord word={item.status} tone={itemTone(item)} />
-          </span>
-        </div>
-        {item.reason ? <p className="text-sm text-ink-muted">{item.reason}</p> : null}
-        {item.next_action ? (
-          <p className="text-sm">
-            <span className="text-ink-muted">Next: </span>
-            {href ? (
-              <Link className="inline-flex min-h-10 items-center text-brand-700 underline-offset-2 hover:underline" href={href}>
-                {item.next_action}
-              </Link>
-            ) : (
-              <span className="text-ink">{item.next_action}</span>
-            )}
-          </p>
-        ) : null}
-        {children}
+    <li className="flex flex-col gap-1 py-3" data-item={item.key}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-ink">{item.title}</span>
+        <StatusWord word={item.status} tone={itemTone(item)} />
+        {!item.required ? <span className="text-xs text-ink-muted">Recommended</span> : null}
       </div>
+      {item.reason ? <p className="text-sm text-ink-muted">{item.reason}</p> : null}
+      {item.next_action ? (
+        <p className="text-sm">
+          <span className="text-ink-muted">Next: </span>
+          {href ? (
+            <Link className="inline-flex min-h-11 items-center text-brand-700 underline-offset-2 hover:underline" href={href}>
+              {item.next_action}
+            </Link>
+          ) : (
+            <span className="text-ink">{item.next_action}</span>
+          )}
+        </p>
+      ) : null}
+      {children}
     </li>
   );
 }
