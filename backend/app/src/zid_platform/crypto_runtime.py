@@ -318,6 +318,18 @@ def company_evidence_signer(settings: Settings) -> Callable[[dict[str, Any]], st
     return lambda body: ring.sign(body, typ=COMPANY_EVIDENCE_TYP)
 
 
+def authority_credential_ring(settings: Settings) -> Any:
+    """The key ring that signs KYB+ authority credentials and their status (ZID-CP-WF06 07.09 item 3): its own namespace and key, apart from
+    company evidence and from any qualified vLEI issuer. None when no key is configured, and then nothing is issued."""
+    from zid_crypto import KeyRing
+
+    signer = placement_signer(
+        settings, dev_purpose="authority_credential", kid=f"authority-credential-{settings.cell_id}",
+        kms_key_id=getattr(settings, "authority_credential_kms_key_id", None),
+    )  # fmt: skip
+    return None if signer is None else KeyRing(signer)
+
+
 VERIFY_GO_LIVE_TYP = "zid-verify-go-live+jwt"
 
 

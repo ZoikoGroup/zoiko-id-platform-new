@@ -28,6 +28,8 @@ from zid_platform.modules.verify_analytics.domain.definitions import CATALOGUE
 
 MAX_WINDOW = timedelta(days=92)
 EXPORT_TTL = timedelta(hours=24)
+# Every read also names the tenant: row-level security already scopes it, and the worker (which bypasses it) runs scheduled reports
+_MINE = "tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid"
 
 
 class AnalyticsError(ValueError):
@@ -74,9 +76,7 @@ async def _roles(conn: AsyncConnection, principal: str) -> tuple[str, ...]:
 async def _granted(conn: AsyncConnection, principal: str, now: datetime) -> frozenset[str]:
     rows = (
         await conn.execute(
-            text(
-                "SELECT permissions FROM metering.va_grant WHERE grantee = :p AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)"
-            ),
+            text(f"SELECT permissions FROM metering.va_grant WHERE {_MINE} AND grantee = :p AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)"),
             {"p": uuid.UUID(principal), "now": now},
         )
     ).all()
@@ -221,9 +221,7 @@ def window(
     return lo, hi
 
 
-_EXCLUDED = (
-    "event_id NOT IN (SELECT event_id FROM metering.va_correction WHERE approved_by IS NOT NULL)"
-)
+_EXCLUDED = f"{_MINE} AND event_id NOT IN (SELECT event_id FROM metering.va_correction WHERE {_MINE} AND approved_by IS NOT NULL)"
 
 
 async def journeys(
@@ -235,7 +233,8 @@ async def journeys(
             text(f"""
                 SELECT event_type, session_ref, occurred_at, environment, market, attrs FROM metering.va_fact
                 WHERE {_EXCLUDED} AND session_ref IN (
-                    SELECT session_ref FROM metering.va_fact WHERE event_type = 'verification.session.created' AND occurred_at >= :lo AND occurred_at < :hi
+                    SELECT session_ref FROM metering.va_fact WHERE {_MINE} AND event_type IN ('verification.session.created', 'verification.api.session_decided',
+                      'verification.api.session_closed') AND occurred_at >= :lo AND occurred_at < :hi
                       AND environment = :env AND (CAST(:mk AS text) IS NULL OR market = :mk) AND {_EXCLUDED})
             """),
             {"lo": lo, "hi": hi, "env": environment, "mk": market},
@@ -261,12 +260,7 @@ async def facts_of(
 
 
 async def watermarks(conn: AsyncConnection) -> list[dict[str, Any]]:
-    return [
-        dict(r._mapping)
-        for r in (
-            await conn.execute(text("SELECT * FROM metering.va_watermark ORDER BY source"))
-        ).all()
-    ]
+    return [dict(r._mapping) for r in (await conn.execute(text(f"SELECT * FROM metering.va_watermark WHERE {_MINE} ORDER BY source"))).all()]
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ views
@@ -323,7 +317,7 @@ async def overview(
 
 
 SESSION_METRICS = ("M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10")
-DIMENSIONS = ("market", "method", "environment", "day")
+DIMENSIONS = ("market", "method", "environment", "day", "device_tier", "platform", "os_major", "browser", "locale")  # device cohorts: WF-02.03
 
 
 async def query(conn: AsyncConnection, *, metric_ids: list[str], dimension: str | None, cohort: str, lo: datetime, hi: datetime, tz: str, environment: str,
@@ -376,6 +370,7 @@ async def query(conn: AsyncConnection, *, metric_ids: list[str], dimension: str 
             out["results"].append(mx.result("M15", None, None, k=k, quality="SEE_OPERATIONS"))
     out["funnel"] = mx.funnel(js, now=now, k=k, cohort=cohort)
     out["first_attempt_causes"] = mx.first_attempt_causes(js, k=k)
+    out["device_classifier"] = mx.DEVICE_CLASSIFIER
     scope = _scope(environment, market, lo, hi, tz, mark, k)
     request = {
         "metric_ids": sorted(metric_ids),
@@ -679,7 +674,8 @@ def _export_view(r: Any, now: datetime) -> dict[str, Any]:
         else "READY"
     )
     return {"export_id": str(r.export_id), "snapshot_id": str(r.snapshot_id), "format": r.format, "purpose": r.purpose, "status": state,
-            "requested_by": str(r.requested_by), "created_at": r.created_at.isoformat(), "expires_at": r.expires_at.isoformat()}  # fmt: skip
+            "requested_by": str(r.requested_by), "created_at": r.created_at.isoformat(), "expires_at": r.expires_at.isoformat(),
+            "scheduled": r.schedule_id is not None, "token_issued": r.token_hash is not None}  # fmt: skip
 
 
 async def exports(conn: AsyncConnection, actor: str) -> list[dict[str, Any]]:
@@ -717,7 +713,7 @@ async def download(
         why = "EXPORT_ALREADY_DOWNLOADED"
     elif r.expires_at <= now:
         why = "EXPORT_EXPIRED"
-    elif not secrets.compare_digest(r.token_hash, hashlib.sha256(token.encode()).hexdigest()):
+    elif r.token_hash is None or not secrets.compare_digest(r.token_hash, hashlib.sha256(token.encode()).hexdigest()):
         why = "EXPORT_TOKEN_INVALID"
     if why:
         await audit(
@@ -761,12 +757,119 @@ async def revoke_export(conn: AsyncConnection, tenant: str, actor: str, export_i
     )
     if not gone.rowcount:
         raise AnalyticsError("NOT_FOUND", "No such export.", 404)
-    await audit(
-        conn,
-        tenant,
-        actor,
-        action="export.revoked",
-        outcome="SUCCESS",
-        target=export_id,
-        details={},
+    await audit(conn, tenant, actor, action="export.revoked", outcome="SUCCESS", target=export_id, details={})
+
+
+# ------------------------------------------------------------------------------------------------------------------------- schedules
+
+
+STEP = {"DAILY": timedelta(days=1), "WEEKLY": timedelta(days=7), "MONTHLY": timedelta(days=30)}
+MAX_SCHEDULE = timedelta(days=366)
+
+
+async def create_schedule(conn: AsyncConnection, tenant: str, actor: str, *, purpose: str, interval: str, sensitivity: str, fmt: str, tz: str,
+                          market: str | None, recipients: list[str], expires_at: datetime, now: datetime) -> str | AnalyticsError:  # fmt: skip
+    """A recurring report (07.10 item 03). Recipients are members of this organization who hold export access, never an address typed in, so a
+    report cannot be sent anywhere else; delivery is the console only. An expiry is required, at most a year away. A refused recipient is
+    returned, not raised, so its audit record commits."""
+    if interval not in STEP:
+        raise AnalyticsError("INTERVAL_UNKNOWN", "Interval is DAILY, WEEKLY or MONTHLY.")
+    if sensitivity not in ("INTERNAL", "CONFIDENTIAL"):
+        raise AnalyticsError("SENSITIVITY_UNKNOWN", "Sensitivity is INTERNAL or CONFIDENTIAL.")
+    if fmt not in ("csv", "json"):
+        raise AnalyticsError("FORMAT_UNKNOWN", "Format is csv or json.")
+    window(None, None, tz, now)  # an unknown timezone is refused now, not at the first run
+    if not now < expires_at <= now + MAX_SCHEDULE:
+        raise AnalyticsError("EXPIRY_INVALID", "The schedule must end within a year.")
+    people = sorted(set(recipients))
+    refused = [p for p in people if "analytics.export" not in await permissions(conn, p)]
+    if refused:
+        await audit(conn, tenant, actor, action="schedule.created", outcome="DENIED", target="schedule", details={"refused": str(len(refused))},
+                    reason="RECIPIENT_NOT_ALLOWED")  # fmt: skip
+        return AnalyticsError("RECIPIENT_NOT_ALLOWED", "Every recipient must be a member of this organization with export access.", 403)
+    sid = uuid.uuid4()
+    await conn.execute(
+        text("INSERT INTO metering.va_schedule (schedule_id, tenant_id, owner, purpose, interval, sensitivity, format, timezone, market, recipients, "
+             "created_at, expires_at, next_run_at) VALUES (:s, :t, :o, :p, :i, :sen, :f, :tz, :mk, :r, :now, :exp, :now)"),
+        {"s": sid, "t": uuid.UUID(tenant), "o": uuid.UUID(actor), "p": purpose, "i": interval, "sen": sensitivity, "f": fmt, "tz": tz, "mk": market,
+         "r": [uuid.UUID(p) for p in people], "now": now, "exp": expires_at},
+    )  # fmt: skip
+    await audit(conn, tenant, actor, action="schedule.created", outcome="SUCCESS", target=str(sid),
+                details={"interval": interval, "sensitivity": sensitivity, "recipients": str(len(people))})  # fmt: skip
+    return str(sid)
+
+
+def _schedule_view(r: Any, now: datetime) -> dict[str, Any]:
+    state = "STOPPED" if r.stopped_at else "EXPIRED" if r.expires_at <= now else "ACTIVE"
+    return {"schedule_id": str(r.schedule_id), "owner": str(r.owner), "purpose": r.purpose, "interval": r.interval, "sensitivity": r.sensitivity,
+            "format": r.format, "timezone": r.timezone, "market": r.market, "recipients": [str(p) for p in r.recipients], "delivery": r.delivery,
+            "status": state, "created_at": r.created_at.isoformat(), "expires_at": r.expires_at.isoformat(), "next_run_at": r.next_run_at.isoformat(),
+            "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None}  # fmt: skip
+
+
+async def schedules(conn: AsyncConnection, actor: str) -> list[dict[str, Any]]:
+    """The schedules the person owns or receives."""
+    rows = (await conn.execute(text("SELECT * FROM metering.va_schedule WHERE owner = :a OR :a = ANY (recipients) ORDER BY created_at DESC LIMIT 100"),
+                               {"a": uuid.UUID(actor)})).all()  # fmt: skip
+    now = datetime.now(UTC)
+    return [_schedule_view(r, now) for r in rows]
+
+
+async def stop_schedule(conn: AsyncConnection, tenant: str, actor: str, schedule_id: str) -> None:
+    gone = await conn.execute(
+        text("UPDATE metering.va_schedule SET stopped_at = now(), stopped_by = :a WHERE schedule_id = :s AND owner = :a AND stopped_at IS NULL"),
+        {"s": uuid.UUID(schedule_id), "a": uuid.UUID(actor)},
     )
+    if not gone.rowcount:
+        raise AnalyticsError("NOT_FOUND", "No such schedule.", 404)
+    await audit(conn, tenant, actor, action="schedule.stopped", outcome="SUCCESS", target=schedule_id, details={})
+
+
+async def run_due(conn: AsyncConnection, *, environment: str, k: int, stale_after: timedelta, now: datetime) -> int:
+    """The worker's step: each due schedule freezes the last whole interval's figures once and leaves an export for every recipient who still
+    holds export access (one who lost it is skipped and recorded). An owner who lost export access gets no run, and that is recorded."""
+    due = (await conn.execute(text("SELECT * FROM metering.va_schedule WHERE stopped_at IS NULL AND next_run_at <= :now AND expires_at > :now "
+                                   "FOR UPDATE SKIP LOCKED"), {"now": now})).all()  # fmt: skip
+    made = 0
+    for s in due:
+        owner, tenant = str(s.owner), str(s.tenant_id)
+        await conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant})  # every read below is this tenant's alone
+        await conn.execute(text("UPDATE metering.va_schedule SET last_run_at = :now, next_run_at = :n WHERE schedule_id = :s"),
+                           {"now": now, "n": now + STEP[s.interval], "s": s.schedule_id})  # fmt: skip
+        if "analytics.export" not in await permissions(conn, owner):
+            await audit(conn, tenant, owner, action="schedule.run", outcome="DENIED", target=str(s.schedule_id), details={}, reason="OWNER_LOST_ACCESS")
+            continue
+        end = now.date() - timedelta(days=1)
+        lo, hi = window(end - STEP[s.interval] + timedelta(days=1), end, s.timezone, now)
+        out = await query(conn, metric_ids=list(SESSION_METRICS), dimension=None, cohort="created", lo=lo, hi=hi, tz=s.timezone,
+                          environment=environment, market=s.market, now=now, k=k, stale_after=stale_after)  # fmt: skip
+        snap = await snapshot(conn, tenant, owner, out)
+        content = render(out, s.format)
+        for person in s.recipients:
+            if "analytics.export" not in await permissions(conn, str(person)):
+                await audit(conn, tenant, owner, action="schedule.delivered", outcome="DENIED", target=str(s.schedule_id), details={"recipient": str(person)},
+                            reason="RECIPIENT_LOST_ACCESS")  # fmt: skip
+                continue
+            await conn.execute(
+                text("INSERT INTO metering.va_export (export_id, tenant_id, snapshot_id, format, purpose, requested_by, created_at, expires_at, token_hash, "
+                     "content, schedule_id) VALUES (:e, :t, :snap, :f, :p, :by, :now, :exp, NULL, :c, :s)"),
+                {"e": uuid.uuid4(), "t": uuid.UUID(tenant), "snap": uuid.UUID(snap), "f": s.format, "p": s.purpose, "by": person, "now": now,
+                 "exp": now + EXPORT_TTL, "c": content, "s": s.schedule_id},
+            )  # fmt: skip
+            made += 1
+        await audit(conn, tenant, owner, action="schedule.run", outcome="SUCCESS", target=str(s.schedule_id), details={"snapshot_id": snap})
+    return made
+
+
+async def issue_token(conn: AsyncConnection, tenant: str, actor: str, export_id: str) -> dict[str, Any]:
+    """A scheduled export's download token, issued once to its recipient when they come for it (no link ever travels outside the console)."""
+    token = secrets.token_urlsafe(32)
+    got = await conn.execute(
+        text("UPDATE metering.va_export SET token_hash = :h WHERE export_id = :e AND requested_by = :a AND token_hash IS NULL AND revoked_at IS NULL "
+             "AND downloaded_at IS NULL AND expires_at > now()"),
+        {"h": hashlib.sha256(token.encode()).hexdigest(), "e": uuid.UUID(export_id), "a": uuid.UUID(actor)},
+    )  # fmt: skip
+    if not got.rowcount:
+        raise AnalyticsError("NOT_FOUND", "No such export waiting for a download.", 404)
+    await audit(conn, tenant, actor, action="export.token_issued", outcome="SUCCESS", target=export_id, details={})
+    return {"export_id": export_id, "download_token": token}

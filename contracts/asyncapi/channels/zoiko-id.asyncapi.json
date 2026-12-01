@@ -222,6 +222,9 @@
     "authority.domain": {
       "address": "zid.{env}.{region}.authority.domain",
       "messages": {
+        "authority_credential_status_changed": {
+          "$ref": "#/components/messages/authority_credential_status_changed"
+        },
         "authority_grant_activated": {
           "$ref": "#/components/messages/authority_grant_activated"
         },
@@ -230,6 +233,9 @@
         },
         "authority_grant_superseded": {
           "$ref": "#/components/messages/authority_grant_superseded"
+        },
+        "authority_mandate_activated": {
+          "$ref": "#/components/messages/authority_mandate_activated"
         }
       },
       "parameters": {
@@ -252,6 +258,9 @@
         },
         "authority_grant_suspended": {
           "$ref": "#/components/messages/authority_grant_suspended"
+        },
+        "authority_mandate_revoked": {
+          "$ref": "#/components/messages/authority_mandate_revoked"
         }
       },
       "parameters": {
@@ -1115,6 +1124,28 @@
       "messages": {
         "issuer_trust_changed": {
           "$ref": "#/components/messages/issuer_trust_changed"
+        }
+      },
+      "parameters": {
+        "env": {
+          "description": "deployment environment"
+        },
+        "region": {
+          "description": "home region of the publishing cell"
+        }
+      }
+    },
+    "kyb.domain": {
+      "address": "zid.{env}.{region}.kyb.domain",
+      "messages": {
+        "kyb_claim_finalized": {
+          "$ref": "#/components/messages/kyb_claim_finalized"
+        },
+        "kyb_ownership_updated": {
+          "$ref": "#/components/messages/kyb_ownership_updated"
+        },
+        "kyb_source_coverage_degraded": {
+          "$ref": "#/components/messages/kyb_source_coverage_degraded"
         }
       },
       "parameters": {
@@ -2857,6 +2888,17 @@
         "x-zid-source": "ZID-MANDATE-001",
         "x-zid-status": "catalogued"
       },
+      "authority_credential_status_changed": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.credential.status_changed.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A Zoiko authority credential was issued, suspended or revoked (credential id, status, issuer trust tier). Never its subject or company.",
+        "title": "authority.credential.status_changed",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+13",
+        "x-zid-status": "proposed"
+      },
       "authority_grant_activated": {
         "contentType": "application/cloudevents+json",
         "name": "com.zoiko.id.authority.grant.activated.v1",
@@ -2911,6 +2953,28 @@
         "title": "authority.grant.suspended",
         "x-zid-source": "ZID-MANDATE-001",
         "x-zid-status": "catalogued"
+      },
+      "authority_mandate_activated": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.mandate.activated.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A KYB mandate became usable: recorded with no co-signature needed, or its quorum co-signed its exact terms (mandate id, terms hash, root authority document id; no signature bytes, no person data).",
+        "title": "authority.mandate.activated",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+08",
+        "x-zid-status": "proposed"
+      },
+      "authority_mandate_revoked": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.mandate.revoked.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A KYB mandate was revoked by the company or because the authority document it rested on was withdrawn (mandate id, terms hash, root document id, reason code). Dependent uses are denied from now.",
+        "title": "authority.mandate.revoked",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+07, KYB+10",
+        "x-zid-status": "proposed"
       },
       "authority_root_activated": {
         "contentType": "application/cloudevents+json",
@@ -4407,6 +4471,39 @@
         "title": "issuer.trust.changed",
         "x-zid-source": "ZID-VC-001",
         "x-zid-status": "catalogued"
+      },
+      "kyb_claim_finalized": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.kyb.claim.finalized.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "One KYB claim family (legal existence, ownership/control, person identity or authority) reached a state a second person finalized (case id, claim, state, version, reason codes, policy version, decision id). Never sent for a proposal.",
+        "title": "kyb.claim.finalized",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+09",
+        "x-zid-status": "proposed"
+      },
+      "kyb_ownership_updated": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.kyb.ownership.updated.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A new version of a company's ownership graph was recorded (graph id, version, content hash, entity and link counts, threshold basis); never the people in it.",
+        "title": "kyb.ownership.updated",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+03",
+        "x-zid-status": "proposed"
+      },
+      "kyb_source_coverage_degraded": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.kyb.source.coverage_degraded.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A company source stopped answering: coverage is unknown. It never states that the company changed, dissolved or failed a check.",
+        "title": "kyb.source.coverage_degraded",
+        "x-zid-source": "ZID-CP-WF06 10.3; KYB+10",
+        "x-zid-status": "proposed"
       },
       "machine_attestation_failed": {
         "contentType": "application/cloudevents+json",
@@ -7737,6 +7834,13 @@
       "action": "send",
       "channel": {
         "$ref": "#/channels/issuer.domain"
+      },
+      "summary": "Outbox relay; Kafka key = aggregatetype:aggregateid"
+    },
+    "publish_kyb_domain": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/kyb.domain"
       },
       "summary": "Outbox relay; Kafka key = aggregatetype:aggregateid"
     },

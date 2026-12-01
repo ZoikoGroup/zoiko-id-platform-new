@@ -115,6 +115,13 @@ def create_app(
         settings.email_public_base_url or settings.public_base_url or ""
     ).rstrip("/")
     app.state.hosted_verify_languages = list(settings.hosted_verify_languages)
+    # ZID-CP-WF06 07.05: the screening rollup reads a company's owners from its ownership graph (screening never imports organization)
+    from .modules.organization.ports import screening_owners as _screening_owners
+
+    app.state.ownership_owners = _screening_owners
+    from .crypto_runtime import authority_credential_ring
+
+    app.state.authority_credential_ring = authority_credential_ring(settings)  # ZID-CP-WF06 07.09: its own key; None means nothing is issued
     # WF-02 Command Center policy (D-01): smallest group a figure may describe, freshness limit; the cell a customer's incidents are filtered by
     app.state.trust_security_contact = settings.trust_security_contact
     app.state.trust_security_expires = settings.trust_security_expires
@@ -535,6 +542,7 @@ def create_app(
         from .modules.configuration.api.settings import router as settings_router
         from .modules.credential.api.claim_checks import router as claim_checks_router
         from .modules.credential.api.credentials import router as credentials_router
+        from .modules.credential.api.pass_issuance import router as pass_issuance_router
         from .modules.credential.api.regulatory_issuers import (
             router as regulatory_issuers_router,
         )
@@ -632,6 +640,9 @@ def create_app(
         from .modules.operator_access.api.screening_watches import (
             router as screening_watches_router,
         )
+        from .modules.organization.api.authority_credentials import (
+            router as authority_credentials_router,
+        )
         from .modules.organization.api.kyb_company import router as kyb_company_router
         from .modules.organization.api.ownership import router as v2_ownership_router
         from .modules.policy_authoring.api.policies import router as policy_router
@@ -681,6 +692,8 @@ def create_app(
         from .modules.verification.api.device_checks import router as device_checks_router
         from .modules.verification.api.idv_cases import router as idv_cases_router
         from .modules.verification.api.offerings import router as offerings_router
+        from .modules.verification.api.pass_eligibility import router as pass_eligibility_router
+        from .modules.verification.api.pass_enrollment import router as pass_enrollment_router
         from .modules.verification.api.routing import router as verification_routing_router
         from .modules.verification.api.tiers import router as verification_tiers_router
         from .modules.verification.api.v2_age import router as v2_age_router
@@ -727,6 +740,7 @@ def create_app(
             offerings_router,
             recovery_router,
             credentials_router,
+            pass_issuance_router,
             claim_checks_router,
             credential_trust_router,
             credential_v2_router,
@@ -784,7 +798,10 @@ def create_app(
             address_checks_router,
             device_checks_router,
             check_policies_router,
+            pass_eligibility_router,
+            pass_enrollment_router,
             v2_ownership_router,
+            authority_credentials_router,
             kyb_company_router,
             v2_alternatives_router,
             v2_providers_router,

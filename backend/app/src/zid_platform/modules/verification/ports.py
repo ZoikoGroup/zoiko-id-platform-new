@@ -339,6 +339,42 @@ async def verification_session_view(
     }
 
 
+async def pass_enrollment_for_issuance(
+    conn: AsyncConnection, enrollment_id: str, principal_id: str, now: datetime
+) -> dict[str, Any] | None:
+    """ZID-CP-WF11 PASS+03: an ACCEPTED, unwithdrawn Pass enrollment of this person, re-checked against its source now. None when there is no such
+    enrollment for this person. `eligible` is False (with reasons) when the source decision, its claim or the schema version moved since the
+    person accepted: they must see a new notice. The evidence reference stays here and in the issuance record, never in the credential."""
+    from zid_platform.modules.verification.application import idv_case as svc
+    from zid_platform.modules.verification.application import pass_eligibility as pel
+    from zid_platform.modules.verification.application import pass_enrollment as pen
+
+    e = await pen.view(conn, enrollment_id)
+    if e is None or e["subject"] != principal_id or e["decision"] != "ACCEPTED" or e["withdrawn_at"] is not None:
+        return None
+    case = await svc.get(conn, e["case_id"])
+    if case is None:
+        return None
+    result = await pel.eligibility(conn, case, e["schema_id"], e["format"], now)
+    source = await pel.source_for(conn, case)
+    reasons = list(result["reasons"])
+    if result["eligible"] and (result["schema"]["version"] != e["schema_version"] or [c["claim"] for c in result["claims"]] != e["claims"]):
+        reasons.append("ENROLLMENT_STALE")
+    return {
+        "enrollment_id": e["enrollment_id"], "schema_id": e["schema_id"], "schema_version": e["schema_version"], "format": e["format"],
+        "claims": e["claims"], "eligible": not reasons, "reasons": reasons, "grade": source.claim_grade,
+        "evidence_ref": result["claims"][0]["evidence_ref"] if result["claims"] else None, "source_valid_until": source.valid_until,
+    }  # fmt: skip
+
+
+async def pass_schema_claims(conn: AsyncConnection, schema_id: str) -> dict[str, Any] | None:
+    """ZID-CP-WF11 PASS-05: the claim names and version of an APPROVED Pass schema, or None."""
+    from zid_platform.modules.verification.application import pass_eligibility as pel
+
+    s = await pel.approved_schema(conn, schema_id)
+    return {"version": s.version, "market": s.market, "claims": [c.claim for c in s.claims]} if s else None
+
+
 async def route_decisions_for_session(
     conn: AsyncConnection, session_id: str
 ) -> list[dict[str, Any]]:
@@ -354,3 +390,22 @@ async def route_decisions_for_session(
         }
         for r in await routing_store.decisions_for_session(conn, session_id)
     ]
+
+
+async def pass_source_still_valid(conn: AsyncConnection, evidence_ref: str, now: datetime) -> bool:
+    """ZID-CP-WF11 PASS-08 (05.10 item 5): whether the proofing a Pass was issued from still stands: the same case decision version is still the
+    APPROVED one and its claim is VALID and unexpired. Anything unparseable or missing is False: an invalid source never keeps a credential live."""
+    import re
+    import uuid
+
+    from sqlalchemy import text
+
+    m = re.fullmatch(r"idv_case:([0-9a-f-]{36}):v(\d+):claim:([0-9a-f-]{36})", evidence_ref or "")
+    if m is None:
+        return False
+    row = (await conn.execute(
+        text("SELECT c.decision, c.version, k.status, k.valid_until FROM verify.idv_case c JOIN verify.idv_case_claim k ON k.case_id = c.case_id "
+             "WHERE c.case_id = :c AND k.claim_id = :k"),
+        {"c": uuid.UUID(m.group(1)), "k": uuid.UUID(m.group(3))},
+    )).first()  # fmt: skip
+    return bool(row and row.decision == "APPROVED" and row.version == int(m.group(2)) and row.status == "VALID" and row.valid_until > now)

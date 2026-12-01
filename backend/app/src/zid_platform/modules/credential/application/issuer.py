@@ -124,10 +124,23 @@ async def issue(
     missing = [c for c in config.required_claims if c not in values]
     if missing:
         raise CredentialError("CLAIMS_UNAVAILABLE", ",".join(missing))
-    transaction = hashlib.sha256(proof.encode()).hexdigest()
+    return await mint(
+        conn, settings, tenant_id=tenant_id, subject_principal_id=subject_principal_id, credential_type=config.credential_type,
+        configuration_id=configuration_id, holder=holder, values=values, names=(*config.required_claims, *config.optional_claims),
+        transaction=hashlib.sha256(proof.encode()).hexdigest(), expires_at=now + CREDENTIAL_TTL, now=now,
+    )  # fmt: skip
+
+
+async def mint(
+    conn: AsyncConnection, settings: IssuerSettings, *, tenant_id: str, subject_principal_id: str, credential_type: str,
+    configuration_id: str | None, holder: dict[str, Any], values: dict[str, Any], names: tuple[str, ...], transaction: str,
+    expires_at: datetime, now: datetime, record: dict[str, Any] | None = None,
+) -> dict[str, Any]:  # fmt: skip
+    """Sign one key-bound dc+sd-jwt with the issuer keyring, give it a status-list index and record it, once per issuance transaction.
+    Every value is a selectively disclosable claim. `record` adds issuance-record columns (the Pass's schema and evidence reference)."""
     list_id, idx = await store.status_list_for(conn, tenant_id)
     disclosures, digests = [], []
-    for name in (*config.required_claims, *config.optional_claims):
+    for name in names:
         if name in values:
             d, digest = _disclosure(name, values[name])
             disclosures.append(d)
@@ -137,9 +150,9 @@ async def issue(
     issuer_jwt = settings.keyring.sign(
         {
             "iss": settings.issuer,
-            "vct": config.credential_type,
+            "vct": credential_type,
             "iat": iat,
-            "exp": iat + int(CREDENTIAL_TTL.total_seconds()),
+            "exp": int(expires_at.timestamp()),
             "cnf": {"jwk": holder},
             "status": {"status_list": {"idx": idx, "uri": settings.status_uri(tenant_id, list_id)}},
             "_sd": sorted(digests),
@@ -154,7 +167,7 @@ async def issue(
             "credential_id": credential_id,
             "subject_principal_id": subject_principal_id,
             "issuer": settings.issuer,
-            "credential_type": config.credential_type,
+            "credential_type": credential_type,
             "configuration_id": configuration_id,
             "status_ref": settings.status_uri(tenant_id, list_id),
             "status_list_id": list_id,
@@ -162,7 +175,8 @@ async def issue(
             "holder_jkt": jwk_thumbprint(holder),
             "transaction": transaction,
             "issued_at": now,
-            "expires_at": now + CREDENTIAL_TTL,
+            "expires_at": expires_at,
+            **(record or {}),
         },
     )
     if not fresh:  # the same proof again: the logical issuance already happened
@@ -184,7 +198,7 @@ async def issue(
         aggregate_version=1,
         data={
             "credential_id": credential_id,
-            "credential_type": config.credential_type,
+            "credential_type": credential_type,
             "subject_principal_id": subject_principal_id,
         },
     )

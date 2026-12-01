@@ -44,6 +44,8 @@ def findings_view(f: own.Findings) -> dict[str, Any]:
                 "reasons": list(c.reasons),
                 "paths": c.paths,
                 "status": c.status,
+                "control_types": list(c.control_types),
+                "sources": list(c.sources),
             }
             for c in f.candidates
         ],
@@ -56,6 +58,7 @@ def findings_view(f: own.Findings) -> dict[str, Any]:
             for g in f.gaps
         ],
         "recognised_ends": list(f.recognised_ends),
+        "uncited_links": list(f.uncited),
         "complete": f.complete,
         "recommendation": f.recommendation,
         "fallback": f.fallback,
@@ -64,12 +67,33 @@ def findings_view(f: own.Findings) -> dict[str, Any]:
     }
 
 
+UNSIGNED_DEFAULT = Decimal(25)
+
+
+async def resolve_threshold(conn: AsyncConnection, tenant_id: str, requested: Any, *, now: datetime) -> tuple[Decimal, str]:
+    """The threshold a graph is judged by, and where it came from (ZID-CP-WF06 07.03 item 4: no global percentage). The company's market pack,
+    when one is signed, sets it, and a request may only be stricter. With no signed pack the request's figure (or the unsigned 25) is used and
+    labelled UNSIGNED_DEFAULT or REQUEST, so nobody mistakes it for the market's rule."""
+    from zid_platform.modules.organization.application.kyb_market_policy import ubo_threshold_for
+    from zid_platform.modules.organization.infrastructure import kyb_store
+
+    case_id = await kyb_store.latest_case_id(conn, tenant_id)
+    case = await kyb_store.load_case(conn, tenant_id, case_id) if case_id else None
+    signed = await ubo_threshold_for(conn, case.jurisdiction, case.entity_form, now=now) if case else None
+    if requested is None:
+        return (signed, "MARKET_PACK") if signed is not None else (UNSIGNED_DEFAULT, "UNSIGNED_DEFAULT")
+    th = _threshold(requested)
+    if signed is not None and th > signed:
+        raise own.OwnershipError("THRESHOLD_LOOSER_THAN_MARKET_PACK", f"the signed market threshold is {own.percent_text(signed)}")
+    return th, ("MARKET_PACK" if th == signed else "REQUEST")
+
+
 def analyze(
-    entities: list[dict[str, Any]], links: list[dict[str, Any]], target: str, threshold: Any = "25"
+    entities: list[dict[str, Any]], links: list[dict[str, Any]], target: str, threshold: Any = "25", basis: str = "REQUEST"
 ) -> dict[str, Any]:
     """Nothing is stored. A graph that cannot be read, loops, or is more than 100 percent owned is refused whole with a code."""
     graph = own.build(entities, links)
-    return findings_view(own.analyze(graph, target, threshold=_threshold(threshold)))
+    return {**findings_view(own.analyze(graph, target, threshold=_threshold(threshold))), "threshold_basis": basis}
 
 
 def content_hash(
@@ -141,7 +165,7 @@ async def save(
     now: datetime,
 ) -> dict[str, Any]:
     """Refuses a graph that does not pass the rules (so a loop or an over-owned company is never stored), then records the next version."""
-    th = _threshold(threshold)
+    th, basis = await resolve_threshold(conn, tenant_id, threshold, now=now)
     own.analyze(own.build(entities, links), target, threshold=th)
     row = await store.insert(
         conn,
@@ -169,10 +193,13 @@ async def save(
             actor_principal_id=actor,
             source_service="organization",
             source_event_id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"own:{row['graph_id']}")),
-            details={"version": row["version"], "entities": len(entities), "links": len(links)},
+            details={"version": row["version"], "entities": len(entities), "links": len(links), "threshold_basis": basis},
         ),
     )
-    return graph_view(row)
+    from zid_platform.modules.organization.application.kyb_events import ownership_updated
+
+    await ownership_updated(conn, tenant_id, target=target, row=row, entities=len(entities), links=len(links), basis=basis)
+    return {**graph_view(row), "threshold_basis": basis}
 
 
 async def confirm(
@@ -237,3 +264,21 @@ async def confirm(
         ),
     )
     return confirmation_view(saved)
+
+
+async def screening_owners(conn: AsyncConnection) -> list[tuple[str, str]] | None:
+    """The owners the company's newest ownership graph names, with the status the analysis and its confirmations give them (ZID-CP-WF06 07.05
+    item 2: never a status the client supplies), or None when no graph is recorded. A candidate a reviewer did not confirm is left out."""
+    graphs = await store.recent(conn, 1)
+    if not graphs:
+        return None
+    confirmations = await store.confirmations_for(conn, str(graphs[0]["graph_id"]))
+    findings = graph_view(graphs[0], confirmations).get("findings") or {}
+    decided = {c["entity_id"]: c["decision"] for c in confirmations}
+    out = []
+    for c in findings.get("candidates", []):
+        d = decided.get(c["entity_id"])
+        if d == "NOT_CONFIRMED":
+            continue
+        out.append((c["entity_id"], "CONFIRMED" if d == "CONFIRMED" else c["status"]))
+    return out

@@ -279,6 +279,11 @@ tables:
     module: verify_analytics
     tenant_scoped: true
     source: "ZID-CPS-WF-02 07.10 export jobs with single-use download tokens"
+  metering.va_schedule:
+    role: cell
+    module: verify_analytics
+    tenant_scoped: true
+    source: "ZID-CPS-WF-02 07.10 item 03 scheduled reports to allow-listed members"
   metering.va_grant:
     role: cell
     module: verify_analytics
@@ -1584,6 +1589,41 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-GAP-001 v2.0 DTV-24 (one immutable version of an ownership graph: opaque entity ids and recorded links; no names); CR-102"
+  org.kyb_authority_document:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.06 KYB+07 (the document a representative's authority rests on: persons, acts, quorum, effective and end dates; verified by a second person)"
+  org.kyb_claim_decision:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.08 KYB+09 (one claim family's proposed and checked state; maker/checker, versioned, compare-and-swap at finalize)"
+  org.kyb_authority_credential:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.09 KYB+13 (an issued authority credential: mandate, key id, evidence digest; never the document)"
+  org.authority_credential_status:
+    role: cell
+    module: organization
+    tenant_scoped: false
+    source: "ZID-CP-WF06 07.10 item 4 (a credential's status by its id only, so another organization's verifier can check it; no subject, no tenant)"
+  org.authority_verification_nonce:
+    role: cell
+    module: organization
+    tenant_scoped: false
+    source: "ZID-CP-WF06 07.10 item 5 (each audience and nonce a verifier has seen; a second use is a replay)"
+  org.kyb_mandate_use:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 08.2 KYB+08 (append-only ledger of allowed mandate uses; one row per idempotency key, reserved under a lock against the cap)"
+  org.ubo_research_lead:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "ZID-CP-WF06 07.04 KYB+12 (a quarantined, cited ownership lead; reaches the graph only when another person accepts it)"
   org.ownership_confirmation:
     role: cell
     module: organization
@@ -1614,6 +1654,16 @@ tables:
     module: verification
     tenant_scoped: true
     source: "ZID-DTV-WF-03 (the identity claim an approved proofing case leaves, with its grade and the date it stops counting; CR-125)"
+  verify.pass_claim_schema:
+    role: cell
+    module: verification
+    tenant_scoped: false
+    source: "ZID-CP-WF11 06 PASS-01 (the approved claims a Pass may carry per market, each citing the proofing assertions it needs; issuer policy, no personal data)"
+  verify.pass_enrollment:
+    role: cell
+    module: verification
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.01 PASS-02 (a person's optional ACCEPT or DECLINE on an exact enrollment notice before issuance; claim names only)"
   verify.idv_media_grant:
     role: cell
     module: verification
@@ -1679,6 +1729,31 @@ tables:
     module: credential
     tenant_scoped: true
     source: "ZID-DATA-001 §6.3"
+  cred.pass_offer:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.02 PASS-03 (a one-time OID4VCI pre-authorized Pass offer for one accepted enrollment; code hashes only)"
+  cred.pass_presentation_request:
+    role: cell
+    module: credential
+    tenant_scoped: false
+    source: "ZID-CP-WF11 05.04 PASS-05 (a signed relying-party request, read by its id from the holder's tenant; RP identity, purpose, claim names, nonce; no personal data)"
+  cred.pass_share_receipt:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.05 PASS-06 (the holder's one decision on one signed request: digest, recipient, purpose, credential, exact claim names; no values)"
+  cred.pass_presentation_result:
+    role: cell
+    module: credential
+    tenant_scoped: false
+    source: "ZID-CP-WF11 05.08 PASS-07 (the one verified answer to one request, read by the requesting relying party; approved claims only)"
+  cred.pass_status_event:
+    role: cell
+    module: credential
+    tenant_scoped: true
+    source: "ZID-CP-WF11 05.10 PASS-08 (holder status requests and dependency suspensions with reason class and actor; the public list carries only the bit)"
   cred.presentation_record:
     role: cell
     module: credential

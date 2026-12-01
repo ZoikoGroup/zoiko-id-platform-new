@@ -377,17 +377,25 @@ async def ownership_rollup(
     """Where a company's screening stands once its owners have been screened as people. The caller names the owners (from the ownership analysis); no owner counts as clear without a current screen, and
     a restricted owner reads as in review. `needs_case` lists the owners a case should be opened for through the ordinary case route."""
     cfg = getattr(request.app.state, "screening_config", None) or screening_config()
-    owners = [rollup.Owner(o.person_ref, o.status) for o in body.owners]
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await _admin(conn, caller)
+        # ZID-CP-WF06 07.05: the owners and their status come from the company's recorded ownership graph (wired by main), never from the
+        # caller. Only a company with no graph names its owners here, and then none can be claimed CONFIRMED.
+        from_graph = getattr(request.app.state, "ownership_owners", None)
+        recorded = await from_graph(conn) if from_graph else None
+        if recorded is not None:
+            owners, source = [rollup.Owner(ref, status) for ref, status in recorded], "OWNERSHIP_GRAPH"
+        else:
+            owners = [rollup.Owner(o.person_ref, "NEEDS_CONFIRMATION" if o.status == "CONFIRMED" else o.status) for o in body.owners]
+            source = "REQUEST"
         result = await ownership_screening.company_rollup(
             conn, owners, now=now, max_age=cfg.policy.list_max_age
         )
         needs = await ownership_screening.owners_needing_a_case(
             conn, owners, now=now, max_age=cfg.policy.list_max_age
         )
-    return {**rollup.customer_view(result), "needs_case": list(needs)}
+    return {**rollup.customer_view(result), "needs_case": list(needs), "owners_source": source}
 
 
 @router.post("/cases/{request_id}:request-review", status_code=202)
