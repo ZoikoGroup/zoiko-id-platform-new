@@ -205,3 +205,88 @@ export function hopsOutside(flow: Pick<RouteDataFlow, "hops">, allowed: string[]
 export function evidenceLine(e: { event_type: string; outcome: string; evidence_class: string }): string {
   return `${e.event_type} (${e.outcome.toLowerCase().replaceAll("_", " ")}, evidence class ${e.evidence_class})`;
 }
+
+export const METHOD_OPTIONS = [
+  { id: "", label: "All methods" },
+  { id: "DOCUMENT", label: "Document" },
+  { id: "DOCUMENT_FACE", label: "Document & face" },
+  { id: "NFC_CHIP", label: "NFC chip" },
+  { id: "EID", label: "eID" },
+  { id: "REGISTRY", label: "Registry" },
+] as const;
+
+const METHOD_LABELS: Record<string, string> = {
+  DOCUMENT: "Document",
+  DOCUMENT_FACE: "Document & face",
+  NFC_CHIP: "NFC chip",
+  EID: "eID",
+  REGISTRY: "Registry",
+};
+
+export function formatMethodLabel(method: string): string {
+  return METHOD_LABELS[method] ?? method.toLowerCase().replaceAll("_", " ");
+}
+
+export function capabilityEligibility(
+  c: RoutingCapability,
+  now: Date,
+): { status: "ELIGIBLE" | "BLOCKED" | "UNKNOWN"; label: "Eligible" | "Blocked" | "Unknown"; detail: string } {
+  if (c.state === "SUSPENDED" || c.state === "EXPIRED" || c.state === "RETIRED") {
+    return {
+      status: "BLOCKED",
+      label: "Blocked",
+      detail: c.reason || `Capability state is ${c.state.toLowerCase()}.`,
+    };
+  }
+  if (c.state === "APPROVED") {
+    const gaps = capabilityGaps(c, now);
+    if (gaps.length > 0) {
+      return {
+        status: "BLOCKED",
+        label: "Blocked",
+        detail: gaps.join(" "),
+      };
+    }
+    return {
+      status: "ELIGIBLE",
+      label: "Eligible",
+      detail: "Approved with current qualification, contract, and legal determination.",
+    };
+  }
+  return {
+    status: "UNKNOWN",
+    label: "Unknown",
+    detail: `Capability is currently ${c.state.toLowerCase().replaceAll("_", " ")}.`,
+  };
+}
+
+export function capabilityLiveState(
+  c: Pick<RoutingCapability, "state" | "health">,
+): { status: "HEALTHY" | "NOT_ENABLED" | "DEGRADED" | "DOWN" | "UNKNOWN"; label: string } {
+  if (c.state !== "APPROVED") {
+    return { status: "NOT_ENABLED", label: "Not enabled" };
+  }
+  const health = (c.health || "").toUpperCase();
+  if (health === "UP" || health === "HEALTHY") {
+    return { status: "HEALTHY", label: "Healthy" };
+  }
+  if (health === "DEGRADED") {
+    return { status: "DEGRADED", label: "Degraded" };
+  }
+  if (health === "DOWN" || health === "UNHEALTHY") {
+    return { status: "DOWN", label: "Down" };
+  }
+  return { status: "UNKNOWN", label: "Unknown" };
+}
+
+function csvCell(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+export function buildCoverageCsv(
+  rows: { market: string; provider: string; product: string; method: string; eligibility: string; liveState: string }[],
+): string {
+  const header = ["Market", "Provider", "Product", "Method", "Eligibility", "Live state"].map(csvCell).join(",");
+  const lines = rows.map((r) => [r.market, r.provider, r.product, r.method, r.eligibility, r.liveState].map(csvCell).join(","));
+  return [header, ...lines].join("\r\n");
+}

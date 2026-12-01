@@ -1,1 +1,18 @@
 @import "@zoiko/ui/styles.css";
+
+/* Billing and Routing page serif heading consistency across all tabs. */
+.zid-billing-theme h1,
+.zid-billing-theme h2,
+.zid-billing-theme h3,
+.zid-routing-theme h1,
+.zid-routing-theme h2,
+.zid-routing-theme h3 {
+  font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  font-weight: 700;
+}
+
+.zid-billing-theme section > div:first-child > div > h2,
+.zid-routing-theme section > div:first-child > div > h2 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
