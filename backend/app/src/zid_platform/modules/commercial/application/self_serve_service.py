@@ -68,7 +68,7 @@ async def offer(
     if book is None:
         raise SelfServeError(
             "NO_APPROVED_PRICE_BOOK",
-            "Plan prices are not published yet, so a plan cannot be bought here. Ask our team for a quote.",
+            "Plan prices are not published yet, so a plan cannot be bought here yet.",
         )
     plan = await store.plan(conn, code)
     if plan is None or not plan.get("published"):
@@ -92,7 +92,7 @@ async def offer(
         if now_plan is not None and int(now_plan["sort_order"]) > int(plan["sort_order"]):
             raise SelfServeError(
                 "DOWNGRADE_NOT_SELF_SERVE",
-                "A move to a smaller plan takes effect at the end of your billing period. Ask our team to schedule it.",
+                "A move to a smaller plan takes effect at the end of your billing period, so it cannot be bought here.",
             )
     # a price agreed for this company only: still open, not past its last day, in this book's currency and not above today's list price
     async with in_tenant(conn, tenant_id):
@@ -214,7 +214,7 @@ async def purchase(
     if quote["status"] not in ("VALIDATED", "APPROVED"):
         raise SelfServeError(
             "PLAN_NOT_AVAILABLE",
-            "This plan cannot be bought online for your company yet. Ask our team: "
+            "This plan cannot be bought online for your company yet: "
             + ", ".join(quote.get("reasons") or [quote["status"]]).lower().replace("_", " ")
             + ".",
         )

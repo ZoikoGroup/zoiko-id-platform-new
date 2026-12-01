@@ -938,6 +938,89 @@
         "title": "MediaOpenBody",
         "type": "object"
       },
+      "PeoplePlanConfirmBody": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "subscription_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Id"
+          }
+        },
+        "title": "PeoplePlanConfirmBody",
+        "type": "object"
+      },
+      "PeoplePlanPurchaseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "expected_charge": {
+            "maxLength": 24,
+            "title": "Expected Charge",
+            "type": "string"
+          },
+          "expected_currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Expected Currency",
+            "type": "string"
+          },
+          "expected_minimum": {
+            "maxLength": 24,
+            "title": "Expected Minimum",
+            "type": "string"
+          },
+          "legal_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name"
+          }
+        },
+        "required": [
+          "expected_charge",
+          "expected_minimum",
+          "expected_currency"
+        ],
+        "title": "PeoplePlanPurchaseBody",
+        "type": "object"
+      },
       "ReviewFeedbackBody": {
         "additionalProperties": false,
         "properties": {
@@ -6054,6 +6137,127 @@
           }
         },
         "summary": "Partner Openapi",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/plan": {
+      "get": {
+        "operationId": "plan_v1_verify_api_plan_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Plan V1 Verify Api Plan Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plan",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/plan/{tier}:purchase": {
+      "post": {
+        "operationId": "purchase_v1_verify_api_plan__tier__purchase_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tier",
+            "required": true,
+            "schema": {
+              "title": "Tier",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeoplePlanPurchaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Purchase V1 Verify Api Plan  Tier  Purchase Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/plan:confirm": {
+      "post": {
+        "description": "Verify at Stripe and switch the plan on. The session is the one just returned, or the one the plan last opened (so a payment made with the browser closed is still found).",
+        "operationId": "confirm_v1_verify_api_plan_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeoplePlanConfirmBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirm V1 Verify Api Plan Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm",
         "tags": [
           "verify-api"
         ]

@@ -200,6 +200,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/access-readiness/agents/{agent_id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Schedule */
+        get: operations["read_schedule_v1_access_readiness_agents__agent_id__schedule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/access-readiness/agents/{agent_id}/schedule:resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Schedule */
+        post: operations["resume_schedule_v1_access_readiness_agents__agent_id__schedule_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/access-readiness/agents/{agent_id}:pause": {
         parameters: {
             query?: never;
@@ -228,6 +262,24 @@ export interface paths {
         put?: never;
         /** Resume */
         post: operations["resume_v1_access_readiness_agents__agent_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/access-readiness/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Limits */
+        get: operations["read_limits_v1_access_readiness_limits_get"];
+        /** Change Limits */
+        put: operations["change_limits_v1_access_readiness_limits_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -332,7 +384,7 @@ export interface components {
          * ProposalStatus
          * @enum {string}
          */
-        ProposalStatus: "OPEN" | "ASSIGNED" | "DISMISSED" | "HANDED_OFF";
+        ProposalStatus: "OPEN" | "ASSIGNED" | "DISMISSED" | "HANDED_OFF" | "RESOLVED";
         /** ReadinessAssignBody */
         ReadinessAssignBody: {
             /** Assignee */
@@ -356,6 +408,11 @@ export interface components {
             max_records: number;
             /** Resource Kinds */
             resource_kinds?: string[];
+            /**
+             * Schedule
+             * @default none
+             */
+            schedule: string;
             /**
              * Warning Window Days
              * @default 14
@@ -383,6 +440,26 @@ export interface components {
              */
             purpose: string;
         };
+        /**
+         * ReadinessLimitsBody
+         * @description The company's ceilings. A field left out (or null) is no limit on that dimension.
+         */
+        ReadinessLimitsBody: {
+            /** Cost Units Per Month */
+            cost_units_per_month?: number | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Open Proposals */
+            open_proposals?: number | null;
+            /** Proposals Per Run */
+            proposals_per_run?: number | null;
+            /** Records Per Run */
+            records_per_run?: number | null;
+            /** Runs Per Day */
+            runs_per_day?: number | null;
+            /** Runs Per Month */
+            runs_per_month?: number | null;
+        };
         /** ReadinessPatchBody */
         ReadinessPatchBody: {
             /** Ai Explanation */
@@ -395,6 +472,8 @@ export interface components {
             max_records?: number | null;
             /** Resource Kinds */
             resource_kinds?: string[] | null;
+            /** Schedule */
+            schedule?: string | null;
             /** Warning Window Days */
             warning_window_days?: number | null;
         };
@@ -921,6 +1000,72 @@ export interface operations {
             };
         };
     };
+    read_schedule_v1_access_readiness_agents__agent_id__schedule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_schedule_v1_access_readiness_agents__agent_id__schedule_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pause_v1_access_readiness_agents__agent_id__pause_post: {
         parameters: {
             query?: never;
@@ -968,6 +1113,63 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_limits_v1_access_readiness_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    change_limits_v1_access_readiness_limits_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadinessLimitsBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

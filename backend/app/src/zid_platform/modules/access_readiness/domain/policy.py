@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -21,6 +21,7 @@ from zid_platform.modules.access_readiness.domain.rules import (
     RULE_SET_VERSION,
     digest,
 )
+from zid_platform.modules.access_readiness.domain.schedule import normalise as schedule_normalise
 
 READ_MANDATE = "read_mandate_metadata"
 READ_AGENT = "read_agent_identity_status"
@@ -28,7 +29,7 @@ CREATE_PROPOSAL = "create_access_review_proposal"
 ALLOWED_TOOLS = frozenset({READ_MANDATE, READ_AGENT, CREATE_PROPOSAL})
 # the only blueprint release DAARA runs as (a locked template: no custom agent, no arbitrary tool)
 BLUEPRINT_ID = "daara"
-MAX_RECORDS_LIMIT = 500
+MAX_RECORDS_LIMIT = 5000  # records one run may read, in pages of 500; a run that meets more says so and is not complete
 CLASSIFICATION = "METADATA"
 RETENTION_POLICY_REF = "retention/access-readiness/1"
 
@@ -97,6 +98,8 @@ class Scope:
     home_region: str
     # the optional plain-language explanation (section 06: off by default; the publish sign-off covers the model flag)
     ai_explanation: bool = False
+    # when the agent reviews on its own: `none` (the default) or a schedule text (domain/schedule.py). Part of the digest, so a change needs a new approval.
+    schedule: str = "none"
 
 
 NAME = re.compile(r"^[^\x00-\x1f\x7f]{1,80}$")
@@ -120,7 +123,15 @@ def validate_scope(scope: Scope) -> Scope:
         scope.warning_window_days,
         scope.home_region,
         bool(scope.ai_explanation),
+        _schedule_text(scope.schedule),
     )
+
+
+def _schedule_text(value: str) -> str:
+    try:
+        return schedule_normalise(value)
+    except ValueError as e:
+        raise ReadinessError("SCHEDULE_INVALID", str(e)) from e
 
 
 def validate_name(name: str) -> str:
@@ -136,21 +147,24 @@ def scope_digest(
     """The digest an approval is bound to: the scope (with the model flag), the agent, its exact blueprint release and its tool set, the
     rule set and policy.
     Any change to one of them is a different digest, so a prior validation or approval no longer applies (AT-05)."""
-    return digest(
-        {
-            "agent": agent_id,
-            "blueprint": list(blueprint),
-            "tools": sorted(allowed_tools),
-            "purpose": scope.purpose,
-            "kinds": list(scope.resource_kinds),
-            "max_records": scope.max_records,
-            "window_days": scope.warning_window_days,
-            "region": scope.home_region,
-            "model": bool(scope.ai_explanation),
-            "rules": RULE_SET_VERSION,
-            "policy": POLICY_VERSION,
-        }
-    )
+    body: dict[str, Any] = {
+        "agent": agent_id,
+        "blueprint": list(blueprint),
+        "tools": sorted(allowed_tools),
+        "purpose": scope.purpose,
+        "kinds": list(scope.resource_kinds),
+        "max_records": scope.max_records,
+        "window_days": scope.warning_window_days,
+        "region": scope.home_region,
+        "model": bool(scope.ai_explanation),
+        "rules": RULE_SET_VERSION,
+        "policy": POLICY_VERSION,
+    }
+    if (
+        scope.schedule != "none"
+    ):  # only a schedule changes the digest, so every setup approved before schedules keeps its approval
+        body["schedule"] = scope.schedule
+    return digest(body)
 
 
 def setup_blockers(
@@ -196,8 +210,10 @@ def check_selector(
         raise ReadinessError("SELECTOR_TENANT_MISMATCH")
     if "region" in raw and raw["region"] != home_region:
         raise ReadinessError("SELECTOR_REGION_MISMATCH")
-    kind = raw.get("kind", "mandates")
-    if kind not in RESOURCE_KINDS or kind not in scope.resource_kinds:
+    kind = raw.get(
+        "kind", "all"
+    )  # "all" is every kind the approved scope enables; naming one narrows it
+    if kind != "all" and (kind not in RESOURCE_KINDS or kind not in scope.resource_kinds):
         raise ReadinessError("SOURCE_NOT_APPROVED")
     limit = raw.get("max_records", scope.max_records)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= scope.max_records:
@@ -384,6 +400,7 @@ class ProposalStatus(StrEnum):
     ASSIGNED = "ASSIGNED"
     DISMISSED = "DISMISSED"
     HANDED_OFF = "HANDED_OFF"
+    RESOLVED = "RESOLVED"  # set by the platform, never by a person: a complete review no longer finds the problem
 
 
 _PROPOSAL_NEXT: dict[ProposalStatus, frozenset[ProposalStatus]] = {
@@ -392,6 +409,24 @@ _PROPOSAL_NEXT: dict[ProposalStatus, frozenset[ProposalStatus]] = {
     ),
     ProposalStatus.ASSIGNED: frozenset({ProposalStatus.DISMISSED, ProposalStatus.HANDED_OFF}),
 }
+
+
+# How long a finding a person has already seen stays quiet if it is still there. Engineering defaults for the owners to confirm: a hand-off gets two weeks for the governed workflow to act, and a dismissal
+# ("I looked, no action") is asked about again after a quarter. A finding the platform closed because the problem went away is raised again the moment it returns.
+HANDOFF_QUIET_DAYS = 14
+DISMISS_QUIET_DAYS = 90
+
+
+def recurrence(status: str, reviewed_at: datetime | None, now: datetime) -> str:
+    """What to do with a finding that is present now, given its latest proposal: KEEP the proposal that exists, or RAISE a new occurrence. Never reopens a row: a reviewed proposal is final."""
+    if status in (ProposalStatus.OPEN.value, ProposalStatus.ASSIGNED.value):
+        return "KEEP"  # a person has not decided yet
+    if status == ProposalStatus.RESOLVED.value:
+        return "RAISE"  # it was fixed and it is back
+    quiet = HANDOFF_QUIET_DAYS if status == ProposalStatus.HANDED_OFF.value else DISMISS_QUIET_DAYS
+    if reviewed_at is None:
+        return "KEEP"  # an unknown decision date is never a reason to nag
+    return "RAISE" if now - reviewed_at >= timedelta(days=quiet) else "KEEP"
 
 
 def proposal_transition(current: ProposalStatus, target: ProposalStatus) -> ProposalStatus:

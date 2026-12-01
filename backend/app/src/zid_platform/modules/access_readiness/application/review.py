@@ -48,6 +48,8 @@ def proposal_view(p: dict[str, Any], handoff: dict[str, Any] | None = None) -> d
         "reviewed_by": p["reviewed_by"],
         "assignee": p["assignee"],
         "created_at": p["created_at"].isoformat(),
+        "occurrence": p.get("occurrence", 1),  # 2 or more: it was seen before, and has come back
+        "resolved_at": p["resolved_at"].isoformat() if p.get("resolved_at") else None,
         "handoff": None
         if handoff is None
         else {
@@ -87,6 +89,8 @@ async def review(
 ) -> dict[str, Any]:
     if target is ProposalStatus.HANDED_OFF:
         raise ReadinessError("USE_HANDOFF")
+    if target is ProposalStatus.RESOLVED:
+        raise ReadinessError("RESOLVED_IS_AUTOMATIC")
     p = await _load(conn, proposal_id)
     proposal_transition(ProposalStatus(p["status"]), target)
     updated = await store.review_proposal(

@@ -433,7 +433,9 @@ async def _evidence(
     reload or a device switch never makes a new first attempt (Q06)."""
     now = datetime.now(UTC)
     before = 0
-    device = ap.device_cohort(request.headers.get("user-agent"))  # WF-02.03: the class only, never the header itself
+    device = ap.device_cohort(
+        request.headers.get("user-agent")
+    )  # WF-02.03: the class only, never the header itself
 
     async def check(conn: AsyncConnection) -> None:
         nonlocal before

@@ -55,6 +55,7 @@ from zid_platform.modules.commercial.application.adapters import (
     StripeTax,
     TaxLine,
     TaxPort,
+    to_minor_units,
 )
 from zid_platform.modules.commercial.application.change_log import log_change, verify_change_log
 from zid_platform.modules.commercial.application.entitlement_resolver import (
@@ -190,6 +191,24 @@ def plan_throughput_status() -> str:
     return status()
 
 
+def agent_run_limits_status() -> str:
+    """CONFIRMED, or ENGINEERING_DEFAULT while Commercial & Finance have not signed the per-plan agent run limits off."""
+    from zid_platform.modules.commercial.infrastructure.bands import (
+        agent_run_limits_status as status,
+    )
+
+    return status()
+
+
+async def agent_run_plan_limits(
+    conn: AsyncConnection, *, enforcement: Enforcement = "shadow"
+) -> tuple[str, dict[str, int], bool]:
+    """(plan code, the plan's limits on the access readiness agent, whether they count now); see `agent-run-limits.yaml`."""
+    from zid_platform.modules.commercial.application.service import agent_run_plan_limits as limits
+
+    return await limits(conn, enforcement=enforcement)
+
+
 async def plan_request_limit(conn: AsyncConnection, base: int) -> int:
     """The company's request allowance per minute from its plan (0 = unlimited); see `plan-throughput.yaml`."""
     from zid_platform.modules.commercial.application.service import request_limit
@@ -278,6 +297,7 @@ __all__ = [
     "bank_statement",
     "billable_event_adjusted",
     "billable_store",
+    "billing_gate",
     "budgets",
     "catalogue_store",
     "commitments",
@@ -357,6 +377,7 @@ __all__ = [
     "service_requests",
     "solution_store",
     "tenant_vendor_cost",
+    "to_minor_units",
     "usage_reservations",
     "vendors",
     "verify_chain",

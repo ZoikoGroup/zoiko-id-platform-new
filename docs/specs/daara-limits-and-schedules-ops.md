@@ -1,0 +1,49 @@
+# Access readiness agent: limits, emails and schedules (operator notes)
+
+For the people who run a cell. Change record: CR-176. No secret belongs in this file.
+
+## Switches
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ZID_ACCESS_READINESS_ENABLED` | off | The agent itself. Off: every route answers 404 and nothing runs. |
+| `ZID_ACCESS_READINESS_SCHEDULES` | off | A setup may carry a schedule and the worker starts scheduled runs. Off: saving a schedule answers `SCHEDULES_DISABLED`, and the worker step does nothing. |
+| `ZID_EMAIL_ENABLED_TEMPLATES` | per deployment | Add `ZID-EM-086` and `ZID-EM-161` (or `["*"]`) for the sponsor emails. A template not listed sends nothing. |
+
+Turning schedules off later stops new scheduled runs at once; runs already queued still finish.
+
+## Limits
+
+A company sets them on the readiness page (Limits card) or with `PUT /v1/access-readiness/limits`. Empty means no limit.
+
+| Limit | Counted over | What happens at the limit |
+|---|---|---|
+| Runs per day / per month | the last 24 hours / 30 days, for each agent | the run is a recorded DENIED run (`RUNS_PER_DAY_EXCEEDED` / `RUNS_PER_MONTH_EXCEEDED`) |
+| Records per run | one run | the run reads fewer records; if more exist it says so and is incomplete |
+| Proposals per run | one run | extra findings are counted (`proposals_held_back`), the run is incomplete, nothing is closed |
+| Proposals waiting | the whole company | a new run is refused (`QUEUE_FULL`) until some are reviewed |
+| Cost units per month | the month | always zero today: the agent makes no paid call |
+
+Every refusal carries `BUDGET_POLICY_DENY` and the specific reason, and the sponsor is told. The suggested numbers on the page (4, 60, 500, 25, 200) are a starting point only.
+
+## Schedules
+
+A schedule is chosen in the setup wizard (Runtime step, "How often"): every day, every week on one day, or every month on one day from 1 to 28, at a time in UTC. Nothing runs more often than daily.
+
+- It is part of what an independent person approves. Changing it returns the setup to a draft; it needs a new dry run and a new approval.
+- Each due slot starts one run, started by the system principal `access-readiness-scheduler`, through the same checks as a manual run. After downtime there is one catch-up run, not one per missed slot.
+- Pausing the setup, an emergency stop, a suspended or expired agent or an inactive sponsor each end in a recorded DENIED run (or no run when the setup is not approved).
+- Three scheduled runs in a row that end denied or failed pause the schedule and raise a mandatory inbox alert. A person looks at the runs, then presses Resume (`POST /v1/access-readiness/agents/{id}/schedule:resume`). Missed slots are not replayed, and the failures before the resume are not counted again.
+
+## Emails to the sponsor
+
+| Event | Template | Sent to |
+|---|---|---|
+| A run ended with proposals waiting | `ZID-EM-161` | the agent's sponsor |
+| A run was denied by policy or a limit, or failed | `ZID-EM-086` | the agent's sponsor |
+
+A cancelled run, a clean run and a run with no proposals send nothing. If the sponsor is not an active person, the Owner role is told instead. The email holds a run reference and a count only; the detail stays behind sign-in. A failed send never changes a run.
+
+## Database
+
+Migrations `access_readiness_0004` (limits) and `access_readiness_0005` (schedules) are additive. Run the usual `migrate` step before starting the new cell and worker images.

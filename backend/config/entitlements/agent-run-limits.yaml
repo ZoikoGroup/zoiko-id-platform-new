@@ -1,0 +1,31 @@
+# What each plan allows the access readiness agent to do (design: docs/specs/daara-remaining-design.md item 3; CR-178).
+# ENGINEERING DEFAULT: none of these numbers is approved. Commercial & Finance confirm them before they are quoted to a customer or enforced.
+# A plan limit tightens the company's own limits (the stricter of the two wins); it never loosens them. A missing or null number is no plan limit.
+# They count only in `enforce` mode, like every other plan quantity: in `shadow` a would-be refusal is logged and the run goes ahead.
+# Developer is a sandbox. Launch has no agent identities (agent_identity is not in its plan), so it cannot set the agent up and carries no numbers.
+# Enterprise is by contract: none.
+#
+# To confirm: set `status: CONFIRMED`, `confirmed_by` (who in Commercial or Finance) and `confirmed_on` (a date). Until all three are present the
+# service reports ENGINEERING_DEFAULT and a deployed cell logs a warning at start-up.
+version: "1"
+status: ENGINEERING_DEFAULT
+confirmed_by: null
+confirmed_on: null
+plans:
+  DEVELOPER:
+    runs_per_day: 1
+    runs_per_month: 10
+    proposals_per_run: 10
+    open_proposals: 25
+  LAUNCH: {}
+  BUSINESS:
+    runs_per_day: 4
+    runs_per_month: 60
+    proposals_per_run: 25
+    open_proposals: 200
+  SCALE:
+    runs_per_day: 24
+    runs_per_month: 600
+    proposals_per_run: 100
+    open_proposals: 1000
+  ENTERPRISE: {}

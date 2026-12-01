@@ -131,7 +131,10 @@ async def _ownership_facts(
 
         signed = await ubo_threshold_for(conn, case.jurisdiction, case.entity_form, now=now)
         if signed is not None and Decimal(graph["threshold"]) > signed:
-            return False, False  # WF-06 07.03 item 4: judged by a looser threshold than the market's signed rule, so not settled
+            return (
+                False,
+                False,
+            )  # WF-06 07.03 item 4: judged by a looser threshold than the market's signed rule, so not settled
     confirmations = await ownership_store.confirmations_for(conn, str(graph["graph_id"]))
     view = ownership.graph_view(graph, confirmations)
     findings = view.get("findings")
@@ -194,7 +197,10 @@ async def _mandates(
                 valid_to=_utc(r.valid_to) if r.valid_to else None,
                 revoked=r.revoked_at is not None,
                 second_signatory_required=bool(r.second_signatory_required),
-                second_signatory_present=int(r.cosigned) >= max(1, int(r.signers_required) - 1),  # WF-06 07.06 item 3: a quorum of N needs N-1 co-signers
+                second_signatory_present=int(r.cosigned)
+                >= max(
+                    1, int(r.signers_required) - 1
+                ),  # WF-06 07.06 item 3: a quorum of N needs N-1 co-signers
             )
         )
     return tuple(out)
@@ -279,16 +285,23 @@ async def record_mandate(
         evidence_ref=evidence_ref, second_signatory_required=second_signatory_required, now=now,
     )  # fmt: skip
     signers = 1
-    if authority_document_id is not None:  # ZID-CP-WF06 07.06: the mandate rests on a verified document and never reaches beyond it
+    if (
+        authority_document_id is not None
+    ):  # ZID-CP-WF06 07.06: the mandate rests on a verified document and never reaches beyond it
         from zid_platform.modules.organization.application.authority_documents import bound
 
         valid_to, signers = await bound(conn, authority_document_id, person=person, powers=clean.powers, valid_from=valid_from,
                                         valid_to=valid_to, now=now)  # fmt: skip
     # ZID-CP-WF06 07.07 item 3: money limits come with their currency, and a single use never exceeds the cumulative cap
     if (max_each_minor is None and max_cumulative_minor is None) != (currency is None) or (
-        max_each_minor is not None and max_cumulative_minor is not None and max_each_minor > max_cumulative_minor
+        max_each_minor is not None
+        and max_cumulative_minor is not None
+        and max_each_minor > max_cumulative_minor
     ):
-        raise rules.MandateError("MANDATE_LIMITS_INVALID", "limits need a currency, and the per-use ceiling cannot exceed the cumulative cap")
+        raise rules.MandateError(
+            "MANDATE_LIMITS_INVALID",
+            "limits need a currency, and the per-use ceiling cannot exceed the cumulative cap",
+        )
     mandate_id = uuid.uuid4()
     from zid_platform.modules.organization.application.mandate_authority import terms_hash
 
@@ -364,10 +377,16 @@ async def cosign_mandate(
     quorum = (await conn.execute(text(
         "SELECT m.signers_required, m.terms_hash, (SELECT count(*) FROM org.kyb_mandate_cosign c WHERE c.mandate_id = m.mandate_id AND c.terms_hash = m.terms_hash) AS n "
         "FROM org.kyb_mandate m WHERE m.mandate_id = :m"), {"m": uuid.UUID(mandate_id)})).one()  # fmt: skip
-    if terms_hash and terms_hash == quorum.terms_hash and int(quorum.n) == max(1, int(quorum.signers_required) - 1):
+    if (
+        terms_hash
+        and terms_hash == quorum.terms_hash
+        and int(quorum.n) == max(1, int(quorum.signers_required) - 1)
+    ):
         from zid_platform.modules.organization.application.kyb_events import announce_mandate
 
-        await announce_mandate(conn, tenant_id, mandate_id, state="activated")  # the co-signature that completed the quorum
+        await announce_mandate(
+            conn, tenant_id, mandate_id, state="activated"
+        )  # the co-signature that completed the quorum
 
 
 async def revoke_mandate(
@@ -400,7 +419,9 @@ async def revoke_mandate(
     await reassess(conn, tenant_id, trigger="MANDATE_REVOKED", actor=by, now=now)
     from zid_platform.modules.organization.application.kyb_events import announce_mandate
 
-    await announce_mandate(conn, tenant_id, mandate_id, state="revoked", reason="REVOKED_BY_COMPANY")
+    await announce_mandate(
+        conn, tenant_id, mandate_id, state="revoked", reason="REVOKED_BY_COMPANY"
+    )
 
 
 async def list_mandates(conn: AsyncConnection, tenant_id: str) -> list[dict[str, Any]]:

@@ -18,6 +18,7 @@ from zid_platform.modules.mandate.domain.subagent import CascadeEffect
 from zid_platform.modules.mandate.infrastructure.mandate_store import (
     MandateMetadata,
     list_mandates,
+    live_executor_ids,
     mandate_metadata_page,
     pause_or_revoke_for_grants,
 )
@@ -80,6 +81,7 @@ __all__ = [
     "MandateMetadata",
     "advance_writer",
     "check_for_decision",
+    "live_executor_ids",
     "mandate_metadata_page",
     "metadata_projection",
     "pause_or_revoke_for_grants",

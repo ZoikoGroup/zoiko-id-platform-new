@@ -131,7 +131,7 @@ jobs:
     name: component
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     services:
       postgres:
         image: postgres:16-alpine
@@ -189,7 +189,7 @@ jobs:
         run: uv run --frozen pytest -v -p no:logging assistant/tests/component
 
       - name: Tests (PostgreSQL component)
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: >-
           uv run --frozen pytest -v -p no:logging --durations=15
           app/tests/component

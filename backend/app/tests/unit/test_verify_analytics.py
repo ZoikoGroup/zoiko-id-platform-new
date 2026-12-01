@@ -254,21 +254,45 @@ def test_only_allow_listed_events_and_fields_are_ingested() -> None:
 
 
 def test_an_exported_cell_is_never_a_formula() -> None:
-    assert cell("=1+1") == "'=1+1" and cell("@SUM(A1)") == "'@SUM(A1)" and cell("GB") == "GB" and cell(None) == ""
+    assert (
+        cell("=1+1") == "'=1+1"
+        and cell("@SUM(A1)") == "'@SUM(A1)"
+        and cell("GB") == "GB"
+        and cell(None) == ""
+    )
 
 
 def test_a_device_cohort_is_a_class_never_the_user_agent_and_no_signal_is_unknown() -> None:
     from zid_platform.modules.verification.domain.applicant import device_cohort
 
-    android = device_cohort("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
+    android = device_cohort(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
+    )
     assert android == {"device_tier": "MOBILE", "platform": "ANDROID", "os_major": "ANDROID 14", "browser": "CHROME", "nfc_capable": None,
                        "device_classifier": "dc-1"}  # fmt: skip
-    iphone = device_cohort("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1")
-    assert (iphone["platform"], iphone["os_major"], iphone["browser"], iphone["device_tier"]) == ("IOS", "IOS 17", "SAFARI", "MOBILE")
-    edge = device_cohort("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0")
-    assert (edge["platform"], edge["browser"], edge["device_tier"]) == ("WINDOWS", "EDGE", "DESKTOP")
+    iphone = device_cohort(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+    )
+    assert (iphone["platform"], iphone["os_major"], iphone["browser"], iphone["device_tier"]) == (
+        "IOS",
+        "IOS 17",
+        "SAFARI",
+        "MOBILE",
+    )
+    edge = device_cohort(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0"
+    )
+    assert (edge["platform"], edge["browser"], edge["device_tier"]) == (
+        "WINDOWS",
+        "EDGE",
+        "DESKTOP",
+    )
     none = device_cohort(None)
-    assert (none["platform"], none["browser"], none["device_tier"]) == ("UNKNOWN", "UNKNOWN", "UNKNOWN")
+    assert (none["platform"], none["browser"], none["device_tier"]) == (
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+    )
 
 
 def test_the_first_attempt_sets_the_device_cohort_even_after_a_device_switch() -> None:
@@ -296,6 +320,13 @@ def test_verify_api_sessions_count_in_the_decision_split_by_outcome_but_never_in
     js = mx.journeys(facts)
     now = t0 + timedelta(days=1)
     split = {r["state"]: r["count"] for r in mx.decision_split(js, now=now, k=1)}
-    assert split == {"FINAL_DECLINED": 1, "FINAL_APPROVED": 1, "ABANDONED": 1}  # "completed" is not "approved": the outcome decides
+    assert split == {
+        "FINAL_DECLINED": 1,
+        "FINAL_APPROVED": 1,
+        "ABANDONED": 1,
+    }  # "completed" is not "approved": the outcome decides
     assert all(j.created_at is None for j in js)  # no start was announced, so no funnel counts them
-    assert wanted("com.zoiko.id.verification.api.session_decided.v1") and "customer_reference" not in ALLOWED["verification.api.session_decided"]
+    assert (
+        wanted("com.zoiko.id.verification.api.session_decided.v1")
+        and "customer_reference" not in ALLOWED["verification.api.session_decided"]
+    )

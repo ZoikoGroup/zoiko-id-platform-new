@@ -11,19 +11,25 @@ POST /operator/verify-api/cases/{id}:review | :resolve | :reject   review, then 
 GET  /operator/verify-api/prices                            the price list: proposed, approved and rejected prices of a verification's usage facts (CR-161)
 POST /operator/verify-api/prices                            propose a price from the first day of a later month
 POST /operator/verify-api/prices/{id}:approve | :reject     a DIFFERENT operator approves or rejects it
+GET  /operator/verify-api/people-tiers                      the price of each identity-verification plan tier in force, and the history
+PUT  /operator/verify-api/people-tiers/{tier}               set a tier's price per verification and monthly minimum (a new row, never an edit)
+GET  /operator/verify-api/settlements/{month}               every company's settlement of a month (2026-11)
+POST /operator/verify-api/settlements/{month}:run           settle an ended month: charge each company what its checks came to beyond the minimum it paid up front
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
+from zid_errors import ZidError
 
 from zid_platform.api_auth import request_engine
-from zid_platform.modules.operator_access.ports import require_operator
+from zid_platform.modules.operator_access.ports import has_capability, require_operator
 from zid_platform.modules.verify_api.ports import (
     PartnerError,
     case_fail,
@@ -32,8 +38,11 @@ from zid_platform.modules.verify_api.ports import (
     go_live_service,
     logo_service,
     operator_scope,
+    people_settlement_service,
+    people_tier_service,
     pricing_service,
     review_service,
+    usage_service,
 )
 
 router = APIRouter(tags=["verify-api"])
@@ -314,5 +323,84 @@ async def release_review_hold(
     ):
         try:
             return await review_service.release_hold(conn, case_id, op.principal_id, body.note)
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+class TierPriceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    charge: str = Field(max_length=24)  # a decimal string, never a float
+    minimum_monthly: str = Field(max_length=24)
+    currency: str | None = Field(default=None, max_length=3)
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/operator/verify-api/people-tiers")
+async def list_people_tiers(request: Request, op: OperatorDep) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        return await people_tier_service.view(conn)
+
+
+@router.put("/operator/verify-api/people-tiers/{tier}")
+async def set_people_tier(
+    tier: str, body: TierPriceBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        try:
+            return await people_tier_service.set_price(
+                conn, op.principal_id, tier, body.model_dump()
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.get("/operator/verify-api/settlements/{month}")
+async def settlements_of_month(month: str, request: Request, op: OperatorDep) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        try:
+            return await people_settlement_service.month_view(
+                conn, usage_service.check_month(month)
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.post("/operator/verify-api/settlements/{month}:run")
+async def run_settlement(month: str, request: Request, op: OperatorDep) -> dict[str, Any]:
+    """Money moves here, so it needs the same approved, unexpired billing capability as collecting an invoice. A month already settled is skipped; a failed charge is tried again."""
+    payments = getattr(request.app.state, "payment_port", None)
+    if payments is None:
+        raise ZidError(
+            "PAYMENT_NOT_CONFIGURED",
+            "No payment processor is configured in this cell.",
+            http_status=503,
+        )
+    now = datetime.now(UTC)
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        if not await has_capability(
+            conn, op.principal_id, "commercial.billing.manage", None, "verify_settlement:*", now
+        ):
+            raise ZidError(
+                "OPERATOR_CAPABILITY_REQUIRED",
+                "This needs an approved, unexpired commercial.billing.manage grant.",
+                http_status=403,
+            )
+        try:
+            first = people_settlement_service.check_month(month, now)
+            return await people_settlement_service.run_month(
+                conn, first, payments=payments, operator=op.principal_id, now=now
+            )
         except PartnerError as e:
             raise go_live_fail(e) from e

@@ -53,6 +53,8 @@ class Route:
     audience: str  # "role:<PURPOSE>" or "principal:<event data field>"
     build: Builder
     when: Callable[[Mapping[str, Any]], bool] = lambda data: True
+    # a role told instead when a `principal:` audience cannot be reached (no such field in the event, or the person has no usable contact)
+    fallback: str | None = None
 
 
 def event_name(event_type: str) -> str:
@@ -197,6 +199,41 @@ async def _agent_suspended(c: BuildContext) -> Merge | None:
         "event_at_local": c.event_time,
         "secure_console_url": None,
     }
+
+
+async def _readiness_stopped(c: BuildContext) -> Merge | None:
+    """ZID-EM-086 for the access readiness agent's sponsor: a run stopped (denied by policy, a limit, or failed). Counts and the run reference only: never a mandate,
+    a finding or a person's name; the detail stays behind sign-in."""
+    run, agent = str(c.data.get("run_id", "")), str(c.data.get("agent_id", ""))
+    if not run or not agent:
+        return None
+    return {
+        "action_reference": run[:8],
+        "agent_display_name": f"agent {agent[:8]}",
+        "event_at_local": c.event_time,
+        "secure_console_url": None,
+    }
+
+
+async def _readiness_review(c: BuildContext) -> Merge | None:
+    """ZID-EM-161: a run ended with proposals waiting for a person. The run reference and a count; nothing about what was found."""
+    run, agent = str(c.data.get("run_id", "")), str(c.data.get("agent_id", ""))
+    if not run or not agent:
+        return None
+    return {
+        "agent_display_name": f"agent {agent[:8]}",
+        "run_reference": run[:8],
+        "proposal_count": str(int(c.data.get("proposals_created") or 0)),
+        "secure_console_url": None,
+    }
+
+
+def _readiness_needs_review(d: Mapping[str, Any]) -> bool:
+    return d.get("state") == "NEEDS_REVIEW" and int(d.get("proposals_created") or 0) > 0
+
+
+def _readiness_failed(d: Mapping[str, Any]) -> bool:
+    return d.get("state") == "FAILED"  # a canceled run was the person's own choice and says nothing
 
 
 async def _credential_issued(c: BuildContext) -> Merge | None:
@@ -381,6 +418,31 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
     "authenticator.registered": (Route("ZID-EM-023", "principal:principal_id", _authenticator),),
     "authenticator.revoked": (Route("ZID-EM-024", "principal:principal_id", _authenticator),),
     "agent.suspended": (Route("ZID-EM-082", "role:OWNER", _agent_suspended),),
+    # the access readiness agent (CR-091): its sponsor is told by email, the Owner when the sponsor cannot be reached
+    "agent.run.completed": (
+        Route(
+            "ZID-EM-161",
+            "principal:sponsor_principal_id",
+            _readiness_review,
+            when=_readiness_needs_review,
+            fallback="OWNER",
+        ),
+        Route(
+            "ZID-EM-086",
+            "principal:sponsor_principal_id",
+            _readiness_stopped,
+            when=_readiness_failed,
+            fallback="OWNER",
+        ),
+    ),
+    "agent.run.policy_denied": (
+        Route(
+            "ZID-EM-086",
+            "principal:sponsor_principal_id",
+            _readiness_stopped,
+            fallback="OWNER",
+        ),
+    ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),
     "recovery.denied": (Route("ZID-EM-016", "principal:principal_id", _recovery_denied),),
@@ -447,6 +509,8 @@ async def plan(
             recipients = (
                 await contacts.resolve_principal(conn, tenant_id, str(subject)) if subject else []
             )
+            if not recipients and route.fallback:
+                recipients = await contacts.resolve_role(conn, tenant_id, route.fallback)
         if not recipients:
             log.info("email: no contact for template=%s audience=%s", route.template_id, kind)
             continue

@@ -7,8 +7,11 @@ from zid_platform.modules.verify_api.application import (
     cases_service,
     go_live_service,
     logo_service,
+    people_settlement_service,
+    people_tier_service,
     pricing_service,
     review_service,
+    usage_service,
 )
 from zid_platform.modules.verify_api.application.service import VerifyApiCaller
 from zid_platform.modules.verify_api.domain.model import PartnerError
@@ -24,7 +27,10 @@ __all__ = [
     "go_live_service",
     "logo_service",
     "operator_scope",
+    "people_settlement_service",
+    "people_tier_service",
     "pricing_service",
     "review_service",
+    "usage_service",
     "verify_api_caller",
 ]

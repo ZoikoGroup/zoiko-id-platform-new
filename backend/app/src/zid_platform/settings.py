@@ -213,7 +213,9 @@ class Settings(ServiceSettings):
     # decides it; unset means the cell accepts no evidence upload (a retention is never invented). Uploads are scanned by the same clamd
     # as proof documents (ZID_PROOF_SCANNER_ADDRESS).
     upload_retention_days: int | None = None
-    authority_credential_kms_key_id: str | None = None  # ZID_AUTHORITY_CREDENTIAL_KMS_KEY_ID: signs KYB+ authority credentials (ZID-CP-WF06 07.09)
+    authority_credential_kms_key_id: str | None = (
+        None  # ZID_AUTHORITY_CREDENTIAL_KMS_KEY_ID: signs KYB+ authority credentials (ZID-CP-WF06 07.09)
+    )
     company_evidence_kms_key_id: str | None = (
         None  # ZID_COMPANY_EVIDENCE_KMS_KEY_ID: signs company-verification and screening evidence
     )
@@ -357,6 +359,8 @@ class Settings(ServiceSettings):
     # OFF. Even on, a setup must opt in (its approval signs the flag) and only codes and counts leave the rules; without an approved model gateway
     # handed to the app the fixed deterministic text is shown. The rule result is the same either way.
     access_readiness_ai_explain: bool = False
+    # ZID_ACCESS_READINESS_SCHEDULES: may an access readiness setup carry a schedule and does the worker start scheduled runs? Default OFF, like the agent itself.
+    access_readiness_schedules: bool = False
     # ZID_FAIRNESS_CHECK (ZID-RCG-003 T44, CR-092): run the disaggregated disparity check on automated name matches? off (default) never runs it and
     # holds nothing. on = the worker pass holds, for a person, the automated "different person" answers of a name cohort with a material disparity,
     # and, until the owners approve a threshold in config/credential-trust/fairness-thresholds.yaml (none ships), of EVERY cohort with outcomes.

@@ -53,6 +53,7 @@ from zid_platform.modules.verify_api.application import (
     hosted_live,
     onboarding_service,
     partner_spec,
+    people_tier_service,
 )
 from zid_platform.modules.verify_api.application import sessions_service as svc
 from zid_platform.modules.verify_api.application.throttle import FailureLimiter
@@ -337,13 +338,20 @@ async def developer_mcp_registry() -> JSONResponse:
     return JSONResponse(mcp_dev.registry(), headers={"Cache-Control": "public, max-age=300"})
 
 
+async def _people_table(request: Request) -> people_prices.Table:
+    """Each tier's price in force (an operator may have changed it), with the file's table only for what the database does not hold."""
+    async with request_engine(request).begin() as conn:
+        return await people_tier_service.table(conn, people_price_register.table())
+
+
 @router.get("/v1/verify-api/pricing/people")
 async def people_pricing(
+    request: Request,
     plan: str | None = Query(default=None, pattern=r"^[a-z]{3,20}$"),
     verifications: int | None = Query(default=None, ge=0, le=1_000_000_000),
 ) -> JSONResponse:
     """The Verify People prices as shown on the pricing page, and an estimate for a plan and a monthly volume. Proposed prices, not an invoice. Public."""
-    table = people_price_register.table()
+    table = await _people_table(request)
     out: dict[str, Any] = {
         "version": table.version, "status": table.status, "currency": table.currency,
         "plans": [{"code": p.code, "name": p.name, "custom": p.custom, "rate_per_verification": None if p.charge is None else format(p.charge, "f"), "monthly_minimum": None if p.minimum_monthly is None else format(p.minimum_monthly, "f")} for p in table.plans.values()],

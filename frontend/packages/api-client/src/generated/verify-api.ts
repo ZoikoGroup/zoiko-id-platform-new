@@ -1566,6 +1566,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan */
+        get: operations["plan_v1_verify_api_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/plan/{tier}:purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purchase */
+        post: operations["purchase_v1_verify_api_plan__tier__purchase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/plan:confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description Verify at Stripe and switch the plan on. The session is the one just returned, or the one the plan last opened (so a payment made with the browser closed is still found).
+         */
+        post: operations["confirm_v1_verify_api_plan_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/pricing/people": {
         parameters: {
             query?: never;
@@ -2564,6 +2618,26 @@ export interface components {
         MediaOpenBody: {
             /** Reason */
             reason: string;
+        };
+        /** PeoplePlanConfirmBody */
+        PeoplePlanConfirmBody: {
+            /** Session Id */
+            session_id?: string | null;
+            /** Subscription Id */
+            subscription_id?: string | null;
+        };
+        /** PeoplePlanPurchaseBody */
+        PeoplePlanPurchaseBody: {
+            /** Country */
+            country?: string | null;
+            /** Expected Charge */
+            expected_charge: string;
+            /** Expected Currency */
+            expected_currency: string;
+            /** Expected Minimum */
+            expected_minimum: string;
+            /** Legal Name */
+            legal_name?: string | null;
         };
         /** ReviewFeedbackBody */
         ReviewFeedbackBody: {
@@ -5815,6 +5889,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    plan_v1_verify_api_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    purchase_v1_verify_api_plan__tier__purchase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeoplePlanPurchaseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_v1_verify_api_plan_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeoplePlanConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

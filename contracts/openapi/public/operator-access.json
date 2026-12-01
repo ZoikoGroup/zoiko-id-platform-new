@@ -769,6 +769,51 @@
         "title": "SignIn",
         "type": "object"
       },
+      "TierPriceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "charge": {
+            "maxLength": 24,
+            "title": "Charge",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "minimum_monthly": {
+            "maxLength": 24,
+            "title": "Minimum Monthly",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "charge",
+          "minimum_monthly"
+        ],
+        "title": "TierPriceBody",
+        "type": "object"
+      },
       "UpdateBody": {
         "additionalProperties": false,
         "properties": {
@@ -2576,6 +2621,83 @@
         ]
       }
     },
+    "/operator/verify-api/people-tiers": {
+      "get": {
+        "operationId": "list_people_tiers_operator_verify_api_people_tiers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List People Tiers Operator Verify Api People Tiers Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List People Tiers",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/people-tiers/{tier}": {
+      "put": {
+        "operationId": "set_people_tier_operator_verify_api_people_tiers__tier__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tier",
+            "required": true,
+            "schema": {
+              "title": "Tier",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TierPriceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set People Tier Operator Verify Api People Tiers  Tier  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set People Tier",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
     "/operator/verify-api/prices": {
       "get": {
         "operationId": "list_prices_operator_verify_api_prices_get",
@@ -2879,6 +3001,95 @@
           }
         },
         "summary": "Release Review Hold",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/settlements/{month}": {
+      "get": {
+        "operationId": "settlements_of_month_operator_verify_api_settlements__month__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Settlements Of Month Operator Verify Api Settlements  Month  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlements Of Month",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/settlements/{month}:run": {
+      "post": {
+        "description": "Money moves here, so it needs the same approved, unexpired billing capability as collecting an invoice. A month already settled is skipped; a failed charge is tried again.",
+        "operationId": "run_settlement_operator_verify_api_settlements__month__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Settlement Operator Verify Api Settlements  Month  Run Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Settlement",
         "tags": [
           "verify-api"
         ]

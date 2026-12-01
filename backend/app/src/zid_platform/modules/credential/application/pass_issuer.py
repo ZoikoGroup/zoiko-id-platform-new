@@ -67,12 +67,23 @@ async def create_offer(conn: AsyncConnection, settings: issuing.IssuerSettings, 
         "credential_offer": {
             "credential_issuer": settings.issuer,
             "credential_configuration_ids": [configuration_id(e["schema_id"], e["schema_version"])],
-            "grants": {PRE_AUTH_GRANT: {"pre-authorized_code": code, "tx_code": {"length": 6, "input_mode": "numeric",
-                                                                               "description": "The code shown in your Zoiko iD session"}}},
+            "grants": {
+                PRE_AUTH_GRANT: {
+                    "pre-authorized_code": code,
+                    "tx_code": {
+                        "length": 6,
+                        "input_mode": "numeric",
+                        "description": "The code shown in your Zoiko iD session",
+                    },
+                }
+            },
         },
         "tx_code": tx,  # shown to the person in their own session, never put in the offer link
         "claims": e["claims"],
-        "assurance": {"proofing_grade": e["grade"], "key_protection": "UNATTESTED"},  # 05.02 item 6: separately
+        "assurance": {
+            "proofing_grade": e["grade"],
+            "key_protection": "UNATTESTED",
+        },  # 05.02 item 6: separately
     }
 
 
@@ -84,7 +95,10 @@ async def redeem(conn: AsyncConnection, settings: issuing.IssuerSettings, *, ten
              "WHERE code_hash = :c FOR UPDATE"), {"c": _h(code)},
     )).first()  # fmt: skip
     if row is None or str(row.subject_principal_id) != principal_id:
-        return {"error": "invalid_grant", "error_description": "OFFER_NOT_FOUND"}  # another person's offer looks like no offer
+        return {
+            "error": "invalid_grant",
+            "error_description": "OFFER_NOT_FOUND",
+        }  # another person's offer looks like no offer
     if row.status == "REDEEMED":
         return {"error": "invalid_grant", "error_description": "ISSUANCE_ALREADY_COMPLETED"}
     if row.status != "OPEN":
@@ -95,18 +109,30 @@ async def redeem(conn: AsyncConnection, settings: issuing.IssuerSettings, *, ten
         locked = row.tx_attempts + 1 >= MAX_TX_ATTEMPTS
         await conn.execute(text("UPDATE cred.pass_offer SET tx_attempts = tx_attempts + 1, status = CASE WHEN :l THEN 'LOCKED' ELSE status END "
                                 "WHERE offer_id = :o"), {"l": locked, "o": row.offer_id})  # fmt: skip
-        return {"error": "invalid_grant", "error_description": "OFFER_LOCKED" if locked else "TX_CODE_INVALID"}
+        return {
+            "error": "invalid_grant",
+            "error_description": "OFFER_LOCKED" if locked else "TX_CODE_INVALID",
+        }
     e = await pass_enrollment_for_issuance(conn, str(row.enrollment_id), principal_id, now)
     if e is None or not e["eligible"]:
         return {"error": "invalid_grant", "error_description": "ISSUANCE_NOT_ELIGIBLE"}
     try:
         holder = issuing._holder_key(settings, proof, now)
     except CredentialError as err:
-        return {"error": "invalid_nonce" if err.code == "INVALID_NONCE" else "invalid_proof", "error_description": err.code}
+        return {
+            "error": "invalid_nonce" if err.code == "INVALID_NONCE" else "invalid_proof",
+            "error_description": err.code,
+        }
     jkt = jwk_thumbprint(holder)
-    if await _key_held_by_another(conn, jkt, principal_id):  # PASS-04: one wallet key never holds two people's credentials
+    if await _key_held_by_another(
+        conn, jkt, principal_id
+    ):  # PASS-04: one wallet key never holds two people's credentials
         return {"error": "invalid_proof", "error_description": "KEY_BOUND_TO_ANOTHER_HOLDER"}
-    expires = min(now + issuing.CREDENTIAL_TTL, e["source_valid_until"]) if e["source_valid_until"] else now + issuing.CREDENTIAL_TTL
+    expires = (
+        min(now + issuing.CREDENTIAL_TTL, e["source_valid_until"])
+        if e["source_valid_until"]
+        else now + issuing.CREDENTIAL_TTL
+    )
     values: dict[str, Any] = {c: True for c in e["claims"]}
     values["proofing_grade"] = e["grade"]
     out = await issuing.mint(
@@ -128,7 +154,9 @@ async def _key_held_by_another(conn: AsyncConnection, jkt: str, principal_id: st
     )).first() is not None  # fmt: skip
 
 
-async def inventory(conn: AsyncConnection, principal_id: str, now: datetime) -> list[dict[str, Any]]:
+async def inventory(
+    conn: AsyncConnection, principal_id: str, now: datetime
+) -> list[dict[str, Any]]:
     """The person's own Pass credentials in this tenant (05.03): each from its issuance record, with the source assurance, the key protection and
     the status freshness as separate fields. No claim values, no evidence reference. `status` is the issuer record as of `status_as_of`; an
     expired credential reads EXPIRED whatever its record says."""
@@ -139,12 +167,22 @@ async def inventory(conn: AsyncConnection, principal_id: str, now: datetime) -> 
         {"s": uuid.UUID(principal_id)},
     )).all()  # fmt: skip
     return [
-        {"credential_id": str(r.credential_id), "credential_type": r.credential_type, "issuer": r.issuer_identifier,
-         "schema": {"schema_id": r.pass_schema_id, "version": r.pass_schema_version},
-         "issued_at": r.issued_at.isoformat(), "expires_at": r.expires_at.isoformat() if r.expires_at else None,
-         "status": "EXPIRED" if r.expires_at and r.expires_at <= now else r.status, "status_as_of": now.isoformat(), "status_source": "ISSUER_RECORD",
-         "holder_binding": {"key_thumbprint": r.holder_key_thumbprint},
-         "assurance": {"source_proofing_grade": r.pass_proofing_grade, "key_protection": r.key_protection},  # separate axes, no composite score
-         "display": {"conceal_claims_until_authenticated": True}}
+        {
+            "credential_id": str(r.credential_id),
+            "credential_type": r.credential_type,
+            "issuer": r.issuer_identifier,
+            "schema": {"schema_id": r.pass_schema_id, "version": r.pass_schema_version},
+            "issued_at": r.issued_at.isoformat(),
+            "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+            "status": "EXPIRED" if r.expires_at and r.expires_at <= now else r.status,
+            "status_as_of": now.isoformat(),
+            "status_source": "ISSUER_RECORD",
+            "holder_binding": {"key_thumbprint": r.holder_key_thumbprint},
+            "assurance": {
+                "source_proofing_grade": r.pass_proofing_grade,
+                "key_protection": r.key_protection,
+            },  # separate axes, no composite score
+            "display": {"conceal_claims_until_authenticated": True},
+        }
         for r in rows
     ]
