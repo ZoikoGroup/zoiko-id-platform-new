@@ -15,7 +15,7 @@ commitments only.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -899,6 +899,16 @@ async def live_roles(conn: AsyncConnection, principal_id: str) -> list[RoleAssig
     return await store.roles(conn, principal_id=principal_id)
 
 
+async def role_holders(conn: AsyncConnection, roles: Iterable[str]) -> set[str]:
+    """The people who hold any of these company roles, ACTIVE, right now (the connection's own company)."""
+    wanted = set(roles)
+    return {
+        a.principal_id
+        for a in await store.roles(conn)
+        if a.status.value == "ACTIVE" and a.role.value in wanted
+    }
+
+
 __all__ = [
     "BootstrapResult",
     "ConsoleClient",
@@ -915,6 +925,7 @@ __all__ = [
     "reissue_invitation",
     "remove_owner",
     "revoke_member",
+    "role_holders",
     "self_signup",
     "transition",
 ]

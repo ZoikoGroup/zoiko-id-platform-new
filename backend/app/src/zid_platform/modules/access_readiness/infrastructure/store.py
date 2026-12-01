@@ -934,3 +934,113 @@ async def last_scheduled_runs(
         )
     ).all()
     return [m for r in rows if (m := _map(r)) is not None]
+
+
+# ---------------------------------------------------------------- the runner (claims and the facts it was served)
+
+
+async def claim_candidate(conn: AsyncConnection, agent_id: str) -> str | None:
+    """The oldest queued run of this agent, locked so a second runner gets nothing (one claim, never two)."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT run_id FROM agent.access_review_run WHERE agent_principal_id = :a AND state = 'QUEUED' "
+                "ORDER BY created_at, run_id LIMIT 1 FOR UPDATE SKIP LOCKED"
+            ),
+            {"a": uuid.UUID(agent_id)},
+        )
+    ).first()
+    return str(row.run_id) if row else None
+
+
+async def set_claim(
+    conn: AsyncConnection,
+    run_id: str,
+    *,
+    claimed_by: str,
+    deadline: datetime,
+    lease: dict[str, Any] | None = None,
+) -> None:
+    import json
+
+    await conn.execute(
+        text(
+            "UPDATE agent.access_review_run SET claimed_by = :by, claim_deadline = :d, "
+            "claim_lease = coalesce(CAST(:l AS jsonb), claim_lease) WHERE run_id = :r"
+        ),
+        {
+            "by": uuid.UUID(claimed_by),
+            "d": deadline,
+            "l": json.dumps(lease, sort_keys=True) if lease is not None else None,
+            "r": uuid.UUID(run_id),
+        },
+    )
+
+
+async def clear_claim(conn: AsyncConnection, run_id: str) -> None:
+    await conn.execute(
+        text(
+            "UPDATE agent.access_review_run SET claimed_by = NULL, claim_deadline = NULL, claim_lease = NULL WHERE run_id = :r"
+        ),
+        {"r": uuid.UUID(run_id)},
+    )
+
+
+async def expired_claims(
+    conn: AsyncConnection, now: datetime, limit: int
+) -> list[tuple[str, str, str | None]]:
+    """(tenant, run, trace) of running runs whose runner stopped heartbeating, across companies, for the worker's BYPASSRLS connection. A run another worker holds is skipped."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT tenant_id, run_id, trace_id FROM agent.access_review_run WHERE state = 'RUNNING' "
+                "AND claim_deadline IS NOT NULL AND claim_deadline < :now ORDER BY claim_deadline, run_id LIMIT :l FOR UPDATE SKIP LOCKED"
+            ),
+            {"now": now, "l": limit},
+        )
+    ).all()
+    return [(str(r.tenant_id), str(r.run_id), r.trace_id) for r in rows]
+
+
+async def save_runner_facts(
+    conn: AsyncConnection,
+    tenant_id: str,
+    run_id: str,
+    kind: str,
+    *,
+    payload: list[dict[str, Any]],
+    facts_digest: str,
+    more: bool,
+) -> None:
+    import json
+
+    await conn.execute(
+        text(
+            "INSERT INTO agent.access_review_runner_facts (tenant_id, run_id, kind, payload, facts_digest, more) "
+            "VALUES (:t, :r, :k, CAST(:p AS jsonb), :d, :m) ON CONFLICT (run_id, kind) DO UPDATE SET "
+            "payload = EXCLUDED.payload, facts_digest = EXCLUDED.facts_digest, more = EXCLUDED.more, created_at = now()"
+        ),
+        {
+            "t": uuid.UUID(tenant_id),
+            "r": uuid.UUID(run_id),
+            "k": kind,
+            "p": json.dumps(payload, sort_keys=True),
+            "d": facts_digest,
+            "m": more,
+        },
+    )
+
+
+async def load_runner_facts(conn: AsyncConnection, run_id: str) -> dict[str, dict[str, Any]]:
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT kind, payload, facts_digest, more FROM agent.access_review_runner_facts WHERE run_id = :r"
+            ),
+            {"r": uuid.UUID(run_id)},
+        )
+    ).all()
+    return {
+        r.kind: {"payload": r.payload, "facts_digest": r.facts_digest, "more": bool(r.more)}
+        for r in rows
+    }

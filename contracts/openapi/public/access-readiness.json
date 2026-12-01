@@ -359,6 +359,77 @@
         "title": "ReadinessRunBody",
         "type": "object"
       },
+      "RunnerGrantBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "mandates",
+              "agents"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RunnerGrantBody",
+        "type": "object"
+      },
+      "RunnerReadBody": {
+        "additionalProperties": false,
+        "properties": {
+          "grant": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant"
+          },
+          "kind": {
+            "enum": [
+              "mandates",
+              "agents"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RunnerReadBody",
+        "type": "object"
+      },
+      "RunnerResultBody": {
+        "additionalProperties": false,
+        "description": "What the runner says it found: the rule set it applied and the digest of the result. The cell recomputes it and writes nothing it has not verified.",
+        "properties": {
+          "result_digest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Result Digest",
+            "type": "string"
+          },
+          "rule_set_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Rule Set Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_set_version",
+          "result_digest"
+        ],
+        "title": "RunnerResultBody",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1588,6 +1659,235 @@
           }
         },
         "summary": "Handoff",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/runner/claim": {
+      "post": {
+        "operationId": "runner_claim_v1_access_readiness_runner_claim_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runner Claim V1 Access Readiness Runner Claim Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Runner Claim",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/runner/runs/{run_id}/grant": {
+      "post": {
+        "operationId": "runner_grant_v1_access_readiness_runner_runs__run_id__grant_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerGrantBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runner Grant V1 Access Readiness Runner Runs  Run Id  Grant Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runner Grant",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/runner/runs/{run_id}/heartbeat": {
+      "post": {
+        "operationId": "runner_heartbeat_v1_access_readiness_runner_runs__run_id__heartbeat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runner Heartbeat V1 Access Readiness Runner Runs  Run Id  Heartbeat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runner Heartbeat",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/runner/runs/{run_id}/read": {
+      "post": {
+        "operationId": "runner_read_v1_access_readiness_runner_runs__run_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerReadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runner Read V1 Access Readiness Runner Runs  Run Id  Read Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runner Read",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/runner/runs/{run_id}/result": {
+      "post": {
+        "operationId": "runner_result_v1_access_readiness_runner_runs__run_id__result_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerResultBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runner Result V1 Access Readiness Runner Runs  Run Id  Result Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runner Result",
         "tags": [
           "access-readiness"
         ]

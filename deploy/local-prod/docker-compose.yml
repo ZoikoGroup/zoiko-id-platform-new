@@ -52,6 +52,15 @@ x-backend: &backend
     # the agents (CR-091 to CR-094): Access Readiness, governance that denies for real, and DAARA. Not on by default anywhere.
     ZID_ACCESS_READINESS_ENABLED: "true"
     ZID_ACCESS_READINESS_REGIONS: '["uk-1"]' # the cells it may run in; a cell not listed says "not available in this region"
+    # inprocess: the worker runs a queued run itself. service: it is left for the separate runner below (start it with `--profile runner`), which claims it over the API.
+    ZID_ACCESS_READINESS_RUNNER: ${ZID_ACCESS_READINESS_RUNNER:-inprocess}
+    # Off by default. When true, the one Owner or Admin of a company with no other Owner or Admin may record the security review of, and activate, an agent they answer for;
+    # it holds only while nobody independent exists, and each use is written into the review. Weakens separation of duties for a company too small to have a second reviewer.
+    ZID_AGENT_SMALL_TEAM_REVIEW: ${ZID_AGENT_SMALL_TEAM_REVIEW:-false}
+    # What an agent bound to an API client may hold: `low` (only tools that read or can be undone) or `all` (any registered tool; a tool with a side effect still needs a mandate and,
+    # when it cannot be undone, a person's approval for each call). CR-181.
+    ZID_API_AGENT_TOOL_CEILING: ${ZID_API_AGENT_TOOL_CEILING:-low}
+    ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: ${ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION:-1} # 1 locally; 2 where an attestor verifies the runner's image
     ZID_VERIFY_KEEP_PHOTOS_DAYS: "14" # the document photograph and selfie of each Verify API attempt are kept ENCRYPTED for 14 days, then deleted, for people at the company to look at under a recorded reason. 0 keeps none. The hosted page's notice says which.
     ZID_VERIFY_SELF_SERVE_GO_LIVE: "on" # production opens BY ITSELF once the person's own identity check, the company check and a PAID plan are complete: no operator, no sandbox test. Off keeps the request an operator approves.
     ZID_VERIFY_SINGLE_APPROVER: "on" # the person who asked for a Verify API go-live, price or production credential may also approve it (one operator and one company user can test end to end)
@@ -340,6 +349,28 @@ services:
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     ports: ["127.0.0.1:3000:3000"]
+
+  # The separate access readiness runner (design item 4, CR-179). Off unless started with `--profile runner` and the cell has ZID_ACCESS_READINESS_RUNNER=service.
+  # It has NO database setting, NOT the shared .env (so none of the database or key passwords), and reaches the cell only over the private network. Its one secret is the
+  # agent's access token, in a file you keep outside the repository (`.env.runner-token`, ignored by git) and refresh as the token expires; it is read again before every call.
+  access-readiness-runner:
+    image: zid/platform:prodlocal
+    profiles: ["runner"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      cell: {condition: service_started}
+    environment:
+      ZID_RUNNER_CELL_URL: http://cell:8000
+      ZID_RUNNER_TOKEN_FILE: /run/runner/token
+      ZID_RUNNER_AGENT_ID: ${ZID_RUNNER_AGENT_ID:-} # the access readiness agent's principal id; the runner stops with a clear message when it is empty
+      ZID_RUNNER_POLL_SECONDS: "15"
+    volumes:
+      - ./.env.runner-token:/run/runner/token:ro
+    command: ["python", "-m", "zid_platform.entrypoints.access_readiness_runner"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # Operator Console: its own origin (3100) and OAuth client; operators sign in with email and password only.
   operator:

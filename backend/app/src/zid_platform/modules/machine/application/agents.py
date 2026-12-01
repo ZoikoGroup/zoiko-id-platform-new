@@ -20,6 +20,7 @@ from zid_outbox import emit, next_version
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.machine.domain.agents import (
     ATTESTABLE_GATES,
+    SECURITY_REVIEW_ROLES,
     ActivationEvidence,
     AgentProfile,
     AgentStatus,
@@ -33,6 +34,7 @@ from zid_platform.modules.machine.domain.agents import (
     activator_blockers,
     attestor_blockers,
     evidence_from_attestations,
+    independent_reviewer_exists,
     lifecycle_breach,
     register_child_agent,
     reviewer_role_blockers,
@@ -48,7 +50,7 @@ from zid_platform.modules.principal.ports import (
     load_principal,
     set_status,
 )
-from zid_platform.modules.tenant.ports import live_roles
+from zid_platform.modules.tenant.ports import live_roles, role_holders
 
 DIGEST = re.compile(r"^sha-?256:[0-9a-f]{64}$")
 ACTION_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
@@ -594,17 +596,50 @@ async def submit(
     return agent
 
 
+WAIVER_NOTE = "[independence waived: the company has no other Owner or Admin]"
+
+
+async def _small_team_waiver(
+    conn: AsyncConnection, agent: AgentProfile, actor: str, *, enabled: bool
+) -> bool:
+    """The small-team waiver (ZID_AGENT_SMALL_TEAM_REVIEW, off by default). It lets the one Owner or Admin of a company that has no other record the security review of, and
+    activate, an agent they answer for. It holds only while the company has no Owner or Admin outside the agent's chain (read live, now): the moment a second one exists the
+    ordinary rule applies again. It never lets anyone without the Owner or Admin role through, and only a person actually in the chain needs it."""
+    if not enabled:
+        return False
+    holders = await role_holders(conn, SECURITY_REVIEW_ROLES)
+    return actor in holders and not independent_reviewer_exists(holders, agent)
+
+
 async def attest_gate(
-    conn: AsyncConnection, tenant_id: str, agent_id: str, gate: str, *, note: str, actor: str
+    conn: AsyncConnection,
+    tenant_id: str,
+    agent_id: str,
+    gate: str,
+    *,
+    note: str,
+    actor: str,
+    small_team: bool = False,
 ) -> dict[str, Any]:
     agent = await _load(conn, agent_id)
-    problems = attestor_blockers(gate, actor, agent)
+    waived = gate == "SECURITY_REVIEW" and await _small_team_waiver(
+        conn, agent, actor, enabled=small_team
+    )
+    problems = attestor_blockers(gate, actor, agent, independence_waived=waived)
     if not problems and gate == "SECURITY_REVIEW":
         # Only an Admin or an Owner of the company records the security review. The roles are read from the tenant, live, at this moment.
         held = {a.role.value for a in await live_roles(conn, actor) if a.status.value == "ACTIVE"}
         problems = reviewer_role_blockers(held)
     if problems:
         raise MachineError(problems[0], ", ".join(problems))
+    in_chain = waived and actor in {
+        agent.sponsor_principal_id,
+        agent.operator_principal_id,
+        agent.publisher_principal_id,
+        agent.registered_by,
+    }
+    if in_chain:  # the waiver was actually used: say so in the review itself, not only in the log
+        note = f"{note} {WAIVER_NOTE}".strip()[:1000]
     now = _now()
     await agent_store.attest(conn, tenant_id, agent_id, gate, by=actor, note=note, now=now)
     await _record(
@@ -618,6 +653,18 @@ async def attest_gate(
         data={"gate": gate},
         evidence=EvidenceClass.E3,
     )
+    if in_chain:
+        await _record(
+            conn,
+            tenant_id,
+            name="agent_registry.independence_waived",
+            event=False,
+            aggregate_type="agent",
+            aggregate_id=agent_id,
+            actor=actor,
+            data={"gate": gate, "reason": "NO_OTHER_OWNER_OR_ADMIN"},
+            evidence=EvidenceClass.E3,
+        )
     return {"gate": gate, "attested_by": actor, "note": note, "attested_at": now.isoformat()}
 
 
@@ -643,10 +690,27 @@ async def _evidence(conn: AsyncConnection, agent: AgentProfile) -> ActivationEvi
     )
 
 
-async def readiness(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
-    """The §12.1 gate list with what is still blocking, for the activation checklist."""
+async def readiness(
+    conn: AsyncConnection,
+    agent_id: str,
+    *,
+    actor: str | None = None,
+    small_team: bool = False,
+) -> dict[str, Any]:
+    """The §12.1 gate list with what is still blocking, for the activation checklist. With `actor`, it also says whether the small-team waiver applies to THEM right now
+    (they are in the agent's chain, the waiver is switched on, and no Owner or Admin exists outside the chain), so a screen can offer the review and the activation to the
+    one person who may do them instead of hiding both."""
     agent = await _load(conn, agent_id)
     ev = await _evidence(conn, agent)
+    in_chain = actor is not None and actor in {
+        agent.sponsor_principal_id,
+        agent.operator_principal_id,
+        agent.publisher_principal_id,
+        agent.registered_by,
+    }
+    waiver = bool(
+        actor and in_chain and await _small_team_waiver(conn, agent, actor, enabled=small_team)
+    )
     return {
         "agent_principal_id": agent_id,
         "status": agent.status.value,
@@ -654,14 +718,16 @@ async def readiness(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
         "attestations": await agent_store.attestations(conn, agent_id),
         "attestable_gates": list(ATTESTABLE_GATES),
         "live_bindings": await agent_store.live_binding_count(conn, agent_id),
+        "independence_waiver_available": waiver,
     }
 
 
 async def activate(
-    conn: AsyncConnection, tenant_id: str, agent_id: str, *, actor: str
+    conn: AsyncConnection, tenant_id: str, agent_id: str, *, actor: str, small_team: bool = False
 ) -> AgentProfile:
     agent = await _load(conn, agent_id)
-    if activator_blockers(actor, agent):
+    waived = await _small_team_waiver(conn, agent, actor, enabled=small_team)
+    if activator_blockers(actor, agent, independence_waived=waived):
         raise MachineError(
             "AGENT_REVIEW_NOT_INDEPENDENT",
             "the sponsor, operator, publisher or registrant of an agent cannot activate it",
