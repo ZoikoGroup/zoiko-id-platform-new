@@ -106,7 +106,12 @@ async def read_agent(agent_id: str, request: Request, caller: CallerDep) -> dict
         children = await agent_store.descendants(conn, agent_id)
         return {
             **service.profile_view(agent),
-            "readiness": await service.readiness(conn, agent_id),
+            "readiness": await service.readiness(
+                conn,
+                agent_id,
+                actor=_actor(caller),
+                small_team=bool(getattr(request.app.state, "agent_small_team_review", False)),
+            ),
             "sub_agents": len(children),
         }
 

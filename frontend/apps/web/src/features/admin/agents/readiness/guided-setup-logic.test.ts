@@ -139,6 +139,24 @@ describe("the four checks and switching it on", () => {
   it("does not offer activation before the four checks", () => {
     expect(state(inputs({ ...base, agents: [agent()], detail: detail(["KILL_PATH_TESTED"]) }), "activation").state).toBe("blocked");
   });
+  it("offers the review and the switch-on to the one person in the chain when the server says the small-team waiver applies", () => {
+    const three = ["KILL_PATH_TESTED", "SHORT_LIVED_CREDENTIALS", "OBSERVABILITY"];
+    const withWaiver = (d: AgentDetail): AgentDetail => ({ ...d, readiness: { ...d.readiness, independence_waiver_available: true } });
+    // the review: yours to do, with the plain words that it is not independent
+    const review = inputs({ ...base, agents: [agent()], detail: withWaiver(detail(three)) });
+    const gates = state(review, "gates");
+    expect(gates.state).toBe("you");
+    expect(gates.detail).toMatch(/no other Owner or Admin/i);
+    expect(gates.detail).toMatch(/not independent/i);
+    // and without the flag nothing changed: still for someone else
+    expect(state(inputs({ ...base, agents: [agent()], detail: detail(three) }), "gates").state).toBe("waiting");
+    // the switch-on: yours, instead of "ask a colleague"
+    const all = [...GATES];
+    const pending = inputs({ ...base, agents: [agent({ status: "PENDING_APPROVAL" })], detail: withWaiver(detail(all, "PENDING_APPROVAL")) });
+    expect(state(pending, "activation").state).toBe("you");
+    // someone outside the chain was never held back, flag or not
+    expect(state({ ...review, me: OTHER }, "gates").state).toBe("you");
+  });
   it("sponsor, operator and publisher are all the chain", () => {
     expect(inChain(agent({ sponsor_principal_id: OTHER, operator_principal_id: OTHER, publisher_principal_id: ME }), ME)).toBe(true);
     expect(inChain(agent({ sponsor_principal_id: OTHER, operator_principal_id: OTHER, publisher_principal_id: OTHER }), ME)).toBe(false);

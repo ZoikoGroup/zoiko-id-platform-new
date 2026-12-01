@@ -17,4 +17,6 @@ Status: built 1 Dec 2026 (uncommitted at the time of writing). Owner instruction
 
 **Tests.** `test_agent_activation_independence.py` (pure rules), `test_agent_small_team_review_pg.py` (refused with the switch off; refused for a chain member without the role; allowed and noted and audited while alone; refused again once a second Admin exists; the independent Admin reviews normally), and the existing registry lifecycle test, unchanged.
 
-**Not changed.** The guided access readiness setup page still hides the review step from people in the agent's chain; the server decides, and the agent's own page sends the request.
+**The guided page.** The agent detail call now carries `independence_waiver_available`, computed live for the person asking: true only when they are in the agent's chain, the waiver is on and no Owner or Admin exists outside the chain. The guided access readiness setup page uses it to offer the security review and the switch-on to that one person (with the plain words that the review will be noted as not independent) instead of hiding both; for everyone else it behaves as before. The agent's own page never hid the button; the server decides in every case.
+
+**Not changed.** Nothing about builds, releases or the other gates.

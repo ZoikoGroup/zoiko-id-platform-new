@@ -690,10 +690,27 @@ async def _evidence(conn: AsyncConnection, agent: AgentProfile) -> ActivationEvi
     )
 
 
-async def readiness(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
-    """The §12.1 gate list with what is still blocking, for the activation checklist."""
+async def readiness(
+    conn: AsyncConnection,
+    agent_id: str,
+    *,
+    actor: str | None = None,
+    small_team: bool = False,
+) -> dict[str, Any]:
+    """The §12.1 gate list with what is still blocking, for the activation checklist. With `actor`, it also says whether the small-team waiver applies to THEM right now
+    (they are in the agent's chain, the waiver is switched on, and no Owner or Admin exists outside the chain), so a screen can offer the review and the activation to the
+    one person who may do them instead of hiding both."""
     agent = await _load(conn, agent_id)
     ev = await _evidence(conn, agent)
+    in_chain = actor is not None and actor in {
+        agent.sponsor_principal_id,
+        agent.operator_principal_id,
+        agent.publisher_principal_id,
+        agent.registered_by,
+    }
+    waiver = bool(
+        actor and in_chain and await _small_team_waiver(conn, agent, actor, enabled=small_team)
+    )
     return {
         "agent_principal_id": agent_id,
         "status": agent.status.value,
@@ -701,6 +718,7 @@ async def readiness(conn: AsyncConnection, agent_id: str) -> dict[str, Any]:
         "attestations": await agent_store.attestations(conn, agent_id),
         "attestable_gates": list(ATTESTABLE_GATES),
         "live_bindings": await agent_store.live_binding_count(conn, agent_id),
+        "independence_waiver_available": waiver,
     }
 
 

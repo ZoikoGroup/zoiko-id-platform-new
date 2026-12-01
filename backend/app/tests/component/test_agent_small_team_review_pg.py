@@ -49,6 +49,17 @@ def test_the_waiver_holds_only_for_the_one_owner_or_admin_and_only_until_a_secon
         with refused("AGENT_REVIEW_NOT_INDEPENDENT"):
             await service.activate(c, t, agent, actor=w.sponsor, small_team=False)
 
+        # the screen can ask whether the waiver applies to the person looking: yes for the one in the chain who may use it, no when switched off
+        on = await service.readiness(c, agent, actor=w.sponsor, small_team=True)
+        off = await service.readiness(c, agent, actor=w.sponsor, small_team=False)
+        assert (
+            on["independence_waiver_available"] is True
+            and off["independence_waiver_available"] is False
+        )
+        assert (await service.readiness(c, agent))[
+            "independence_waiver_available"
+        ] is False  # no actor, nothing offered
+
         # switched on, and no one independent exists: allowed, and the review itself says the rule was waived
         done = await service.attest_gate(
             c, t, agent, REVIEW, note="reviewed", actor=w.sponsor, small_team=True
@@ -69,6 +80,12 @@ def test_the_waiver_holds_only_for_the_one_owner_or_admin_and_only_until_a_secon
 
         # a second Admin outside the chain exists: nobody in the chain may stand in for them any more
         await give_tenant_role(c, t, w.reviewer, "ADMIN")
+        assert (await service.readiness(c, agent, actor=w.sponsor, small_team=True))[
+            "independence_waiver_available"
+        ] is False
+        assert (await service.readiness(c, agent, actor=w.reviewer, small_team=True))[
+            "independence_waiver_available"
+        ] is False  # and the outsider needs no waiver
         with refused("AGENT_REVIEW_NOT_INDEPENDENT"):
             await service.attest_gate(
                 c, t, agent, REVIEW, note="again", actor=w.sponsor, small_team=True
