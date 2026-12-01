@@ -70,3 +70,7 @@ The runner needs only `ZID_RUNNER_CELL_URL`, `ZID_RUNNER_TOKEN_FILE` (the agent'
 ## Small teams: reviewing and activating your own agent
 
 By default nobody in an agent's chain (sponsor, operator, publisher, registrant) may record its security review or activate it. A company with only an Owner and an Admin, both in that chain, can then never finish an agent. `ZID_AGENT_SMALL_TEAM_REVIEW=true` (default false; CR-180) lets the one Owner or Admin do both while the company has no other Owner or Admin outside the chain. Add a second one and the ordinary rule applies again at once. Each use is written into the review's note (`[independence waived: ...]`) and the audit trail (`agent_registry.independence_waived`). In the local-prod stack it is set in `deploy/local-prod/.env` and passed through `docker-compose.yml`.
+
+## API-bound agents and risky tools
+
+By default an agent bound to an API client may hold only tools that read or can be undone, at risk class 1 or below. `ZID_API_AGENT_TOOL_CEILING=all` (default `low`; CR-181) lets it hold any registered tool, including ones that move money. Lifting the cap removes only the cap: such a call still needs a mandate, a person's approval for the exact call where it cannot be undone, the policy decision and the argument-bound grant. Binding an agent with a tool the default cap would refuse is recorded as `agent_registry.api_high_risk_tools_accepted`. In the local-prod stack it is set in `deploy/local-prod/.env` and passed through `docker-compose.yml`.

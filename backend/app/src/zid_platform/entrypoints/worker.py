@@ -547,8 +547,13 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
     async def daara_queue(conn: AsyncConnection, now: datetime) -> object:
         """ZID-AG-WF-001: run the queued access readiness runs, each re-checked when it is claimed."""
-        from zid_platform.modules.machine.ports import configure_agent_governance, daara_work_queue
+        from zid_platform.modules.machine.ports import (
+            configure_agent_governance,
+            configure_api_agent_tool_ceiling,
+            daara_work_queue,
+        )
 
+        configure_api_agent_tool_ceiling(settings.api_agent_tool_ceiling)
         configure_agent_governance(settings.agent_governance, settings.commercial_enforcement)
         return await daara_work_queue(conn, now, run_role=settings.agent_run_role)
 

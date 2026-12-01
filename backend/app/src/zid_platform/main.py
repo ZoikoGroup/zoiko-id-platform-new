@@ -160,6 +160,16 @@ def create_app(
     app.state.access_readiness_schedules = settings.access_readiness_schedules
     app.state.access_readiness_runner = settings.access_readiness_runner
     app.state.agent_small_team_review = settings.agent_small_team_review
+    from .modules.machine.ports import configure_api_agent_tool_ceiling
+
+    configure_api_agent_tool_ceiling(settings.api_agent_tool_ceiling)
+    if settings.api_agent_tool_ceiling == "all":
+        import logging
+
+        logging.getLogger("zid.agents").warning(
+            "ZID_API_AGENT_TOOL_CEILING=all: an agent bound to an API client may hold ANY registered tool, including ones that move money or cannot be undone. The mandate, the person's "
+            "approval for each such call, the policy decision and the argument-bound grant still apply; the code behind an API client is still unproven (CR-181)"
+        )
     app.state.access_readiness_runner_min_attestation = (
         settings.access_readiness_runner_min_attestation
     )

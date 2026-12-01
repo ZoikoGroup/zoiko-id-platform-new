@@ -365,6 +365,10 @@ class Settings(ServiceSettings):
     # it over the API. ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: the attestation level the runner's agent must hold (1 locally, 2 where an attestor exists).
     # ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS: how long a claim lasts without a heartbeat before the cell takes the run back.
     access_readiness_runner: Literal["inprocess", "service"] = "inprocess"
+    # ZID_API_AGENT_TOOL_CEILING (CR-181, default `low`): what an agent bound to an API client may hold. `low`: only tools that read or can be undone, at risk class 1 or below
+    # (an API client proves it holds a key, never what code runs behind it). `all`: any registered tool. `all` removes only that cap: a tool with a side effect still needs a
+    # mandate, one that cannot be undone still needs a person's approval for the exact call, and the policy decision and the grant bound to the arguments still apply.
+    api_agent_tool_ceiling: Literal["low", "all"] = "low"
     # ZID_AGENT_SMALL_TEAM_REVIEW (default OFF): lets the one Owner or Admin of a company that has no other Owner or Admin record the security review of, and activate, an agent they
     # answer for. It holds only while no Owner or Admin exists outside the agent's chain (sponsor, operator, publisher, registrant); when a second one is added the ordinary rule
     # applies again. Each use is recorded in the review's note and in the audit trail. For a company too small to have an independent reviewer; it weakens separation of duties.
