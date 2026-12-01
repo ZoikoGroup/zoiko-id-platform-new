@@ -46,4 +46,23 @@ A cancelled run, a clean run and a run with no proposals send nothing. If the sp
 
 ## Database
 
-Migrations `access_readiness_0004` (limits) and `access_readiness_0005` (schedules) are additive. Run the usual `migrate` step before starting the new cell and worker images.
+Migrations `access_readiness_0004` (limits), `0005` (schedules), `0006` (read grants) and `0007` (the runner's claim and facts) are additive. Run the usual `migrate` step before starting the new cell and worker images.
+
+## The separate runner
+
+By default a queued run is executed by the worker (`ZID_ACCESS_READINESS_RUNNER=inprocess`). With `service` the worker leaves the queue alone and a separate runner process claims runs over the API (CR-179).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ZID_ACCESS_READINESS_RUNNER` | `inprocess` | `service` hands the queue to the runner |
+| `ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION` | 1 | the attestation level the runner's agent must hold (use 2 where an attestor verifies its image) |
+| `ZID_ACCESS_READINESS_RUNNER_LEASE_SECONDS` | 300 | how long a claim lasts without a heartbeat before the cell takes the run back |
+| `ZID_ACCESS_READINESS_RUNNER_MAX_RUN_SECONDS` | 1800 | the longest a run may hold its credential in all; the credential lasts five minutes at a time and each heartbeat renews it up to this ceiling |
+
+The runner needs only `ZID_RUNNER_CELL_URL`, `ZID_RUNNER_TOKEN_FILE` (the agent's access token, re-read before every call) and `ZID_RUNNER_AGENT_ID`. It has no database setting. In the local-prod stack: put the token in `deploy/local-prod/.env.runner-token` (ignored by git), set `ZID_RUNNER_AGENT_ID` and `ZID_ACCESS_READINESS_RUNNER=service`, then `docker compose --profile runner up -d access-readiness-runner`.
+
+- A runner that is not the attested agent gets 403 (`RUNNER_NOT_AGENT`, `RUNNER_NOT_ATTESTED`) and the run stays queued.
+- The runner asks for a grant for each kind it reads and presents it with the read; a read without the right grant is refused (403, `READ_GRANT_*`). Heartbeats renew the run's credential up to the ceiling above.
+- A claim whose runner stops heartbeating is taken back once and queued again, and the second loss fails the run (`RUNNER_LOST`) and tells the sponsor.
+- The cell recomputes every result from what it served. A result that differs fails the run (`RESULT_MISMATCH`) and writes nothing.
+- If no runner is running in `service` mode, queued runs wait; nothing runs in the worker. Switch back to `inprocess` to run them there.
