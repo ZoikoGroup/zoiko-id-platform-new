@@ -68,7 +68,9 @@ async def enrollment_notice(body: NoticeIn, request: Request, caller: CallerDep)
     _scope(caller)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         case = await _own_case(conn, caller, body.case_id)
-        return await app.build_notice(conn, case, body.schema_id, body.format, body.locale, datetime.now(UTC))
+        return await app.build_notice(
+            conn, case, body.schema_id, body.format, body.locale, datetime.now(UTC)
+        )
 
 
 @router.post("/v1/pass/enrollments", status_code=201)
@@ -85,7 +87,9 @@ async def enroll(body: DecisionIn, request: Request, caller: CallerDep) -> dict[
 
 
 @router.get("/v1/pass/enrollments/{enrollment_id}")
-async def get_enrollment(enrollment_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def get_enrollment(
+    enrollment_id: uuid.UUID, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         return await _own_enrollment(conn, caller, enrollment_id)
 

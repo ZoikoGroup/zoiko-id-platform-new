@@ -136,7 +136,10 @@ export function ExecutionModeCard({
   aiExplanation = false,
   onAiExplanation,
   error,
+  schedule,
 }: {
+  /** The schedule in plain words, when there is one. */
+  schedule?: string | null;
   aiExplanation?: boolean;
   /** Without it the flag is shown read-only. */
   onAiExplanation?: (on: boolean) => void;
@@ -151,8 +154,10 @@ export function ExecutionModeCard({
         </div>
         <div>
           <dt className="text-ink-muted">Runs</dt>
-          <dd className="font-medium">On demand, started by a person</dd>
-          <dd className="text-xs text-ink-subtle">Scheduled runs are not available.</dd>
+          <dd className="font-medium">{schedule ? schedule : "On demand, started by a person"}</dd>
+          <dd className="text-xs text-ink-subtle">
+            {schedule ? "A schedule is part of what an approver signs. Changing it needs a new test and a new approval." : "Not scheduled. A schedule can be added in the next step."}
+          </dd>
         </div>
         <div>
           <dt className="text-ink-muted">Connector</dt>

@@ -37,7 +37,9 @@ def _fail(e: PassSchemaError) -> ZidError:
 
 
 class EligibilityIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # no client-stated "verified", issuer or provider override (07.1)
+    model_config = ConfigDict(
+        extra="forbid"
+    )  # no client-stated "verified", issuer or provider override (07.1)
     case_id: uuid.UUID
     schema_id: str = Field(pattern=_SCHEMA_ID)
     format: Literal["SD_JWT_VC", "W3C_VC_JOSE", "MSO_MDOC"] = "SD_JWT_VC"
@@ -83,19 +85,37 @@ async def get_schema(schema_id: str, request: Request, caller: CallerDep) -> dic
 async def propose(body: SchemaIn, request: Request, caller: CallerDep) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="credential.trust.manage", resource=f"pass_claim_schema:{body.schema_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="credential.trust.manage",
+            resource=f"pass_claim_schema:{body.schema_id}",
+            now=now,
+        )
         try:
-            return await app.propose(conn, body.model_dump(), actor=caller.ctx.principal_id or "", now=now)
+            return await app.propose(
+                conn, body.model_dump(), actor=caller.ctx.principal_id or "", now=now
+            )
         except PassSchemaError as e:
             raise _fail(e) from e
 
 
 @router.post("/v1/pass/claim-schemas/{schema_id}/versions/{version}/approve")
-async def approve(schema_id: str, version: int, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def approve(
+    schema_id: str, version: int, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="credential.trust.manage", resource=f"pass_claim_schema:{schema_id}:{version}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="credential.trust.manage",
+            resource=f"pass_claim_schema:{schema_id}:{version}",
+            now=now,
+        )
         try:
-            return await app.approve(conn, schema_id, version, actor=caller.ctx.principal_id or "", now=now)
+            return await app.approve(
+                conn, schema_id, version, actor=caller.ctx.principal_id or "", now=now
+            )
         except PassSchemaError as e:
             raise _fail(e) from e

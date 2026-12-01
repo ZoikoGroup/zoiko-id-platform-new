@@ -26,6 +26,36 @@ def _iso(v: Any) -> str | None:
     return v.isoformat() if v is not None else None
 
 
+async def review_agent_ids(
+    conn: AsyncConnection, *, after: str | None, limit: int
+) -> list[tuple[str, str]]:
+    """(id, status) of the agents a readiness review looks at: those that can act (ACTIVE) or are stopped but not retired (SUSPENDED), in a stable order, after a cursor."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT agent_principal_id, status::text AS status FROM agent.agent_profile "
+                "WHERE status IN ('ACTIVE', 'SUSPENDED') AND (CAST(:after AS uuid) IS NULL OR agent_principal_id > CAST(:after AS uuid)) "
+                "ORDER BY agent_principal_id LIMIT :lim"
+            ),
+            {"after": after, "lim": limit},
+        )
+    ).all()
+    return [(str(r.agent_principal_id), str(r.status)) for r in rows]
+
+
+async def count_live(conn: AsyncConnection) -> int:
+    """The agent identities a company holds against its plan: every one that is not revoked or retired (a draft counts, it is a held place). Counted in the caller's tenant scope."""
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM agent.agent_profile WHERE status NOT IN ('REVOKED', 'RETIRED')"
+                )
+            )
+        ).scalar_one()
+    )
+
+
 async def list_agents(
     conn: AsyncConnection, *, status: str | None = None, limit: int = 200
 ) -> list[dict[str, Any]]:

@@ -289,7 +289,12 @@ class MandateMetadata:
 
 
 async def mandate_metadata_page(
-    conn: AsyncConnection, *, home_cell: str, statuses: Iterable[str], limit: int
+    conn: AsyncConnection,
+    *,
+    home_cell: str,
+    statuses: Iterable[str],
+    limit: int,
+    after: str | None = None,
 ) -> list[MandateMetadata]:
     """Live mandates homed in this cell, in a stable order (RLS scopes the read to the caller's tenant). A mandate whose home is
     another cell is not read from here: raw metadata stays in its region."""
@@ -298,9 +303,10 @@ async def mandate_metadata_page(
             text(
                 "SELECT mandate_id, status, valid_to, executor_principal_id, authority_grant_id, allowed_actions, tools "
                 "FROM agent.mandate WHERE home_cell_id = :cell AND status::text = ANY(:st) "
+                "AND (CAST(:after AS uuid) IS NULL OR mandate_id > CAST(:after AS uuid)) "
                 "ORDER BY mandate_id LIMIT :lim"
             ),
-            {"cell": uuid.UUID(home_cell), "st": list(statuses), "lim": limit},
+            {"cell": uuid.UUID(home_cell), "st": list(statuses), "lim": limit, "after": after},
         )
     ).all()
     return [
@@ -315,6 +321,21 @@ async def mandate_metadata_page(
         )
         for r in rows
     ]
+
+
+async def live_executor_ids(
+    conn: AsyncConnection, *, home_cell: str, statuses: Iterable[str]
+) -> frozenset[str]:
+    """Who holds a live mandate in this cell (opaque ids only). Lets a review say that a stopped agent still holds live authority."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT DISTINCT executor_principal_id FROM agent.mandate WHERE home_cell_id = :cell AND status::text = ANY(:st)"
+            ),
+            {"cell": uuid.UUID(home_cell), "st": list(statuses)},
+        )
+    ).all()
+    return frozenset(str(r.executor_principal_id) for r in rows)
 
 
 # ------------------------------------------------------------------------------- the exact text of a mandate, and who confirmed it (CR-169; mandate_0003)

@@ -12,6 +12,7 @@ import { EndpointsSection } from "./endpoints";
 import { OverviewSection } from "./overview";
 import { ResultAddress } from "./result-address";
 import { VerifyApiSection } from "./verify-api";
+import { VerifyPlanSection } from "./verify-plan";
 
 /** The one place for the identity verification product: everything a company needs to add it to another project, in the order it needs it. The Developers page keeps the same parts for people who prefer
  * the engineering view. */
@@ -57,6 +58,7 @@ export function IdentityVerificationPage() {
             ),
           },
           { id: "results", label: "Verifications and usage", content: <VerifyApiSection show="activity" /> },
+          { id: "plan", label: "Plan and payment", content: <VerifyPlanSection /> },
           {
             id: "try",
             label: "Test",

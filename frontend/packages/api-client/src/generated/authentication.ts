@@ -545,13 +545,6 @@ export interface components {
             /** Error Type */
             type: string;
         };
-        /** VerifyIn */
-        VerifyIn: {
-            /** Credential */
-            credential: {
-                [key: string]: unknown;
-            };
-        };
         /** StartIn */
         zid_platform__modules__authentication__api__recovery__StartIn: {
             /** Client Id */
@@ -574,6 +567,13 @@ export interface components {
             critical: boolean;
             /** Resource */
             resource: string;
+        };
+        /** VerifyIn */
+        zid_platform__modules__authentication__api__step_up__VerifyIn: {
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
         };
         /** CredentialIn */
         zid_platform__modules__authentication__api__webauthn__CredentialIn: {
@@ -1408,7 +1408,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VerifyIn"];
+                "application/json": components["schemas"]["zid_platform__modules__authentication__api__step_up__VerifyIn"];
             };
         };
         responses: {

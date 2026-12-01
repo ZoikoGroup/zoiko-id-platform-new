@@ -14,6 +14,8 @@ the tenant is never in the path; it comes from the authenticated principal. The 
     GET    /v1/access-readiness/agents/{id}/runs | /{run_id} | /{run_id}/decisions | /{run_id}/evidence
     POST   /v1/access-readiness/agents/{id}/runs/{run_id}/evidence:export  purpose required; redacted without the review role
     POST   /v1/access-readiness/agents/{id}/runs/{run_id}:retry
+    GET    /v1/access-readiness/limits | PUT                             the company's ceilings (runs, records, proposals)   access_readiness.read | manage
+    GET    /v1/access-readiness/agents/{id}/schedule | POST :resume       the schedule, the next run, a paused schedule resumed by a person
     GET    /v1/access-readiness/review-proposals | /{proposal_id}
     POST   /v1/access-readiness/review-proposals/{id}:dismiss | :assign | :handoff   access_readiness.review
 
@@ -31,13 +33,21 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.access_readiness.application import export, runs, setup
+from zid_platform.modules.access_readiness.application import (
+    export,
+    quota,
+    read_grants,
+    runs,
+    schedules,
+    setup,
+)
 from zid_platform.modules.access_readiness.application import review as review_service
 from zid_platform.modules.access_readiness.application.common import Runtime
 from zid_platform.modules.access_readiness.application.observe import chain_problems
 from zid_platform.modules.access_readiness.domain.policy import ProposalStatus, ReadinessError
 from zid_platform.modules.access_readiness.domain.rules import POLICY_VERSION, PURPOSE
 from zid_platform.modules.access_readiness.infrastructure import store
+from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.protected import protected_action
 
 HANDOFF_TYP = "zid-access-review-handoff+jwt"
@@ -71,6 +81,9 @@ _UNPROCESSABLE = {
     "SELECTOR_INVALID",
     "USE_HANDOFF",
     "AI_EXPLANATION_DISABLED",
+    "LIMIT_INVALID",
+    "SCHEDULE_INVALID",
+    "SCHEDULES_DISABLED",
 }
 
 
@@ -107,6 +120,9 @@ def runtime(request: Request) -> Runtime:
         explainer=getattr(state, "access_readiness_explainer", None),
         # the usage and budget hook (None: the Q1 hook with no thresholds); whatever is handed in fails closed
         usage_policy=getattr(state, "access_readiness_usage_policy", None),
+        schedules_enabled=bool(getattr(state, "access_readiness_schedules", False)),
+        read_grants=read_grants.authority_from_ring(keyrings.set) if keyrings is not None else None,
+        plan_enforcement=str(getattr(state, "commercial_enforcement", "shadow")),
     )
 
 
@@ -140,21 +156,77 @@ class ReadinessCreateBody(BaseModel):
     agent_principal_id: str = UUID36
     display_name: str = Field(min_length=1, max_length=80)
     resource_kinds: list[str] = Field(default_factory=lambda: ["mandates"], max_length=4)
-    max_records: int = Field(default=100, ge=1, le=500)
+    max_records: int = Field(default=100, ge=1, le=5000)
     warning_window_days: int = Field(default=14, ge=1, le=90)
     ai_explanation: bool = (
         False  # the optional explanation; refused while the cell has it switched off
     )
+    # none, daily@HH:MM, weekly@D@HH:MM or monthly@DD@HH:MM (UTC). Part of what an independent person approves; refused while the cell has schedules off
+    schedule: str = Field(default="none", max_length=24)
 
 
 class ReadinessPatchBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     resource_kinds: list[str] | None = Field(default=None, max_length=4)
-    max_records: int | None = Field(default=None, ge=1, le=500)
+    max_records: int | None = Field(default=None, ge=1, le=5000)
     warning_window_days: int | None = Field(default=None, ge=1, le=90)
     ai_explanation: bool | None = None
+    schedule: str | None = Field(default=None, max_length=24)
     expected_revision: int | None = Field(default=None, ge=1)
+
+
+async def _readiness_plan(conn: Any, request: Request) -> None:
+    """The access readiness agent is an agent: it needs the agent identities feature (Business and above), exactly as registering any agent does. Setting it up and running it
+    need it; pausing and reading never do. It is not a separate row in the plan matrix, which mirrors the founder's decision record."""
+    await require_feature(
+        conn,
+        "advanced.agent-workload-identities",
+        enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
+
+
+class ReadinessLimitsBody(BaseModel):
+    """The company's ceilings. A field left out (or null) is no limit on that dimension."""
+
+    model_config = ConfigDict(extra="forbid")
+    runs_per_day: int | None = Field(default=None, ge=1, le=1000)
+    runs_per_month: int | None = Field(default=None, ge=1, le=10000)
+    records_per_run: int | None = Field(default=None, ge=1, le=500)
+    proposals_per_run: int | None = Field(default=None, ge=1, le=500)
+    open_proposals: int | None = Field(default=None, ge=1, le=100000)
+    cost_units_per_month: int | None = Field(default=None, ge=0)
+    expected_revision: int | None = Field(default=None, ge=0)
+
+
+@router.get("/limits")
+async def read_limits(request: Request, caller: CallerDep) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        await _allow(conn, caller, "access_readiness.read", "access_readiness:limits")
+        return {
+            **await quota.get_limits(conn),
+            "plan": await quota.plan_view(conn, runtime(request).plan_enforcement),
+        }
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.put("/limits")
+async def change_limits(
+    body: ReadinessLimitsBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        await _allow(conn, caller, "access_readiness.manage", "access_readiness:limits")
+        await _readiness_plan(conn, request)
+        return await quota.set_limits(
+            conn,
+            _tenant(caller),
+            actor=_actor(caller),
+            values=body.model_dump(exclude={"expected_revision"}),
+            expected_revision=body.expected_revision,
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
 
 
 @router.get("/agents")
@@ -172,6 +244,7 @@ async def create_setup(
 ) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await _allow(conn, caller, "access_readiness.manage", f"agent:{body.agent_principal_id}")
+        await _readiness_plan(conn, request)
         return await setup.create_setup(
             conn,
             runtime(request),
@@ -183,6 +256,27 @@ async def create_setup(
             max_records=body.max_records,
             warning_window_days=body.warning_window_days,
             ai_explanation=body.ai_explanation,
+            schedule=body.schedule,
+        )
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.get("/agents/{agent_id}/schedule")
+async def read_schedule(agent_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        await _allow(conn, caller, "access_readiness.read", f"agent:{agent_id}")
+        return await schedules.schedule_view(conn, agent_id)
+
+    return await _run(request, caller, go)  # type: ignore[no-any-return]
+
+
+@router.post("/agents/{agent_id}/schedule:resume")
+async def resume_schedule(agent_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+    async def go(conn: Any) -> dict[str, Any]:
+        await _allow(conn, caller, "access_readiness.manage", f"agent:{agent_id}")
+        return await schedules.resume_schedule(
+            conn, runtime(request), _tenant(caller), actor=_actor(caller), agent_id=agent_id
         )
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -303,7 +397,7 @@ async def resume(agent_id: str, request: Request, caller: CallerDep) -> dict[str
 class ReadinessRunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     purpose: str = Field(default=PURPOSE, max_length=64)
-    resource_selector: dict[str, Any] = Field(default_factory=lambda: {"kind": "mandates"})
+    resource_selector: dict[str, Any] = Field(default_factory=lambda: {"kind": "all"})
     mode: str = Field(default="manual", max_length=16)
 
 
@@ -320,6 +414,7 @@ async def start_run(
 
     async def queue(conn: Any) -> tuple[dict[str, Any], bool]:
         await _allow(conn, caller, "access_readiness.manage", f"agent:{agent_id}")
+        await _readiness_plan(conn, request)
         return await runs.start_run(
             conn,
             rt,

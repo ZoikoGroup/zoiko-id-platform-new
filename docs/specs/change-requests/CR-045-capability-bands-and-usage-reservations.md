@@ -12,12 +12,20 @@ Status: open (built). The decision record is proposed and awaits founder approva
 - **Report:** `python -m zid_platform.entrypoints.entitlement_report` prints every Estate and record difference from the live catalogue (read only).
 
 ## Where the record and the Commercial Estate disagree (owners rule)
-48 differences, pinned by `test_the_seeded_estate_and_the_record_differ_in_exactly_the_documented_places`:
+43 differences (48 until 30 Nov 2026, see the agent rows below), pinned by `test_the_seeded_estate_and_the_record_differ_in_exactly_the_documented_places`, which reads the 0001 seed and then commercial_0047:
 - **2 baseline items:** on ENTERPRISE the Estate lists `human_iam` (registration and recovery) and `passkeys_mfa` as CONTRACT. The record says they cannot be paywalled. The resolver never gates a baseline right whatever the catalogue says, so no customer is affected; the catalogue labelling needs correcting.
-- **31 where the Estate is stricter:** for example SCIM is an add-on at C4 (record: included), enterprise SSO and most advanced features are contract items at C5, and identity proofing, KYB and authority verification are sandbox or qualified (the record: included subject to quota). Verification routes are also unreleased in the catalogue.
-- **15 where the Estate is more generous:** for example custom roles, policy automation, evidence export and retention are included from the Developer plan; agent identities are metered from Launch (the record: C3 and above).
+- **30 where the Estate is stricter:** for example SCIM is an add-on at C4 (record: included), enterprise SSO and most advanced features are contract items at C5, and identity proofing, KYB and authority verification are sandbox or qualified (the record: included subject to quota). Verification routes are also unreleased in the catalogue.
+- **11 where the Estate is more generous:** for example custom roles, policy automation, evidence export and retention are included from the Developer plan; ~~agent identities are metered from Launch (the record: C3 and above)~~ settled on 30 Nov 2026, see below.
 - **Overage:** the record says no automatic overage charges are approved; the Estate's rating applies overage rates (ZID-COM-001 section 7). Left as the Estate has it; reservations create no charge.
 - **Rule used until ruled:** the Estate decides (`REPORT_ONLY`). With `ENFORCE` the stricter of the two wins.
+
+## Agent rows settled by changing the Estate (30 Nov 2026, migration `commercial_0047`)
+The record has three different agent rows: service identities (M2M) at Launch and above, agent identities and mandates at Business and above, advanced agent governance at Scale and above. The Estate had one capability, `agent_principal`, behind all of them. Owner pack ruling 3 allows "change the Estate", and for these rows the record is explicit, so:
+- `agent_principal` is unchanged: it still carries service identities (Launch and above) and the `agent.principal` meter.
+- New capability `agent_identity` (no SKU): Developer sandbox only, Launch not included, Business metered with 5 included, Scale metered with 25 included, Enterprise by contract. The agent identity and mandate features map to it. Registering an agent counts against it in `enforce` mode.
+- New capability `agent_governance` (no SKU): not included on Developer, Launch or Business, included on Scale and Enterprise. The advanced governance feature maps to it, and the management routes of the governance screens (baseline, delegates, approving requests, policy drafts and changes, budgets, adjustments) are gated on it. Pause, freeze, restore, suspend and revoke are never behind a plan.
+- Activating an agent (recording the four activation checks) follows the agent identity feature (Business and above), because a plan that can register an agent must be able to switch it on.
+- Still different, and left for the owners: on Enterprise the record says included, the Estate says contract (the two agent rows at C5). `band_matrix_enforcement` stays `REPORT_ONLY`: ruling 3 reserves ENFORCE until every difference is ruled, and 43 remain.
 
 ## Completion pass
 - **Routes.** `POST /v1/usage/reservations`, `POST /v1/usage/reservations/{id}:commit` and `:release`, on a client with the `usage:write` scope (the platform's own services and workers; a signed-in person without the scope is refused 403 `SCOPE_INSUFFICIENT`). Idempotent by key; a replay answers with `replayed: true`.

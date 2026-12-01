@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import { useCellQuery } from "@/lib/cell";
 
+import { LimitsCard, ScheduleStatus } from "./limits-and-schedule";
 import { READINESS_KEY, RULE_TEXT, RUN_STATE_TEXT, severityTone } from "./logic";
 import { NO_CHANGE_NOTICE } from "./proposal-card";
 import { ReadinessQuery } from "./shared";
@@ -50,6 +51,7 @@ function SetupRow({ s }: { s: ReadinessSetup }) {
         </span>
       }
     >
+      <ScheduleStatus setup={s} />
       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Runs</h3>
       <Runs agentId={s.agent_id} />
     </Card>
@@ -97,6 +99,7 @@ export function ReadinessHomePage() {
             )
           }
         </ReadinessQuery>
+        <LimitsCard />
         <Card title="Review proposals" description="Suggestions an agent made for a person to review.">
           <Banner tone="info" title="No access permissions will change">
             {NO_CHANGE_NOTICE}

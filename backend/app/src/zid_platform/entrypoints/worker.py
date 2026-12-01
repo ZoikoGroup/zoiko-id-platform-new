@@ -457,6 +457,21 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
         return await lifecycle_sweep(conn, now)
 
+    grant_authority: list[object] = []
+
+    def _read_grant_authority() -> object | None:
+        """Design item 5: the ring the worker signs and redeems per-read grants with, built once; None when the cell has no key source for it."""
+        if not grant_authority:
+            from zid_platform.crypto_runtime import process_set_keyring
+            from zid_platform.modules.access_readiness.ports import authority_from_ring
+
+            try:
+                ring = process_set_keyring(settings)
+            except Exception:  # noqa: BLE001 - no key source: reads are authorised in-process, as before
+                ring = None
+            grant_authority.append(authority_from_ring(ring) if ring is not None else None)
+        return grant_authority[0]
+
     async def access_readiness(conn: AsyncConnection, now: datetime) -> object:
         """CR-091 (ZID-AG-WF-001 sections 04 and 11): take the oldest queued access readiness runs, each preflighted again under its own
         tenant and in its own savepoint. Off (nothing read) unless ZID_ACCESS_READINESS_ENABLED; no model gateway in the worker."""
@@ -473,7 +488,30 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
                 cell_uuid=settings.cell_uuid,
                 ai_explain=settings.access_readiness_ai_explain,
                 run_role=settings.agent_run_role,
+                schedules_enabled=settings.access_readiness_schedules,
+                read_grants=_read_grant_authority(),  # type: ignore[arg-type]
+                plan_enforcement=settings.commercial_enforcement,
             ),
+        )
+
+    async def access_readiness_schedule(conn: AsyncConnection, now: datetime) -> object:
+        """Design item 2: start ONE run for each approved access readiness schedule that is due (a missed stretch is one catch-up run), with the same preflight and limits
+        as a manual run. Off unless both ZID_ACCESS_READINESS_ENABLED and ZID_ACCESS_READINESS_SCHEDULES are on."""
+        if not (settings.access_readiness_enabled and settings.access_readiness_schedules):
+            return "off"
+        from zid_platform.modules.access_readiness.ports import Runtime, run_due_schedules
+
+        return await run_due_schedules(
+            conn,
+            Runtime(
+                enabled=True,
+                regions=frozenset(settings.access_readiness_regions),
+                region=settings.cell_id,
+                cell_uuid=settings.cell_uuid,
+                run_role=settings.agent_run_role,
+                schedules_enabled=True,
+            ),
+            now,
         )
 
     async def agent_governance(conn: AsyncConnection, now: datetime) -> object:
@@ -613,6 +651,10 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("owner_grant_top_up", owner_grant_top_up),
         ("approval_reminders", approval_reminders),
         ("agent_lifecycle", agent_lifecycle),
+        (
+            "access_readiness_schedule",
+            access_readiness_schedule,
+        ),  # queues the due runs; the step below executes them in the same pass
         (
             "access_readiness",
             access_readiness,

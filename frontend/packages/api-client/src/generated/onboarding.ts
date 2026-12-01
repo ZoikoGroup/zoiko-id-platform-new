@@ -86,6 +86,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/kyb/authority-evidence/{document_id}:verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Authority Document */
+        post: operations["verify_authority_document_v1_kyb_authority_evidence__document_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/authority-evidence/{document_id}:withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw Authority Document */
+        post: operations["withdraw_authority_document_v1_kyb_authority_evidence__document_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/cases/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Case
+         * @description The company's newest KYB case, so the KYB+ screens know which case their claims, leads and documents belong to (ZID-CP-WF06 07.01).
+         */
+        get: operations["current_case_v1_kyb_cases_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/cases/{case_id}/authority-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Authority Documents */
+        get: operations["list_authority_documents_v1_kyb_cases__case_id__authority_evidence_get"];
+        put?: never;
+        /**
+         * Record Authority Document
+         * @description Record the document a representative's authority rests on. Nothing may rest on it until a second person verifies it; a client can never mark it verified.
+         */
+        post: operations["record_authority_document_v1_kyb_cases__case_id__authority_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/cases/{case_id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Case Claims */
+        get: operations["case_claims_v1_kyb_cases__case_id__claims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/cases/{case_id}/claims/{claim}:propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose Claim */
+        post: operations["propose_claim_v1_kyb_cases__case_id__claims__claim__propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/cases/{case_id}/research-leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Leads */
+        get: operations["list_leads_v1_kyb_cases__case_id__research_leads_get"];
+        put?: never;
+        /**
+         * Propose Lead
+         * @description Record a cited lead. It is quarantined: nothing in the graph or any claim changes until another person accepts it.
+         */
+        post: operations["propose_lead_v1_kyb_cases__case_id__research_leads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/claim-decisions/{decision_id}:finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finalize Claim */
+        post: operations["finalize_claim_v1_kyb_claim_decisions__decision_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/claim-decisions/{decision_id}:return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return Claim */
+        post: operations["return_claim_v1_kyb_claim_decisions__decision_id__return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/kyb/entitlements": {
         parameters: {
             query?: never;
@@ -132,6 +296,26 @@ export interface paths {
         put?: never;
         /** Record Mandate */
         post: operations["record_mandate_v1_kyb_mandates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/mandates/{mandate_id}:authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize Use
+         * @description May the mandate holder do this act now (ZID-CP-WF06 08.2)? ALLOW reserves it against the cumulative cap once per Idempotency-Key; DENY names why.
+         */
+        post: operations["authorize_use_v1_kyb_mandates__mandate_id__authorize_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -272,6 +456,40 @@ export interface paths {
         put?: never;
         /** Rollback */
         post: operations["rollback_v1_kyb_market_policies_rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/research-leads/{lead_id}:accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Lead */
+        post: operations["accept_lead_v1_kyb_research_leads__lead_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kyb/research-leads/{lead_id}:reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Lead */
+        post: operations["reject_lead_v1_kyb_research_leads__lead_id__reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1081,20 +1299,79 @@ export interface components {
             /** Approval Request Id */
             approval_request_id?: string | null;
         };
-        /** ClaimIn */
-        ClaimIn: {
-            /** Country */
-            country: string;
-            /** Entity Form */
-            entity_form?: string | null;
-            /** Legal Name */
-            legal_name: string;
-            /** Lei */
-            lei?: string | null;
-            /** Register Id */
-            register_id?: string | null;
-            /** Registration Number */
-            registration_number: string;
+        /** AuthorityDocumentIn */
+        AuthorityDocumentIn: {
+            /** Document Hash */
+            document_hash?: string | null;
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Issuer Class
+             * @enum {string}
+             */
+            issuer_class: "GOVERNMENT" | "ORGANIZATION" | "NOTARIZED" | "QVI_VLEI" | "DOCUMENT_REVIEWED";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "OFFICE_RECORD" | "CONSTITUTION" | "BOARD_RESOLUTION" | "POWER_OF_ATTORNEY" | "SIGNED_DELEGATION" | "VLEI_ROLE";
+            /** Persons */
+            persons: string[];
+            /** Powers */
+            powers: string[];
+            /** Proof Id */
+            proof_id?: string | null;
+            /**
+             * Signers Required
+             * @default 1
+             */
+            signers_required: number;
+            /** Source Ref */
+            source_ref: string;
+        };
+        /** AuthorityWithdrawIn */
+        AuthorityWithdrawIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** AuthorizeIn */
+        AuthorizeIn: {
+            /** Action */
+            action: string;
+            /** Amount Minor */
+            amount_minor?: number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Resource */
+            resource?: string | null;
+        };
+        /** ClaimCheckIn */
+        ClaimCheckIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ClaimProposalIn */
+        ClaimProposalIn: {
+            /** Evidence Refs */
+            evidence_refs: string[];
+            /** Expected Version */
+            expected_version: number;
+            /** Policy Version */
+            policy_version: string;
+            /** Rationale */
+            rationale: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** State */
+            state: string;
         };
         /** ConfirmBody */
         ConfirmBody: {
@@ -1102,6 +1379,11 @@ export interface components {
             request_id?: string | null;
             /** Token */
             token: string;
+        };
+        /** CosignIn */
+        CosignIn: {
+            /** Terms Hash */
+            terms_hash?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1155,6 +1437,11 @@ export interface components {
             outcome: "VERIFIED" | "REJECTED" | "NEEDS_REVIEW";
             /** Rationale */
             rationale: string;
+        };
+        /** LeadDecisionIn */
+        LeadDecisionIn: {
+            /** Reason */
+            reason: string;
         };
         /** OrganizationBody */
         OrganizationBody: {
@@ -1350,6 +1637,21 @@ export interface components {
             /** Statement */
             statement: string;
         };
+        /** ClaimIn */
+        zid_platform__modules__onboarding__api__org_claims__ClaimIn: {
+            /** Country */
+            country: string;
+            /** Entity Form */
+            entity_form?: string | null;
+            /** Legal Name */
+            legal_name: string;
+            /** Lei */
+            lei?: string | null;
+            /** Register Id */
+            register_id?: string | null;
+            /** Registration Number */
+            registration_number: string;
+        };
         /** ApproveIn */
         zid_platform__modules__operator_access__api__kyb_policy__ApproveIn: {
             /** Role */
@@ -1385,8 +1687,16 @@ export interface components {
         };
         /** MandateIn */
         zid_platform__modules__organization__api__kyb_company__MandateIn: {
+            /** Authority Document Id */
+            authority_document_id?: string | null;
+            /** Currency */
+            currency?: string | null;
             /** Evidence Ref */
             evidence_ref: string;
+            /** Max Cumulative Minor */
+            max_cumulative_minor?: number | null;
+            /** Max Each Minor */
+            max_each_minor?: number | null;
             /**
              * Person
              * Format: uuid
@@ -1410,6 +1720,27 @@ export interface components {
             valid_from: string;
             /** Valid To */
             valid_to?: string | null;
+        };
+        /** LeadIn */
+        zid_platform__modules__organization__api__ownership__LeadIn: {
+            /** Citations */
+            citations?: {
+                [key: string]: unknown;
+            }[];
+            /** Model Version */
+            model_version?: string | null;
+            /**
+             * Origin
+             * @default ANALYST
+             * @enum {string}
+             */
+            origin: "ANALYST" | "AI_ASSISTANT";
+            /** Proposal */
+            proposal: {
+                [key: string]: unknown;
+            };
+            /** Target */
+            target: string;
         };
         /** ChallengeIn */
         zid_platform__modules__screening__api__signals__ChallengeIn: {
@@ -1587,6 +1918,383 @@ export interface operations {
             };
         };
     };
+    verify_authority_document_v1_kyb_authority_evidence__document_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_authority_document_v1_kyb_authority_evidence__document_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorityWithdrawIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_case_v1_kyb_cases_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    list_authority_documents_v1_kyb_cases__case_id__authority_evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_authority_document_v1_kyb_cases__case_id__authority_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorityDocumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_claims_v1_kyb_cases__case_id__claims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_claim_v1_kyb_cases__case_id__claims__claim__propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                claim: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimProposalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_leads_v1_kyb_cases__case_id__research_leads_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_lead_v1_kyb_cases__case_id__research_leads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["zid_platform__modules__organization__api__ownership__LeadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finalize_claim_v1_kyb_claim_decisions__decision_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_claim_v1_kyb_claim_decisions__decision_id__return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     entitlement_v1_kyb_entitlements_get: {
         parameters: {
             query: {
@@ -1712,6 +2420,45 @@ export interface operations {
             };
         };
     };
+    authorize_use_v1_kyb_mandates__mandate_id__authorize_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                mandate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cosign_v1_kyb_mandates__mandate_id__cosign_post: {
         parameters: {
             query?: never;
@@ -1721,7 +2468,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CosignIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -1989,6 +2740,80 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["zid_platform__modules__operator_access__api__kyb_policy__RollbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_lead_v1_kyb_research_leads__lead_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_lead_v1_kyb_research_leads__lead_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadDecisionIn"];
             };
         };
         responses: {
@@ -2559,7 +3384,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClaimIn"];
+                "application/json": components["schemas"]["zid_platform__modules__onboarding__api__org_claims__ClaimIn"];
             };
         };
         responses: {

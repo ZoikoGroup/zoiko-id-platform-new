@@ -84,7 +84,9 @@ class Eligibility:
                 "policy_version": source.policy_version,
                 "grade": source.claim_grade,
             },
-            "schema": {"schema_id": schema.schema_id, "version": schema.version} if schema else None,
+            "schema": {"schema_id": schema.schema_id, "version": schema.version}
+            if schema
+            else None,
             "format": fmt,
         }
 
@@ -96,24 +98,41 @@ def parse_schema(body: Mapping[str, Any]) -> ClaimSchema:
         raise PassSchemaError("SCHEMA_INVALID", "At least one claim is required.")
     rules: list[ClaimRule] = []
     for c in claims:
-        name, req = str(c.get("claim", "")), tuple(str(a) for a in (c.get("required_assertions") or ()))
+        name, req = (
+            str(c.get("claim", "")),
+            tuple(str(a) for a in (c.get("required_assertions") or ())),
+        )
         if not _CLAIM.match(name):
             raise PassSchemaError("SCHEMA_INVALID", f"Claim name {name!r} is not allowed.")
         if not req or not all(_ASSERTION.match(a) for a in req):
-            raise PassSchemaError("CLAIM_WITHOUT_EVIDENCE", f"{name} must cite at least one proofing assertion.")
+            raise PassSchemaError(
+                "CLAIM_WITHOUT_EVIDENCE", f"{name} must cite at least one proofing assertion."
+            )
         if name.startswith("age_over_") and "CHIP_DATA_ISSUER_SIGNED" not in req:
             # 05.06 item 1: an age threshold comes only from a trusted, issuer-signed date of birth, never a typed or optical reading
-            raise PassSchemaError("AGE_CLAIM_NEEDS_TRUSTED_BIRTH_DATE", f"{name} must require CHIP_DATA_ISSUER_SIGNED.")
+            raise PassSchemaError(
+                "AGE_CLAIM_NEEDS_TRUSTED_BIRTH_DATE",
+                f"{name} must require CHIP_DATA_ISSUER_SIGNED.",
+            )
         rules.append(ClaimRule(name, req))
     if len({r.claim for r in rules}) != len(rules):
         raise PassSchemaError("SCHEMA_INVALID", "A claim is listed twice.")
     if "date_of_birth" in {r.claim for r in rules}:
-        raise PassSchemaError("SCHEMA_INVALID", "date_of_birth is not offered; use an issuer-signed age_over_N claim (05.06).")
-    grade, fmts = str(body.get("min_grade", "")), tuple(str(f) for f in (body.get("allowed_formats") or ()))
+        raise PassSchemaError(
+            "SCHEMA_INVALID",
+            "date_of_birth is not offered; use an issuer-signed age_over_N claim (05.06).",
+        )
+    grade, fmts = (
+        str(body.get("min_grade", "")),
+        tuple(str(f) for f in (body.get("allowed_formats") or ())),
+    )
     if grade not in GRADES:
         raise PassSchemaError("SCHEMA_INVALID", "min_grade is not a known grade.")
     if not fmts or not set(fmts) <= FORMATS:
-        raise PassSchemaError("SCHEMA_INVALID", "allowed_formats must be drawn from " + ", ".join(sorted(FORMATS)) + ".")
+        raise PassSchemaError(
+            "SCHEMA_INVALID",
+            "allowed_formats must be drawn from " + ", ".join(sorted(FORMATS)) + ".",
+        )
     age = int(body.get("max_source_age_days") or 0)
     if not 1 <= age <= 3650:
         raise PassSchemaError("SCHEMA_INVALID", "max_source_age_days must be between 1 and 3650.")
@@ -127,12 +146,18 @@ def evaluate(source: Source, schema: ClaimSchema | None, fmt: str, now: datetime
     """Every reason that applies, not only the first; eligible only when there is none and at least one claim is supported."""
     reasons: list[str] = []
     if source.decision == "REVIEW_REQUIRED":
-        reasons.append("SOURCE_REVIEW_PENDING")  # WF-04: no issuance while a reviewer is still required (QA-PASS-002)
+        reasons.append(
+            "SOURCE_REVIEW_PENDING"
+        )  # WF-04: no issuance while a reviewer is still required (QA-PASS-002)
     elif source.decision != "APPROVED":
         reasons.append("SOURCE_NOT_APPROVED")
     if source.withdrawn:
         reasons.append("SOURCE_WITHDRAWN")
-    if source.claim_id is None or source.claim_status != "VALID" or (source.valid_until is not None and source.valid_until <= now):
+    if (
+        source.claim_id is None
+        or source.claim_status != "VALID"
+        or (source.valid_until is not None and source.valid_until <= now)
+    ):
         reasons.append("SOURCE_CLAIM_NOT_VALID")
     if schema is None or schema.status != "APPROVED":
         reasons.append("SCHEMA_NOT_APPROVED")
@@ -141,13 +166,23 @@ def evaluate(source: Source, schema: ClaimSchema | None, fmt: str, now: datetime
         reasons.append("MARKET_NOT_SUPPORTED")  # QA-PASS-003
     if fmt not in schema.allowed_formats:
         reasons.append("FORMAT_NOT_SUPPORTED")
-    if source.claim_grade is None or source.claim_grade not in GRADES or GRADES.index(source.claim_grade) < GRADES.index(schema.min_grade):
+    if (
+        source.claim_grade is None
+        or source.claim_grade not in GRADES
+        or GRADES.index(source.claim_grade) < GRADES.index(schema.min_grade)
+    ):
         reasons.append("ASSURANCE_BELOW_FLOOR")  # QA-PASS-004
-    if source.performed_at is not None and now - source.performed_at > timedelta(days=schema.max_source_age_days):
+    if source.performed_at is not None and now - source.performed_at > timedelta(
+        days=schema.max_source_age_days
+    ):
         reasons.append("SOURCE_TOO_OLD")
     have = set(source.allowed_assertions)
     ref = f"idv_case:{source.case_id}:v{source.decision_version}:claim:{source.claim_id}"
-    claims = tuple({"claim": r.claim, "evidence_ref": ref} for r in schema.claims if set(r.required_assertions) <= have)
+    claims = tuple(
+        {"claim": r.claim, "evidence_ref": ref}
+        for r in schema.claims
+        if set(r.required_assertions) <= have
+    )
     omitted = tuple(r.claim for r in schema.claims if not set(r.required_assertions) <= have)
     if not claims:
         reasons.append("NO_SUPPORTED_CLAIM")  # QA-PASS-009

@@ -41,14 +41,30 @@ async def issue(conn: AsyncConnection, tenant_id: str, *, actor: str, mandate_id
     from zid_platform.modules.organization.application.kyb_market_policy import pack_for
     from zid_platform.modules.organization.infrastructure import kyb_store
 
-    m = (await conn.execute(text("SELECT * FROM org.kyb_mandate WHERE mandate_id = :m"), {"m": uuid.UUID(mandate_id)})).first()
+    m = (
+        await conn.execute(
+            text("SELECT * FROM org.kyb_mandate WHERE mandate_id = :m"),
+            {"m": uuid.UUID(mandate_id)},
+        )
+    ).first()
     if m is None:
         raise MandateError("MANDATE_NOT_FOUND", mandate_id)
-    if m.revoked_at is not None or now < m.valid_from or (m.valid_to is not None and now >= m.valid_to):
+    if (
+        m.revoked_at is not None
+        or now < m.valid_from
+        or (m.valid_to is not None and now >= m.valid_to)
+    ):
         raise MandateError("MANDATE_NOT_CURRENT", "only a current mandate is credentialed")
     if m.authority_document_id is None:
-        raise MandateError("ROOT_AUTHORITY_REQUIRED", "a credential follows a verified authority document")
-    d = (await conn.execute(text("SELECT * FROM org.kyb_authority_document WHERE document_id = :d"), {"d": m.authority_document_id})).one()
+        raise MandateError(
+            "ROOT_AUTHORITY_REQUIRED", "a credential follows a verified authority document"
+        )
+    d = (
+        await conn.execute(
+            text("SELECT * FROM org.kyb_authority_document WHERE document_id = :d"),
+            {"d": m.authority_document_id},
+        )
+    ).one()
     if doc_state(d, now) != "ACTIVE":
         raise MandateError("ROOT_AUTHORITY_NOT_ACTIVE", doc_state(d, now))
     if m.second_signatory_required:
@@ -58,12 +74,21 @@ async def issue(conn: AsyncConnection, tenant_id: str, *, actor: str, mandate_id
             raise MandateError("QUORUM_NOT_MET", "the co-signers have not signed these exact terms")
     case = await kyb_store.load_case(conn, tenant_id, str(d.case_id))
     if await pack_for(conn, case.jurisdiction, case.entity_form, now=now) is None:
-        raise MandateError("MARKET_PACK_NOT_PUBLISHED", "a market without signed rules issues no authority credential")  # 07.12 item 1
-    if (await claims(conn, str(d.case_id)))["claims"]["AUTHORITY"]["state"] != "APPROVED_FOR_ACTION":
-        raise MandateError("CLAIM_NOT_APPROVED", "the authority claim is not finalized as approved for action")
+        raise MandateError(
+            "MARKET_PACK_NOT_PUBLISHED",
+            "a market without signed rules issues no authority credential",
+        )  # 07.12 item 1
+    if (await claims(conn, str(d.case_id)))["claims"]["AUTHORITY"][
+        "state"
+    ] != "APPROVED_FOR_ACTION":
+        raise MandateError(
+            "CLAIM_NOT_APPROVED", "the authority claim is not finalized as approved for action"
+        )
     cid = uuid.uuid4()
     until = min(x for x in (m.valid_to, d.expires_at, now + MAX_VALIDITY) if x is not None)
-    digest = hashlib.sha256(f"{m.terms_hash}|{d.document_hash or d.document_id}|{d.verified_by}".encode()).hexdigest()
+    digest = hashlib.sha256(
+        f"{m.terms_hash}|{d.document_hash or d.document_id}|{d.verified_by}".encode()
+    ).hexdigest()
     vc = {
         "@context": ["https://www.w3.org/ns/credentials/v2"],
         "type": ["VerifiableCredential", "ZoikoAuthorityCredential"],
@@ -91,10 +116,17 @@ async def issue(conn: AsyncConnection, tenant_id: str, *, actor: str, mandate_id
     from zid_platform.modules.organization.application.kyb_events import credential_status_changed
 
     await credential_status_changed(conn, tenant_id, str(cid), "ISSUED", version=1)
-    return {"credential_id": str(cid), "credential": token, "valid_until": _iso(until), "issuer_trust": TRUST_TIER}
+    return {
+        "credential_id": str(cid),
+        "credential": token,
+        "valid_until": _iso(until),
+        "issuer_trust": TRUST_TIER,
+    }
 
 
-async def revoke_for_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: str, reason: str) -> int:
+async def revoke_for_mandate(
+    conn: AsyncConnection, tenant_id: str, mandate_id: str, reason: str
+) -> int:
     """A revoked mandate takes its credentials with it (07.06 item 5, 07.11 item 3)."""
     from zid_platform.modules.organization.application.kyb_events import credential_status_changed
 
@@ -108,9 +140,20 @@ async def revoke_for_mandate(conn: AsyncConnection, tenant_id: str, mandate_id: 
     return len(rows)
 
 
-async def status(conn: AsyncConnection, credential_id: str, *, sign: Callable[[dict[str, Any], str], str], now: datetime) -> dict[str, Any]:
+async def status(
+    conn: AsyncConnection,
+    credential_id: str,
+    *,
+    sign: Callable[[dict[str, Any], str], str],
+    now: datetime,
+) -> dict[str, Any]:
     """The credential's status as a signed object a relying party may hold and check later, offline, within its freshness limit."""
-    r = (await conn.execute(text("SELECT status FROM org.authority_credential_status WHERE credential_id = :c"), {"c": uuid.UUID(credential_id)})).first()
+    r = (
+        await conn.execute(
+            text("SELECT status FROM org.authority_credential_status WHERE credential_id = :c"),
+            {"c": uuid.UUID(credential_id)},
+        )
+    ).first()
     st = r.status if r else "UNKNOWN"
     return {"credential_id": credential_id, "status": st, "as_of": _iso(now),
             "status_token": sign({"credential_id": credential_id, "status": st, "as_of": _iso(now)}, STATUS_TYP)}  # fmt: skip
@@ -127,7 +170,10 @@ async def verify(conn: AsyncConnection, *, presentation: str, audience: str, non
         vc = check(presentation, CREDENTIAL_TYP)
     except Exception:  # noqa: BLE001 - any signature failure is the same answer, without detail an attacker could use
         return _no("SIGNATURE_INVALID", signature="INVALID")
-    if "ZoikoAuthorityCredential" not in vc.get("type", []) or vc.get("issuer", {}).get("trust_tier") != TRUST_TIER:
+    if (
+        "ZoikoAuthorityCredential" not in vc.get("type", [])
+        or vc.get("issuer", {}).get("trust_tier") != TRUST_TIER
+    ):
         return _no("ISSUER_NOT_TRUSTED", signature="VALID")
     seen = await conn.execute(text("INSERT INTO org.authority_verification_nonce (audience, nonce, seen_at) VALUES (:a, :n, :now) ON CONFLICT DO NOTHING"),
                               {"a": audience, "n": nonce, "now": now})  # fmt: skip
@@ -145,15 +191,26 @@ async def verify(conn: AsyncConnection, *, presentation: str, audience: str, non
             return _no("STATUS_NOT_FOR_THIS_CREDENTIAL", **out)
         out["status_as_of"] = st["as_of"]
         if now - as_of > status_max_age:
-            return {"decision": "UNKNOWN_CURRENT_STATUS", "reason": "STATUS_STALE", **out}  # QA-45: never "valid and current"
+            return {
+                "decision": "UNKNOWN_CURRENT_STATUS",
+                "reason": "STATUS_STALE",
+                **out,
+            }  # QA-45: never "valid and current"
         current = st["status"]
     else:
-        r = (await conn.execute(text("SELECT status FROM org.authority_credential_status WHERE credential_id = :c"), {"c": uuid.UUID(cid)})).first()
+        r = (
+            await conn.execute(
+                text("SELECT status FROM org.authority_credential_status WHERE credential_id = :c"),
+                {"c": uuid.UUID(cid)},
+            )
+        ).first()
         if r is None:
             return {"decision": "UNKNOWN_CURRENT_STATUS", "reason": "STATUS_NOT_FOUND", **out}
         current, out["status_as_of"] = r.status, _iso(now)
     if current != "ISSUED":
-        return _no(f"CREDENTIAL_{current}", **out)  # QA-47: a revoked credential fails though its signature is intact
+        return _no(
+            f"CREDENTIAL_{current}", **out
+        )  # QA-47: a revoked credential fails though its signature is intact
     subject = vc.get("credentialSubject", {})
     limits = subject.get("limits") or {}
     start = datetime.fromisoformat(str(vc["validFrom"]))
@@ -169,9 +226,12 @@ async def verify(conn: AsyncConnection, *, presentation: str, audience: str, non
             why = "CURRENCY_OR_AMOUNT_MISMATCH"
         elif limits.get("max_each_minor") is not None and amount > limits["max_each_minor"]:
             why = "OVER_PER_USE_CEILING"
-    out["claim_scope"] = "MISMATCH" if why in ("ACTION_OUT_OF_SCOPE", "CURRENCY_OR_AMOUNT_MISMATCH", "OVER_PER_USE_CEILING") else "MATCHES"
+    out["claim_scope"] = (
+        "MISMATCH"
+        if why in ("ACTION_OUT_OF_SCOPE", "CURRENCY_OR_AMOUNT_MISMATCH", "OVER_PER_USE_CEILING")
+        else "MATCHES"
+    )
     if why:
         return _no(why, **out)
     return {"decision": "AUTHORIZED", "reason": "WITHIN_CREDENTIAL", **out,
             "note": "Cumulative limits are enforced where the mandate is used, not by this check."}  # fmt: skip
-

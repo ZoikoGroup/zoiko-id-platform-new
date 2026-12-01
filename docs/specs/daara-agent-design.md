@@ -56,7 +56,7 @@ A cap applies to any API-bound agent: only side effects NONE or REVERSIBLE and r
 8. **Setup** (section 6), **dry run**, **publish approval**.
 9. **Runs** and **review**.
 
-Separation rules: the registry refuses the person who registered a thing, or answers for the agent, from approving or activating it. At least three people are involved.
+Separation rules: the registry refuses the person who registered a thing, or answers for the agent, from approving or activating it. Two people are enough: person A registers and publishes everything (and is sponsor and operator), and person B approves each step and then does the independent security review and activation, because B is not in A's chain. A third person is not required. The rule that does not bend: whoever is the sponsor, operator, publisher or registrant of the agent can never review it or activate it, so if B were to publish the release, nobody would be independent and a third person would then be needed.
 
 ## 6. Setup, dry run and publish
 
@@ -90,7 +90,7 @@ Schedules exist in the design but are off: they need the agent's approved policy
 
 **Run states:** QUEUED, PREFLIGHT, RUNNING, DENIED, COMPLETED, NEEDS_REVIEW, FAILED, CANCELED. A refused run is a recorded DENIED run with its reason codes. A run that could not establish something is NEEDS_REVIEW and marked incomplete, never COMPLETED. A queued run is drained by the worker (at most 25 per pass, `FOR UPDATE SKIP LOCKED`), and its preflight runs again, so a run queued before a pause or revocation is denied when drained. A run that breaks unexpectedly is rolled back and denied with `DEPENDENCY_UNAVAILABLE`, and does not stop others. The run takes an Idempotency-Key.
 
-## 8. The six rules (`daara-rules/1`)
+## 8. The nine rules (`daara-rules/2`)
 
 | Rule | Finds |
 |---|---|
@@ -100,6 +100,11 @@ Schedules exist in the design but are off: they need the agent's approved policy
 | R-04 | A mandate's scope that is not a subset of its source grant |
 | R-05 | An evidence gap: the grant has no evidence reference (for example an onboarding grant with no audit record) |
 | R-06 | A state it cannot establish: UNKNOWN, blocked, never a pass |
+| R-07 | The holder of a live mandate is not active: an agent that is not ACTIVE or has expired, or a person with no active role in the company. An unreadable holder is never healthy |
+| R-08 | An agent holds a mandate wider than its own tools: an action no tool of the agent carries (an agent whose profile cannot be read is flagged too) |
+| R-09 | The reviewing agent is itself the holder of the mandate it is reviewing (a self-review) |
+
+Version 2 (30 Nov 2026) adds R-07 to R-09, which look at who holds a mandate; version 1 only looked at the mandate and its grant. The rule set is part of the policy hash, so a setup validated under version 1 must be validated and approved again before it runs. A record whose holder was not read (an older adapter) is not judged by R-07 to R-09.
 
 The rules are versioned, take a trusted clock reading, and replay identically. They never depend on the explanation.
 
@@ -175,17 +180,17 @@ Setup, approval, run, policy decision (append-only), evidence envelope (append-o
 | Who | Does |
 |---|---|
 | Owner or Security lead | Company baseline, signers and policy (governance plane; not needed for a DAARA run) |
-| Person A (sponsor and operator) | Registers tools, client, release and agent; creates the setup |
-| Person B | Approves the client build, the release, and the publish request |
-| Person C | Independent security review and activation |
+| Person A (sponsor, operator, publisher, registrant) | Registers tools, client, release and agent; creates the setup |
+| Person B | Approves the client build, the release, and the publish request, then does the independent security review and activation |
+| Person C (only if B also published the release) | The independent review and activation, because B would then be in the chain |
 | Reviewer | Decides proposals |
 
 Console: Agents (Register API client, Register agent), Access readiness and its step-by-step page (`/admin/agents/readiness/start`), the setup wizard (purpose, scope, runtime, test, publish), the run page, the review queue and proposal, and Governance (overview, permissions, approvals, limits, signers, monitoring, review).
 
 ## 18. Not built, and open decisions
 
-- A separate attested service for the runner (D-08); a gateway grant or token per read (it runs in-process under a lease).
-- Schedules, real quotas and spend caps (owner decisions), a real model provider, and the addressing of an alert to the sponsor in person.
+- A separate attested service for the runner (D-08). Not built: it needs the run split into phases, a lease with a lost-run sweep, an attestation gate and a runner process, and the owners' decisions on where it runs first and the attestation level. Each read does now need a signed single-use grant (CR-177), in the cell and the worker.
+- Built since this design (CR-176 to CR-178): company limits on runs, records and proposals; per-plan limits (an engineering default, counted only in enforce mode); schedules inside the approved scope; email to the sponsor in person (ZID-EM-161 and ZID-EM-086, Owner fallback). A real model provider is still not built, and the cost-unit limit stays zero because the agent makes no paid call.
 - The company baseline now has a console form (Governance, an agent's Permissions, "Set the company baseline"). It covers tools and regions; quotas, AI providers and the schedule switch are kept as they are and are not edited there.
 - The Security owner's answers to section C of the decision pack on API-only agents; the cap stays at risk class 1 until they answer.
 - Independent execution, a screen-reader pass, and the commercial release register are separate instruments.

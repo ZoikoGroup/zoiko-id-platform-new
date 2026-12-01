@@ -385,9 +385,17 @@ async def ownership_rollup(
         from_graph = getattr(request.app.state, "ownership_owners", None)
         recorded = await from_graph(conn) if from_graph else None
         if recorded is not None:
-            owners, source = [rollup.Owner(ref, status) for ref, status in recorded], "OWNERSHIP_GRAPH"
+            owners, source = (
+                [rollup.Owner(ref, status) for ref, status in recorded],
+                "OWNERSHIP_GRAPH",
+            )
         else:
-            owners = [rollup.Owner(o.person_ref, "NEEDS_CONFIRMATION" if o.status == "CONFIRMED" else o.status) for o in body.owners]
+            owners = [
+                rollup.Owner(
+                    o.person_ref, "NEEDS_CONFIRMATION" if o.status == "CONFIRMED" else o.status
+                )
+                for o in body.owners
+            ]
             source = "REQUEST"
         result = await ownership_screening.company_rollup(
             conn, owners, now=now, max_age=cfg.policy.list_max_age

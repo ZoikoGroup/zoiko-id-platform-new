@@ -44,6 +44,7 @@ from zid_db import tenant_transaction
 from zid_errors import ErrorDetail, ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.modules.machine.application import governance as svc
 from zid_platform.modules.machine.domain import governance as g
 from zid_platform.modules.machine.domain.agents import MachineError
@@ -170,12 +171,22 @@ class GovBaselineBody(BaseModel):
     schedules_allowed: bool = False
 
 
+async def _governance_plan(conn: Any, request: Request) -> None:
+    """Managing agent governance (policy, approvals, delegates, budgets) is the Scale-and-above feature. Pausing, freezing and restoring are safety paths and are never behind a plan."""
+    await require_feature(
+        conn,
+        "advanced.advanced-agent-governance-attestations",
+        enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
+
+
 @router.put("/governance/baseline")
 async def put_baseline(
     body: GovBaselineBody, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await protected_action(conn, caller, action="agent.governance.manage", resource="agent:*")
+        await _governance_plan(conn, request)
         return await svc.set_baseline(conn, _tenant(caller), _actor(caller), **body.model_dump())
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -202,6 +213,7 @@ async def give_slot(body: GovDelegateBody, request: Request, caller: CallerDep) 
         await protected_action(
             conn, caller, action="agent.governance.delegate", resource=f"agent:delegate:{body.slot}"
         )
+        await _governance_plan(conn, request)
         return await svc.grant_slot(
             conn, _tenant(caller), _actor(caller), body.principal_id, body.slot
         )
@@ -215,6 +227,7 @@ async def take_slot(body: GovDelegateBody, request: Request, caller: CallerDep) 
         await protected_action(
             conn, caller, action="agent.governance.delegate", resource=f"agent:delegate:{body.slot}"
         )
+        await _governance_plan(conn, request)
         return await svc.revoke_slot(
             conn, _tenant(caller), _actor(caller), body.principal_id, body.slot
         )
@@ -308,6 +321,7 @@ async def apply_request(request_id: str, request: Request, caller: CallerDep) ->
         await protected_action(
             conn, caller, action="agent.approval.apply", resource=f"agent:request:{request_id}"
         )
+        await _governance_plan(conn, request)
         return await svc.apply_request(conn, _tenant(caller), request_id, _actor(caller))
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -374,6 +388,7 @@ async def draft(
         await protected_action(
             conn, caller, action="agent.policy.request", resource=f"agent:{agent_id}"
         )
+        await _governance_plan(conn, request)
         return await svc.draft_policy(
             conn,
             _tenant(caller),
@@ -435,6 +450,7 @@ async def change_request(
         await protected_action(
             conn, caller, action="agent.policy.request", resource=f"agent:{agent_id}"
         )
+        await _governance_plan(conn, request)
         return await svc.request_change(
             conn,
             _tenant(caller),
@@ -478,6 +494,7 @@ async def set_budget(body: GovBudgetBody, request: Request, caller: CallerDep) -
         await protected_action(
             conn, caller, action="agent.budget.request", resource=f"agent:{body.agent_id or '*'}"
         )
+        await _governance_plan(conn, request)
         return await svc.propose_budget(conn, _tenant(caller), _actor(caller), **body.model_dump())
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -565,6 +582,7 @@ class GovAdjustBody(BaseModel):
 async def adjust(body: GovAdjustBody, request: Request, caller: CallerDep) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await protected_action(conn, caller, action="agent.budget.adjust", resource="agent:*")
+        await _governance_plan(conn, request)
         return await svc.adjust(
             conn,
             _tenant(caller),

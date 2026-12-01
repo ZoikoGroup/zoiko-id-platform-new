@@ -164,7 +164,13 @@ def test_seed_matches_the_proposal_and_nothing_is_priced_until_approved(
     for cap, modes in SECTION_29.items():
         for plan, mode in zip(PLANS, modes, strict=True):
             assert seed["caps"][(plan, cap)] == mode, (plan, cap)
-    assert seed["counts"] == {("BUSINESS", "saml_sso"): 1, ("SCALE", "saml_sso"): 3}
+    assert seed["counts"] == {
+        ("BUSINESS", "saml_sso"): 1,
+        ("SCALE", "saml_sso"): 3,
+        # commercial_0047 (30 Nov 2026, CR-045): the plan's included number of agent identities
+        ("BUSINESS", "agent_identity"): 5,
+        ("SCALE", "agent_identity"): 25,
+    }
     assert {k for k, v in seed["released"].items() if not v} == UNRELEASED
     book = seed["book"]
     assert (

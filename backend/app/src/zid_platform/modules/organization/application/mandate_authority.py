@@ -36,7 +36,15 @@ def terms_hash(*, mandate_id: str, person: str, powers: list[str] | tuple[str, .
     return hashlib.sha256(canon.encode()).hexdigest()
 
 
-async def _deny(conn: AsyncConnection, tenant_id: str, actor: str, mandate_id: str, action: str, reason: str, now: datetime) -> dict[str, Any]:
+async def _deny(
+    conn: AsyncConnection,
+    tenant_id: str,
+    actor: str,
+    mandate_id: str,
+    action: str,
+    reason: str,
+    now: datetime,
+) -> dict[str, Any]:
     await record_audit(conn, tenant_id, AuditFacts(
         event_type="organization.kyb_mandate.use_denied", actor_type="HUMAN", action="authorize", target_type="kyb_mandate", target_ref=mandate_id,
         outcome="DENIED", evidence_class=EvidenceClass.E2, occurred_at=now, actor_principal_id=actor, reason_code=reason, source_service="organization",
@@ -50,17 +58,30 @@ async def authorize(conn: AsyncConnection, tenant_id: str, *, actor: str, mandat
     from zid_platform.modules.organization.application import kyb_assessment
     from zid_platform.modules.organization.application.authority_documents import state as doc_state
 
-    m = (await conn.execute(text("SELECT * FROM org.kyb_mandate WHERE mandate_id = :m FOR UPDATE"), {"m": uuid.UUID(mandate_id)})).first()
+    m = (
+        await conn.execute(
+            text("SELECT * FROM org.kyb_mandate WHERE mandate_id = :m FOR UPDATE"),
+            {"m": uuid.UUID(mandate_id)},
+        )
+    ).first()
     if m is None:
         return await _deny(conn, tenant_id, actor, mandate_id, action, "MANDATE_NOT_FOUND", now)
     if str(m.person) != actor:
-        return await _deny(conn, tenant_id, actor, mandate_id, action, "NOT_THE_MANDATE_HOLDER", now)
+        return await _deny(
+            conn, tenant_id, actor, mandate_id, action, "NOT_THE_MANDATE_HOLDER", now
+        )
     prior = (await conn.execute(text("SELECT action, amount_minor, currency FROM org.kyb_mandate_use WHERE mandate_id = :m AND idempotency_key = :k"),
                                 {"m": m.mandate_id, "k": idempotency_key})).first()  # fmt: skip
     if prior is not None:
         if (prior.action, prior.amount_minor, prior.currency) != (action, amount_minor, currency):
-            return await _deny(conn, tenant_id, actor, mandate_id, action, "IDEMPOTENCY_KEY_REUSED", now)
-        return {"decision": "ALLOW", "reason": "ALREADY_ALLOWED", "mandate_id": mandate_id}  # the first answer, never counted twice
+            return await _deny(
+                conn, tenant_id, actor, mandate_id, action, "IDEMPOTENCY_KEY_REUSED", now
+            )
+        return {
+            "decision": "ALLOW",
+            "reason": "ALREADY_ALLOWED",
+            "mandate_id": mandate_id,
+        }  # the first answer, never counted twice
     why = None
     if m.revoked_at is not None:
         why = "MANDATE_REVOKED"
@@ -69,10 +90,19 @@ async def authorize(conn: AsyncConnection, tenant_id: str, *, actor: str, mandat
     elif action not in m.powers:
         why = "ACTION_OUT_OF_SCOPE"  # an invoice mandate never signs a contract (QA-37); an unlisted act fails closed
     if why is None and m.authority_document_id is not None:
-        d = (await conn.execute(text("SELECT * FROM org.kyb_authority_document WHERE document_id = :d"), {"d": m.authority_document_id})).first()
+        d = (
+            await conn.execute(
+                text("SELECT * FROM org.kyb_authority_document WHERE document_id = :d"),
+                {"d": m.authority_document_id},
+            )
+        ).first()
         if d is None or doc_state(d, now) != "ACTIVE":
             why = "ROOT_AUTHORITY_NOT_ACTIVE"
-    if why is None and action not in (await kyb_assessment.allowed(conn, tenant_id, person=actor, now=now)).actions:
+    if (
+        why is None
+        and action
+        not in (await kyb_assessment.allowed(conn, tenant_id, person=actor, now=now)).actions
+    ):
         why = "COMPANY_CLAIMS_INSUFFICIENT"
     if why is None and m.second_signatory_required:
         signed = (await conn.execute(text("SELECT count(*) FROM org.kyb_mandate_cosign WHERE mandate_id = :m AND terms_hash = :h"),
@@ -100,4 +130,3 @@ async def authorize(conn: AsyncConnection, tenant_id: str, *, actor: str, mandat
          "k": idempotency_key, "now": now},
     )  # fmt: skip
     return {"decision": "ALLOW", "reason": "WITHIN_MANDATE", "mandate_id": mandate_id}
-

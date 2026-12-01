@@ -33,7 +33,7 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.commercial.ports import require_feature
+from zid_platform.modules.commercial.ports import require_entitlement, require_feature
 from zid_platform.modules.machine.application import agents as service
 from zid_platform.modules.machine.domain.agents import ATTESTABLE_GATES, MachineError
 from zid_platform.modules.machine.infrastructure import (
@@ -388,17 +388,28 @@ class AgentBody(BaseModel):
     expires_at: datetime | None = None  # after this the agent stops acting (WP-10)
 
 
+async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> None:
+    """The plan check for the agent registry. Agent identities, sub-agents and recording the activation checks are one feature (Business and above), because a plan that can register an
+    agent must be able to switch it on. Creating an identity also counts against the plan's included number of agent identities. The advanced governance feature (Scale and above) is
+    a different thing: it covers the governance screens, in governance.py."""
+    mode = getattr(request.app.state, "commercial_enforcement", "shadow")
+    await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
+    if new_identity:
+        await require_entitlement(
+            conn,
+            "agent_identity",
+            used=await agent_store.count_live(conn),
+            enforcement=mode,  # type: ignore[arg-type]
+        )
+
+
 @router.post("/agents", status_code=201)
 async def register_agent(body: AgentBody, request: Request, caller: CallerDep) -> dict[str, Any]:
     home = getattr(request.app.state, "home_cell", "unknown")
 
     async def go(conn: Any) -> dict[str, Any]:
         await protected_action(conn, caller, action="machine.agent.manage", resource="agent:new")
-        await require_feature(
-            conn,
-            "advanced.agent-workload-identities",
-            enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
-        )
+        await _identity_plan(conn, request, new_identity=True)
         agent = await service.register_agent(
             conn, _tenant(caller), home_cell=home, actor=_actor(caller), **body.model_dump()
         )
@@ -426,6 +437,7 @@ async def register_child(
         await protected_action(
             conn, caller, action="machine.agent.manage", resource=f"agent:{agent_id}"
         )
+        await _identity_plan(conn, request, new_identity=True)
         child = await service.register_child(
             conn,
             _tenant(caller),
@@ -468,11 +480,7 @@ async def attest(
         await protected_action(
             conn, caller, action="machine.agent.manage", resource=f"agent:{agent_id}"
         )
-        await require_feature(
-            conn,
-            "advanced.advanced-agent-governance-attestations",
-            enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
-        )
+        await _identity_plan(conn, request, new_identity=False)
         return await service.attest_gate(
             conn, _tenant(caller), agent_id, body.gate, note=body.note, actor=_actor(caller)
         )

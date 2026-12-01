@@ -31,7 +31,12 @@ _STATUS = {"MANDATE_NOT_FOUND": 404, "SIGNING_UNAVAILABLE": 503}
 def _ring(request: Request) -> Any:
     ring = getattr(request.app.state, "authority_credential_ring", None)
     if ring is None:
-        raise ZidError("SIGNING_UNAVAILABLE", "No key is configured to sign authority credentials.", http_status=503, retryable=True)
+        raise ZidError(
+            "SIGNING_UNAVAILABLE",
+            "No key is configured to sign authority credentials.",
+            http_status=503,
+            retryable=True,
+        )
     return ring
 
 
@@ -54,7 +59,9 @@ class VerifyIn(BaseModel):
     audience: str = Field(min_length=3, max_length=200)
     nonce: str = Field(min_length=16, max_length=128)
     transaction: TransactionIn
-    status_token: str | None = Field(default=None, max_length=5000)  # a signed status held from earlier (offline check)
+    status_token: str | None = Field(
+        default=None, max_length=5000
+    )  # a signed status held from earlier (offline check)
     status_max_age_seconds: int = Field(default=3600, ge=60, le=7 * 86400)
 
 
@@ -63,7 +70,13 @@ async def issue(body: IssueIn, request: Request, caller: CallerDep) -> dict[str,
     ring, now = _ring(request), datetime.now(UTC)
     cell = str(getattr(request.app.state, "cell_id", "cell"))
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        await protected_action(conn, caller, action="organization.kyb.mandate.manage", resource=f"kyb_mandate:{body.mandate_id}", now=now)
+        await protected_action(
+            conn,
+            caller,
+            action="organization.kyb.mandate.manage",
+            resource=f"kyb_mandate:{body.mandate_id}",
+            now=now,
+        )
         try:
             return await ac.issue(conn, caller.ctx.tenant_id or "", actor=caller.ctx.principal_id or "", mandate_id=str(body.mandate_id),
                                   sign=lambda p, typ: ring.sign(p, typ=typ), key_id=ring.jwks()["keys"][0].get("kid", ""),
@@ -73,10 +86,17 @@ async def issue(body: IssueIn, request: Request, caller: CallerDep) -> dict[str,
 
 
 @router.get("/v1/authority/credentials/{credential_id}/status")
-async def credential_status(credential_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def credential_status(
+    credential_id: uuid.UUID, request: Request, caller: CallerDep
+) -> dict[str, Any]:
     ring = _ring(request)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        return await ac.status(conn, str(credential_id), sign=lambda p, typ: ring.sign(p, typ=typ), now=datetime.now(UTC))
+        return await ac.status(
+            conn,
+            str(credential_id),
+            sign=lambda p, typ: ring.sign(p, typ=typ),
+            now=datetime.now(UTC),
+        )
 
 
 @router.post("/v1/authority/verifications")

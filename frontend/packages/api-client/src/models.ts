@@ -4202,6 +4202,10 @@ export type ReadinessScope = {
   home_region: string;
   /** The optional AI explanation. Part of the digest an approver signs; refused while the cell has it switched off. */
   ai_explanation?: boolean;
+  /** none, daily@HH:MM, weekly@D@HH:MM (0 = Monday) or monthly@DD@HH:MM, in UTC. Part of the digest an approver signs. */
+  schedule?: string;
+  /** The schedule in plain words ("Every Monday at 07:00 UTC"), or null when there is none. */
+  schedule_sentence?: string | null;
 };
 export type ReadinessApproval = { approval_id: string; scope_digest: string; requested_by: string; approved_by: string | null; expires_at: Iso };
 export type ReadinessSetup = {
@@ -4232,6 +4236,7 @@ export type ReadinessCreateIn = {
   max_records?: number;
   warning_window_days?: number;
   ai_explanation?: boolean;
+  schedule?: string;
 };
 export type ReadinessPatchIn = {
   display_name?: string;
@@ -4239,7 +4244,44 @@ export type ReadinessPatchIn = {
   max_records?: number;
   warning_window_days?: number;
   ai_explanation?: boolean;
+  schedule?: string;
   expected_revision?: number;
+};
+/** The company's own ceilings on the agent. A null limit is no limit on that dimension. */
+export type ReadinessLimitValues = {
+  runs_per_day: number | null;
+  runs_per_month: number | null;
+  records_per_run: number | null;
+  proposals_per_run: number | null;
+  open_proposals: number | null;
+  cost_units_per_month: number | null;
+};
+/** What the company's plan allows the agent. A null number is no plan limit. They tighten the company's own limits and count only when enforcement is on. */
+export type ReadinessPlanLimits = {
+  plan_code: string;
+  limits: { runs_per_day: number | null; runs_per_month: number | null; proposals_per_run: number | null; open_proposals: number | null };
+  counts_now: boolean;
+  /** CONFIRMED once Commercial & Finance signed the numbers; ENGINEERING_DEFAULT until then. */
+  status: "CONFIRMED" | "ENGINEERING_DEFAULT";
+};
+export type ReadinessLimits = {
+  plan?: ReadinessPlanLimits;
+  limits: ReadinessLimitValues;
+  revision: number;
+  updated_at: Iso | null;
+  /** Engineering starting points. Never applied unless a person asks. */
+  suggested: ReadinessLimitValues;
+};
+export type ReadinessLimitsIn = Partial<ReadinessLimitValues> & { expected_revision?: number };
+export type ReadinessScheduleStatus = {
+  schedule: string;
+  sentence: string | null;
+  approved: boolean;
+  next_due: Iso | null;
+  last_slot: Iso | null;
+  last_run_id: string | null;
+  /** Set when the schedule paused itself (three scheduled runs in a row were denied or failed). A person resumes it. */
+  paused_reason: string | null;
 };
 export type ReadinessFinding = {
   rule_id: string;
@@ -4271,6 +4313,8 @@ export type ReadinessRunSummary = {
   findings?: number;
   unknown?: number;
   complete?: boolean;
+  /** What the run could not read all of (more records than its limit). Empty when it read everything. */
+  incomplete?: string[];
   proposals_created?: number;
   proposals_existing?: number;
   privileges_changed?: number;
@@ -5252,6 +5296,21 @@ export type PreflightAnswer = { decision: "ALLOW" | "DENY" | "APPROVAL_REQUIRED"
 export type VerifyApiPrice = { price_id: string; meter: string; label: string; currency: string; unit_rate: string; effective_from: string; status: "PROPOSED" | "APPROVED" | "REJECTED"; proposed_by: string; decided_by: string | null; note: string | null; created_at: Iso; decided_at: Iso | null };
 export type VerifyApiPriceList = { items: VerifyApiPrice[]; meters: { id: string; label: string }[]; currencies: string[] };
 export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: string; effective_from: string };
+/** A company's identity-verification plan (30 Nov 2026): chosen at a price, paid up front on Stripe, switched on only by the confirmed payment. */
+export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
+export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
+export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: string; expected_currency: string; legal_name?: string; country?: string };
+export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
+export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };
+/** The identity-verification price of a plan tier (30 Nov 2026): per completed check, with a monthly minimum. A change adds a new price and keeps the old one. */
+export type VerifyTierPrice = { price_id: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
+export type VerifyTierList = { tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
+export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; note?: string };
+/** One company's settlement of one month of identity-verification checks above the minimum it paid up front. */
+export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
+export type VerifySettlementMonth = { month: string; items: VerifySettlement[] };
+export type VerifySettlementRun = { month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
 export type VerifyApiCaseIn = { kind: "DISPUTE" | "APPEAL" | "ERASURE"; reason: string; session_id?: string; customer_reference?: string };
 
 // ---- WF08 evidence services (CR-170): authority history, status lists, disclosure-tier exports, signed what-if

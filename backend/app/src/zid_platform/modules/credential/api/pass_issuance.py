@@ -72,7 +72,9 @@ async def redeem(body: RedeemIn, request: Request, caller: CallerDep) -> Respons
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         out: dict[str, Any] = await app.redeem(conn, _issuer(request), tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "",
                                                code=body.pre_authorized_code, tx_code=body.tx_code, proof=proofs[0], now=datetime.now(UTC))  # fmt: skip
-    return JSONResponse(out, status_code=400 if "error" in out else 200, headers={"Cache-Control": "no-store"})
+    return JSONResponse(
+        out, status_code=400 if "error" in out else 200, headers={"Cache-Control": "no-store"}
+    )
 
 
 @router.get("/v1/pass/credentials")
@@ -85,7 +87,9 @@ async def inventory(request: Request, caller: CallerDep) -> Response:
 
 
 class PresentationRequestIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # no client-stated "verified", issuer or provider override (07.1)
+    model_config = ConfigDict(
+        extra="forbid"
+    )  # no client-stated "verified", issuer or provider override (07.1)
     purpose: str = Field(min_length=2, max_length=80)
     schema_id: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
     required_claims: list[str] = Field(min_length=1, max_length=20)
@@ -95,7 +99,9 @@ class PresentationRequestIn(BaseModel):
 
 
 @router.post("/v1/pass/presentation-requests", status_code=201)
-async def create_presentation_request(body: PresentationRequestIn, request: Request, caller: CallerDep) -> Response:
+async def create_presentation_request(
+    body: PresentationRequestIn, request: Request, caller: CallerDep
+) -> Response:
     if "pass:requests.create" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:requests.create is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -104,16 +110,26 @@ async def create_presentation_request(body: PresentationRequestIn, request: Requ
                                   schema_id=body.schema_id, required=body.required_claims, optional=body.optional_claims,
                                   return_origin=body.return_origin, environment=body.environment, now=datetime.now(UTC))  # fmt: skip
         except CredentialError as e:
-            raise ZidError(e.code, str(e), http_status=403 if e.code == "RP_UNTRUSTED" else 422) from e
+            raise ZidError(
+                e.code, str(e), http_status=403 if e.code == "RP_UNTRUSTED" else 422
+            ) from e
     return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/v1/pass/presentation-requests/{request_id}")
-async def view_presentation_request(request_id: uuid.UUID, request: Request, caller: CallerDep) -> Response:
+async def view_presentation_request(
+    request_id: uuid.UUID, request: Request, caller: CallerDep
+) -> Response:
     if "pass:credentials.read" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:credentials.read is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        out = await rq.holder_view(conn, _issuer(request), str(request_id), caller.ctx.principal_id or "", datetime.now(UTC))
+        out = await rq.holder_view(
+            conn,
+            _issuer(request),
+            str(request_id),
+            caller.ctx.principal_id or "",
+            datetime.now(UTC),
+        )
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
@@ -122,11 +138,15 @@ class DecisionIn(BaseModel):
     request_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     decision: Literal["APPROVE", "DECLINE"]
     credential_id: uuid.UUID | None = None
-    optional_claims: list[str] = Field(default_factory=list, max_length=20)  # only what the holder ticked; nothing pre-selected
+    optional_claims: list[str] = Field(
+        default_factory=list, max_length=20
+    )  # only what the holder ticked; nothing pre-selected
 
 
 @router.post("/v1/pass/presentation-requests/{request_id}/decision", status_code=201)
-async def decide_presentation_request(request_id: uuid.UUID, body: DecisionIn, request: Request, caller: CallerDep) -> Response:
+async def decide_presentation_request(
+    request_id: uuid.UUID, body: DecisionIn, request: Request, caller: CallerDep
+) -> Response:
     if "pass:present" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:present is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -136,7 +156,15 @@ async def decide_presentation_request(request_id: uuid.UUID, body: DecisionIn, r
                                   credential_id=str(body.credential_id) if body.credential_id else None, optional_chosen=body.optional_claims,
                                   now=datetime.now(UTC))  # fmt: skip
         except (CredentialError, DisclosureError) as e:
-            raise ZidError(e.code, str(e), http_status={"ALREADY_DECIDED": 409, "REQUEST_DIGEST_MISMATCH": 409, "RP_UNTRUSTED": 403}.get(e.code, 422)) from e
+            raise ZidError(
+                e.code,
+                str(e),
+                http_status={
+                    "ALREADY_DECIDED": 409,
+                    "REQUEST_DIGEST_MISMATCH": 409,
+                    "RP_UNTRUSTED": 403,
+                }.get(e.code, 422),
+            ) from e
     return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})
 
 
@@ -147,42 +175,63 @@ class ResponseIn(BaseModel):
 
 
 @router.post("/v1/pass/presentations/{request_id}")
-async def present(request_id: uuid.UUID, body: ResponseIn, request: Request, caller: CallerDep) -> Response:
+async def present(
+    request_id: uuid.UUID, body: ResponseIn, request: Request, caller: CallerDep
+) -> Response:
     """The request's response_uri (OID4VP direct_post), in the holder's own session."""
     if "pass:present" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:present is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         out = await vf.respond(conn, _issuer(request), principal_id=caller.ctx.principal_id or "", request_id=str(request_id), state=body.state,
                                vp_token=body.vp_token, now=datetime.now(UTC))  # fmt: skip
-    return JSONResponse(out, status_code=200 if out["accepted"] else 400, headers={"Cache-Control": "no-store"})
+    return JSONResponse(
+        out, status_code=200 if out["accepted"] else 400, headers={"Cache-Control": "no-store"}
+    )
 
 
 @router.get("/v1/pass/presentations/{request_id}/result")
-async def presentation_result(request_id: uuid.UUID, request: Request, caller: CallerDep) -> Response:
+async def presentation_result(
+    request_id: uuid.UUID, request: Request, caller: CallerDep
+) -> Response:
     if "pass:verify" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:verify is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        out = await vf.rp_result(conn, tenant_id=caller.ctx.tenant_id or "", client_id=caller.client_id, request_id=str(request_id))
+        out = await vf.rp_result(
+            conn,
+            tenant_id=caller.ctx.tenant_id or "",
+            client_id=caller.client_id,
+            request_id=str(request_id),
+        )
     if out is None:
-        raise ZidError("RESULT_NOT_FOUND", "No verified presentation for this request.", http_status=404)
+        raise ZidError(
+            "RESULT_NOT_FOUND", "No verified presentation for this request.", http_status=404
+        )
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
 class CredentialActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     credential_id: uuid.UUID
-    action: Literal["REQUEST_SUSPEND", "REQUEST_REISSUE", "DELETED_LOCALLY"]  # a holder never revokes or reinstates (05.10 item 1)
+    action: Literal[
+        "REQUEST_SUSPEND", "REQUEST_REISSUE", "DELETED_LOCALLY"
+    ]  # a holder never revokes or reinstates (05.10 item 1)
 
 
 @router.post("/v1/pass/credential-actions", status_code=201)
-async def credential_action(body: CredentialActionIn, request: Request, caller: CallerDep) -> Response:
+async def credential_action(
+    body: CredentialActionIn, request: Request, caller: CallerDep
+) -> Response:
     if "pass:credential.action" not in caller.scope:
         raise ZidError("SCOPE_INSUFFICIENT", "pass:credential.action is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         try:
             out = await ps.holder_action(conn, tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "",
                                          credential_id=str(body.credential_id), action=body.action, now=datetime.now(UTC))  # fmt: skip
-            out["history"] = await ps.history(conn, caller.ctx.principal_id or "", str(body.credential_id))
+            out["history"] = await ps.history(
+                conn, caller.ctx.principal_id or "", str(body.credential_id)
+            )
         except CredentialError as e:
-            raise ZidError(e.code, str(e), http_status=404 if e.code == "CREDENTIAL_NOT_FOUND" else 422) from e
+            raise ZidError(
+                e.code, str(e), http_status=404 if e.code == "CREDENTIAL_NOT_FOUND" else 422
+            ) from e
     return JSONResponse(out, status_code=201, headers={"Cache-Control": "no-store"})

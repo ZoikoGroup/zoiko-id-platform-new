@@ -70,7 +70,9 @@ def findings_view(f: own.Findings) -> dict[str, Any]:
 UNSIGNED_DEFAULT = Decimal(25)
 
 
-async def resolve_threshold(conn: AsyncConnection, tenant_id: str, requested: Any, *, now: datetime) -> tuple[Decimal, str]:
+async def resolve_threshold(
+    conn: AsyncConnection, tenant_id: str, requested: Any, *, now: datetime
+) -> tuple[Decimal, str]:
     """The threshold a graph is judged by, and where it came from (ZID-CP-WF06 07.03 item 4: no global percentage). The company's market pack,
     when one is signed, sets it, and a request may only be stricter. With no signed pack the request's figure (or the unsigned 25) is used and
     labelled UNSIGNED_DEFAULT or REQUEST, so nobody mistakes it for the market's rule."""
@@ -79,21 +81,39 @@ async def resolve_threshold(conn: AsyncConnection, tenant_id: str, requested: An
 
     case_id = await kyb_store.latest_case_id(conn, tenant_id)
     case = await kyb_store.load_case(conn, tenant_id, case_id) if case_id else None
-    signed = await ubo_threshold_for(conn, case.jurisdiction, case.entity_form, now=now) if case else None
+    signed = (
+        await ubo_threshold_for(conn, case.jurisdiction, case.entity_form, now=now)
+        if case
+        else None
+    )
     if requested is None:
-        return (signed, "MARKET_PACK") if signed is not None else (UNSIGNED_DEFAULT, "UNSIGNED_DEFAULT")
+        return (
+            (signed, "MARKET_PACK")
+            if signed is not None
+            else (UNSIGNED_DEFAULT, "UNSIGNED_DEFAULT")
+        )
     th = _threshold(requested)
     if signed is not None and th > signed:
-        raise own.OwnershipError("THRESHOLD_LOOSER_THAN_MARKET_PACK", f"the signed market threshold is {own.percent_text(signed)}")
+        raise own.OwnershipError(
+            "THRESHOLD_LOOSER_THAN_MARKET_PACK",
+            f"the signed market threshold is {own.percent_text(signed)}",
+        )
     return th, ("MARKET_PACK" if th == signed else "REQUEST")
 
 
 def analyze(
-    entities: list[dict[str, Any]], links: list[dict[str, Any]], target: str, threshold: Any = "25", basis: str = "REQUEST"
+    entities: list[dict[str, Any]],
+    links: list[dict[str, Any]],
+    target: str,
+    threshold: Any = "25",
+    basis: str = "REQUEST",
 ) -> dict[str, Any]:
     """Nothing is stored. A graph that cannot be read, loops, or is more than 100 percent owned is refused whole with a code."""
     graph = own.build(entities, links)
-    return {**findings_view(own.analyze(graph, target, threshold=_threshold(threshold))), "threshold_basis": basis}
+    return {
+        **findings_view(own.analyze(graph, target, threshold=_threshold(threshold))),
+        "threshold_basis": basis,
+    }
 
 
 def content_hash(
@@ -193,12 +213,25 @@ async def save(
             actor_principal_id=actor,
             source_service="organization",
             source_event_id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"own:{row['graph_id']}")),
-            details={"version": row["version"], "entities": len(entities), "links": len(links), "threshold_basis": basis},
+            details={
+                "version": row["version"],
+                "entities": len(entities),
+                "links": len(links),
+                "threshold_basis": basis,
+            },
         ),
     )
     from zid_platform.modules.organization.application.kyb_events import ownership_updated
 
-    await ownership_updated(conn, tenant_id, target=target, row=row, entities=len(entities), links=len(links), basis=basis)
+    await ownership_updated(
+        conn,
+        tenant_id,
+        target=target,
+        row=row,
+        entities=len(entities),
+        links=len(links),
+        basis=basis,
+    )
     return {**graph_view(row), "threshold_basis": basis}
 
 

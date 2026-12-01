@@ -112,6 +112,24 @@ async def request_limit(conn: AsyncConnection, base: int) -> int:
     return limit_for(plan_code, base, plan_throughput())
 
 
+async def agent_run_plan_limits(
+    conn: AsyncConnection, *, enforcement: Enforcement = "shadow"
+) -> tuple[str, dict[str, int], bool]:
+    """(plan code, the plan's limits on the access readiness agent, whether they count). They count only in `enforce` mode; in `shadow` the caller
+    logs a would-be refusal and goes ahead. An unreadable plan gives no limits (a paid extra, never a reason to refuse)."""
+    from zid_platform.modules.commercial.infrastructure.bands import agent_run_limits
+
+    enforcement = await company_mode(conn, enforcement)  # type: ignore[assignment]
+    try:
+        async with conn.begin_nested():
+            current = await store.active_entitlement(conn)
+        plan_code = str(current["plan_code"]) if current else DEFAULT_PLAN
+    except Exception:
+        log.exception("plan lookup for the agent run limits failed")
+        return DEFAULT_PLAN, {}, False
+    return plan_code, dict(agent_run_limits().get(plan_code, {})), enforcement == "enforce"
+
+
 async def production_environments_check(
     conn: AsyncConnection, *, used: int, enforcement: Enforcement = "shadow"
 ) -> tuple[bool, str, int | None]:
