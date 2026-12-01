@@ -1,9 +1,7 @@
 /** The person's path to a verified company, in the order they do it: their own identity, the company (the certificate of incorporation, read for them), then onboarding.
  * Pure, so the order and the locks are tested without a page. Nothing here marks anything verified: it only reads what the server already decided. */
 
-import { companyIsVerified } from "./logic";
-
-export type JourneyState ="done" | "current" | "locked";
+export type JourneyState = "done" | "current" | "locked";
 export type JourneyId = "identity" | "company" | "onboarding";
 
 export type JourneyStep = {
@@ -64,7 +62,3 @@ export function nextStep(steps: JourneyStep[]): JourneyStep | null {
 export function identityApproved(cases: readonly { decision: string }[]): boolean {
   return cases.some((c) => c.decision === "APPROVED");
 }
-
-/** The company counts as verified only when the server's KYB assertion says so (grade K2 or above). The workspace stage is not read: a live workspace
- * can still hold an unverified company, and a step must never say "verified" while the grade says otherwise. */
-export const companyVerified = companyIsVerified;

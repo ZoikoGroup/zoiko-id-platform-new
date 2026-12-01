@@ -4,10 +4,10 @@ import { Badge, ButtonLink, Card, LoadingRows } from "@zoiko/ui";
 import { Check, Lock } from "lucide-react";
 
 import { MY_IDV_KEY } from "@/features/account/idv/logic";
+import { useCompanyCheck } from "@/features/onboarding/use-company-check";
 import { useCellQuery } from "@/lib/cell";
 
-import { companyVerified, identityApproved, journey, nextStep, type JourneyState } from "./journey-logic";
-import { KYB_KEY } from "./logic";
+import { identityApproved, journey, nextStep, type JourneyState } from "./journey-logic";
 
 const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: string }> = {
   done: { tone: "ok", text: "Done" },
@@ -18,10 +18,11 @@ const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: strin
 /** The three steps from sign-up to onboarding, with where each stands and one button for the step to do now. It reads what the server decided; it decides nothing. */
 export function VerificationJourney() {
   const idv = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases());
-  // The company's real grade, the same query as the rest of this page: what the server proved, not where the workspace is in onboarding.
-  const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
+  // Whether the company is verified: the company check of the latest claim, as the server reports it. Not the workspace stage, and not the KYB grade
+  // (a separate, deeper assessment that never says "verified company").
+  const company = useCompanyCheck();
 
-  if ((idv.isPending && idv.fetchStatus !== "idle") || (kyb.isPending && kyb.fetchStatus !== "idle")) {
+  if ((idv.isPending && idv.fetchStatus !== "idle") || company.pending) {
     return (
       <Card title="Get your company verified">
         <LoadingRows rows={3} />
@@ -31,7 +32,7 @@ export function VerificationJourney() {
 
   const steps = journey({
     identityDone: identityApproved(idv.data?.items ?? []),
-    companyVerified: companyVerified(kyb.data),
+    companyVerified: company.check.verified,
   });
   const next = nextStep(steps);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DeploymentMode, KybAssertion, TenantView } from "@zoiko/api-client";
+import type { DeploymentMode, TenantView } from "@zoiko/api-client";
 import { Banner, ButtonLink, cn } from "@zoiko/ui";
 import {
   Building2,
@@ -22,12 +22,13 @@ import {
 import type { ReactNode } from "react";
 
 import { PageHero } from "@/components/page-hero";
-import { KYB_KEY } from "@/features/admin/company-verification/logic";
+import { KYB_KEY, currentGrade } from "@/features/admin/company-verification/logic";
 import { RegionText } from "@/features/admin/residency/region-text";
-import { currentGrade, isVerifiedGrade } from "@/features/overview/company-steps";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
+import { type CompanyCheck, trustItem } from "./company-check";
 import { type CarriedOrganization, DevelopmentNotice, DOMAINS_KEY, LIFECYCLE, lifecycleIndex, standing, useTenant } from "./shared";
+import { useCompanyCheck } from "./use-company-check";
 
 /** The deployment modes in the words the Onboarding page uses (OVERLAY-001 §3). */
 const MODE_LABEL: Record<DeploymentMode, string> = {
@@ -83,26 +84,37 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
 
 /* ----------------------------------------------------------------------------- verified company */
 
-/** What the KYB grade says about the company, in the page's words. Only K2+ is a verified company; K1 never is. */
-function statusOf(kyb: KybAssertion | undefined, failed: boolean): { word: string; tone: Tone; body: string; icon: LucideIcon } {
-  if (failed || !kyb)
-    return { word: "Unknown", tone: "neutral", icon: CircleDashed, body: "The company's verification grade could not be read right now. Try again in a moment." };
-  const g = currentGrade(kyb);
-  const label = kyb.now?.label ?? kyb.label;
-  if (isVerifiedGrade(g)) return { word: "Completed", tone: "ok", icon: CircleCheck, body: `Your company is verified (${g} · ${label}) and can use Zoiko iD based on the current verification.` };
-  if (g === "K1")
-    return { word: "Documents reviewed", tone: "warn", icon: TriangleAlert, body: "K1 · Documents were reviewed, but the company is not yet matched against its official register." };
-  return { word: "Not verified", tone: "danger", icon: CircleX, body: "K0 · The company is not verified against its official register. Complete company verification." };
+/** What the claim's company check says, in the page's words. Not the KYB grade (shown below as information) and not the workspace stage. */
+function statusOf(c: CompanyCheck): { word: string; tone: Tone; body: string; icon: LucideIcon } {
+  switch (c.state) {
+    case "verified":
+      return { word: "Completed", tone: "ok", icon: CircleCheck, body: "Your company check is complete, and the company can use Zoiko iD based on the current verification." };
+    case "in_review":
+      return { word: "In review", tone: "info", icon: CircleDashed, body: c.detail };
+    case "needs_action":
+      return { word: "Needs action", tone: "warn", icon: TriangleAlert, body: c.detail };
+    case "restricted":
+      return { word: "Restricted", tone: "danger", icon: CircleX, body: c.detail };
+    case "not_started":
+      return { word: "Not verified", tone: "warn", icon: TriangleAlert, body: c.detail };
+    default:
+      return { word: "Unknown", tone: "neutral", icon: CircleDashed, body: c.detail };
+  }
 }
 
 function Overview({ tenant, development }: { tenant: TenantView; development: boolean }) {
+  const company = useCompanyCheck();
+  // The company grade (K0 to K4) is a separate, deeper assessment, shown as information only.
   const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
   const domains = useCellQuery(DOMAINS_KEY, (api) => api.tenant.domains());
   const apps = useCellQuery(["integration", "applications"], (api) => api.integration.applications());
 
-  const s = statusOf(kyb.data, kyb.isError);
+  const s = statusOf(company.check);
   const grade = currentGrade(kyb.data);
-  const verified = isVerifiedGrade(grade);
+  const verified = company.check.verified;
+  // Only a company that has more to do is offered the verify step; once it is verified (or a person is reviewing it) the prompt is gone.
+  const canVerify = !company.pending && (company.check.state === "not_started" || company.check.state === "needs_action");
+  const identity = trustItem(company.setup, "person_assurance");
   const at = lifecycleIndex(tenant.status);
   const stage = at >= 0 ? (LIFECYCLE[at]?.label ?? tenant.status) : tenant.status.replace(/_/g, " ").toLowerCase();
 
@@ -129,34 +141,34 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
     <div className="space-y-4">
       {development ? <DevelopmentNotice /> : null}
 
-      {/* Verification status, from the company's KYB grade */}
+      {/* Verification status, from the claim's company check */}
       <section
         className={cn(
           "flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:p-5",
-          s.tone === "ok" ? "border-ok-solid/30 bg-ok-bg/60" : s.tone === "danger" ? "border-danger-solid/30 bg-danger-bg/50" : "border-border bg-surface",
+          s.tone === "ok" ? "border-ok-solid/30 bg-ok-bg/60" : s.tone === "danger" ? "border-danger-solid/30 bg-danger-bg/50" : s.tone === "warn" ? "border-warn-solid/30 bg-warn-bg/50" : "border-border bg-surface",
         )}
       >
         <div className="flex items-center gap-4">
-          {kyb.isPending ? (
+          {company.pending ? (
             <span className="size-12 shrink-0 animate-pulse rounded-full bg-sunken" />
           ) : (
             <StatusIcon aria-hidden className={cn("size-12 shrink-0", s.tone === "ok" ? "text-ok-solid" : s.tone === "danger" ? "text-danger-solid" : s.tone === "warn" ? "text-warn-solid" : "text-ink-subtle")} strokeWidth={1.75} />
           )}
           <div className="border-s border-border ps-4">
             <p className="text-sm font-medium text-ink-muted">Verification status</p>
-            <p className="font-display text-2xl font-bold leading-tight text-ink">{kyb.isPending ? "Checking…" : s.word}</p>
+            <p className="font-display text-2xl font-bold leading-tight text-ink">{company.pending ? "Checking…" : s.word}</p>
           </div>
         </div>
-        <p className="min-w-0 flex-1 text-sm text-ink sm:border-s sm:border-border sm:ps-4">{kyb.isPending ? "Reading the company's verification grade." : s.body}</p>
+        <p className="min-w-0 flex-1 text-sm text-ink sm:border-s sm:border-border sm:ps-4">{company.pending ? "Reading the company check." : s.body}</p>
         {/* Not verified: the button is the next step (identity first, then the company), on the page that walks them in order. */}
         <ButtonLink
           href="/admin/company-verification"
-          variant={kyb.isPending || verified ? "secondary" : "primary"}
+          variant={canVerify ? "primary" : "secondary"}
           size="sm"
-          className={cn("min-h-10 self-start sm:self-center", (kyb.isPending || verified) && "bg-surface")}
-          icon={verified || kyb.isPending ? <FileText aria-hidden className="size-4" /> : <ShieldCheck aria-hidden className="size-4" />}
+          className={cn("min-h-10 self-start sm:self-center", !canVerify && "bg-surface")}
+          icon={canVerify ? <ShieldCheck aria-hidden className="size-4" /> : <FileText aria-hidden className="size-4" />}
         >
-          {verified || kyb.isPending ? "View verification summary" : "Verify your company"}
+          {canVerify ? "Verify your company" : "View verification summary"}
         </ButtonLink>
       </section>
 
@@ -176,15 +188,15 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
           <ul className="divide-y divide-border px-4 sm:px-5">
             <ScopeItem
               done={verified}
-              pending={kyb.isPending}
+              pending={company.pending}
               title="Company verification"
-              body={verified ? "Company identity is matched against its official register." : "The company is not yet matched against its official register."}
+              body={verified ? "The company check is complete." : company.check.detail}
             />
             <ScopeItem
-              done={Boolean(kyb.data?.assessed_at)}
-              pending={kyb.isPending}
-              title="Verification record"
-              body={kyb.data?.assessed_at ? "A verification record is available for this company." : "No verification has been recorded for this company yet."}
+              done={Boolean(identity?.done)}
+              pending={company.pending}
+              title="Your identity"
+              body={identity?.done ? "Your own identity check is complete." : (identity?.reason ?? identity?.next_action ?? "Complete your own identity check.")}
             />
           </ul>
         </Panel>
@@ -200,12 +212,13 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
         <Panel icon={FileText} title="Verification record">
           <Rows
             rows={[
-              ["Current status", kyb.isPending ? "…" : <Chip key="s" tone={s.tone}>{grade ? `${grade} · ${kyb.data?.now?.label ?? kyb.data?.label}` : s.word}</Chip>],
-              ["Last updated", kyb.data?.assessed_at ? new Date(kyb.data.assessed_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "—"],
-              ["Record reference", kyb.data?.version ? `Version ${kyb.data.version}` : "—"],
+              ["Company check", company.pending ? "…" : <Chip key="c" tone={company.check.tone}>{company.check.word}</Chip>],
+              ["Company grade", kyb.isPending ? "…" : grade ? <Chip key="g" tone="neutral">{`${grade} · ${kyb.data?.now?.label ?? kyb.data?.label}`}</Chip> : "—"],
+              ["Grade assessed", kyb.data?.assessed_at ? new Date(kyb.data.assessed_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "—"],
               ["Next recheck", kyb.data?.recheck_due ? new Date(kyb.data.recheck_due).toLocaleDateString("en-US", { dateStyle: "medium" }) : "—"],
             ]}
           />
+          <p className="px-4 pt-2 text-xs text-ink-muted sm:px-5">The company grade is a separate, deeper assessment. It does not change whether the company check above is complete.</p>
           <div className="flex justify-end px-4 pb-4 pt-2 sm:px-5">
             <ButtonLink href="/admin/company-verification" variant="secondary" size="sm" className="min-h-10" icon={<ExternalLink aria-hidden className="size-4" />}>
               View record

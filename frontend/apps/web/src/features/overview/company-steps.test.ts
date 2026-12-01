@@ -1,13 +1,11 @@
-import type { Connector, IntegrationApplication, KybAssertion, TenantDomain } from "@zoiko/api-client";
+import type { Connector, IntegrationApplication, TenantDomain } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { companySteps, verificationState } from "./company-steps";
+import { companySteps } from "./company-steps";
 
 const domain = (status: TenantDomain["status"]) => ({ domain_id: "d", domain: "example.com", status }) as TenantDomain;
 const app = (status: IntegrationApplication["status"], pep: string | null = null) => ({ application_id: "a", status, pep_client_id: pep }) as IntegrationApplication;
 const connector = (connector_type: Connector["connector_type"], health: Connector["health"] = "HEALTHY") => ({ connector_id: "c", connector_type, health }) as Connector;
-const kyb = (grade: KybAssertion["grade"], nowGrade?: KybAssertion["grade"]) =>
-  ({ grade, label: grade, claims: [], reasons: [], recheck_due: null, permitted_actions: [], ...(nowGrade ? { now: { grade: nowGrade, label: nowGrade, reasons: [], lowered_since_assessed: true } } : {}) }) as KybAssertion;
 
 const done = (steps: ReturnType<typeof companySteps>) => steps.filter((s) => s.done).map((s) => s.id);
 
@@ -18,11 +16,15 @@ describe("companySteps", () => {
     expect(done(steps)).toEqual([]);
   });
 
-  it("company verification follows the KYB grade, never the stage: a live workspace at K0 is not verified", () => {
-    expect(done(companySteps({ status: "ACTIVE", kyb: kyb("K0") }))).not.toContain("company");
-    expect(done(companySteps({ status: "ACTIVE", kyb: kyb("K1") }))).not.toContain("company");
-    expect(done(companySteps({ status: "CONFIGURING", kyb: kyb("K2") }))).toContain("company");
-    expect(done(companySteps({ status: "CONFIGURING", kyb: kyb("K3", "K1") }))).not.toContain("company"); // lowered since assessed
+  it("company verification follows the claim's company check, not the stage: a live workspace whose check is incomplete is not verified", () => {
+    expect(done(companySteps({ status: "ACTIVE" }))).not.toContain("company"); // nothing read yet
+    expect(done(companySteps({ status: "ACTIVE", companyVerified: false }))).not.toContain("company");
+    expect(done(companySteps({ status: "DRAFT", companyVerified: true }))).toContain("company"); // verified, whatever stage the workspace shows
+  });
+
+  it("once the company check is complete the step is done and never offered again", () => {
+    const s = companySteps({ status: "CONFIGURING", companyVerified: true }).find((x) => x.id === "company");
+    expect(s?.done).toBe(true);
   });
 
   it("only a verified domain counts, not a pending one", () => {
@@ -45,19 +47,5 @@ describe("companySteps", () => {
   it("the stage drives checks and go-live", () => {
     expect(done(companySteps({ status: "SHADOW" }))).toEqual(["checks"]);
     expect(done(companySteps({ status: "ACTIVE" }))).toEqual(["checks", "live"]);
-  });
-});
-
-describe("verificationState", () => {
-  it("claims nothing when the grade could not be read", () => {
-    expect(verificationState("ACTIVE", undefined).label).toBe("Unknown");
-  });
-  it("follows the grade first, then the stage for an unverified company", () => {
-    expect(verificationState("ACTIVE", kyb("K0")).label).toBe("Unverified");
-    expect(verificationState("DRAFT", kyb("K0")).label).toBe("Not started");
-    expect(verificationState("ORGANIZATION_VERIFYING", kyb("K0")).label).toBe("In progress");
-    expect(verificationState("ACTIVE", kyb("K1")).label).toBe("Documents reviewed");
-    expect(verificationState("ACTIVE", kyb("K2")).label).toBe("Verified");
-    expect(verificationState("ACTIVE", kyb("K4", "K0")).label).toBe("Unverified");
   });
 });

@@ -1,22 +1,19 @@
-/** The Company Overview's onboarding checklist, worked out only from what the cell returned: the company's stage,
+/** The Company Overview's onboarding checklist, worked out only from what the cell returned: the company check of the latest claim, the company's stage,
  * its domains, applications and connectors. Nothing is assumed done; a list that has not loaded counts as not done. */
-import type { Connector, IntegrationApplication, KybAssertion, TenantDomain, TenantStatus } from "@zoiko/api-client";
+import type { Connector, IntegrationApplication, TenantDomain, TenantStatus } from "@zoiko/api-client";
 
-import { currentGrade, isVerifiedGrade } from "@/features/admin/company-verification/logic";
 import { lifecycleIndex } from "@/features/onboarding/shared";
 
 export type CompanyStep = { id: string; title: string; description: string; href: string; done: boolean };
 
 export type CompanyFacts = {
   status: TenantStatus;
-  /** The company's KYB assertion (`GET /v1/kyb/assertions`): the only source for "is the company verified". */
-  kyb?: KybAssertion;
+  /** The company check of the latest claim, as the server reports it (`onboarding/company-check.ts`). Not the stage and not the KYB grade. */
+  companyVerified?: boolean;
   domains?: TenantDomain[];
   apps?: IntegrationApplication[];
   connectors?: Connector[];
 };
-
-export { currentGrade, isVerifiedGrade };
 
 /** Connectors that bring people in: a directory or HR feed, or an identity provider. */
 const PEOPLE_SOURCES = new Set(["SCIM", "HRIS", "DIRECTORY", "OIDC_IDP", "SAML_IDP"]);
@@ -31,8 +28,8 @@ export function companySteps(f: CompanyFacts): CompanyStep[] {
       title: "Verify your company",
       description: "Confirm your company details and complete verification.",
       href: "/admin/company-verification",
-      // The stage alone is not proof: a workspace can be past verification while its company is still K0.
-      done: isVerifiedGrade(currentGrade(f.kyb)),
+      // The claim's company check, as the server says it. Once it is complete this step is done for good: it is never offered again.
+      done: f.companyVerified === true,
     },
     {
       id: "domain",
@@ -77,21 +74,4 @@ export function companySteps(f: CompanyFacts): CompanyStep[] {
       done: f.status === "ACTIVE",
     },
   ];
-}
-
-export type VerificationState = { label: string; tone: "neutral" | "info" | "ok" | "warn"; detail: string };
-
-/** The company's verification as its KYB grade says, never from the workspace stage. `kyb` undefined means the
- * grade could not be read: then nothing is claimed. */
-export function verificationState(status: TenantStatus, kyb: KybAssertion | undefined): VerificationState {
-  if (!kyb) return { label: "Unknown", tone: "neutral", detail: "The company's verification grade could not be read right now." };
-  const grade = currentGrade(kyb);
-  const label = kyb.now?.label ?? kyb.label;
-  if (isVerifiedGrade(grade)) return { label: "Verified", tone: "ok", detail: `${grade} · ${label}. The company is matched against its official register.` };
-  if (grade === "K1")
-    return { label: "Documents reviewed", tone: "warn", detail: "K1 · Documents were reviewed, but the company is not matched against its official register yet." };
-  if (status === "DRAFT") return { label: "Not started", tone: "neutral", detail: "Complete company verification to unlock more features, including domain verification." };
-  if (status === "ORGANIZATION_VERIFYING")
-    return { label: "In progress", tone: "info", detail: "Company verification is under way. Finish the remaining checks to unlock more features." };
-  return { label: "Unverified", tone: "warn", detail: "K0 · The company is not verified against its official register. Complete company verification." };
 }

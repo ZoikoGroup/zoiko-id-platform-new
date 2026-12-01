@@ -90,6 +90,11 @@ export function gateLabel(id: string): string {
   return GATE_NAMES[id]?.label ?? humanize(id.replace(/\./g, "_"));
 }
 
+/** Where a gate is fixed, when the platform knows a page for it. */
+export function gateHref(id: string): string | undefined {
+  return GATE_NAMES[id]?.href;
+}
+
 const GATE_ICON = { PASS: CheckCircle2, WARN: CircleAlert, FAIL: CircleX, PENDING: CircleDashed } as const;
 const GATE_TONE = { PASS: "text-ok-fg", WARN: "text-warn-fg", FAIL: "text-danger-fg", PENDING: "text-ink-subtle" } as const;
 

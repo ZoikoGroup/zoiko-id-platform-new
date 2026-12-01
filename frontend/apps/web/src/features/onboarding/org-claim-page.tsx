@@ -291,7 +291,7 @@ export function AuthorityPage({ claimId }: { claimId: string }) {
 /** WF-13B-03 Review and track. Each check has its own state, so "company found" can sit beside "identity pending". */
 export function VerificationStatusPage({ claimId }: { claimId: string }) {
   const status = useCellQuery(["org-claims", claimId], (api) => api.orgClaims.status(claimId));
-  const refresh = useCellMutation((api) => api.orgClaims.refresh(claimId), { invalidate: [["org-claims", claimId]] });
+  const refresh = useCellMutation((api) => api.orgClaims.refresh(claimId), { invalidate: [["org-claims", claimId], ["org-onboarding"]] });
   const send = useCellMutation((api) => api.orgClaims.submit(claimId), { invalidate: [["org-claims", claimId]], success: "Sent for review" });
   const withdraw = useCellMutation((api) => api.orgClaims.withdraw(claimId), { invalidate: [["org-claims", claimId]], success: "Claim withdrawn" });
   const [confirming, setConfirming] = useState(false);

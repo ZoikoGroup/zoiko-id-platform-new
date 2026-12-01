@@ -2,21 +2,12 @@ import type { KybAssertion, KybGrade } from "@zoiko/api-client";
 
 export const KYB_KEY = ["company-verification"];
 
-/** The grade as worked out again now (time alone can lower it), else the stored one. */
+/** The grade as worked out again now (time alone can lower it), else the stored one. It is information about what is proven, never a "verified company"
+ * test: whether the company is verified comes from the claim's company check (`onboarding/company-check.ts`). */
 export function currentGrade(kyb: KybAssertion | undefined): KybGrade | undefined {
   return kyb?.now?.grade ?? kyb?.grade;
 }
 
-/** K2 and above are a verified company (an official register matched it). K1 is documents reviewed and is never shown as verified; K0 is unverified
- * (ZID-DTV-WF-02 section 4). The workspace stage is not evidence of this: a workspace can be live while its company is still K0. */
-export function isVerifiedGrade(g: KybGrade | undefined): boolean {
-  return g === "K2" || g === "K3" || g === "K4";
-}
-
-/** True only when the server's KYB assertion says so; a grade that could not be read is never read as verified. */
-export function companyIsVerified(kyb: KybAssertion | undefined): boolean {
-  return isVerifiedGrade(currentGrade(kyb));
-}
 
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "info";
 

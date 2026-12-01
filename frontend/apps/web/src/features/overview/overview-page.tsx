@@ -8,10 +8,8 @@ import {
   CheckCircle2,
   Circle,
   ExternalLink,
-  FlaskConical,
   Globe,
   KeyRound,
-  Layers,
   PartyPopper,
   Rocket,
   ShieldCheck,
@@ -23,14 +21,15 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { EnvPill } from "@/components/env-pill";
 import { PageHero } from "@/components/page-hero";
 import { PendingInvitation } from "@/features/account/invitation";
-import { KYB_KEY } from "@/features/admin/company-verification/logic";
 import { ApprovalsWaiting } from "@/features/approvals/guided-approval";
 import { DevelopmentNotice, LIFECYCLE, lifecycleIndex, standing, useTenant } from "@/features/onboarding/shared";
+import { useCompanyCheck } from "@/features/onboarding/use-company-check";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
-import { companySteps, verificationState, type CompanyStep } from "./company-steps";
+import { companySteps, type CompanyStep } from "./company-steps";
 import { MemberHome } from "./member-home";
 
 const ENV_LABEL: Record<EnvironmentKind, string> = { production: "Production", sandbox: "Sandbox", test: "Test", development: "Development" };
@@ -89,27 +88,13 @@ function Panel({ className, children }: { className?: string; children: ReactNod
   return <section className={cn("rounded-xl border border-border bg-surface shadow-card", className)}>{children}</section>;
 }
 
-function EnvPill({ environment }: { environment: EnvironmentKind }) {
-  const prod = environment === "production";
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide",
-        prod ? "bg-env-pill/20 text-env-pill-fg" : "border border-dashed border-border-strong bg-sunken text-ink-muted",
-      )}
-    >
-      {prod ? <Layers aria-hidden className="size-3.5" /> : <FlaskConical aria-hidden className="size-3.5" />}
-      {environment}
-    </span>
-  );
-}
-
-function StateChip({ label, tone }: { label: string; tone: "neutral" | "info" | "ok" | "warn" }) {
+function StateChip({ label, tone }: { label: string; tone: "neutral" | "info" | "ok" | "warn" | "danger" }) {
   const cls = {
     neutral: "bg-sunken text-ink",
     info: "bg-info-bg text-info-fg",
     ok: "bg-ok-bg text-ok-fg",
     warn: "bg-warn-bg text-warn-fg",
+    danger: "bg-danger-bg text-danger-fg",
   }[tone];
   return <span className={cn("inline-flex whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold", cls)}>{label}</span>;
 }
@@ -125,14 +110,13 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
   const domains = useCellQuery(["tenant", "domains"], (api) => api.tenant.domains());
   const apps = useCellQuery(["integration", "applications"], (api) => api.integration.applications());
   const connectors = useCellQuery(["integration", "connectors"], (api) => api.integration.connectors());
-  // The same query key as the Company verification page, so both always show the same grade.
-  const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
+  // Whether the company is verified: the company check of the latest claim, as the server reports it (the same answer as the Organization Setup page).
+  const company = useCompanyCheck();
 
   const joined = (members.data?.items ?? []).filter((m) => m.progress === "ACTIVE").length;
   const verifiedDomains = (domains.data?.items ?? []).filter((d) => d.status === "VERIFIED").length;
-  const verification = verificationState(tenant.status, kyb.data);
-  const steps = companySteps({ status: tenant.status, kyb: kyb.data, domains: domains.data?.items, apps: apps.data?.items, connectors: connectors.data?.items });
-  const loadingSteps = domains.isPending || apps.isPending || connectors.isPending || kyb.isPending;
+  const steps = companySteps({ status: tenant.status, companyVerified: company.check.verified, domains: domains.data?.items, apps: apps.data?.items, connectors: connectors.data?.items });
+  const loadingSteps = domains.isPending || apps.isPending || connectors.isPending || company.pending;
   const complete = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);
 
@@ -151,7 +135,7 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
         </Panel>
         <SummaryCard icon={Users} label="Team" href="/admin/team" value={members.isPending ? <Skeleton className="h-7 w-8" /> : joined} note={joined === 1 ? "Member" : "Members"} />
         <SummaryCard icon={Globe} label="Domains" href="/admin/domains" value={domains.isPending ? <Skeleton className="h-7 w-8" /> : verifiedDomains} note="Verified" />
-        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={kyb.isPending ? <Skeleton className="h-7 w-24" /> : <StateChip label={verification.label} tone={verification.tone} />} />
+        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />} />
       </div>
 
       <RecoveryPrompt />
@@ -212,11 +196,11 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
             <div className="flex flex-wrap items-center gap-3">
               <ShieldCheck aria-hidden className="size-6 text-brand-600" />
               <h2 className="flex-1 text-base font-bold text-ink">Verification status</h2>
-              {kyb.isPending ? <Skeleton className="h-7 w-24" /> : <StateChip label={verification.label} tone={verification.tone} />}
+              {company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />}
             </div>
-            <p className="mt-3 text-sm text-ink-muted">{kyb.isPending ? "Checking the company's verification grade…" : verification.detail}</p>
+            <p className="mt-3 text-sm text-ink-muted">{company.pending ? "Checking the company check…" : company.check.detail}</p>
             <a href="/admin/company-verification" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
-              {verification.label === "Verified" ? "View company grade" : "Open company verification"} <ArrowRight aria-hidden className="size-4" />
+              {company.check.verified ? "View company verification" : "Open company verification"} <ArrowRight aria-hidden className="size-4" />
             </a>
           </Panel>
 
