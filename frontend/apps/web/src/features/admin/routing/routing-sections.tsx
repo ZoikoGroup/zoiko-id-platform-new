@@ -2,28 +2,355 @@
 
 import type { RouteAttemptView, RouteDecisionView, RouteRelease, RoutingCapability } from "@zoiko/api-client";
 import { Banner, Button, Card, DataTable, DateTime, KeyValues, Select, StatusBadge, TextField, type Column } from "@zoiko/ui";
-import { useState } from "react";
+import { AlertTriangle, Check, Globe, Info, Search } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { CLAIM_GUARD, GATES, attemptActions, attemptHelp, capabilityGaps, capabilityNext, coverageRows, dataPathLine, decisionHeadline, evidenceLine, hopsOutside, parseHops, preflightHeadline, reasonLine, rejectionLines, releaseNext } from "./routing-logic";
+import {
+  CLAIM_GUARD,
+  GATES,
+  METHOD_OPTIONS,
+  attemptActions,
+  attemptHelp,
+  buildCoverageCsv,
+  capabilityEligibility,
+  capabilityGaps,
+  capabilityLiveState,
+  capabilityNext,
+  coverageRows,
+  dataPathLine,
+  decisionHeadline,
+  evidenceLine,
+  formatMethodLabel,
+  hopsOutside,
+  parseHops,
+  preflightHeadline,
+  reasonLine,
+  rejectionLines,
+  releaseNext,
+} from "./routing-logic";
 
 const CAP_KEY = ["admin", "routing", "capabilities"];
 const REL_KEY = ["admin", "routing", "releases"];
+const PAGE_SIZE = 25;
 
-/** Coverage by tier, from cells only. Nothing here is typed in by hand. */
-export function CoverageSection() {
+const ELIGIBILITY_OPTIONS = [
+  { id: "", label: "All eligibility states" },
+  { id: "ELIGIBLE", label: "Eligible" },
+  { id: "BLOCKED", label: "Blocked" },
+  { id: "UNKNOWN", label: "Unknown" },
+] as const;
+
+/** Coverage by tier and live provider capability matrix from cells only. Nothing here is synthetic. */
+export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
   const [method, setMethod] = useState("");
+  const [eligibilityFilter, setEligibilityFilter] = useState("");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [page, setPage] = useState(0);
+
   const cov = useCellQuery(["admin", "routing", "coverage", method], (api) => api.routing.coverage(method || undefined));
+  const caps = useCellQuery(CAP_KEY, (api) => api.routing.capabilities());
+
+  const now = useMemo(() => new Date(), []);
+
+  const regionOptions = useMemo(() => {
+    const regions = new Set<string>();
+    for (const c of caps.data?.items ?? []) {
+      for (const r of c.regions ?? []) {
+        if (r) regions.add(r);
+      }
+    }
+    return [{ id: "", label: "All regions" }, ...[...regions].sort().map((r) => ({ id: r, label: r }))];
+  }, [caps.data]);
+
+  const enrichedRows = useMemo(() => {
+    return (caps.data?.items ?? []).map((c) => ({
+      cap: c,
+      elig: capabilityEligibility(c, now),
+      live: capabilityLiveState(c),
+    }));
+  }, [caps.data, now]);
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return enrichedRows.filter(({ cap, elig, live }) => {
+      if (method && cap.method !== method) return false;
+      if (eligibilityFilter && elig.status !== eligibilityFilter) return false;
+      if (regionFilter && !(cap.regions ?? []).includes(regionFilter)) return false;
+      if (!q) return true;
+      const hay = [
+        cap.provider_id,
+        cap.product ?? "",
+        cap.method,
+        formatMethodLabel(cap.method),
+        ...(cap.countries ?? []),
+        ...(cap.regions ?? []),
+        ...(cap.channels ?? []),
+        elig.label,
+        live.label,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [enrichedRows, method, eligibilityFilter, regionFilter, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedRows = filteredRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  const eligibleCount = filteredRows.filter((r) => r.elig.status === "ELIGIBLE").length;
+  const blockedCount = filteredRows.filter((r) => r.elig.status === "BLOCKED").length;
+  const unknownCount = filteredRows.filter((r) => r.elig.status === "UNKNOWN").length;
+
+  const hasActiveFilter = Boolean(method || eligibilityFilter || regionFilter || search.trim());
+  const methodLabel = METHOD_OPTIONS.find((m) => m.id === method)?.label ?? formatMethodLabel(method);
+  const eligibilityLabel = ELIGIBILITY_OPTIONS.find((e) => e.id === eligibilityFilter)?.label ?? "All eligibility states";
+
+  function handleExport() {
+    if (filteredRows.length === 0) return;
+    const csv = buildCoverageCsv(
+      filteredRows.map(({ cap, elig, live }) => ({
+        market: cap.countries?.length ? cap.countries.join(" / ") : "All markets",
+        provider: cap.provider_id,
+        product: cap.product ? cap.product.toUpperCase() : "—",
+        method: formatMethodLabel(cap.method),
+        eligibility: elig.label,
+        liveState: live.label,
+      })),
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "coverage-matrix.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <Card title="Coverage" description="Countries and document types counted from approved, current cells. A cell with missing or expired evidence is unknown and is not counted as available.">
-      <div className="space-y-4">
-        <Select
-          label="Method"
-          value={method}
-          onChange={setMethod}
-          options={[{ id: "", label: "All methods" }, { id: "DOCUMENT", label: "Document" }, { id: "DOCUMENT_FACE", label: "Document and face" }, { id: "NFC_CHIP", label: "Chip read" }, { id: "EID", label: "eID" }, { id: "REGISTRY", label: "Registry" }]}
-        />
+    <div className="space-y-4">
+      <div className="overflow-hidden rounded-2xl border border-border/90 bg-surface shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-6 py-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
+              <Globe aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-serif text-xl font-bold leading-snug text-ink sm:text-2xl">Market coverage matrix</h2>
+              <p className="mt-0.5 text-sm text-ink-muted">
+                Eligibility and live state are shown separately. Unknown is not unsupported.
+              </p>
+            </div>
+          </div>
+          <Button variant="secondary" className="min-h-10 shrink-0" isDisabled={filteredRows.length === 0} onPress={handleExport}>
+            Export
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
+          <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-3.5 py-1 text-xs font-bold text-[#1D4ED8] dark:bg-brand-50 dark:text-brand-500">
+            Method: {methodLabel}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-3.5 py-1 text-xs font-bold text-[#1D4ED8] dark:bg-brand-50 dark:text-brand-500">
+            Eligibility: {eligibilityLabel}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-3.5 py-1 text-xs font-bold text-[#1D4ED8] dark:bg-brand-50 dark:text-brand-500">
+            Region: {regionFilter || "All regions"}
+          </span>
+          {hasActiveFilter ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMethod("");
+                setEligibilityFilter("");
+                setRegionFilter("");
+                setSearch("");
+                setPage(0);
+              }}
+              className="ms-1 text-xs font-semibold text-[#2563EB] underline-offset-2 hover:underline dark:text-brand-500"
+            >
+              Reset
+            </button>
+          ) : null}
+        </div>
+
+        <div className="space-y-3 border-b border-border/80 px-6 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-56 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-subtle"
+              />
+              <input
+                type="search"
+                aria-label="Search market, provider, method or product"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+                placeholder="Search market, provider, method or product"
+                className="min-h-11 w-full rounded-lg border border-border bg-surface pe-3.5 ps-10 text-sm text-ink placeholder:text-ink-subtle outline-none transition-colors focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
+              />
+            </div>
+            <Button
+              variant="secondary"
+              className="min-h-11 shrink-0"
+              aria-expanded={showFilters}
+              onPress={() => setShowFilters((v) => !v)}
+            >
+              Filters
+            </Button>
+          </div>
+
+          {showFilters ? (
+            <div className="grid gap-3 rounded-xl border border-border/70 bg-canvas/60 p-4 sm:grid-cols-3">
+              <Select
+                label="Method"
+                value={method}
+                onChange={(v) => {
+                  setMethod(v);
+                  setPage(0);
+                }}
+                options={[...METHOD_OPTIONS]}
+              />
+              <Select
+                label="Eligibility"
+                value={eligibilityFilter}
+                onChange={(v) => {
+                  setEligibilityFilter(v);
+                  setPage(0);
+                }}
+                options={[...ELIGIBILITY_OPTIONS]}
+              />
+              <Select
+                label="Region"
+                value={regionFilter}
+                onChange={(v) => {
+                  setRegionFilter(v);
+                  setPage(0);
+                }}
+                options={regionOptions}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <QueryView query={caps} loadingRows={3}>
+          {() =>
+            pagedRows.length === 0 ? (
+              <div className="px-6 py-10 text-center">
+                <p className="font-serif text-lg font-bold text-ink">
+                  {hasActiveFilter ? "No capabilities match these filters" : "No provider capabilities registered yet"}
+                </p>
+                <p className="mt-1 text-sm text-ink-muted">
+                  {hasActiveFilter
+                    ? "Try clearing one of the filters or search terms above."
+                    : "Register and approve a provider capability under Providers & data paths to populate live market coverage."}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead>
+                    <tr className="bg-[#F1F5F9]/90 text-xs font-bold uppercase tracking-wide text-ink-muted dark:bg-sunken">
+                      <th className="py-3 pe-4 ps-6">Market</th>
+                      <th className="px-4 py-3">Product</th>
+                      <th className="px-4 py-3">Method</th>
+                      <th className="px-4 py-3">Eligibility</th>
+                      <th className="px-4 py-3">Live state</th>
+                      <th className="py-3 pe-6 ps-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/80">
+                    {pagedRows.map(({ cap, elig, live }) => {
+                      const markets = cap.countries?.length ? cap.countries.join(", ") : "All markets";
+                      const softAction = elig.status !== "ELIGIBLE" || live.status !== "HEALTHY";
+                      return (
+                        <tr key={`${cap.provider_id}/${cap.method}`} className="transition-colors hover:bg-hover/40">
+                          <td className="py-4 pe-4 ps-6">
+                            <div className="font-bold text-ink">{markets}</div>
+                            <div className="mt-0.5 text-xs text-ink-subtle">{cap.provider_id}</div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="text-ink">{cap.product ? cap.product.toUpperCase() : "—"}</div>
+                            {cap.channels?.length ? (
+                              <div className="mt-0.5 text-xs text-ink-subtle">{cap.channels.join(", ")}</div>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-4 text-ink">{formatMethodLabel(cap.method)}</td>
+                          <td className="px-4 py-4">
+                            <EligibilityPill status={elig.status} label={elig.label} detail={elig.detail} />
+                          </td>
+                          <td className="px-4 py-4">
+                            <LiveStatePill status={live.status} label={live.label} />
+                          </td>
+                          <td className="py-4 pe-6 ps-4 text-right">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className={softAction ? "opacity-75" : ""}
+                              onPress={() => onInspect?.()}
+                            >
+                              Inspect route
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </QueryView>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 px-6 py-3 text-xs text-ink-muted">
+          <div>
+            Eligible: {eligibleCount} · Blocked: {blockedCount} · Unknown: {unknownCount}
+          </div>
+          <div>
+            {filteredRows.length} {filteredRows.length === 1 ? "capability" : "capabilities"}
+          </div>
+          <div className="flex items-center gap-2">
+            <span>{PAGE_SIZE} per page</span>
+            {totalPages > 1 ? (
+              <>
+                <button
+                  type="button"
+                  disabled={safePage === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  className="rounded border border-border px-2 py-0.5 font-medium text-ink disabled:opacity-40"
+                >
+                  Prev
+                </button>
+                <span>
+                  {safePage + 1} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages - 1}
+                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                  className="rounded border border-border px-2 py-0.5 font-medium text-ink disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <Card
+        title="Coverage by tier"
+        description="Countries and document types counted from approved, current cells. A cell with missing or expired evidence is unknown and is not counted as available."
+      >
         <QueryView query={cov} loadingRows={3}>
           {(c) => (
             <div className="space-y-3">
@@ -38,7 +365,7 @@ export function CoverageSection() {
                 <tbody>
                   {coverageRows(c).map((r) => (
                     <tr key={r.tier} className="border-t border-line">
-                      <td className="py-1 pr-3">{r.words}</td>
+                      <td className="py-1.5 pr-3 font-medium text-ink">{r.words}</td>
                       <td className="pr-3">{r.countries}</td>
                       <td>{r.specimens}</td>
                     </tr>
@@ -51,8 +378,103 @@ export function CoverageSection() {
             </div>
           )}
         </QueryView>
+      </Card>
+
+      <div
+        role="note"
+        className="flex items-start gap-3.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/90 px-6 py-4 text-sm dark:border-brand-700/50 dark:bg-brand-950/30 sm:items-center"
+      >
+        <Info aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-[#2563EB] dark:text-brand-400 sm:mt-0" />
+        <p className="leading-relaxed text-ink">
+          <span className="me-2 font-extrabold tracking-tight text-[#2563EB] dark:text-brand-400">
+            SNAPSHOT{cov.data?.as_of ? <> · <DateTime value={cov.data.as_of} /></> : null}
+          </span>
+          Coverage is not availability, and availability is not authorization.
+          {cov.data ? ` ${cov.data.unknown_cells} unknown ${cov.data.unknown_cells === 1 ? "cell" : "cells"}.` : ""}
+        </p>
       </div>
-    </Card>
+    </div>
+  );
+}
+
+function EligibilityPill({
+  status,
+  label,
+  detail,
+}: {
+  status: "ELIGIBLE" | "BLOCKED" | "UNKNOWN";
+  label: string;
+  detail: string;
+}) {
+  if (status === "ELIGIBLE") {
+    return (
+      <span
+        title={detail}
+        className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#15803D] dark:bg-emerald-950/60 dark:text-emerald-300"
+      >
+        <Check aria-hidden="true" className="size-3.5" />
+        {label}
+      </span>
+    );
+  }
+  if (status === "BLOCKED") {
+    return (
+      <span
+        title={detail}
+        className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3.5" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span
+      title={detail}
+      className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-bold text-[#475569] dark:bg-sunken dark:text-ink-muted"
+    >
+      <Info aria-hidden="true" className="size-3.5" />
+      {label}
+    </span>
+  );
+}
+
+function LiveStatePill({
+  status,
+  label,
+}: {
+  status: "HEALTHY" | "NOT_ENABLED" | "DEGRADED" | "DOWN" | "UNKNOWN";
+  label: string;
+}) {
+  if (status === "HEALTHY") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#15803D] dark:bg-emerald-950/60 dark:text-emerald-300">
+        <Check aria-hidden="true" className="size-3.5" />
+        {label}
+      </span>
+    );
+  }
+  if (status === "NOT_ENABLED") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-bold text-[#475569] dark:bg-sunken dark:text-ink-muted">
+        <Info aria-hidden="true" className="size-3.5" />
+        {label}
+      </span>
+    );
+  }
+  if (status === "DOWN") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3 py-1 text-xs font-bold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
+        <AlertTriangle aria-hidden="true" className="size-3.5" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+      <AlertTriangle aria-hidden="true" className="size-3.5" />
+      {label}
+    </span>
   );
 }
 
