@@ -38,6 +38,7 @@ from zid_platform.modules.access_readiness.domain.rules import (
     synthetic_agents,
     synthetic_fixture,
 )
+from zid_platform.modules.access_readiness.domain.schedule import next_due, parse as parse_schedule
 from zid_platform.modules.access_readiness.infrastructure import store
 from zid_platform.modules.machine.ports import AgentIdentityStatus, agent_identity_status
 
@@ -52,6 +53,7 @@ def scope_of(setup: dict[str, Any]) -> Scope:
         int(setup["warning_window_days"]),
         setup["home_region"],
         bool(setup.get("ai_explanation", False)),
+        str(setup.get("schedule") or "none"),
     )
 
 
@@ -76,6 +78,19 @@ def _blockers(rt: Runtime, agent: AgentIdentityStatus | None) -> list[str]:
         tools=agent.allowed_tools if agent else (),
         region_supported=rt.region_supported,
     )
+
+
+def _sentence(text: str) -> str | None:
+    sched = parse_schedule(text) if text else None
+    return sched.sentence() if sched else None
+
+
+def _check_schedule(rt: Runtime, wanted: str) -> None:
+    """A schedule is only available where the deployment allows it (ZID_ACCESS_READINESS_SCHEDULES, default off)."""
+    if wanted not in ("", "none") and not rt.schedules_enabled:
+        raise ReadinessError(
+            "SCHEDULES_DISABLED", "scheduled runs are switched off in this cell"
+        )
 
 
 def _check_ai(rt: Runtime, wanted: bool) -> None:
@@ -110,6 +125,8 @@ def view(
             "warning_window_days": setup["warning_window_days"],
             "home_region": setup["home_region"],
             "ai_explanation": bool(setup.get("ai_explanation", False)),
+            "schedule": str(setup.get("schedule") or "none"),
+            "schedule_sentence": _sentence(str(setup.get("schedule") or "none")),
         },
         "rule_set_version": setup["rule_set_version"],
         "policy_version": setup["policy_version"],
@@ -165,10 +182,12 @@ async def create_setup(
     max_records: int,
     warning_window_days: int,
     ai_explanation: bool = False,
+    schedule: str = "none",
 ) -> dict[str, Any]:
     if not rt.enabled:
         raise ReadinessError("FEATURE_DISABLED")
     _check_ai(rt, ai_explanation)
+    _check_schedule(rt, schedule)
     name = validate_name(display_name)
     agent = await _identity(conn, agent_id)
     blockers = _blockers(rt, agent)
@@ -176,7 +195,15 @@ async def create_setup(
         raise ReadinessError(blockers[0], ", ".join(blockers))
     assert agent is not None
     scope = validate_scope(
-        Scope(PURPOSE, resource_kinds, max_records, warning_window_days, rt.region, ai_explanation)
+        Scope(
+            PURPOSE,
+            resource_kinds,
+            max_records,
+            warning_window_days,
+            rt.region,
+            ai_explanation,
+            schedule,
+        )
     )
     digest = scope_digest(
         scope,
@@ -194,6 +221,7 @@ async def create_setup(
         max_records=scope.max_records,
         warning_window_days=scope.warning_window_days,
         ai_explanation=scope.ai_explanation,
+        schedule=scope.schedule,
         home_region=scope.home_region,
         rule_set_version=RULE_SET_VERSION,
         policy_version=POLICY_VERSION,
@@ -247,11 +275,20 @@ async def change_setup(
         int(changes.get("warning_window_days", merged.warning_window_days)),
         rt.region,
         bool(changes.get("ai_explanation", merged.ai_explanation)),
+        str(changes.get("schedule", merged.schedule)),
     )
     if "ai_explanation" in changes:
         _check_ai(rt, bool(changes["ai_explanation"]))
+    if "schedule" in changes:
+        _check_schedule(rt, str(changes["schedule"]))
     scope = validate_scope(merged)
-    for key in ("resource_kinds", "max_records", "warning_window_days", "ai_explanation"):
+    for key in (
+        "resource_kinds",
+        "max_records",
+        "warning_window_days",
+        "ai_explanation",
+        "schedule",
+    ):
         if key in changes:
             fields[key] = getattr(scope, key)
     digest = scope_digest(
@@ -436,6 +473,11 @@ async def approve_publish(
         raise ReadinessError("APPROVAL_DIGEST_MISMATCH", "the scope changed since it was requested")
     await store.record_approval(conn, approval["approval_id"], approver, now)
     updated = await store.update_setup(conn, setup["setup_id"], status=SetupStatus.APPROVED.value)
+    sched = parse_schedule(str(setup.get("schedule") or "none"))
+    if sched is not None:  # the approved schedule starts counting from now; it never replays a slot that came before the approval
+        await store.upsert_schedule_state(
+            conn, tenant_id, setup["setup_id"], next_due=next_due(sched, now)
+        )
     approval = await store.latest_approval(conn, setup["setup_id"])
     await record(
         conn,

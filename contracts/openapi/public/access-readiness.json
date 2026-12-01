@@ -76,6 +76,12 @@
             "title": "Resource Kinds",
             "type": "array"
           },
+          "schedule": {
+            "default": "none",
+            "maxLength": 24,
+            "title": "Schedule",
+            "type": "string"
+          },
           "warning_window_days": {
             "default": 14,
             "maximum": 90.0,
@@ -121,6 +127,103 @@
           }
         },
         "title": "ReadinessExportBody",
+        "type": "object"
+      },
+      "ReadinessLimitsBody": {
+        "additionalProperties": false,
+        "description": "The company's ceilings. A field left out (or null) is no limit on that dimension.",
+        "properties": {
+          "cost_units_per_month": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Units Per Month"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "open_proposals": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Proposals"
+          },
+          "proposals_per_run": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposals Per Run"
+          },
+          "records_per_run": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Records Per Run"
+          },
+          "runs_per_day": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runs Per Day"
+          },
+          "runs_per_month": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runs Per Month"
+          }
+        },
+        "title": "ReadinessLimitsBody",
         "type": "object"
       },
       "ReadinessPatchBody": {
@@ -189,6 +292,18 @@
               }
             ],
             "title": "Resource Kinds"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "maxLength": 24,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule"
           },
           "warning_window_days": {
             "anyOf": [
@@ -984,6 +1099,94 @@
         ]
       }
     },
+    "/v1/access-readiness/agents/{agent_id}/schedule": {
+      "get": {
+        "operationId": "read_schedule_v1_access_readiness_agents__agent_id__schedule_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Schedule V1 Access Readiness Agents  Agent Id  Schedule Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Schedule",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/agents/{agent_id}/schedule:resume": {
+      "post": {
+        "operationId": "resume_schedule_v1_access_readiness_agents__agent_id__schedule_resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Resume Schedule V1 Access Readiness Agents  Agent Id  Schedule Resume Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Schedule",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
     "/v1/access-readiness/agents/{agent_id}:pause": {
       "post": {
         "operationId": "pause_v1_access_readiness_agents__agent_id__pause_post",
@@ -1084,6 +1287,70 @@
           }
         },
         "summary": "Resume",
+        "tags": [
+          "access-readiness"
+        ]
+      }
+    },
+    "/v1/access-readiness/limits": {
+      "get": {
+        "operationId": "read_limits_v1_access_readiness_limits_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Limits V1 Access Readiness Limits Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Limits",
+        "tags": [
+          "access-readiness"
+        ]
+      },
+      "put": {
+        "operationId": "change_limits_v1_access_readiness_limits_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadinessLimitsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Change Limits V1 Access Readiness Limits Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Limits",
         "tags": [
           "access-readiness"
         ]

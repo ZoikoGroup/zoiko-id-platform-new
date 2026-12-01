@@ -356,6 +356,8 @@ class Settings(ServiceSettings):
     # OFF. Even on, a setup must opt in (its approval signs the flag) and only codes and counts leave the rules; without an approved model gateway
     # handed to the app the fixed deterministic text is shown. The rule result is the same either way.
     access_readiness_ai_explain: bool = False
+    # ZID_ACCESS_READINESS_SCHEDULES: may an access readiness setup carry a schedule and does the worker start scheduled runs? Default OFF, like the agent itself.
+    access_readiness_schedules: bool = False
     # ZID_FAIRNESS_CHECK (ZID-RCG-003 T44, CR-092): run the disaggregated disparity check on automated name matches? off (default) never runs it and
     # holds nothing. on = the worker pass holds, for a person, the automated "different person" answers of a name cohort with a material disparity,
     # and, until the owners approve a threshold in config/credential-trust/fairness-thresholds.yaml (none ships), of EVERY cohort with outcomes.

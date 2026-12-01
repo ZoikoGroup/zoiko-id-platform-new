@@ -678,9 +678,54 @@ def test_payment_and_invoice_events_read_the_invoice_not_the_event(
     asyncio.run(run())
 
 
+def test_the_access_readiness_sponsor_is_emailed_about_proposals_and_stops_and_the_owner_is_the_fallback(
+    rt_url: str, owner_url: str
+) -> None:
+    o = onboard(rt_url)
+    sender = FakeSender()
+
+    def event(name: str, data: dict[str, Any]) -> CloudEvent:
+        return CloudEvent(
+            id=uid(), type=f"com.zoiko.id.{name}.v1", source="test", subject="s", time=NOW,
+            tenantid=o.tenant, cellid="uk-1", aggregatetype="x", aggregateid=uid(), aggregateversion=1,
+            data=data, correlationid=uid(),
+        )  # fmt: skip
+
+    run_id, agent = uid(), uid()
+    base = {"run_id": run_id, "agent_id": agent}
+
+    async def go() -> None:
+        async with engine(rt_url) as eng:
+            async with tenant_transaction(eng, ctx(o.tenant)) as c:
+                await contacts.set_principal_contact(c, o.tenant, o.owner, "sponsor@example.com", actor=o.owner)
+                await contacts.add_role_contact(c, o.tenant, "OWNER", "owner-role@example.com", actor=o.owner)
+            handle = email_handler(eng, "uk-1", make_cfg(), sender)
+            sponsor = {"sponsor_principal_id": o.owner}
+            await handle(event("agent.run.completed", {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 2}))
+            await handle(event("agent.run.policy_denied", {**base, **sponsor, "denial_codes": "BUDGET_POLICY_DENY,RUNS_PER_DAY_EXCEEDED"}))
+            await handle(event("agent.run.completed", {**base, **sponsor, "state": "FAILED", "proposals_created": 0}))
+            await handle(event("agent.run.completed", {**base, **sponsor, "state": "COMPLETED", "proposals_created": 0}))  # nothing to say
+            await handle(event("agent.run.completed", {**base, **sponsor, "state": "NEEDS_REVIEW", "proposals_created": 0}))  # nothing waiting
+            await handle(event("agent.run.completed", {**base, **sponsor, "state": "CANCELED", "proposals_created": 0}))  # the person's own choice
+            await handle(event("agent.run.completed", {**base, "state": "NEEDS_REVIEW", "proposals_created": 1}))  # no active sponsor: the Owner
+
+        got = [(to, r.template_id) for to, r, _ in sender.sent]
+        assert got == [
+            ("sponsor@example.com", "ZID-EM-161"),
+            ("sponsor@example.com", "ZID-EM-086"),
+            ("sponsor@example.com", "ZID-EM-086"),
+            ("owner-role@example.com", "ZID-EM-161"),
+        ]
+        first = sender.sent[0][1]
+        assert "2 new review proposal" in first.text and run_id[:8] in first.text
+        assert "mandate" not in first.text.lower()  # counts and a run reference only
+
+    asyncio.run(go())
+
+
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 160
+    assert len(rows_) == 161
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
@@ -698,6 +743,7 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-077",
         "ZID-EM-078",
         "ZID-EM-082",
+        "ZID-EM-086",
         "ZID-EM-088",
         "ZID-EM-115",
         "ZID-EM-116",
@@ -708,6 +754,7 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-131",
         "ZID-EM-132",
         "ZID-EM-154",
+        "ZID-EM-161",
     ]
     assert dispatch.event_name("com.zoiko.id.mandate.revoked.v1") == "mandate.revoked"
     assert make_cfg().allows(CATALOGUE.get("ZID-EM-130"))

@@ -55,13 +55,14 @@ async def insert_setup(
     scope_digest: str,
     created_by: str,
     ai_explanation: bool = False,
+    schedule: str = "none",
 ) -> dict[str, Any]:
     row = (
         await conn.execute(
             text(
                 "INSERT INTO agent.access_review_setup (setup_id, tenant_id, agent_principal_id, display_name, purpose, resource_kinds, "
                 "max_records, warning_window_days, home_region, rule_set_version, policy_version, status, scope_digest, created_by, "
-                "ai_explanation) VALUES (:id, :t, :a, :n, :p, :k, :m, :w, :r, :rv, :pv, 'DRAFT', :d, :by, :ai) "
+                "ai_explanation, schedule) VALUES (:id, :t, :a, :n, :p, :k, :m, :w, :r, :rv, :pv, 'DRAFT', :d, :by, :ai, :sc) "
                 "ON CONFLICT (tenant_id, agent_principal_id) DO NOTHING RETURNING *"
             ),
             {
@@ -79,6 +80,7 @@ async def insert_setup(
                 "d": scope_digest,
                 "by": uuid.UUID(created_by),
                 "ai": bool(ai_explanation),
+                "sc": schedule,
             },
         )
     ).first()
@@ -141,6 +143,7 @@ async def update_setup(
             "max_records",
             "warning_window_days",
             "ai_explanation",
+            "schedule",
         }:
             raise ReadinessError("SETUP_FIELD_UNKNOWN", column)
         sets.append(f"{column} = :f_{column}")
@@ -250,6 +253,8 @@ async def insert_run(
     home_region: str,
     initiated_by: str,
     trace_id: str,
+    mode: str = "manual",
+    scheduled_for: datetime | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """(run, created). The same Idempotency-Key returns the same run; the same key with another request is a conflict."""
     import json
@@ -260,8 +265,8 @@ async def insert_run(
             text(
                 "INSERT INTO agent.access_review_run (run_id, tenant_id, agent_principal_id, setup_id, idempotency_key_hash, request_hash, "
                 "run_definition_hash, policy_hash, rule_set_version, mode, purpose, resource_selector, warning_window_days, home_region, "
-                "state, initiated_by, trace_id) VALUES (:id, :t, :a, :s, :ik, :rh, :dh, :ph, :rv, 'manual', :p, CAST(:sel AS jsonb), :w, :r, "
-                "'QUEUED', :by, :tr) ON CONFLICT (tenant_id, agent_principal_id, idempotency_key_hash) DO NOTHING RETURNING *"
+                "state, initiated_by, trace_id, scheduled_for) VALUES (:id, :t, :a, :s, :ik, :rh, :dh, :ph, :rv, :mode, :p, CAST(:sel AS jsonb), :w, :r, "
+                "'QUEUED', :by, :tr, :sf) ON CONFLICT (tenant_id, agent_principal_id, idempotency_key_hash) DO NOTHING RETURNING *"
             ),
             {
                 "id": run_id,
@@ -279,6 +284,8 @@ async def insert_run(
                 "r": home_region,
                 "by": uuid.UUID(initiated_by),
                 "tr": trace_id,
+                "mode": mode,
+                "sf": scheduled_for,
             },
         )
     ).first()
@@ -669,6 +676,82 @@ async def list_proposals(
     return [m for r in rows if (m := _map(r)) is not None]
 
 
+LIMIT_FIELDS = (
+    "runs_per_day",
+    "runs_per_month",
+    "records_per_run",
+    "proposals_per_run",
+    "open_proposals",
+    "cost_units_per_month",
+)
+
+
+async def load_limits(conn: AsyncConnection) -> dict[str, Any] | None:
+    """The company's own ceilings (tenant-scoped by row-level security); None when it has set none."""
+    return _map((await conn.execute(text("SELECT * FROM agent.access_review_limits"))).first())
+
+
+async def save_limits(
+    conn: AsyncConnection,
+    tenant_id: str,
+    *,
+    actor: str,
+    values: dict[str, int | None],
+    expected_revision: int | None,
+) -> dict[str, Any]:
+    """Replace the company's limits (a missing field is no limit). A concurrent change is a conflict, never a silent overwrite."""
+    current = await load_limits(conn)
+    if (
+        current is not None
+        and expected_revision is not None
+        and current["revision"] != expected_revision
+    ):
+        raise ReadinessError("REVISION_CONFLICT", "the limits changed; reload and try again")
+    params: dict[str, Any] = {"t": uuid.UUID(tenant_id), "by": uuid.UUID(actor)}
+    params.update({f: values.get(f) for f in LIMIT_FIELDS})
+    cols = ", ".join(LIMIT_FIELDS)
+    marks = ", ".join(f":{f}" for f in LIMIT_FIELDS)
+    sets = ", ".join(f"{f} = EXCLUDED.{f}" for f in LIMIT_FIELDS)
+    row = (
+        await conn.execute(
+            text(
+                f"INSERT INTO agent.access_review_limits (tenant_id, {cols}, updated_by) VALUES (:t, {marks}, :by) "
+                f"ON CONFLICT (tenant_id) DO UPDATE SET {sets}, updated_by = EXCLUDED.updated_by, updated_at = now(), "
+                "revision = agent.access_review_limits.revision + 1 RETURNING *"
+            ),
+            params,
+        )
+    ).first()
+    assert row is not None
+    return _map(row) or {}
+
+
+async def count_runs_since(conn: AsyncConnection, agent_id: str, since: datetime) -> int:
+    """Runs of this agent requested since `since`, the one being judged included. A cancelled run was the person's own choice and is not counted."""
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM agent.access_review_run WHERE agent_principal_id = :a AND created_at >= :s AND state <> 'CANCELED'"
+                ),
+                {"a": uuid.UUID(agent_id), "s": since},
+            )
+        ).scalar_one()
+    )
+
+
+async def count_open_proposals(conn: AsyncConnection) -> int:
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM agent.access_review_proposal WHERE status IN ('OPEN', 'ASSIGNED')"
+                )
+            )
+        ).scalar_one()
+    )
+
+
 async def count_proposals(conn: AsyncConnection) -> int:
     return int(
         (await conn.execute(text("SELECT count(*) FROM agent.access_review_proposal"))).scalar_one()
@@ -746,3 +829,103 @@ async def load_handoff(conn: AsyncConnection, proposal_id: str) -> dict[str, Any
             )
         ).first()
     )
+
+
+# ---------------------------------------------------------------- schedules
+
+# the fixed system principal ("access-readiness-scheduler") a scheduled run is started by: never a person
+SCHEDULER = "00000000-0000-0000-0000-00000000a5c4"
+
+
+async def due_schedules(conn: AsyncConnection, now: datetime, limit: int) -> list[dict[str, Any]]:
+    """Setups with a schedule that is due and not paused, across companies, for the worker's BYPASSRLS connection. A row another worker holds is skipped."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT st.tenant_id, st.setup_id, st.next_due, st.consecutive_failures, su.agent_principal_id, su.schedule, su.status "
+                "FROM agent.access_review_schedule_state st JOIN agent.access_review_setup su ON su.setup_id = st.setup_id "
+                "WHERE st.next_due <= :now AND st.paused_reason IS NULL ORDER BY st.next_due, st.setup_id LIMIT :l FOR UPDATE OF st SKIP LOCKED"
+            ),
+            {"now": now, "l": limit},
+        )
+    ).all()
+    return [m for r in rows if (m := _map(r)) is not None]
+
+
+async def schedulable_setups(conn: AsyncConnection, limit: int) -> list[dict[str, Any]]:
+    """Approved setups that have a schedule but no state row yet (a schedule just approved), across companies."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT su.tenant_id, su.setup_id, su.schedule FROM agent.access_review_setup su "
+                "WHERE su.schedule <> 'none' AND su.status = 'APPROVED' "
+                "AND NOT EXISTS (SELECT 1 FROM agent.access_review_schedule_state st WHERE st.setup_id = su.setup_id) LIMIT :l"
+            ),
+            {"l": limit},
+        )
+    ).all()
+    return [m for r in rows if (m := _map(r)) is not None]
+
+
+async def load_schedule_state(conn: AsyncConnection, setup_id: str) -> dict[str, Any] | None:
+    return _map(
+        (
+            await conn.execute(
+                text("SELECT * FROM agent.access_review_schedule_state WHERE setup_id = :s"),
+                {"s": uuid.UUID(setup_id)},
+            )
+        ).first()
+    )
+
+
+async def upsert_schedule_state(
+    conn: AsyncConnection,
+    tenant_id: str,
+    setup_id: str,
+    *,
+    next_due: datetime,
+    last_slot: datetime | None = None,
+    last_run_id: str | None = None,
+    consecutive_failures: int | None = None,
+    paused_reason: str | None = None,
+    clear_pause: bool = False,
+) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO agent.access_review_schedule_state (tenant_id, setup_id, next_due, last_slot, last_run_id, consecutive_failures, paused_reason) "
+            "VALUES (:t, :s, :nd, :ls, :lr, coalesce(CAST(:cf AS integer), 0), :pr) ON CONFLICT (setup_id) DO UPDATE SET next_due = EXCLUDED.next_due, "
+            "last_slot = coalesce(EXCLUDED.last_slot, agent.access_review_schedule_state.last_slot), "
+            "last_run_id = coalesce(EXCLUDED.last_run_id, agent.access_review_schedule_state.last_run_id), "
+            "consecutive_failures = CASE WHEN CAST(:cf AS integer) IS NULL THEN agent.access_review_schedule_state.consecutive_failures ELSE CAST(:cf AS integer) END, "
+            "paused_reason = CASE WHEN CAST(:clear AS boolean) THEN NULL WHEN CAST(:pr AS text) IS NULL THEN agent.access_review_schedule_state.paused_reason ELSE CAST(:pr AS text) END, "
+            "resumed_at = CASE WHEN CAST(:clear AS boolean) THEN now() ELSE agent.access_review_schedule_state.resumed_at END, updated_at = now()"
+        ),
+        {
+            "t": uuid.UUID(tenant_id),
+            "s": uuid.UUID(setup_id),
+            "nd": next_due,
+            "ls": last_slot,
+            "lr": uuid.UUID(last_run_id) if last_run_id else None,
+            "cf": consecutive_failures,
+            "pr": paused_reason,
+            "clear": clear_pause,
+        },
+    )
+
+
+async def last_scheduled_runs(
+    conn: AsyncConnection, agent_id: str, limit: int, since: datetime | None = None
+) -> list[dict[str, Any]]:
+    """The most recent finished scheduled runs of an agent, newest first, to count consecutive failures. `since` is when a person last resumed the schedule: runs
+    requested before then are history, so a resumed schedule is not paused again by the failures that paused it."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT run_id, state, scheduled_for FROM agent.access_review_run WHERE agent_principal_id = :a AND mode = 'scheduled' "
+                "AND state IN ('DENIED','FAILED','COMPLETED','NEEDS_REVIEW','CANCELED') AND (CAST(:since AS timestamptz) IS NULL OR created_at > CAST(:since AS timestamptz)) "
+                "ORDER BY scheduled_for DESC LIMIT :l"
+            ),
+            {"a": uuid.UUID(agent_id), "l": limit, "since": since},
+        )
+    ).all()
+    return [m for r in rows if (m := _map(r)) is not None]

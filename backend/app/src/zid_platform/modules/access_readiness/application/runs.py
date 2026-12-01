@@ -30,10 +30,18 @@ from zid_platform.modules.access_readiness.application.explain import (
     facts_of,
 )
 from zid_platform.modules.access_readiness.application.observe import (
+    alert_integrity,
     alert_policy_drift,
     count_denial,
     count_terminal,
     run_log,
+)
+from zid_platform.modules.access_readiness.application import read_grants
+from zid_platform.modules.access_readiness.application.quota import (
+    PLAN_LIMIT,
+    effective_limits,
+    plan_denial,
+    run_denial,
 )
 from zid_platform.modules.access_readiness.application.setup import current_digest, scope_of
 from zid_platform.modules.access_readiness.application.usage import (
@@ -49,6 +57,8 @@ from zid_platform.modules.access_readiness.domain.policy import (
     BLUEPRINT_ID,
     CREATE_PROPOSAL,
     PreflightFacts,
+    READ_AGENT,
+    READ_MANDATE,
     ReadContext,
     ReadinessError,
     ReadRequest,
@@ -158,6 +168,7 @@ async def start_run(
     selector: dict[str, Any],
     mode: str,
     trace_id: str,
+    scheduled_for: datetime | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Accept a run request and queue it. The same Idempotency-Key returns the same run. Whether it may actually run is the preflight's
     answer, so a refused run is a recorded DENIED run and not a missing one."""
@@ -169,11 +180,18 @@ async def start_run(
         )
     if purpose != PURPOSE:
         raise ReadinessError("PURPOSE_NOT_ALLOWED")
-    if mode != "manual":
-        raise ReadinessError("MODE_NOT_ALLOWED", "scheduled runs wait for the Q2 approval")
+    if mode not in ("manual", "scheduled"):
+        raise ReadinessError("MODE_NOT_ALLOWED")
     setup = await store.load_setup(conn, agent_id)
     if setup is None:
         raise ReadinessError("SETUP_NOT_FOUND")
+    if mode == "scheduled" and not (
+        rt.schedules_enabled
+        and setup["status"] == "APPROVED"
+        and str(setup.get("schedule") or "none") != "none"
+    ):
+        # a scheduled run needs the switch, an approved setup and a schedule that is part of what was approved
+        raise ReadinessError("MODE_NOT_ALLOWED", "no approved schedule for this agent")
     run, created = await store.insert_run(
         conn,
         tenant_id,
@@ -197,6 +215,8 @@ async def start_run(
         home_region=setup["home_region"],
         initiated_by=actor,
         trace_id=trace_id,
+        mode=mode,
+        scheduled_for=scheduled_for,
     )
     if created:
         await record(
@@ -374,6 +394,17 @@ def _event_data(run: dict[str, Any], **extra: Any) -> dict[str, Any]:
     }
 
 
+async def _sponsor_of(conn: AsyncConnection, run: dict[str, Any]) -> dict[str, Any]:
+    """The agent's sponsor, for the email route, only while the sponsor is an active person; otherwise nothing, and the route falls back to the Owner."""
+    try:
+        agent = await agent_identity_status(conn, run["agent_principal_id"], now=utcnow())
+    except Exception:  # noqa: BLE001 - a lookup that fails never changes the run's result; the email goes to the Owner
+        return {}
+    if agent is not None and agent.sponsor_active and agent.sponsor_principal_id:
+        return {"sponsor_principal_id": agent.sponsor_principal_id}
+    return {}
+
+
 async def _deny(conn: AsyncConnection, run: dict[str, Any], codes: list[str]) -> None:
     for code in codes:
         await _decide(
@@ -406,7 +437,7 @@ async def _deny(conn: AsyncConnection, run: dict[str, Any], codes: list[str]) ->
         actor_type="AGENT",
         outcome="DENIED",
         reason_code=codes[0],
-        data=_event_data(run, denial_codes=",".join(codes)),
+        data=_event_data(run, denial_codes=",".join(codes), **await _sponsor_of(conn, run)),
     )
     count_terminal(RunState.DENIED.value)
     await alert_policy_drift(conn, run, codes)
@@ -512,6 +543,7 @@ async def _end(
             state=state.value,
             reason=reason,
             **{k: v for k, v in summary.items() if isinstance(v, (int, bool, str))},
+            **await _sponsor_of(conn, run),
         ),
     )
     count_terminal(state.value)
@@ -546,6 +578,19 @@ async def execute_run(
         await _usage_denied(conn, run, STEP_RUN_START, cause)
         await _deny(conn, run, [BUDGET_POLICY_DENY])
         return await _reload(conn, run_id)
+    # The company's own limits (runs a day and a month, proposals waiting for a person). Unset means no limit. A refusal is the usual
+    # BUDGET_POLICY_DENY plus the specific reason, a recorded DENIED run, and the sponsor is told.
+    limits, own, plan_code, _counts = await effective_limits(conn, rt.plan_enforcement)
+    over = await run_denial(conn, run["agent_principal_id"], limits, now=now)
+    if over:
+        by_plan = (
+            await plan_denial(conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now)
+            is not None
+        )
+        await _usage_denied(conn, run, STEP_RUN_START, over)
+        await _deny(conn, run, [BUDGET_POLICY_DENY, over, *([PLAN_LIMIT] if by_plan else [])])
+        return await _reload(conn, run_id)
+    await plan_denial(conn, run["agent_principal_id"], own, plan_code, rt.plan_enforcement, now=now)  # shadow: logged, never refused
     await _decide(
         conn,
         run,
@@ -634,6 +679,8 @@ async def execute_run(
             return None
         return "CREDENTIAL_EXPIRED" if problems == ["CREDENTIAL_EXPIRED"] else "CREDENTIAL_REVOKED"
 
+    pages: dict[tuple[str, str], int] = {}
+
     async def authorize(tool: str, resource: str) -> None:
         reason = read_denial(
             ctx,
@@ -647,6 +694,17 @@ async def execute_run(
                 await _usage_denied(conn, run, tool, cause)
                 reason = BUDGET_POLICY_DENY
         reason = reason or await credential_stop(tool)
+        if not reason and rt.read_grants is not None:
+            # Design item 5: this exact read (tool, resource, page) gets a signed single-use grant, and is served only if it redeems
+            page = pages.get((tool, resource), 0)
+            pages[(tool, resource)] = page + 1
+            at = utcnow()
+            token = await read_grants.issue(
+                conn, rt.read_grants, run, tool=tool, resource=resource, page=page, now=at
+            )
+            reason = await read_grants.redeem(
+                conn, rt.read_grants, run, token, tool=tool, resource=resource, page=page, now=at
+            )
         await _decide(
             conn,
             run,
@@ -667,7 +725,7 @@ async def execute_run(
                 conn,
                 authorize=authorize,
                 cell_uuid=rt.cell_uuid,
-                limit=selector.max_records,
+                limit=limits.records_cap(selector.max_records),
                 now=utcnow(),
             )
         if "agents" in kinds:
@@ -675,7 +733,7 @@ async def execute_run(
                 conn,
                 authorize=authorize,
                 cell_uuid=rt.cell_uuid,
-                limit=selector.max_records,
+                limit=limits.records_cap(selector.max_records),
                 now=utcnow(),
             )
     except ReadinessError as e:
@@ -732,6 +790,17 @@ async def execute_run(
             "agent-identity/1",
             {"count": len(agent_facts), "facts": agent_facts_digest(agent_facts), "more": getattr(agent_facts, "more", False)},
         )
+    if rt.read_grants is not None:
+        # each redeemed grant now also holds the digest of what its read returned; the receipts and the ledger must agree
+        if "mandates" in kinds:
+            await read_grants.record_result(conn, run_id, READ_MANDATE, "mandates:", facts_digest(facts))
+        if "agents" in kinds:
+            await read_grants.record_result(conn, run_id, READ_AGENT, "agent", agent_facts_digest(agent_facts))
+        receipts = await read_grants.run_receipts(conn, run_id)
+        await _evidence(conn, run, "read_grants", "read-grant/1", {"count": len(receipts), "receipts": receipts})
+        problems = await read_grants.mismatch(conn, run_id)
+        if problems:
+            await alert_integrity(conn, run, problems)
     # Section 12: a metadata string that reads like an instruction stays data. A redacted marker (where, which rule, a digest; never the
     # string) is recorded, and the rules below see exactly the same facts.
     for marker in injection_markers(facts):
@@ -786,10 +855,13 @@ async def execute_run(
         {"result": result.result_digest, "complete": result.complete},
     )
 
-    created = existing = reopened = resolved = 0
+    created = existing = reopened = resolved = held_back = 0
     try:
         async with conn.begin_nested():  # a stopped run discards every proposal it had begun
             for finding in result.findings:
+                if limits.proposals_per_run is not None and created + reopened >= limits.proposals_per_run:
+                    held_back += 1  # the company's cap on one run's proposals: counted and said, never silently dropped
+                    continue
                 again, _, _ = await _preflight(
                     conn, rt, tenant_id, run, gate
                 )  # the only write is authorized again, each time
@@ -875,7 +947,7 @@ async def execute_run(
                     )
                 else:
                     existing += 1
-        if result.complete:  # a review that left records unread or unjudged proves nothing about what it did not see
+        if result.complete and not held_back:  # a review that left records unread or unjudged proves nothing about what it did not see
             prefixes = [p for k, p in (("mandates", "mandate:%"), ("agents", "agent:%")) if k in kinds]
             closed = await store.resolve_stale(
                 conn,
@@ -929,6 +1001,10 @@ async def execute_run(
     summary = _summary(total, result, created, existing)
     summary["proposals_reopened"] = reopened
     summary["proposals_resolved"] = resolved
+    summary["proposals_held_back"] = held_back
+    if held_back:
+        summary["incomplete"] = [*summary["incomplete"], "MORE_FINDINGS_THAN_THE_PROPOSAL_LIMIT"]
+        summary["complete"] = False
     if rt.ai_explain and bool(setup.get("ai_explanation")):
         # Section 09 step 8: decided above, explained here. Only codes and counts go out, the text is verified against them, and
         # anything else (off, no gateway, an error, a timeout, an unsupported claim) is the fixed template. The result does not move.

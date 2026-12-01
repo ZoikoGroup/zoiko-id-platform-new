@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
+from zid_platform.modules.access_readiness.domain.schedule import normalise as schedule_normalise
 from zid_platform.modules.access_readiness.domain.rules import (
     POLICY_VERSION,
     PURPOSE,
@@ -97,6 +98,8 @@ class Scope:
     home_region: str
     # the optional plain-language explanation (section 06: off by default; the publish sign-off covers the model flag)
     ai_explanation: bool = False
+    # when the agent reviews on its own: `none` (the default) or a schedule text (domain/schedule.py). Part of the digest, so a change needs a new approval.
+    schedule: str = "none"
 
 
 NAME = re.compile(r"^[^\x00-\x1f\x7f]{1,80}$")
@@ -120,7 +123,15 @@ def validate_scope(scope: Scope) -> Scope:
         scope.warning_window_days,
         scope.home_region,
         bool(scope.ai_explanation),
+        _schedule_text(scope.schedule),
     )
+
+
+def _schedule_text(value: str) -> str:
+    try:
+        return schedule_normalise(value)
+    except ValueError as e:
+        raise ReadinessError("SCHEDULE_INVALID", str(e)) from e
 
 
 def validate_name(name: str) -> str:
@@ -136,21 +147,22 @@ def scope_digest(
     """The digest an approval is bound to: the scope (with the model flag), the agent, its exact blueprint release and its tool set, the
     rule set and policy.
     Any change to one of them is a different digest, so a prior validation or approval no longer applies (AT-05)."""
-    return digest(
-        {
-            "agent": agent_id,
-            "blueprint": list(blueprint),
-            "tools": sorted(allowed_tools),
-            "purpose": scope.purpose,
-            "kinds": list(scope.resource_kinds),
-            "max_records": scope.max_records,
-            "window_days": scope.warning_window_days,
-            "region": scope.home_region,
-            "model": bool(scope.ai_explanation),
-            "rules": RULE_SET_VERSION,
-            "policy": POLICY_VERSION,
-        }
-    )
+    body: dict[str, Any] = {
+        "agent": agent_id,
+        "blueprint": list(blueprint),
+        "tools": sorted(allowed_tools),
+        "purpose": scope.purpose,
+        "kinds": list(scope.resource_kinds),
+        "max_records": scope.max_records,
+        "window_days": scope.warning_window_days,
+        "region": scope.home_region,
+        "model": bool(scope.ai_explanation),
+        "rules": RULE_SET_VERSION,
+        "policy": POLICY_VERSION,
+    }
+    if scope.schedule != "none":  # only a schedule changes the digest, so every setup approved before schedules keeps its approval
+        body["schedule"] = scope.schedule
+    return digest(body)
 
 
 def setup_blockers(

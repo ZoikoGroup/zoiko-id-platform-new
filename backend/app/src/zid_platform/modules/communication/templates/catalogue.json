@@ -2881,6 +2881,24 @@
         "url_field": "trusted_incident_url"
       },
       "control": "Send only after incident legal approvals and recipient scoping."
+    },
+    {
+      "id": "ZID-EM-161",
+      "title": "Access review proposals waiting",
+      "event": "agent.run.completed",
+      "to": "Agent sponsor",
+      "class_label": "Security / approval",
+      "subject": "Access review proposals are waiting for you",
+      "preheader": "An access readiness run finished with proposals for a person.",
+      "paragraphs": [
+        "{{agent_display_name}} finished run {{run_reference}} with {{proposal_count}} new review proposal(s) waiting for a person.",
+        "Open the run in Zoiko iD to look at each proposal. The agent changed no right, grant or role, and this email carries no detail of what it found."
+      ],
+      "action": {
+        "label": "Review the proposals",
+        "url_field": "secure_console_url"
+      },
+      "control": "Counts and a run reference only; detail stays behind sign-in."
     }
   ]
 }

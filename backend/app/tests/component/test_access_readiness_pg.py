@@ -414,10 +414,11 @@ def test_run_proposals_idempotency_evidence_handoff_and_kill_switches(
             ).json()
             assert ev["verified"] is True and ev["integrity_exceptions"] == []
             kinds = [e["event_type"] for e in ev["items"]]
-            assert kinds[:5] == [
+            assert kinds[:6] == [
                 "preflight_passed",
                 "credential_issued",
                 "metadata_read",
+                "read_grants",  # each read had a signed single-use grant; the receipts are part of the evidence
                 "rules_evaluated",
                 "proposal_created",
             ] and kinds[-3:] == ["credential_revoked", "sponsor_notified", "run_needs_review"]

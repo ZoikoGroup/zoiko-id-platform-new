@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_outbox import emit, next_version
 
 from zid_platform.modules.access_readiness.application.explain import ExplanationGateway
+from zid_platform.modules.access_readiness.application.read_grants import ReadGrantAuthority
 from zid_platform.modules.access_readiness.application.usage import (
     DEFAULT_TIMEOUT_SECONDS,
     UsagePolicy,
@@ -28,6 +29,8 @@ PUBLISH_APPROVED = "access_readiness.publish.approved"
 SETUP_PAUSED = "access_readiness.setup.paused"
 SETUP_RESUMED = "access_readiness.setup.resumed"
 RUN_REQUESTED = "access_readiness.run.requested"
+SCHEDULE_PAUSED = "access_readiness.schedule.paused"
+SCHEDULE_RESUMED = "access_readiness.schedule.resumed"
 PROPOSAL_REVIEWED = "access_readiness.proposal.reviewed"
 HANDOFF_SIGNED = "access_readiness.handoff.signed"
 EVIDENCE_EXPORTED = "access_readiness.evidence.exported"
@@ -59,6 +62,12 @@ class Runtime:
     usage_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     # the database role a queued run executes AS in the worker (None: the worker's own connection). See `zid_db.as_role`.
     run_role: str | None = None
+    # ZID_ACCESS_READINESS_SCHEDULES (default off): may a setup carry a schedule, and does the worker start scheduled runs
+    schedules_enabled: bool = False
+    # shadow | enforce | off: whether the plan's limits on the agent count (the commercial enforcement mode); only `enforce` refuses
+    plan_enforcement: str = "shadow"
+    # Design item 5: when set, every read needs a signed single-use grant issued and redeemed for exactly that read (None: reads are authorised in-process as before)
+    read_grants: ReadGrantAuthority | None = None
 
     @property
     def region_supported(self) -> bool:

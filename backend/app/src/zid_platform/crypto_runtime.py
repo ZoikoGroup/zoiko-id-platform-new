@@ -227,6 +227,18 @@ def kms_keyrings_from_settings(settings: Settings, *, kms_client: object | None 
     return KeyRings(**rings)
 
 
+def process_set_keyring(settings: Settings) -> KeyRing | None:
+    """The `set` signing ring for a process other than the API (the worker): the same rules the API follows to build its key rings. None when this cell has no
+    token issuer configured, or no key source outside local and test; the caller then goes without (it never invents a key)."""
+    if not settings.token_issuer:
+        return None
+    if settings.environment not in ("local", "test") or settings.key_provider == "db":
+        if settings.key_provider == "local":
+            return None
+        return kms_keyrings_from_settings(settings).set
+    return KeyRings.development(settings.cell_id, settings.dev_signing_keys).set
+
+
 def evidence_signer_from_settings(
     settings: Settings, *, kms_client: object | None = None
 ) -> Signer:

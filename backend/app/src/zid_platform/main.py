@@ -148,6 +148,7 @@ def create_app(
     app.state.access_readiness_enabled = settings.access_readiness_enabled
     app.state.access_readiness_regions = tuple(settings.access_readiness_regions)
     app.state.access_readiness_ai_explain = settings.access_readiness_ai_explain
+    app.state.access_readiness_schedules = settings.access_readiness_schedules
     # no model gateway ships in the platform image (CR-091): a deployment that approves one sets app.state.access_readiness_explainer
     app.state.access_readiness_explainer = None
     # the usage and budget hook (CR-091, section 08): None is the Q1 hook with no thresholds; the Q2 limits are not set. Any hook handed in
@@ -950,7 +951,15 @@ def _operator_origins(settings: Settings) -> frozenset[str]:
 
 
 def _configure_commercial(app: FastAPI, settings: Settings) -> None:
-    from .modules.commercial.ports import plan_throughput_status
+    from .modules.commercial.ports import agent_run_limits_status, plan_throughput_status
+
+    if settings.environment not in ("local", "test") and agent_run_limits_status() != "CONFIRMED":
+        import logging
+
+        logging.getLogger("zid.commercial").warning(
+            "the per-plan access readiness agent run limits are an ENGINEERING DEFAULT, not signed off by Commercial and Finance (config/entitlements/agent-run-limits.yaml); "
+            "do not quote them to a customer"
+        )
 
     if settings.environment not in ("local", "test") and plan_throughput_status() != "CONFIRMED":
         import logging

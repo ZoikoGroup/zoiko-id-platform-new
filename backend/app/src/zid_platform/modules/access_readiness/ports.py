@@ -13,6 +13,8 @@ from zid_platform.modules.access_readiness.application.runs import (
     drain_queued,
     execute_queued,
 )
+from zid_platform.modules.access_readiness.application.read_grants import authority_from_ring
+from zid_platform.modules.access_readiness.application.schedules import run_due_schedules
 from zid_platform.modules.access_readiness.application.usage import (
     BUDGET_POLICY_DENY,
     UsagePolicy,
@@ -35,6 +37,8 @@ __all__ = [
     "UsageRequest",
     "cancel_queued",
     "drain_queued",
+    "authority_from_ring",
     "evaluate_run",
+    "run_due_schedules",
     "execute_queued",
 ]
