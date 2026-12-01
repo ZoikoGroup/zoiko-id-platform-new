@@ -51,7 +51,7 @@ def test_a_pass_offer_is_redeemed_once_by_its_own_holder_with_a_key_proof(
     wallet = LocalSigner("pass-wallet")
     READING["printed"] = dict(PRINTED)
     with app_for(rt_url, o, auto_entry()) as api:
-        publish(api, o, schema("gb.pass"))
+        version = publish(api, o, schema("gb.pass"))
         case, done = run(api, me, GOOD)
         assert done.json()["decision"] == "APPROVED", done.json()
         enrollment = accepted(api, me, case)
@@ -111,7 +111,7 @@ def test_a_pass_offer_is_redeemed_once_by_its_own_holder_with_a_key_proof(
             jwt, keys=api.get("/.well-known/jwt-vc-issuer").json()["jwks"]["keys"], typ="dc+sd-jwt"
         )  # QA-PASS-010
         assert (
-            claims["vct"] == "urn:zoiko-id:pass:gb.pass:1"
+            claims["vct"] == f"urn:zoiko-id:pass:gb.pass:{version}"
             and claims["cnf"]["jwk"]["x"] == wallet.public_jwk()["x"]
         )
         opened = [
@@ -137,7 +137,8 @@ def test_a_pass_offer_is_redeemed_once_by_its_own_holder_with_a_key_proof(
         assert (
             rows(
                 owner_url,
-                "SELECT count(*) FROM cred.credential_record WHERE pass_schema_id = 'gb.pass'",
+                "SELECT count(*) FROM cred.credential_record WHERE pass_schema_id = 'gb.pass' AND tenant_id = CAST(:t AS uuid)",
+                t=o.tenant,
             )[0][0]
             == 1
         )
