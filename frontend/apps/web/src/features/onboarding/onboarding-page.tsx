@@ -20,7 +20,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { EnvPill } from "@/components/env-pill";
 import { PageHero } from "@/components/page-hero";
@@ -315,18 +315,18 @@ function SetupRow({ s }: { s: StepView }) {
 function SummaryCards({ cards }: { cards: { label: string; value: ReactNode; note?: string; icon: LucideIcon; tone: "brand" | "danger" | "ok" | "warn"; tint?: boolean }[] }) {
   const TILE = { brand: "bg-brand-50 text-brand-600", danger: "bg-danger-bg text-danger-fg", ok: "bg-ok-bg text-ok-fg", warn: "bg-warn-bg text-warn-fg" };
   return (
-    <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4" aria-label="Onboarding summary">
+    <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Onboarding summary">
       {cards.map((c) => {
         const Icon = c.icon;
         return (
-          <li key={c.label} className={cn("flex items-center gap-3 rounded-xl border border-border p-3 shadow-card sm:p-4", c.tint ? "bg-brand-50/70" : "bg-surface")}>
-            <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", TILE[c.tone])}>
+          <li key={c.label} className={cn("flex flex-col items-start gap-2 rounded-xl border border-border p-3 shadow-card sm:flex-row sm:items-center sm:gap-3 sm:p-4", c.tint ? "bg-brand-50/70" : "bg-surface")}>
+            <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10", TILE[c.tone])}>
               <Icon aria-hidden className="size-5" />
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-xs text-ink-muted sm:text-sm">{c.label}</span>
+              <span className="block text-xs leading-tight text-ink-muted sm:text-sm">{c.label}</span>
               <span className="tabular block font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{c.value}</span>
-              {c.note ? <span className="block truncate text-xs text-ink-muted">{c.note}</span> : null}
+              {c.note ? <span className="block text-xs text-ink-muted">{c.note}</span> : null}
             </span>
           </li>
         );
@@ -337,6 +337,16 @@ function SummaryCards({ cards }: { cards: { label: string; value: ReactNode; not
 
 /** The steps as a track: a check for each one done, the one in focus filled, the rest empty. It scrolls sideways on a phone. */
 function Journey({ steps, focus, stage }: { steps: StepView[]; focus: number; stage: string }) {
+  const trackRef = useRef<HTMLOListElement | null>(null);
+  const focusRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    // Centre the current step inside the track only; the page itself never scrolls.
+    const ol = trackRef.current;
+    const li = focusRef.current;
+    if (!ol || !li || ol.scrollWidth <= ol.clientWidth) return;
+    const left = li.getBoundingClientRect().left - ol.getBoundingClientRect().left + ol.scrollLeft;
+    ol.scrollTo({ left: left - ol.clientWidth / 2 + li.clientWidth / 2 });
+  }, [focus, steps.length]);
   return (
     <section aria-label="Onboarding journey" className="rounded-xl border border-border bg-surface p-4 shadow-card sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -345,13 +355,13 @@ function Journey({ steps, focus, stage }: { steps: StepView[]; focus: number; st
           Step {focus + 1} of {steps.length} • {stage}
         </p>
       </div>
-      <ol className="mt-4 flex overflow-x-auto pb-1" aria-label="Steps overview">
+      <ol ref={trackRef} className="relative mt-4 flex overflow-x-auto pb-2" aria-label="Steps overview">
         {steps.map((s, i) => {
           const done = s.state === "done";
           const prevDone = i > 0 && steps[i - 1]?.state === "done";
           const here = i === focus;
           return (
-            <li key={s.id} aria-current={here ? "step" : undefined} className="flex min-w-[4.5rem] flex-1 flex-col items-center gap-1.5 text-center">
+            <li key={s.id} ref={here ? focusRef : undefined} aria-current={here ? "step" : undefined} className="flex min-w-[4.5rem] flex-1 flex-col items-center gap-1.5 text-center">
               <span className="flex w-full items-center">
                 <span aria-hidden className={cn("h-0.5 flex-1", i === 0 ? "bg-transparent" : prevDone ? "bg-ok-solid" : "bg-border")} />
                 <span
@@ -644,6 +654,32 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
   ];
 
   const prog = summarize(steps.map((s) => s.state));
+
+  /** Shown above the journey on a phone or tablet (it is the thing to fix), and in the side column on a desktop. */
+  const blockingCallout = failing.length ? (
+            <section role="alert" className="rounded-xl border border-danger-solid/30 bg-danger-bg/50 p-4 sm:p-5">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold text-danger-fg">
+                <ShieldAlert aria-hidden className="size-5" /> {plural(failing.length, "blocking gate")}
+              </h2>
+              <ul className="mt-2 space-y-3">
+                {failing.slice(0, 3).map((g) => {
+                  const href = gateHref(g.gate_id);
+                  return (
+                    <li key={`${g.stage}:${g.gate_id}`}>
+                      <p className="text-sm text-ink">{gateLabel(g.gate_id)}</p>
+                      {g.detail ? <p className="text-xs text-ink-muted">{g.detail}</p> : null}
+                      {href ? (
+                        <ButtonLink href={href} variant="secondary" size="sm" className="mt-2 min-h-10 bg-surface">
+                          Go to {href.split("/").pop()}
+                        </ButtonLink>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {failing.length > 3 ? <p className="mt-2 text-xs text-ink-muted">{failing.length - 3} more in the gates list below.</p> : null}
+            </section>
+  ) : null;
   const loading = gates.isPending || plans.isPending || domains.isPending || apps.isPending || connectors.isPending || company.pending;
   const dash = <span aria-label="Loading">—</span>;
   const stageLabel = at >= 0 ? (LIFECYCLE[at]?.label ?? tenant.status) : tenant.status.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -662,6 +698,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-4">
+          {blockingCallout ? <div className="xl:hidden">{blockingCallout}</div> : null}
           <Journey steps={steps} focus={prog.focus} stage={stageLabel} />
           <section aria-label="Setup items" className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
             <h2 className="border-b border-border px-4 py-3 font-display text-base font-semibold text-ink sm:px-5 sm:text-lg">Setup items</h2>
@@ -673,7 +710,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
           </section>
         </div>
 
-        <aside className="space-y-4">
+        <aside className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-1 xl:content-start">
           <SideCard icon={Rocket} title="Onboarding status">
             <span className={cn("inline-flex rounded-lg px-3 py-1.5 text-sm font-semibold", at < 0 ? "bg-warn-bg text-warn-fg" : tenant.status === "ACTIVE" ? "bg-ok-bg text-ok-fg" : "bg-brand-50 text-brand-700")}>{stageLabel}</span>
             <p className="mt-2 text-sm text-ink-muted">
@@ -706,32 +743,14 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
             </dl>
           </SideCard>
 
-          {failing.length ? (
-            <section role="alert" className="rounded-xl border border-danger-solid/30 bg-danger-bg/50 p-4 sm:p-5">
-              <h2 className="flex items-center gap-2 font-display text-base font-semibold text-danger-fg">
-                <ShieldAlert aria-hidden className="size-5" /> {plural(failing.length, "blocking gate")}
-              </h2>
-              <ul className="mt-2 space-y-3">
-                {failing.slice(0, 3).map((g) => {
-                  const href = gateHref(g.gate_id);
-                  return (
-                    <li key={`${g.stage}:${g.gate_id}`}>
-                      <p className="text-sm text-ink">{gateLabel(g.gate_id)}</p>
-                      {g.detail ? <p className="text-xs text-ink-muted">{g.detail}</p> : null}
-                      {href ? (
-                        <ButtonLink href={href} variant="secondary" size="sm" className="mt-2 min-h-10 bg-surface">
-                          Go to {href.split("/").pop()}
-                        </ButtonLink>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-              {failing.length > 3 ? <p className="mt-2 text-xs text-ink-muted">{failing.length - 3} more in the gates list below.</p> : null}
-            </section>
-          ) : null}
+          {blockingCallout ? <div className="hidden xl:block">{blockingCallout}</div> : null}
 
-          {plan && (tenant.status === "SHADOW" || tenant.status === "PILOT") ? <Rollback plan={plan} /> : null}
+          {plan && (tenant.status === "SHADOW" || tenant.status === "PILOT") ? (
+            <div className="md:col-span-2 xl:col-span-1">
+              <Rollback plan={plan} />
+            </div>
+          ) : null}
+          <div className="md:col-span-2 xl:col-span-1">
           <Card
             title="Gates"
             description={blocking ? `${blocking} blocking` : "Nothing blocking at this stage."}
@@ -746,6 +765,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
             <QueryView query={gates}>{() => <GateList gates={shown} empty="No gates apply at this stage." />}</QueryView>
             {validate.error ? <ApiErrorView error={validate.error} /> : null}
           </Card>
+          </div>
         </aside>
       </div>
     </div>

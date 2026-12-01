@@ -168,7 +168,7 @@ export function AppShell(props: AppShellProps) {
             </div>
           </aside>
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            <div className="mx-auto w-full max-w-[110rem] px-4 py-6 sm:px-6 lg:px-6">{props.children}</div>
+            <div className="relative mx-auto w-full max-w-[110rem] overflow-x-clip px-4 py-6 sm:px-6 lg:px-6">{props.children}</div>
           </main>
         </div>
         {props.statusBar ? (

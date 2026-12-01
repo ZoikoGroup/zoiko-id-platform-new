@@ -49,12 +49,12 @@ const TILE = { brand: "bg-brand-50 text-brand-600", danger: "bg-danger-bg text-d
 
 function Stat({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: string; value: ReactNode; tone: keyof typeof TILE }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-card sm:p-4">
-      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", TILE[tone])}>
+    <li className="flex flex-col items-start gap-2 rounded-xl border border-border bg-surface p-3 shadow-card sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10", TILE[tone])}>
         <Icon aria-hidden className="size-5" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-xs text-ink-muted sm:text-sm">{label}</span>
+        <span className="block text-xs leading-tight text-ink-muted sm:text-sm">{label}</span>
         <span className="tabular block font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{value}</span>
       </span>
     </li>
@@ -65,7 +65,7 @@ function Stat({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: str
 function SummaryCards({ s }: { s: AlertSummary | undefined }) {
   const v = (n: number | undefined) => (n === undefined ? <span aria-label="Loading">—</span> : n);
   return (
-    <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4" aria-label="Alert summary">
+    <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Alert summary">
       <Stat icon={Inbox} label="Open" value={v(s?.open)} tone="brand" />
       <Stat icon={EyeOff} label="Not yet acknowledged" value={v(s?.unacknowledged)} tone={s && s.unacknowledged > 0 ? "warn" : "ok"} />
       <Stat icon={ShieldAlert} label="Critical" value={v(s?.by_severity.CRITICAL)} tone={s && s.by_severity.CRITICAL > 0 ? "danger" : "ok"} />

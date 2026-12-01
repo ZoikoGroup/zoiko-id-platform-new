@@ -123,33 +123,34 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
   return (
     <div className="space-y-4">
       {/* Company summary row */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <Panel className="flex items-center gap-3 p-3.5 sm:p-4 sm:col-span-2 xl:col-span-1">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <Panel className="col-span-2 flex items-center gap-3 p-3.5 sm:col-span-3 sm:p-4 xl:col-span-1">
           <Tile icon={Building2} />
           <div className="min-w-0 flex-1 border-s border-border ps-4">
             <p className="text-sm text-ink-muted">Tenant</p>
             <p className="truncate text-lg font-bold uppercase text-ink">{tenant.display_name}</p>
-            <p className="text-sm text-ink-muted">{ENV_LABEL[environment] ?? environment}</p>
+            <p className="hidden text-sm text-ink-muted sm:block">{ENV_LABEL[environment] ?? environment}</p>
+            <EnvPill environment={environment} className="mt-1.5 sm:hidden" />
           </div>
-          <EnvPill environment={environment} />
+          <EnvPill environment={environment} className="hidden sm:inline-flex" />
         </Panel>
         <SummaryCard icon={Users} label="Team" href="/admin/team" value={members.isPending ? <Skeleton className="h-7 w-8" /> : joined} note={joined === 1 ? "Member" : "Members"} />
         <SummaryCard icon={Globe} label="Domains" href="/admin/domains" value={domains.isPending ? <Skeleton className="h-7 w-8" /> : verifiedDomains} note="Verified" />
-        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />} />
+        <SummaryCard className="col-span-2 sm:col-span-1" icon={ShieldCheck} label="Verification" href="/admin/organization" value={company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />} />
       </div>
 
       <RecoveryPrompt />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] xl:items-start">
         {/* Onboarding checklist */}
-        <Panel className="p-4 sm:p-5">
-          <header className="flex flex-wrap items-start gap-3 border-b border-border pb-4">
+        <Panel className="order-2 p-4 sm:col-span-2 sm:p-5 xl:order-none xl:col-span-1 xl:col-start-1 xl:row-span-3 xl:row-start-1">
+          <header className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-border pb-4">
             <Rocket aria-hidden className="mt-0.5 size-6 shrink-0 text-brand-600" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-44">
               <h2 className="text-lg font-bold text-ink">Onboarding progress</h2>
               <p className="text-sm text-ink-muted">Set up your company for identity verification and access to Zoiko iD.</p>
             </div>
-            <span className="rounded-full bg-sunken px-3 py-1 text-sm font-semibold text-ink">
+            <span className="ms-9 rounded-full bg-sunken px-3 py-1 text-sm font-semibold text-ink sm:ms-0">
               {loadingSteps ? "Checking…" : `${complete} of ${steps.length} complete`}
             </span>
           </header>
@@ -160,9 +161,8 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           </ol>
         </Panel>
 
-        <div className="space-y-4">
           {/* Next required action */}
-          <Panel className="p-4 sm:p-5">
+          <Panel className="order-1 p-4 sm:col-span-2 sm:p-5 xl:order-none xl:col-span-1 xl:col-start-2 xl:row-start-1">
             <header className="flex items-center gap-3 border-b border-border pb-3">
               <Target aria-hidden className="size-6 text-brand-600" />
               <h2 className="text-base font-bold text-ink">Next required action</h2>
@@ -192,11 +192,15 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           </Panel>
 
           {/* Verification status */}
-          <Panel className="p-4 sm:p-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <ShieldCheck aria-hidden className="size-6 text-brand-600" />
-              <h2 className="flex-1 text-base font-bold text-ink">Verification status</h2>
-              {company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />}
+          <Panel className="order-3 p-4 sm:p-5 xl:order-none xl:col-start-2 xl:row-start-2">
+            <div className="flex items-start gap-3">
+              <ShieldCheck aria-hidden className="mt-0.5 size-6 shrink-0 text-brand-600" />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-bold text-ink">Verification status</h2>
+                {/* Under the title on narrow cards, at the right edge once the card is wide enough for both */}
+                <div className="mt-1.5 xl:hidden">{company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />}</div>
+              </div>
+              <div className="hidden xl:block">{company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />}</div>
             </div>
             <p className="mt-3 text-sm text-ink-muted">{company.pending ? "Checking the company check…" : company.check.detail}</p>
             <a href="/admin/company-verification" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
@@ -205,31 +209,30 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           </Panel>
 
           {/* Team */}
-          <Panel className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
+          <Panel className="order-4 flex flex-wrap items-center gap-3 p-4 sm:p-5 xl:order-none xl:col-start-2 xl:row-start-3">
             <Users aria-hidden className="size-6 text-brand-600" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-28">
               <h2 className="text-base font-bold text-ink">Team</h2>
               <p className="text-sm text-ink-muted">{members.isPending ? "…" : `${joined} member${joined === 1 ? "" : "s"}`}</p>
             </div>
             <a
               href="/admin/team"
-              className="inline-flex h-10 items-center gap-2 rounded-control border border-border-strong bg-surface px-3.5 text-sm font-semibold text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500"
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-3.5 text-sm font-semibold text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 sm:w-auto"
             >
               Manage team <ExternalLink aria-hidden className="size-4" />
             </a>
           </Panel>
-        </div>
       </div>
     </div>
   );
 }
 
-function SummaryCard({ icon, label, value, note, href }: { icon: LucideIcon; label: string; value: ReactNode; note?: string; href: string }) {
+function SummaryCard({ icon, label, value, note, href, className }: { icon: LucideIcon; label: string; value: ReactNode; note?: string; href: string; className?: string }) {
   return (
-    <a href={href} className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5 sm:p-4 shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500">
-      <Tile icon={icon} className="bg-transparent" />
-      <span className="min-w-0 flex-1 border-s border-border ps-4">
-        <span className="block font-semibold text-ink">{label}</span>
+    <a href={href} className={cn("flex flex-col items-start gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-card outline-none transition-shadow hover:shadow-pop focus-visible:ring-2 focus-visible:ring-brand-500 md:flex-row md:items-center md:gap-3 md:p-4", className)}>
+      <Tile icon={icon} className="size-9 bg-brand-50 md:size-10 md:bg-transparent" />
+      <span className="min-w-0 md:flex-1 md:border-s md:border-border md:ps-4">
+        <span className="block text-sm font-semibold text-ink sm:text-base">{label}</span>
         <span className="tabular mt-0.5 block text-xl font-bold text-ink">{value}</span>
         {note ? <span className="block text-sm text-ink-muted">{note}</span> : null}
       </span>
@@ -239,30 +242,30 @@ function SummaryCard({ icon, label, value, note, href }: { icon: LucideIcon; lab
 
 function StepRow({ step, n, current, last }: { step: CompanyStep; n: number; current: boolean; last: boolean }) {
   return (
-    <li className={cn("relative flex items-center gap-3 rounded-lg px-2.5 py-2", current && "bg-brand-50")}>
-      {!last ? <span aria-hidden className="absolute start-[1.5rem] top-9 h-[calc(100%-1.75rem)] w-px bg-border" /> : null}
+    <li className={cn("relative flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg px-2.5 py-2", current && "bg-brand-50")}>
+      {!last ? <span aria-hidden className="absolute start-[1.5rem] top-[2.375rem] h-[calc(100%-1.5rem)] w-px bg-border" /> : null}
       <span
         className={cn(
-          "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold",
+          "relative z-10 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold",
           step.done ? "border-ok-solid bg-ok-bg text-ok-fg" : current ? "border-brand-600 bg-surface text-brand-700" : "border-border-strong bg-surface text-ink-muted",
         )}
       >
         {step.done ? <CheckCircle2 aria-hidden className="size-4" /> : n}
         <span className="sr-only">{step.done ? " (done)" : current ? " (next)" : ""}</span>
       </span>
-      <div className="min-w-0 flex-1">
-        <p className={cn("font-semibold", step.done ? "text-ink-muted" : "text-ink")}>{step.title}</p>
-        <p className="text-sm text-ink-muted">{step.description}</p>
+      <div className="min-w-0 flex-1 basis-40">
+        <p className={cn("text-sm font-semibold sm:text-base", step.done ? "text-ink-muted" : "text-ink")}>{step.title}</p>
+        <p className="text-xs text-ink-muted sm:text-sm">{step.description}</p>
       </div>
       {step.done ? (
-        <span className="inline-flex items-center gap-1 text-sm font-medium text-ok-fg">
+        <span className="order-last inline-flex basis-full items-center gap-1 ps-10 text-sm font-medium text-ok-fg sm:order-none sm:basis-auto sm:self-center sm:ps-0">
           <CheckCircle2 aria-hidden className="size-4" /> Done
         </span>
       ) : (
         <a
           href={step.href}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center rounded-control px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+            "order-last inline-flex h-9 shrink-0 items-center rounded-control px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:order-none sm:self-center",
             current ? "bg-brand-600 text-on-brand hover:bg-brand-700" : "border border-border-strong bg-surface text-ink hover:bg-hover",
           )}
         >
@@ -283,15 +286,17 @@ function RecoveryPrompt() {
   const active = (passkeys.data?.items ?? []).filter((a) => a.status === "ACTIVE").length;
   if (dismissed || !passkeys.data || !codes.data || active !== 1 || codes.data.codes_remaining > 0) return null; // the warning is about a single passkey; none at all is a different story
   return (
-    <div role="status" className="flex flex-wrap items-center gap-4 rounded-xl border border-warn-solid/40 bg-warn-bg px-5 py-4">
-      <TriangleAlert aria-hidden className="size-6 shrink-0 text-warn-solid" />
-      <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">Passkey recovery not enabled</p>
-        <p className="text-sm text-ink">No recovery codes are set and you have one passkey. If you lose it, you could be locked out of your account.</p>
+    <div role="status" className="relative rounded-xl border border-warn-solid/40 bg-warn-bg p-4 pe-11 sm:flex sm:items-center sm:gap-4 sm:px-5">
+      <div className="flex items-start gap-3 sm:flex-1 sm:items-center">
+        <TriangleAlert aria-hidden className="size-6 shrink-0 text-warn-solid" />
+        <div className="min-w-0">
+          <p className="font-bold text-ink">Passkey recovery not enabled</p>
+          <p className="text-sm text-ink">No recovery codes are set and you have one passkey. If you lose it, you could be locked out of your account.</p>
+        </div>
       </div>
       <a
         href="/account/recovery"
-        className="inline-flex h-10 items-center rounded-control border border-border bg-surface px-4 text-sm font-semibold text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500"
+        className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-control border border-border bg-surface px-4 text-sm font-semibold text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 sm:mt-0 sm:w-auto sm:shrink-0"
       >
         Set up recovery codes
       </a>
@@ -299,7 +304,7 @@ function RecoveryPrompt() {
         type="button"
         aria-label="Dismiss for now"
         onClick={() => setDismissed(true)}
-        className="rounded-md p-1 text-ink outline-none hover:bg-warn-solid/10 focus-visible:ring-2 focus-visible:ring-brand-500"
+        className="absolute end-2 top-2 rounded-md p-1.5 text-ink outline-none hover:bg-warn-solid/10 focus-visible:ring-2 focus-visible:ring-brand-500 sm:static sm:shrink-0"
       >
         <X aria-hidden className="size-5" />
       </button>

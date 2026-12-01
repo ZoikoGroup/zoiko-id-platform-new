@@ -125,9 +125,15 @@
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* The page is never wider than the screen. A stray wide element is clipped instead of widening the document, which on a phone made the whole
+       page shrink to fit and slide to the left. Clip (not hidden) keeps position: sticky working. */
+    max-width: 100%;
+    overflow-x: clip;
   }
   body {
     background: var(--color-canvas);
+    max-width: 100%;
+    overflow-x: clip;
   }
   :focus-visible {
     outline: 2px solid var(--color-brand-500);
