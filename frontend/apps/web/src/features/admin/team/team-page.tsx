@@ -78,13 +78,13 @@ function Progress({ member }: { member: TenantMember }) {
           );
         })}
       </ol>
-      <span className={cn("whitespace-nowrap text-[0.95rem] font-medium", done ? "text-ok-fg" : "text-ink-muted")}>{current}</span>
+      <span className={cn("whitespace-nowrap text-sm font-medium", done ? "text-ok-fg" : "text-ink-muted")}>{current}</span>
     </div>
   );
 }
 
 function Big({ children }: { children: ReactNode }) {
-  return <span className="tabular font-display text-2xl font-bold text-ink sm:text-[1.75rem]">{children}</span>;
+  return <span className="tabular font-display text-xl font-bold text-ink sm:text-2xl">{children}</span>;
 }
 
 /** The person as the cell labels them ("M-0001", or "Priya Nair (M-0007)") in bold, with the account id shortened and one click away. */
@@ -92,7 +92,7 @@ function PersonCell({ member }: { member: TenantMember }) {
   const p = member.person;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-      <span className="text-[0.95rem] font-semibold text-ink">{p ? <UserText>{p.label}</UserText> : "Unknown"}</span>
+      <span className="text-sm font-semibold text-ink">{p ? <UserText>{p.label}</UserText> : "Unknown"}</span>
       <CopyId value={p?.principal_id ?? member.principal_id} label="principal ID" />
     </span>
   );
@@ -324,7 +324,7 @@ export function TeamPage() {
   const seenText = (m: TenantMember) => (m.last_sign_in_at ? <RelativeTime value={m.last_sign_in_at} /> : <span className="text-ink-subtle">Never</span>);
 
   const th = "whitespace-nowrap px-4 py-3 text-start text-xs font-semibold uppercase tracking-wider text-ink-muted first:ps-6 last:pe-6";
-  const td = "px-4 py-4 align-middle text-[0.95rem] text-ink first:ps-6 last:pe-6";
+  const td = "px-4 py-3 align-middle text-sm text-ink first:ps-6 last:pe-6";
 
   const people = (
     <div className="space-y-5">
@@ -332,13 +332,13 @@ export function TeamPage() {
         <section aria-label="Team summary" className="rounded-xl border border-border bg-surface shadow-card">
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
             {[
-              { label: "Tenant", value: <span className="break-words text-xl font-bold uppercase text-ink sm:text-2xl">{tenant.data.display_name}</span>, wide: true },
-              { label: "Status", value: <span className="text-xl font-bold text-brand-600 sm:text-2xl">{humanStatus(tenant.data.status)}</span> },
+              { label: "Tenant", value: <span className="break-words text-lg font-bold uppercase text-ink sm:text-xl">{tenant.data.display_name}</span>, wide: true },
+              { label: "Status", value: <span className="text-lg font-bold text-brand-600 sm:text-xl">{humanStatus(tenant.data.status)}</span> },
               { label: "Joined", value: <Big>{joined}</Big> },
               { label: "Waiting on invite", value: <Big>{pending}</Big> },
               { label: "With a passkey", value: <Big>{withPasskey}</Big> },
             ].map((s) => (
-              <div key={s.label} className={cn("px-5 py-4 sm:px-6 sm:py-5", s.wide && "col-span-2 sm:col-span-1")}>
+              <div key={s.label} className={cn("px-4 py-3 sm:px-5 sm:py-4", s.wide && "col-span-2 sm:col-span-1")}>
                 <dt className="text-sm text-ink-muted">{s.label}</dt>
                 <dd className="mt-1.5">{s.value}</dd>
               </div>
@@ -351,7 +351,7 @@ export function TeamPage() {
       <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <header className="flex flex-wrap items-start justify-between gap-3 px-6 pb-4 pt-5">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-ink">People</h2>
+            <h2 className="text-lg font-bold text-ink">People</h2>
             <p className="mt-1 text-sm text-ink-muted">{peopleSummary(rows)}</p>
           </div>
           <DialogTrigger>
@@ -462,17 +462,17 @@ export function TeamPage() {
       </section>
 
       <section className="rounded-xl border border-border bg-surface px-6 py-5 shadow-card">
-        <h2 className="text-xl font-bold text-ink">How invitations work</h2>
+        <h2 className="text-lg font-bold text-ink">How invitations work</h2>
         <p className="mt-2 border-b border-border pb-4 text-sm text-ink-muted">Passkeys are never shared or copied between people.</p>
-        <ol className="mt-4 space-y-3.5">
+        <ol className="mt-3 space-y-2.5">
           {[
             "Invite a person: the platform creates their account and a single-use passkey setup link.",
             "Send the link: it works once and expires after 24 hours; issue a new one if unused.",
             "They open it on their device and create their own passkey.",
             "They sign in and join the tenant; progress appears on this page.",
           ].map((step, i) => (
-            <li key={step} className="flex items-start gap-3 text-[0.95rem] text-ink">
-              <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
+            <li key={step} className="flex items-start gap-3 text-sm text-ink">
+              <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
                 {i + 1}
               </span>
               <span className="pt-0.5">{step}</span>
@@ -491,19 +491,19 @@ export function TeamPage() {
         description="Invite people into this tenant. Each person creates their own passkey and joins using a single-use link."
         actions={
           canManage ? (
-            <Button className="h-11 w-full px-5 text-[0.95rem] sm:w-auto" icon={<Plus aria-hidden className="size-4" />} onPress={() => setInviting(true)}>
+            <Button className="h-10 w-full px-4 text-sm sm:w-auto" icon={<Plus aria-hidden className="size-4" />} onPress={() => setInviting(true)}>
               Invite person
             </Button>
           ) : undefined
         }
       />
-      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))} className="mt-5">
+      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))} className="mt-4">
         <TabList aria-label="Team" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
           {TEAM_TABS.map((t) => (
             <Tab
               key={t.id}
               id={t.id}
-              className="-mb-px cursor-default whitespace-nowrap border-b-2 border-transparent px-4 pb-3 pt-1 text-[1.05rem] font-medium text-ink-muted outline-none hover:text-ink selected:border-brand-600 selected:font-semibold selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+              className="-mb-px cursor-default whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-ink-muted outline-none hover:text-ink selected:border-brand-600 selected:font-semibold selected:text-brand-600 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
             >
               {t.label}
             </Tab>

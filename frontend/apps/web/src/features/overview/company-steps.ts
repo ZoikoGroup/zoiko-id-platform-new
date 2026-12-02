@@ -1,4 +1,4 @@
-/** The Company Overview's onboarding checklist, worked out only from what the cell returned: the company's stage,
+/** The Company Overview's onboarding checklist, worked out only from what the cell returned: the company check of the latest claim, the company's stage,
  * its domains, applications and connectors. Nothing is assumed done; a list that has not loaded counts as not done. */
 import type { Connector, IntegrationApplication, TenantDomain, TenantStatus } from "@zoiko/api-client";
 
@@ -8,6 +8,8 @@ export type CompanyStep = { id: string; title: string; description: string; href
 
 export type CompanyFacts = {
   status: TenantStatus;
+  /** The company check of the latest claim, as the server reports it (`onboarding/company-check.ts`). Not the stage and not the KYB grade. */
+  companyVerified?: boolean;
   domains?: TenantDomain[];
   apps?: IntegrationApplication[];
   connectors?: Connector[];
@@ -25,8 +27,9 @@ export function companySteps(f: CompanyFacts): CompanyStep[] {
       id: "company",
       title: "Verify your company",
       description: "Confirm your company details and complete verification.",
-      href: "/admin/organization",
-      done: reached("CONFIGURING"),
+      href: "/admin/company-verification",
+      // The claim's company check, as the server says it. Once it is complete this step is done for good: it is never offered again.
+      done: f.companyVerified === true,
     },
     {
       id: "domain",
@@ -71,13 +74,4 @@ export function companySteps(f: CompanyFacts): CompanyStep[] {
       done: f.status === "ACTIVE",
     },
   ];
-}
-
-/** "Not started", "In progress" or "Verified", from the company's stage; off-path stages say what they are. */
-export function verificationState(status: TenantStatus): { label: string; tone: "neutral" | "info" | "ok" | "warn" } {
-  if (status === "DRAFT") return { label: "Not started", tone: "neutral" };
-  if (status === "ORGANIZATION_VERIFYING") return { label: "In progress", tone: "info" };
-  if (lifecycleIndex(status) >= lifecycleIndex("CONFIGURING")) return { label: "Verified", tone: "ok" };
-  const t = status.replace(/_/g, " ").toLowerCase();
-  return { label: t.charAt(0).toUpperCase() + t.slice(1), tone: "warn" };
 }

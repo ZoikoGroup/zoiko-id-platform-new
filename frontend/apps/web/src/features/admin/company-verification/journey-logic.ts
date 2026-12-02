@@ -62,12 +62,3 @@ export function nextStep(steps: JourneyStep[]): JourneyStep | null {
 export function identityApproved(cases: readonly { decision: string }[]): boolean {
   return cases.some((c) => c.decision === "APPROVED");
 }
-
-const BEFORE_VERIFIED = ["DRAFT", "ORGANIZATION_VERIFYING"];
-const AFTER_VERIFIED = ["CONFIGURING", "INTEGRATING", "SHADOW", "PILOT", "ACTIVE"];
-
-/** The company counts as verified once the workspace has moved past company verification. A suspended or closed workspace is not read as verified. */
-export function companyVerified(status: string | undefined | null): boolean {
-  if (!status || BEFORE_VERIFIED.includes(status)) return false;
-  return AFTER_VERIFIED.includes(status);
-}

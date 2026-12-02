@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BACK_TO, companyVerified, identityApproved, journey, nextStep } from "./journey-logic";
+import { BACK_TO, identityApproved, journey, nextStep } from "./journey-logic";
 
 const states = (steps: ReturnType<typeof journey>) => steps.map((s) => `${s.id}:${s.state}`);
 
@@ -39,10 +39,5 @@ describe("the path to a verified company", () => {
     expect(identityApproved([])).toBe(false);
     expect(identityApproved([{ decision: "REVIEW_REQUIRED" }, { decision: "INDETERMINATE" }])).toBe(false);
     expect(identityApproved([{ decision: "REJECTED" }, { decision: "APPROVED" }])).toBe(true);
-  });
-
-  it("reads the company as verified only once the workspace has moved past company verification", () => {
-    for (const s of ["DRAFT", "ORGANIZATION_VERIFYING", undefined, null, "", "BLOCKED", "SUSPENDED", "CLOSED", "OFFBOARDING"]) expect(companyVerified(s as string)).toBe(false);
-    for (const s of ["CONFIGURING", "INTEGRATING", "SHADOW", "PILOT", "ACTIVE"]) expect(companyVerified(s)).toBe(true);
   });
 });

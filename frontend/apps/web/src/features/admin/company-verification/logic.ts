@@ -1,6 +1,13 @@
-import type { KybGrade } from "@zoiko/api-client";
+import type { KybAssertion, KybGrade } from "@zoiko/api-client";
 
 export const KYB_KEY = ["company-verification"];
+
+/** The grade as worked out again now (time alone can lower it), else the stored one. It is information about what is proven, never a "verified company"
+ * test: whether the company is verified comes from the claim's company check (`onboarding/company-check.ts`). */
+export function currentGrade(kyb: KybAssertion | undefined): KybGrade | undefined {
+  return kyb?.now?.grade ?? kyb?.grade;
+}
+
 
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "info";
 

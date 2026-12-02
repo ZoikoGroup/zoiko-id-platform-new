@@ -18,7 +18,7 @@ export function EstablishCard({ claimId, status }: { claimId: string; status: Or
   // onboarding. The development shortcut (local and test only) works the same way and is only labelled, below.
   const shortcut = status.development_shortcut === true;
   const establish = useCellMutation((api) => api.orgClaims.establish(claimId), {
-    invalidate: [["org-claims"], ["tenant"], ["onboarding"]],
+    invalidate: [["org-claims"], ["tenant"], ["onboarding"], ["org-onboarding"]],
     success: "Your organization is established.",
     onSuccess: () => router.replace("/admin/onboarding"),
   });

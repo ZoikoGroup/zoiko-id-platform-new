@@ -19,14 +19,14 @@ export function PageHero({
   children?: ReactNode;
 }) {
   return (
-    <div className="-mx-4 -mt-6 border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pb-6 pt-5 sm:-mx-6 sm:px-6 lg:pt-8">
-      <div className="flex flex-wrap items-start gap-4 sm:gap-5">
-        <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card sm:size-16">
-          <Icon aria-hidden className="size-6 text-brand-600 sm:size-8" />
+    <div className="-mx-4 -mt-6 border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pb-4 pt-4 sm:-mx-6 sm:px-6 lg:pt-5">
+      <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-card sm:size-12">
+          <Icon aria-hidden className="size-5 text-brand-600 sm:size-6" />
         </div>
-        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
-          <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.5rem]">{title}</h1>
-          {description ? <p className="mt-1 max-w-3xl text-[0.95rem] text-ink-muted sm:text-lg">{description}</p> : null}
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[1.75rem]">{title}</h1>
+          {description ? <p className="mt-0.5 max-w-3xl text-sm text-ink-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">{actions}</div> : null}
       </div>
