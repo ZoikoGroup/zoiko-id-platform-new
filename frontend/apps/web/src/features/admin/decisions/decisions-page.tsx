@@ -3,6 +3,7 @@
 import type { EvaluationRequest, EvaluationResult } from "@zoiko/api-client";
 import { Button, Card, EmptyState, FieldGroup, PageHeader, RelativeTime, Select, TextField, WithRail, type Option } from "@zoiko/ui";
 import { History, Play, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { ApiErrorView, jsonInput, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -117,6 +118,14 @@ export function DecisionsPage() {
         title="Access decisions"
         description="Ask the policy decision point exactly what an enforcement point would ask (AuthZEN evaluation) and see the outcome with its evidence."
       />
+      <nav aria-label="Access sections" className="mb-4 inline-flex rounded-control border border-border bg-surface p-0.5 text-sm">
+        <Link href="/admin/policies" className="rounded-[6px] px-3 py-1.5 text-ink-muted hover:text-ink">
+          Policies
+        </Link>
+        <span aria-current="page" className="rounded-[6px] bg-canvas px-3 py-1.5 font-semibold text-brand-700 shadow-card">
+          Effective access
+        </span>
+      </nav>
       <WithRail
         rail={
           <Card title="Recent evaluations" description="This session only; cleared when you leave the page." padded={false}>

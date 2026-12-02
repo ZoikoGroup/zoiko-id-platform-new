@@ -114,12 +114,12 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
       <div className="grid gap-5 lg:grid-cols-2">
         <BillingCard title="Current plan" icon={Layers}>
           <div className="mb-5 flex items-center gap-3.5 rounded-xl border border-[#DBEAFE] bg-[#F0F6FF] px-5 py-4 dark:border-brand-200/40 dark:bg-brand-50/40">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/80 text-[#2563EB] dark:bg-raised dark:text-brand-500">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/80 text-[#2563EB] dark:bg-raised dark:text-brand-500">
               <Layers aria-hidden className="size-5" />
             </span>
             <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB] dark:text-brand-500">Plan</div>
-              <div className="mt-0.5 font-serif text-xl font-bold leading-snug text-ink sm:text-2xl">
+              <div className="mt-0.5 font-serif text-lg font-bold leading-snug text-ink sm:text-xl">
                 {o.plan.code ?? "Free (no paid plan)"}
               </div>
             </div>
@@ -171,7 +171,7 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
         {o.recent_activity.length ? (
           <ul className="divide-y divide-border">
             {o.recent_activity.map((a) => (
-              <li key={a.invoice_id} className="flex flex-wrap items-center gap-3 px-6 py-3.5 text-sm">
+              <li key={a.invoice_id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-sm">
                 <span className="font-mono text-xs">{a.ref ?? "—"}</span>
                 <span className="tabular font-medium text-ink">{money(a.amount, a.currency)}</span>
                 <Badge tone={a.status === "PAID" ? "ok" : "warn"}>{a.status === "PAID" ? "Settled" : "Open"}</Badge>
@@ -180,11 +180,11 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
             ))}
           </ul>
         ) : (
-          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+          <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
             <span className="flex size-12 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
               <FileText aria-hidden className="size-5" />
             </span>
-            <h3 className="mt-4 font-serif text-lg font-bold text-ink">No invoices issued yet</h3>
+            <h3 className="mt-4 font-serif text-base font-bold text-ink">No invoices issued yet</h3>
             <p className="mt-1 max-w-md text-sm text-ink-muted">
               {o.state === "FREE"
                 ? "Issued invoices from the platform ledger will appear here. A free account has no invoices."
@@ -193,7 +193,7 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
           </div>
         )}
         {o.recent_activity.length ? (
-          <div className="border-t border-border/60 px-6 py-3.5">
+          <div className="border-t border-border/60 px-5 py-3.5">
             <Button variant="secondary" onPress={() => goto("invoices")}>
               All invoices
             </Button>
@@ -219,16 +219,16 @@ function BillingCard({
 }) {
   return (
     <section className="min-w-0 rounded-2xl border border-border/90 bg-surface shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-      <div className="flex items-start gap-3.5 border-b border-border/60 px-6 py-4">
+      <div className="flex items-start gap-3.5 border-b border-border/60 px-5 py-4">
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
           <Icon aria-hidden className="size-4" />
         </span>
         <div className="min-w-0">
-          <h2 className="font-serif text-[18px] font-bold leading-snug text-ink">{title}</h2>
+          <h2 className="font-serif text-base font-bold leading-snug text-ink">{title}</h2>
           {description ? <p className="mt-0.5 text-xs text-ink-muted sm:text-sm">{description}</p> : null}
         </div>
       </div>
-      <div className={padded ? "p-6" : undefined}>{children}</div>
+      <div className={padded ? "p-5" : undefined}>{children}</div>
     </section>
   );
 }

@@ -151,7 +151,7 @@ export function AppShell(props: AppShellProps) {
             aria-label="Primary"
             className={cn(
               "sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 flex-col bg-nav-bg text-nav-fg lg:flex",
-              collapsed ? "w-16" : "w-72",
+              collapsed ? "w-16" : "w-64",
             )}
           >
             <SideNav nav={props.nav} currentPath={props.currentPath} collapsed={collapsed} />
@@ -160,7 +160,7 @@ export function AppShell(props: AppShellProps) {
                 type="button"
                 onClick={() => setCollapsed((c) => !c)}
                 aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-[1.0625rem] text-nav-muted hover:bg-nav-hover hover:text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-md px-2 py-1.5 text-[0.9375rem] text-nav-muted hover:bg-nav-hover hover:text-white"
               >
                 {collapsed ? <ChevronsRight aria-hidden className="size-4 rtl:rotate-180" /> : <ChevronsLeft aria-hidden className="size-4 rtl:rotate-180" />}
                 {collapsed ? null : "Collapse"}
@@ -177,7 +177,7 @@ export function AppShell(props: AppShellProps) {
       </div>
 
       <ModalOverlay isOpen={drawerOpen} onOpenChange={setDrawerOpen} isDismissable className="fixed inset-0 z-50 bg-scrim lg:hidden">
-        <Modal className="fixed inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-nav-bg text-nav-fg shadow-pop">
+        <Modal className="fixed inset-y-0 start-0 flex w-64 max-w-[85vw] flex-col bg-nav-bg text-nav-fg shadow-pop">
           <AriaDialog aria-label="Navigation" className="flex min-h-0 flex-1 flex-col outline-none">
             <div className="flex items-center justify-between border-b border-nav-border px-4 py-3">
               <div className="min-w-0 space-y-1.5">
@@ -270,14 +270,14 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
           <div key={gi} className={cn("px-3", gi > 0 && "mt-2 border-t border-nav-border pt-3")}>
             {g.label && !collapsed ? (
               gi === 0 ? (
-                <div className="px-2 pb-2 text-[1.25rem] font-bold tracking-tight text-white">{g.label}</div>
+                <div className="px-2 pb-2 text-[1.0625rem] font-bold tracking-tight text-white">{g.label}</div>
               ) : (
                 <button
                   type="button"
                   aria-expanded={open}
                   aria-controls={listId}
                   onClick={() => toggle(g.label!)}
-                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-[1.25rem] font-bold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className="flex w-full items-center justify-between rounded-md px-2 pb-2 text-start text-[1.0625rem] font-bold tracking-tight text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   {g.label}
                   <ChevronDown aria-hidden className={cn("size-4 text-nav-muted transition-transform", !open && "-rotate-90")} />
@@ -296,13 +296,13 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
                         aria-current={current ? "page" : undefined}
                         aria-label={collapsed ? it.label : undefined}
                         className={cn(
-                          "group flex items-center gap-3 rounded-md px-2.5 py-[0.45rem] text-[1.125rem] font-medium outline-none transition-colors",
+                          "group flex items-center gap-3 rounded-md px-2.5 py-[0.4rem] text-[0.9375rem] font-medium outline-none transition-colors",
                           "text-nav-fg/90 hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500",
                           "current:bg-nav-active current:text-white current:shadow-sm",
                           collapsed && "justify-center px-0",
                         )}
                       >
-                        <Icon aria-hidden className="size-5 shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
+                        <Icon aria-hidden className="size-[1.125rem] shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
                         {collapsed ? null : <span className="min-w-0 flex-1 break-words leading-tight">{it.label}</span>}
                         {it.badge && !collapsed ? (
                           <span
@@ -349,8 +349,8 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
 /** The white ZOIKO iD tile the design puts at the top start of the console. */
 export function ZoikoWordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center rounded-md bg-white px-2.5 py-1 shadow-sm", className)}>
-      <span className="text-base font-black italic leading-none tracking-tight text-nav-bg">
+    <span className={cn("inline-flex items-center rounded-lg bg-white px-3.5 py-1.5 shadow-sm", className)}>
+      <span className="text-[1.375rem] font-black italic leading-none tracking-tight text-nav-bg">
         ZOIKO<span className="text-brand-600">iD</span>
       </span>
     </span>
@@ -385,14 +385,14 @@ function TopBar({
   const iconBtn =
     "relative rounded-full p-2 text-white/90 outline-none hover:bg-nav-hover hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500";
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-1 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:px-6">
+    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-1 bg-nav-bg px-2 text-nav-fg sm:gap-3 sm:px-3 lg:ps-3 lg:pe-6">
       <button type="button" onClick={onOpenDrawer} aria-label="Open navigation" className={cn(iconBtn, "lg:hidden")}>
         <MenuIcon aria-hidden className="size-5" />
       </button>
       <AriaLink
         href={homeHref}
         aria-label={`ZOIKO iD ${surface}`}
-        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-60"
+        className="flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:w-[15.25rem]"
       >
         <ZoikoWordmark />
       </AriaLink>

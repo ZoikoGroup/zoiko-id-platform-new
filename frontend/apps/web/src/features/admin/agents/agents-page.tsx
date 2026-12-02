@@ -1,31 +1,38 @@
 "use client";
 
 import { Banner, PageHeader, Tabs, buttonClass } from "@zoiko/ui";
+import { UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { MandatesSection } from "../mandates/mandates-page";
 import { AgentsSection } from "./agents";
 import { BlueprintsSection } from "./blueprints";
 import { BuildsSection } from "./builds";
 import { AuthorityNotice } from "./pickers";
 import { ToolsSection } from "./tools";
 
-type Tab = "agents" | "blueprints" | "builds" | "tools";
+type Tab = "agents" | "mandates" | "blueprints" | "builds" | "tools";
 
-export function AgentsPage() {
-  const [tab, setTab] = useState<Tab>("agents");
+/** Agents and mandates in one place: who the agent is, and what it has been handed. Builds, blueprints and tools stay as the other tabs. */
+export function AgentsPage({ initialTab = "agents" }: { initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   return (
     <>
       <PageHeader
-        title="Agents & tools"
-        description="The access readiness agent, the API client it is built from, its release and its tools. An agent is an identity with accountable people behind it, not a user account."
+        icon={UserRound}
+        title="Agents & Mandates"
+        description="Identify the agent. Verify the grantor. Constrain the action. Prove the outcome."
         actions={
           <Link className={buttonClass("secondary", "md")} href="/admin/agents/governance">
             Governance &amp; monitoring
           </Link>
         }
       />
-      <div className="space-y-4">
+      <div className="space-y-3">
+        <Banner tone="warn" title="An agent is not authority">
+          An agent identity is not a grant of authority, and no agent may authorize itself.
+        </Banner>
         <AuthorityNotice needs={["machine.tool.manage", "machine.build.register", "machine.build.manage", "machine.blueprint.manage", "machine.agent.manage"]} what="register tools, blueprints and agents" />
         <Banner tone="info" title="Access readiness agent">
           Start here. A reference agent that checks mandate metadata and proposes reviews for a person. It cannot change access, and it is off unless your environment turns it on. It runs without a container, so its identity is an API client: the step-by-step page walks you through the client, the release and the agent in the right order.{" "}
@@ -41,11 +48,12 @@ export function AgentsPage() {
       </div>
       <div className="mt-4">
         <Tabs
-          label="Agents and tools"
+          label="Agents and mandates"
           selectedTab={tab}
           onSelectionChange={(id) => setTab(id as Tab)}
           tabs={[
-            { id: "agents", label: "Agents", content: <AgentsSection /> },
+            { id: "agents", label: "Agents", content: <AgentsSection onViewMandates={() => setTab("mandates")} /> },
+            { id: "mandates", label: "Mandates", content: <MandatesSection onViewAgents={() => setTab("agents")} /> },
             { id: "builds", label: "Builds", content: <BuildsSection /> },
             { id: "blueprints", label: "Blueprints", content: <BlueprintsSection /> },
             { id: "tools", label: "Tools", content: <ToolsSection /> },

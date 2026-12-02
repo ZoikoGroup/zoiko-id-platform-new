@@ -87,7 +87,7 @@ export function InvoicesSection() {
               </div>
               <ul className="divide-y divide-border md:hidden" aria-label="Issued invoices">
                 {rows.length === 0 ? (
-                  <li className="px-5 py-6 text-sm text-ink-muted">{filtered ? "No invoice matches these filters." : "No invoices yet."}</li>
+                  <li className="px-5 py-5 text-sm text-ink-muted">{filtered ? "No invoice matches these filters." : "No invoices yet."}</li>
                 ) : (
                   rows.map((i) => (
                     <li key={i.invoice_id}>

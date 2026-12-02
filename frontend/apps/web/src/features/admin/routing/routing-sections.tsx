@@ -136,13 +136,13 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-2xl border border-border/90 bg-surface shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3.5">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
               <Globe aria-hidden="true" className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-serif text-xl font-bold leading-snug text-ink sm:text-2xl">Market coverage matrix</h2>
+              <h2 className="font-serif text-base font-bold leading-snug text-ink sm:text-lg">Market coverage matrix</h2>
               <p className="mt-0.5 text-sm text-ink-muted">
                 Eligibility and live state are shown separately. Unknown is not unsupported.
               </p>
@@ -153,7 +153,7 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
+        <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
           <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-3.5 py-1 text-xs font-bold text-[#1D4ED8] dark:bg-brand-50 dark:text-brand-500">
             Method: {methodLabel}
           </span>
@@ -180,7 +180,7 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
           ) : null}
         </div>
 
-        <div className="space-y-3 border-b border-border/80 px-6 py-4">
+        <div className="space-y-3 border-b border-border/80 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-56 flex-1">
               <Search
@@ -245,8 +245,8 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
         <QueryView query={caps} loadingRows={3}>
           {() =>
             pagedRows.length === 0 ? (
-              <div className="px-6 py-10 text-center">
-                <p className="font-serif text-lg font-bold text-ink">
+              <div className="px-5 py-10 text-center">
+                <p className="font-serif text-base font-bold text-ink">
                   {hasActiveFilter ? "No capabilities match these filters" : "No provider capabilities registered yet"}
                 </p>
                 <p className="mt-1 text-sm text-ink-muted">
@@ -311,7 +311,7 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
           }
         </QueryView>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 px-6 py-3 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 px-5 py-3 text-xs text-ink-muted">
           <div>
             Eligible: {eligibleCount} · Blocked: {blockedCount} · Unknown: {unknownCount}
           </div>
@@ -382,7 +382,7 @@ export function CoverageSection({ onInspect }: { onInspect?: () => void }) {
 
       <div
         role="note"
-        className="flex items-start gap-3.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/90 px-6 py-4 text-sm dark:border-brand-700/50 dark:bg-brand-950/30 sm:items-center"
+        className="flex items-start gap-3.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/90 px-5 py-4 text-sm dark:border-brand-700/50 dark:bg-brand-950/30 sm:items-center"
       >
         <Info aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-[#2563EB] dark:text-brand-400 sm:mt-0" />
         <p className="leading-relaxed text-ink">
@@ -781,7 +781,7 @@ export function ClaimsCostSection() {
         <QueryView query={claim} loadingRows={2}>
           {(c) => (
             <div className="space-y-2">
-              <p className="text-2xl font-semibold">{c.countries} countries, {c.specimens} document types</p>
+              <p className="text-xl font-semibold">{c.countries} countries, {c.specimens} document types</p>
               <p className="text-sm text-ink-muted">{c.basis}. As of <DateTime value={c.as_of} />. {c.caveat}</p>
             </div>
           )}

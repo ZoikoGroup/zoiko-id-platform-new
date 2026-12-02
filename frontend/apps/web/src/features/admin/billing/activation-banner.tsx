@@ -85,7 +85,7 @@ function WaitCard({ wait, onPay, paying, onCheck, checking }: { wait: Activation
     <Card title={`Pay to switch on your ${plan} plan`} description="Approved by Zoiko. Your plan stays as it is until this is paid.">
       <div className="flex flex-wrap items-center gap-4">
         <div className="min-w-48 flex-1">
-          <p className="text-2xl font-semibold tabular-nums text-ink">{money(wait.amount, wait.currency)}</p>
+          <p className="text-xl font-semibold tabular-nums text-ink">{money(wait.amount, wait.currency)}</p>
           <p className="text-xs text-ink-muted">First month's platform fee. It is taken off your first monthly invoice, so you are not billed for it twice.</p>
         </div>
         <div className="flex flex-wrap gap-2">

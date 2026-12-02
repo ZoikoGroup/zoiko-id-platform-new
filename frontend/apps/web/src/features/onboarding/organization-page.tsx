@@ -234,11 +234,11 @@ function ScopeItem({ done, pending, title, body }: { done: boolean; pending: boo
   return (
     <li className="flex items-start gap-3 py-3">
       {pending ? (
-        <span className="mt-0.5 size-7 shrink-0 animate-pulse rounded-full bg-sunken" />
+        <span className="mt-0.5 size-6 shrink-0 animate-pulse rounded-full bg-sunken" />
       ) : done ? (
-        <CircleCheck aria-label="Done" className="mt-0.5 size-7 shrink-0 fill-ok-solid text-surface" />
+        <CircleCheck aria-label="Done" className="mt-0.5 size-6 shrink-0 fill-ok-solid text-surface" />
       ) : (
-        <CircleDashed aria-label="Not done" className="mt-0.5 size-7 shrink-0 text-ink-subtle" />
+        <CircleDashed aria-label="Not done" className="mt-0.5 size-6 shrink-0 text-ink-subtle" />
       )}
       <div className="min-w-0">
         <p className="text-sm font-semibold text-ink">{title}</p>

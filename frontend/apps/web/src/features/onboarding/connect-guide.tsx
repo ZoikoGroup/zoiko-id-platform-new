@@ -68,7 +68,7 @@ export function ConnectGuide({ apps }: { apps: IntegrationApplication[] }) {
 function Item({ done, title, children }: { done: boolean; title: string; children: React.ReactNode }) {
   return (
     <li className="flex gap-3">
-      {done ? <CheckCircle2 aria-label="Done" className="mt-0.5 size-5 shrink-0 text-ok-600" /> : <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-ink-subtle" />}
+      {done ? <CheckCircle2 aria-label="Done" className="mt-0.5 size-6 shrink-0 text-ok-600" /> : <Circle aria-hidden className="mt-0.5 size-5 shrink-0 text-ink-subtle" />}
       <div className="min-w-0 text-sm text-ink-muted">
         <p className="font-medium text-ink">{title}</p>
         <div className="mt-0.5">{children}</div>

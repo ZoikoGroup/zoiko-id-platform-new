@@ -2,7 +2,7 @@
 
 import { CHECK_METHODS, type CheckCase, type CheckDocument, type CheckMethod } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, DataTable, DateTime, EmptyState, PageHeader, Select, TextField, type Column, type Tone } from "@zoiko/ui";
-import { ShieldCheck } from "lucide-react";
+import { BadgeCheck, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -223,7 +223,7 @@ function CaseDetail({ c }: { c: CheckCase }) {
   const close = useCellMutation((api) => api.checks.close(c.case_id), { invalidate: [[...KEY], caseKey(c.case_id)], success: "Case closed" });
   const has = (m: CheckMethod) => c.available_methods.includes(m);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {c.message ? (
         <Banner tone="warn" title={c.message}>
           {c.unavailable_reasons.join(" · ")}
@@ -283,10 +283,11 @@ export function ChecksPage() {
   return (
     <>
       <PageHeader
-        title="Verification checks"
+        icon={BadgeCheck}
+        title="Verification Checks"
         description="Email, phone, address and device checks for a person. A check runs only where it is approved for the country and purpose; nothing is switched on by default."
       />
-      <div className="space-y-5">
+      <div className="space-y-4">
         <PolicyCard />
         <OpenCase onOpened={setSelected} />
         <Card padded={false} title="Cases">

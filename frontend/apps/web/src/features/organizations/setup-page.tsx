@@ -71,7 +71,7 @@ export function SetupPage({ orgParam }: { orgParam: string }) {
 
 function SetupHeroHeader({ orgId }: { orgId: string }) {
   return (
-    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
+    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
       <svg
         aria-hidden="true"
         viewBox="0 0 560 160"
@@ -99,11 +99,11 @@ function SetupHeroHeader({ orgId }: { orgId: string }) {
       </svg>
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-4">
-          <span className="mt-0.5 flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
-            <Building2 aria-hidden className="size-7" />
+          <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
+            <Building2 aria-hidden className="size-5" />
           </span>
           <div className="min-w-0 max-w-2xl">
-            <h1 className="font-serif text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">
+            <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">
               Organization Setup
             </h1>
             <p className="mt-1 text-sm leading-relaxed text-ink-muted">
@@ -261,13 +261,13 @@ function Checklist({
         </KpiCard>
 
         <KpiCard title="Owner / team" icon={User} note={ownerNote}>
-          <div className="text-xl font-extrabold leading-tight text-[#2563EB] dark:text-brand-500 sm:text-2xl">
+          <div className="text-lg font-extrabold leading-tight text-[#2563EB] dark:text-brand-500 sm:text-xl">
             {ownerSummary}
           </div>
         </KpiCard>
 
         <KpiCard title="Residency profile" icon={MapPin} note={`Data region: ${d.region}`}>
-          <div className="text-xl font-extrabold leading-tight text-[#2563EB] dark:text-brand-500 sm:text-2xl">
+          <div className="text-lg font-extrabold leading-tight text-[#2563EB] dark:text-brand-500 sm:text-xl">
             Home cell: {homeCellId ?? d.region}
           </div>
         </KpiCard>
@@ -275,17 +275,17 @@ function Checklist({
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-border/90 bg-surface shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
-          <div className="flex items-start gap-3.5 border-b border-border/70 bg-canvas/50 px-6 py-4">
-            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
+          <div className="flex items-start gap-3.5 border-b border-border/70 bg-canvas/50 px-5 py-4">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
               <ShieldCheck aria-hidden className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-serif text-[20px] font-bold leading-snug text-ink">Organization setup checklist</h2>
+              <h2 className="font-serif text-[1.0625rem] font-bold leading-snug text-ink">Organization setup checklist</h2>
               <p className="mt-0.5 text-sm text-ink-muted">Read-only trust assertions and required setup steps</p>
             </div>
           </div>
 
-          <ul className="divide-y divide-border/70 px-6 py-2" aria-label="Organization setup checklist">
+          <ul className="divide-y divide-border/70 px-5 py-2" aria-label="Organization setup checklist">
             {checklistRows.map(({ item, kindLabel }) => {
               const ack =
                 item.key === "controls"
@@ -302,7 +302,7 @@ function Checklist({
                   <div className="flex items-start gap-4">
                     <span
                       className={cn(
-                        "mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full text-white",
+                        "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-white",
                         item.done
                           ? "bg-[#10B981]"
                           : isRestricted
@@ -310,7 +310,7 @@ function Checklist({
                             : "bg-[#F59E0B]",
                       )}
                     >
-                      {item.done ? <Check aria-hidden className="size-5" /> : <AlertTriangle aria-hidden className="size-5" />}
+                      {item.done ? <Check aria-hidden className="size-3.5" /> : <AlertTriangle aria-hidden className="size-3.5" />}
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -373,24 +373,24 @@ function Checklist({
             })}
           </ul>
           {accept.error ? (
-            <div className="px-6 pb-5">
+            <div className="px-5 pb-5">
               <ApiErrorView error={accept.error} title="That could not be recorded" />
             </div>
           ) : null}
         </section>
 
         <section className="min-w-0 overflow-hidden rounded-2xl border border-border/90 bg-surface shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
-          <div className="flex items-start gap-3.5 border-b border-border/70 bg-canvas/50 px-6 py-4">
-            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
+          <div className="flex items-start gap-3.5 border-b border-border/70 bg-canvas/50 px-5 py-4">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
               <GitBranch aria-hidden className="size-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-serif text-[20px] font-bold leading-snug text-ink">Activation steps</h2>
+              <h2 className="font-serif text-[1.0625rem] font-bold leading-snug text-ink">Activation steps</h2>
               <p className="mt-0.5 text-sm text-ink-muted">Live organization readiness path</p>
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="p-5">
             <ol className="space-y-6">
               <TimelineStep step={1} title="Trust & company verification">
                 <p className="text-sm text-ink-muted">
@@ -503,7 +503,7 @@ function KpiCard({
     <div className="relative overflow-hidden rounded-2xl border border-border/90 bg-surface px-5 py-4 shadow-[0_2px_8px_rgba(7,20,38,0.04)]">
       <div aria-hidden className="absolute inset-y-0 start-0 w-1 bg-[#06B6D4]" />
       <div className="flex items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
           <Icon aria-hidden className="size-5" />
         </span>
         <div className="text-sm font-bold text-ink-muted">{title}</div>
@@ -557,7 +557,7 @@ function TimelineStep({
       {!last ? (
         <div aria-hidden className="absolute bottom-[-1.75rem] start-[19px] top-10 w-0.5 bg-[#06B6D4]/50" />
       ) : null}
-      <div className="absolute start-0 top-0.5 flex size-10 items-center justify-center rounded-full bg-[#0F172A] text-sm font-extrabold text-white ring-[3px] ring-[#06B6D4]">
+      <div className="absolute start-0 top-0.5 flex size-9 items-center justify-center rounded-full bg-[#0F172A] text-sm font-extrabold text-white ring-[3px] ring-[#06B6D4]">
         {step}
       </div>
       <h3 className="text-base font-bold text-ink">{title}</h3>
