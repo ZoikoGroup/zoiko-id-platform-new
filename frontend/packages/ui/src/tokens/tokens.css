@@ -125,6 +125,8 @@
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* Compact scale: every rem-based size (text, icons, spacing) is 6% smaller than the browser default, so pages fit without looking zoomed in. */
+    font-size: 93.75%;
     /* The page is never wider than the screen. A stray wide element is clipped instead of widening the document, which on a phone made the whole
        page shrink to fit and slide to the left. Clip (not hidden) keeps position: sticky working. */
     max-width: 100%;

@@ -56,12 +56,12 @@ export function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           {Icon ? (
-            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-ink-muted shadow-card">
+            <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-ink-muted shadow-card">
               <Icon aria-hidden className="size-5" />
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h1>
+            <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">{title}</h1>
             {description ? <p className="mt-1 max-w-3xl text-sm text-ink-muted">{description}</p> : null}
             {meta ? <div className="mt-2 flex flex-wrap items-center gap-1.5">{meta}</div> : null}
           </div>

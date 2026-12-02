@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
-import { MandatesPage } from "@/features/admin/mandates/mandates-page";
+import { AgentsPage } from "@/features/admin/agents/agents-page";
 
-export const metadata: Metadata = { title: "Mandates" };
+export const metadata: Metadata = { title: "Agents & Mandates" };
 
+/** Mandates now live beside agents; this address keeps old links working and opens that tab. */
 export default function Page() {
-  return <MandatesPage />;
+  return <AgentsPage initialTab="mandates" />;
 }

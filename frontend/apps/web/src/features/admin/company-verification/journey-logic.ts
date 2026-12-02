@@ -17,8 +17,10 @@ export type JourneyStep = {
 /** Where identity verification sends the person back to once it is approved. */
 export const BACK_TO = "/admin/company-verification";
 
-export function journey(input: { identityDone: boolean; companyVerified: boolean }): JourneyStep[] {
+/** `onboardingDone` is true once the workspace is live (the cell reports it ACTIVE): then there is nothing left to continue to. */
+export function journey(input: { identityDone: boolean; companyVerified: boolean; onboardingDone?: boolean }): JourneyStep[] {
   const { identityDone, companyVerified } = input;
+  const onboardingDone = companyVerified && input.onboardingDone === true;
   return [
     {
       id: "identity",
@@ -44,10 +46,14 @@ export function journey(input: { identityDone: boolean; companyVerified: boolean
     },
     {
       id: "onboarding",
-      title: "Continue to onboarding",
-      summary: companyVerified ? "Your company is verified. Set up domains, residency and your applications." : "Opens when your company is verified.",
-      state: companyVerified ? "current" : "locked",
-      href: companyVerified ? "/admin/onboarding" : null,
+      title: onboardingDone ? "Onboarding" : "Continue to onboarding",
+      summary: onboardingDone
+        ? "Onboarding is complete. Your company is live."
+        : companyVerified
+          ? "Your company is verified. Set up domains, residency and your applications."
+          : "Opens when your company is verified.",
+      state: onboardingDone ? "done" : companyVerified ? "current" : "locked",
+      href: companyVerified && !onboardingDone ? "/admin/onboarding" : null,
       action: "Go to onboarding",
     },
   ];

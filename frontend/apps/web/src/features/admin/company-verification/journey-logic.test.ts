@@ -28,6 +28,15 @@ describe("the path to a verified company", () => {
     expect(nextStep(s)?.id).toBe("onboarding");
   });
 
+  it("marks onboarding done, with nothing to open, once the workspace is live", () => {
+    const s = journey({ identityDone: true, companyVerified: true, onboardingDone: true });
+    expect(states(s)).toEqual(["identity:done", "company:done", "onboarding:done"]);
+    expect(s[2]?.href).toBeNull();
+    expect(nextStep(s)).toBeNull();
+    // a live workspace never makes an unverified company look finished
+    expect(states(journey({ identityDone: true, companyVerified: false, onboardingDone: true }))[2]).toBe("onboarding:locked");
+  });
+
   it("never opens onboarding on a verified company whose person has no verified identity", () => {
     // an owner who joined an already-verified company still verifies themselves first; the company stays done
     const s = journey({ identityDone: false, companyVerified: true });

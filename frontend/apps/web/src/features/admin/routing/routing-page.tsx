@@ -26,7 +26,7 @@ export function RoutingPage() {
 
       <div
         role="note"
-        className="flex items-start gap-3.5 rounded-2xl border border-[#F5C582] bg-[#FEF3C7]/85 px-6 py-4 text-sm dark:border-amber-700/60 dark:bg-amber-950/40 sm:items-center"
+        className="flex items-start gap-3.5 rounded-2xl border border-[#F5C582] bg-[#FEF3C7]/85 px-5 py-4 text-sm dark:border-amber-700/60 dark:bg-amber-950/40 sm:items-center"
       >
         <AlertTriangle aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-[#B45309] dark:text-amber-400 sm:mt-0" />
         <p className="leading-relaxed text-[#78350F] dark:text-amber-100">
@@ -62,7 +62,7 @@ export function RoutingPage() {
 
 function RoutingHeroHeader() {
   return (
-    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
+    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
       <svg
         aria-hidden="true"
         viewBox="0 0 560 160"
@@ -86,11 +86,11 @@ function RoutingHeroHeader() {
         <path d="M90 158 C 235 148, 395 106, 560 18" fill="none" stroke="#60A5FA" strokeOpacity="0.35" strokeWidth="1.5" />
       </svg>
       <div className="relative z-10 flex items-center gap-4 sm:gap-5">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
-          <ArrowRightCircle aria-hidden="true" className="size-7" />
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
+          <ArrowRightCircle aria-hidden="true" className="size-5" />
         </span>
         <div className="min-w-0">
-          <h1 className="font-serif text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">
+          <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">
             Coverage &amp; Routing
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-ink-muted">

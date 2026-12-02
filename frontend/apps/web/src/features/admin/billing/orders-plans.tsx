@@ -69,7 +69,7 @@ function PlanCard({ plan, isCurrent, price, deal, notice, onBuy }: { plan: Catal
       className={`flex flex-col rounded-lg border bg-surface p-5 shadow-sm ${isCurrent ? "border-brand-600 ring-2 ring-brand-600/20" : "border-border"}`}
     >
       <header className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-semibold text-ink">{plan.label}</h3>
+        <h3 className="text-base font-semibold text-ink">{plan.label}</h3>
         {isCurrent ? <Badge tone="ok">Your plan</Badge> : null}
       </header>
       {deal ? (
@@ -241,7 +241,7 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
             <section aria-label="What you pay" className="rounded-md border border-border bg-surface-sunken p-3 text-sm">
               <p className="flex items-baseline justify-between gap-3">
                 <span className="font-medium text-ink">Due today</span>
-                <span className="text-xl font-semibold tabular-nums text-ink">{money(o.amount, o.currency)}</span>
+                <span className="text-lg font-semibold tabular-nums text-ink">{money(o.amount, o.currency)}</span>
               </p>
               <p className="mt-1 text-xs text-ink-muted">
                 This is the first month's platform fee. It renews each month and is credited against your invoice. Usage above what is included is billed on the invoice at the rates shown. You can change or end the plan at the end of a billing period.

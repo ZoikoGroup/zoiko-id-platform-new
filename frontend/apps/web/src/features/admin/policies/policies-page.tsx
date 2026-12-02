@@ -22,7 +22,8 @@ import {
   TextField,
   type Column,
 } from "@zoiko/ui";
-import { FileCode2, Plus, ShieldCheck } from "lucide-react";
+import { Download, FileCode2, Plus, Search, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -447,94 +448,187 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+/** The states a person acts on: a release waiting for review, or one that was refused or taken back. */
+const ATTENTION = new Set(["VALIDATING", "REVIEW", "REVOKED"]);
+const STATUS_FILTERS = [
+  { id: "ALL", label: "All states" },
+  { id: "ACTIVE", label: "Active" },
+  { id: "SCHEDULED", label: "Scheduled" },
+  { id: "DRAFT", label: "Draft" },
+  { id: "REVIEW", label: "In review" },
+  { id: "VALIDATING", label: "Validating" },
+  { id: "RETIRED", label: "Retired" },
+  { id: "REVOKED", label: "Revoked" },
+];
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="rounded-card border border-border bg-canvas px-3 py-2.5">
+      <div className="text-xl font-semibold leading-none text-ink">{value}</div>
+      <div className="mt-1.5 text-2xs font-semibold uppercase tracking-wider text-ink-subtle">{label}</div>
+    </div>
+  );
+}
+
+/** Downloads what is listed (names, versions, states, hashes), never the policy text itself. */
+function exportMetadata(rows: PolicyReleaseSummary[]) {
+  const body = rows.map((r) => ({
+    release_id: r.release_id,
+    policy: r.policy_name,
+    version: r.version,
+    status: r.status,
+    content_hash: r.content_hash,
+    published_at: r.released_at,
+    test_cases: r.case_count,
+    reviewers: r.reviewers.length,
+  }));
+  const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "access-policies.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /** Policy administration (UX-001 §10; AUTHZ-001 §18-19): draft, validate, simulate, review, publish. */
 export function PoliciesPage() {
   const list = useCellQuery(KEY, (api) => api.policies.releases());
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const items = list.data?.items ?? [];
+  const shown = items.filter(
+    (r) =>
+      (status === "ALL" || r.status === status) &&
+      (!search.trim() || r.policy_name.toLowerCase().includes(search.trim().toLowerCase())),
+  );
   const columns: Column<PolicyReleaseSummary>[] = [
     {
       key: "name",
       header: "Policy",
       pinned: true,
-      render: (r) => <span className="font-mono text-sm">{r.policy_name}</span>,
+      render: (r) => <span className="text-sm font-semibold text-ink">{r.policy_name}</span>,
       sortValue: (r) => r.policy_name,
     },
     {
-      key: "v",
-      header: "Version",
-      render: (r) => `v${r.version}`,
-      sortValue: (r) => r.version,
-    },
-    {
       key: "status",
-      header: "Status",
+      header: "State",
       render: (r) => <StatusBadge state={r.status} kind="Release" size="xs" />,
+      sortValue: (r) => r.status,
     },
-    {
-      key: "cases",
-      header: "Cases",
-      align: "end",
-      render: (r) => r.case_count,
-    },
-    {
-      key: "rev",
-      header: "Reviewers",
-      align: "end",
-      render: (r) => r.reviewers.length,
-    },
+    { key: "v", header: "Version", render: (r) => `v${r.version}`, sortValue: (r) => r.version },
+    { key: "cases", header: "Test cases", align: "end", render: (r) => r.case_count },
+    { key: "rev", header: "Reviewers", align: "end", render: (r) => r.reviewers.length },
     {
       key: "pub",
       header: "Published",
-      render: (r) => <DateTime value={r.released_at} />,
+      render: (r) => (r.released_at ? <DateTime value={r.released_at} /> : <span className="text-ink-subtle">Not yet</span>),
+      sortValue: (r) => r.released_at ?? "",
     },
     {
       key: "a",
-      header: "",
+      header: "Action",
       align: "end",
       render: (r) => (
-        <Button
-          size="xs"
-          variant="secondary"
-          onPress={() => setOpen(r.release_id)}
-        >
-          Open
+        <Button size="xs" variant="secondary" onPress={() => setOpen(r.release_id)}>
+          Inspect policy
         </Button>
       ),
     },
   ];
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
-        icon={FileCode2}
-        title="Policies"
-        description="Your company's authorization policy releases. A release is tested, reviewed by someone other than its author, and then published; published releases never change."
-        actions={
-          <Button
-            icon={<Plus aria-hidden className="size-4" />}
-            onPress={() => setCreating(true)}
-          >
-            New release
-          </Button>
-        }
+        icon={ShieldCheck}
+        title="Access Policies"
+        description="Define access. Prove authority. Enforce every decision."
       />
-      <Card padded={false}>
+      <Banner tone="warn" title="Authentication is not authorization">
+        No role, credential, agent or verified identity alone overrides a mandatory restriction.
+      </Banner>
+      <nav aria-label="Access sections" className="inline-flex rounded-control border border-border bg-surface p-0.5 text-sm">
+        <span aria-current="page" className="rounded-[6px] bg-canvas px-3 py-1.5 font-semibold text-brand-700 shadow-card">
+          Policies
+        </span>
+        <Link href="/admin/decisions" className="rounded-[6px] px-3 py-1.5 text-ink-muted hover:text-ink">
+          Effective access
+        </Link>
+      </nav>
+      <Card
+        title="Policy library"
+        description="A release is tested, reviewed by someone other than its author, then published. Published releases never change."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+              Create policy
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Download aria-hidden className="size-4" />}
+              isDisabled={!items.length}
+              onPress={() => exportMetadata(items)}
+            >
+              Export metadata
+            </Button>
+          </div>
+        }
+        padded={false}
+      >
         <QueryView query={list}>
-          {(r) =>
-            r.items.length ? (
-              <DataTable
-                caption="Policy releases"
-                columns={columns}
-                rows={r.items}
-                rowKey={(x) => x.release_id}
-              />
-            ) : (
-              <EmptyState title="No policy releases" icon={FileCode2}>
-                The platform baseline applies until your company publishes its
-                own policy.
-              </EmptyState>
-            )
-          }
+          {() => (
+            <div>
+              <div className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4">
+                <Stat value={items.filter((r) => r.status === "ACTIVE").length} label="Published" />
+                <Stat value={items.filter((r) => r.status === "DRAFT").length} label="Draft" />
+                <Stat value={items.filter((r) => ATTENTION.has(r.status)).length} label="Needs attention" />
+              </div>
+              <p className="px-3 pb-3 text-xs text-ink-subtle sm:px-4">
+                Needs attention: releases in review or validation, and revoked ones. Counts are live from your company&apos;s policy store.
+              </p>
+              <div className="flex flex-wrap gap-2 border-t border-border p-3 sm:p-4">
+                <label className="relative min-w-0 flex-1 basis-48">
+                  <span className="sr-only">Search policy</span>
+                  <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search policy"
+                    className="h-9 w-full rounded-control border border-border bg-surface ps-9 pe-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">Filter by state</span>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className="h-9 rounded-control border border-border bg-surface px-3 text-sm font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  >
+                    {STATUS_FILTERS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {shown.length ? (
+                <DataTable caption="Policy releases" columns={columns} rows={shown} rowKey={(x) => x.release_id} />
+              ) : items.length ? (
+                <EmptyState title="No policy matches" icon={FileCode2} compact>
+                  Change the search or the state filter.
+                </EmptyState>
+              ) : (
+                <EmptyState title="No policy releases" icon={FileCode2} compact>
+                  The platform baseline applies until your company publishes its own policy.
+                </EmptyState>
+              )}
+              <p className="border-t border-border px-3 py-2.5 text-xs text-ink-subtle sm:px-4">
+                {shown.length} of {items.length} {items.length === 1 ? "release" : "releases"}
+              </p>
+            </div>
+          )}
         </QueryView>
       </Card>
       {creating ? (
