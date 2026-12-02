@@ -11,11 +11,13 @@ stream applied, and a runtime role WITHOUT BYPASSRLS so row-level security is re
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -137,6 +139,17 @@ def _own_sanction_lists(request: pytest.FixtureRequest) -> None:
 
 def ctx(tenant: str | uuid.UUID) -> RequestContext:
     return RequestContext("req_t", "cor_t", "test", CELL, tenant_id=str(tenant), principal_id=None)
+
+
+def without_ids(response: Any) -> str:
+    """The response body as text, without its two random ids (`request_id`, `correlation_id`).
+
+    Each id is 32 random hex characters, so a short fixed string such as a birth year turns up inside one of them about once in a thousand runs.
+    A test that checks a value is never echoed back (a birth date, a name) searches this instead of `response.text`, so it fails only on a real leak."""
+    body = response.json()
+    if isinstance(body, dict):
+        body = {k: v for k, v in body.items() if k not in ("request_id", "correlation_id")}
+    return json.dumps(body, ensure_ascii=False)
 
 
 @asynccontextmanager

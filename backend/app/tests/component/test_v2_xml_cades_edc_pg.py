@@ -10,6 +10,7 @@ import base64
 import sys
 from pathlib import Path
 
+from conftest import without_ids
 from test_v2_facade_pg import world
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
@@ -139,7 +140,8 @@ def test_a_sealed_edc_is_checked_and_nothing_about_the_holder_comes_back(rt_url:
         assert out["primary_source_verified"] is False and out["statutory_license"] is False
         assert out["issuer_binding"] == "ISSUER_UNKNOWN" and out["issuer_id"] is None
         assert out["qualified_seal"]["detail"]["qualified_status"] == "NOT_ASSESSED"
-        assert "Morgan" not in r.text and "1990" not in r.text, (
+        # the random request and correlation ids are left out: a 32-character hex id can contain "1990" by chance
+        assert "Morgan" not in without_ids(r) and "1990" not in without_ids(r), (
             "nothing about the holder is returned"
         )
 
