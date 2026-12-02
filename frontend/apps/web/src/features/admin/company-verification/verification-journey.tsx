@@ -4,10 +4,10 @@ import { Badge, ButtonLink, Card, LoadingRows } from "@zoiko/ui";
 import { Check, Lock } from "lucide-react";
 
 import { MY_IDV_KEY } from "@/features/account/idv/logic";
-import { useTenant } from "@/features/onboarding/shared";
+import { useCompanyCheck } from "@/features/onboarding/use-company-check";
 import { useCellQuery } from "@/lib/cell";
 
-import { companyVerified, identityApproved, journey, nextStep, type JourneyState } from "./journey-logic";
+import { identityApproved, journey, nextStep, type JourneyState } from "./journey-logic";
 
 const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: string }> = {
   done: { tone: "ok", text: "Done" },
@@ -18,9 +18,11 @@ const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: strin
 /** The three steps from sign-up to onboarding, with where each stands and one button for the step to do now. It reads what the server decided; it decides nothing. */
 export function VerificationJourney() {
   const idv = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases());
-  const tenant = useTenant();
+  // Whether the company is verified: the company check of the latest claim, as the server reports it. Not the workspace stage, and not the KYB grade
+  // (a separate, deeper assessment that never says "verified company").
+  const company = useCompanyCheck();
 
-  if ((idv.isPending && idv.fetchStatus !== "idle") || (tenant.isPending && tenant.fetchStatus !== "idle")) {
+  if ((idv.isPending && idv.fetchStatus !== "idle") || company.pending) {
     return (
       <Card title="Get your company verified">
         <LoadingRows rows={3} />
@@ -30,7 +32,7 @@ export function VerificationJourney() {
 
   const steps = journey({
     identityDone: identityApproved(idv.data?.items ?? []),
-    companyVerified: companyVerified(tenant.data?.status),
+    companyVerified: company.check.verified,
   });
   const next = nextStep(steps);
 

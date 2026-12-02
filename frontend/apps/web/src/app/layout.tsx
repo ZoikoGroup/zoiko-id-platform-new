@@ -17,6 +17,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Locked to the device width: the page covers the whole screen and a pinch-out cannot shrink it below that. Zooming in stays allowed (accessibility).
+  width: "device-width",
+  initialScale: 1,
+  minimumScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#111827" },
