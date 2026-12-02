@@ -4,6 +4,7 @@ import { Badge, ButtonLink, Card, LoadingRows } from "@zoiko/ui";
 import { Check, Lock } from "lucide-react";
 
 import { MY_IDV_KEY } from "@/features/account/idv/logic";
+import { useTenant } from "@/features/onboarding/shared";
 import { useCompanyCheck } from "@/features/onboarding/use-company-check";
 import { useCellQuery } from "@/lib/cell";
 
@@ -21,8 +22,10 @@ export function VerificationJourney() {
   // Whether the company is verified: the company check of the latest claim, as the server reports it. Not the workspace stage, and not the KYB grade
   // (a separate, deeper assessment that never says "verified company").
   const company = useCompanyCheck();
+  // Onboarding is finished once the workspace is live: the cell reports it ACTIVE. Until then the third step stays open.
+  const tenant = useTenant();
 
-  if ((idv.isPending && idv.fetchStatus !== "idle") || company.pending) {
+  if ((idv.isPending && idv.fetchStatus !== "idle") || company.pending || (tenant.isPending && tenant.fetchStatus !== "idle")) {
     return (
       <Card title="Get your company verified">
         <LoadingRows rows={3} />
@@ -33,6 +36,7 @@ export function VerificationJourney() {
   const steps = journey({
     identityDone: identityApproved(idv.data?.items ?? []),
     companyVerified: company.check.verified,
+    onboardingDone: tenant.data?.status === "ACTIVE",
   });
   const next = nextStep(steps);
 

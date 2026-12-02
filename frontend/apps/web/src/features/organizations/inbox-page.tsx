@@ -84,11 +84,11 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
               {countsAnnouncement(d.counts, scope, items.length)}
             </p>
             {items.length === 0 ? (
-              <div className="rounded-xl border border-border bg-canvas/70 px-6 py-10 text-center">
+              <div className="rounded-xl border border-border bg-canvas/70 px-5 py-10 text-center">
                 <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
                   <ClipboardCheck aria-hidden className="size-5" />
                 </span>
-                <h3 className="mt-4 font-serif text-xl font-bold text-ink">
+                <h3 className="mt-4 font-serif text-lg font-bold text-ink">
                   {filtersActive ? "Nothing matches these filters" : "No requests in this queue"}
                 </h3>
                 <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-muted">{emptyMessage}</p>
@@ -119,8 +119,8 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
   );
 
   const filterCard = (
-    <section className="rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
-      <h2 className="mb-4 font-serif text-lg font-bold text-ink">Filter</h2>
+    <section className="rounded-2xl border border-border/90 bg-surface p-5 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+      <h2 className="mb-4 font-serif text-base font-bold text-ink">Filter</h2>
       <form
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         onSubmit={(e) => {
@@ -199,10 +199,10 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
             {TABS.map((t) => (
               <TabPanel key={t.id} id={t.id} className="space-y-5 outline-none">
                 {filterCard}
-                <section className="rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+                <section className="rounded-2xl border border-border/90 bg-surface p-5 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
                   <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <h2 className="font-serif text-2xl font-bold text-ink">{t.label}</h2>
+                      <h2 className="font-serif text-xl font-bold text-ink">{t.label}</h2>
                       <p className="mt-0.5 text-sm text-ink-muted">{emptyMessage}</p>
                     </div>
                     {counts ? (
@@ -216,8 +216,8 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
           </AriaTabs>
         </div>
 
-        <aside className="min-w-0 rounded-2xl border border-border/90 bg-surface p-6 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
-          <h2 className="font-serif text-2xl font-bold text-ink">How approvals work</h2>
+        <aside className="min-w-0 rounded-2xl border border-border/90 bg-surface p-5 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+          <h2 className="font-serif text-xl font-bold text-ink">How approvals work</h2>
           <p className="mt-1 text-sm text-ink-muted">Enforced by the server for every governed request</p>
           <ol className="mt-5 space-y-4">
             {APPROVAL_RULES.map((rule) => (
@@ -254,7 +254,7 @@ function ApprovalsHeroHeader({
   onNewRequest: () => void;
 }) {
   return (
-    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
+    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
       <svg
         aria-hidden="true"
         viewBox="0 0 560 160"
@@ -282,11 +282,11 @@ function ApprovalsHeroHeader({
       </svg>
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-4">
-          <span className="mt-0.5 flex size-14 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
-            <ClipboardCheck aria-hidden className="size-7" />
+          <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
+            <ClipboardCheck aria-hidden className="size-5" />
           </span>
           <div className="min-w-0 max-w-2xl">
-            <h1 className="font-serif text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">
+            <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">
               Approvals
             </h1>
             <p className="mt-1 text-sm leading-relaxed text-ink-muted">
@@ -318,9 +318,9 @@ function ApprovalsHeroHeader({
 
 function SummaryKpi({ title, value, note }: { title: string; value: string; note: string }) {
   return (
-    <div className="rounded-2xl border border-border/90 bg-surface px-6 py-4 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
+    <div className="rounded-2xl border border-border/90 bg-surface px-5 py-4 shadow-[0_2px_8px_rgba(7,20,38,0.05)]">
       <div className="text-sm font-bold text-ink-muted">{title}</div>
-      <div className="mt-2 font-serif text-2xl font-bold leading-tight text-[#2563EB] dark:text-brand-500">{value}</div>
+      <div className="mt-2 font-serif text-xl font-bold leading-tight text-[#2563EB] dark:text-brand-500">{value}</div>
       <p className="mt-1.5 text-xs text-ink-subtle">{note}</p>
     </div>
   );
