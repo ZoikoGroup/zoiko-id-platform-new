@@ -10,6 +10,7 @@ import base64
 import sys
 from pathlib import Path
 
+from conftest import without_ids
 from test_v2_facade_pg import world
 from zid_platform.modules.evidence.application.trust import TrustConfig
 
@@ -87,7 +88,7 @@ def test_a_chip_is_a_verified_birth_date_source_for_age_checks_and_says_it_does_
         def age(threshold: int, **evidence) -> dict:
             r = http.post("/v2/age-checks", headers=mine, json={"threshold": threshold, **evidence})
             assert r.status_code == 200, r.text
-            assert "1974" not in r.text, "the birth date is never echoed"
+            assert "1974" not in without_ids(r), "the birth date is never echoed"
             return r.json()
 
         chip_in = {"chip": body(chip)}
