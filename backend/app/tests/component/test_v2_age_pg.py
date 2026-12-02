@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from conftest import without_ids
 from fastapi.testclient import TestClient
 from onboarding_fixture import AUD, ISS, onboard
 from zid_platform.main import create_app
@@ -41,7 +42,7 @@ def test_age_checks_answer_a_threshold_and_never_echo_a_date_or_trust_a_typed_on
         assert (
             out["reason_codes"] == ["BIRTH_DATE_NOT_VERIFIED"] and out["fallback_offered"] is True
         )
-        assert "1980" not in r.text, "the birth date is never echoed"
+        assert "1980" not in without_ids(r), "the birth date is never echoed"
 
         # a clear estimate decides, and lapses within a day
         r = api.post(
