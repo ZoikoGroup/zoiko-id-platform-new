@@ -547,6 +547,7 @@ def create_app(
         )
         from .modules.access_readiness.api.readiness import router as access_readiness_router
         from .modules.assurance.api.v2 import router as assurance_v2_router
+        from .modules.authentication.api.password import router as password_router
         from .modules.authentication.api.recovery import router as recovery_router
         from .modules.authentication.api.step_up import router as step_up_router
         from .modules.authentication.api.webauthn import router as webauthn_router
@@ -750,6 +751,7 @@ def create_app(
             oauth_router,
             sessions_router,
             webauthn_router,
+            password_router,
             step_up_router,
             signals_router,
             federation_router,

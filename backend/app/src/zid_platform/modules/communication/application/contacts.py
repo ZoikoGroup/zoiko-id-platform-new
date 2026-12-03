@@ -147,6 +147,23 @@ async def resolve_principal(
     )
 
 
+async def principals_for_address(conn: AsyncConnection, tenant_id: str, address: str) -> list[str]:
+    """Who this address belongs to in the tenant, as their own confirmed security contact. An address that is not a plain address belongs to nobody."""
+    try:
+        h = await address_hash(address)
+    except ContactError:
+        return []
+    return await store.principals_with_address(conn, tenant_id, h)
+
+
+async def principal_address_masked(
+    conn: AsyncConnection, tenant_id: str, principal_id: str
+) -> str | None:
+    """`j***@example.com` for the principal's own confirmed contact, or None when they have none."""
+    found = await resolve_principal(conn, tenant_id, principal_id)
+    return mask(found[0].address) if found else None
+
+
 async def resolve_role(conn: AsyncConnection, tenant_id: str, purpose: str) -> list[Recipient]:
     return await _recipients(
         conn, tenant_id, await store.contacts_for(conn, tenant_id, purpose=purpose)

@@ -232,6 +232,7 @@ export function ConsoleShell({
           </a>
         ) : null
       }
+      profileHref="/account/profile"
       user={{ name: `Principal ${shortId(subject.sub)}`, email: subject.sub, roles: me.roleLabel ? [me.roleLabel] : subject.acr ? [subject.acr] : undefined }}
       commands={commandsFor(nav)}
       search={async (query, signal) => {

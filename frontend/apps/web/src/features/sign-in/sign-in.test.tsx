@@ -1,8 +1,8 @@
 import { ApiError } from "@zoiko/api-client";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const flow = { passkeyOptions: vi.fn(), passkeyVerify: vi.fn() };
+const flow = { passkeyOptions: vi.fn(), passkeyVerify: vi.fn(), passwordSignIn: vi.fn() };
 vi.mock("@/lib/runtime", () => ({ useRuntime: () => ({ flow }) }));
 vi.mock("@/lib/webauthn", async (orig) => ({
   ...(await orig<typeof import("@/lib/webauthn")>()),
@@ -52,5 +52,65 @@ describe("a passkey refused on the default workspace", () => {
     render(<SignIn connections={[]} workspace={null} />);
     fireEvent.click(screen.getByRole("button", { name: /passkey/i }));
     await waitFor(() => expect(screen.getByText(/not registered in the default workspace/i)).toBeTruthy());
+  });
+});
+
+describe("sign-in with an email and a password", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    flow.passwordSignIn.mockReset();
+  });
+
+  it("offers the passkey first and the email form below it, with Login, Register and Reset Password tabs", () => {
+    render(<SignIn connections={[{ id: "c1", label: "Company SSO" }]} workspace="Acme" />);
+    expect(screen.getByRole("button", { name: /sign in with a passkey/i })).toBeTruthy();
+    expect(screen.getByLabelText("Work email address")).toBeTruthy();
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /continue with company sso/i })).toBeTruthy();
+    expect(screen.queryByText(/apple|microsoft|google/i)).toBeNull(); // only the passkey and the company's own connections
+    const tabs = within(screen.getByRole("navigation", { name: "Account" }));
+    for (const tab of ["Login", "Register", "Reset Password"]) expect(tabs.getByRole("link", { name: tab })).toBeTruthy();
+  });
+
+  it("signs in with the address and password, then opens the app session and goes to the page asked for", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    flow.passwordSignIn.mockResolvedValueOnce({ session_id: "s" });
+    render(<SignIn connections={[]} workspace="Acme" returnTo="/overview" />);
+    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: " name@company.com " } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/overview"));
+    expect(flow.passwordSignIn).toHaveBeenCalledWith("name@company.com", "correct horse battery");
+    expect(fetchSpy).toHaveBeenCalledWith("/api/auth/session", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("says one thing for every refusal, and never which part was wrong", async () => {
+    flow.passwordSignIn.mockRejectedValueOnce(new ApiError({ status: 401, code: "AUTHENTICATION_FAILED", message: "Authentication failed." } as never));
+    render(<SignIn connections={[]} workspace="Acme" />);
+    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: "name@company.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "not the password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(screen.getByText(/did not match, or this account has no password yet/i)).toBeTruthy());
+  });
+
+  it("always offers Company SSO: it asks which company when none is chosen, and says so plainly when the company has none set up", () => {
+    const { unmount } = render(<SignIn connections={[]} workspace={null} />);
+    expect(screen.queryByLabelText(/email address or workspace name/i)).toBeNull(); // the page stays one screen until asked
+    fireEvent.click(screen.getByRole("button", { name: /continue with company sso/i }));
+    expect(screen.getByLabelText(/email address or workspace name/i)).toBeTruthy();
+    unmount();
+    render(<SignIn connections={[]} workspace="Acme" />);
+    fireEvent.click(screen.getByRole("button", { name: /continue with company sso/i }));
+    expect(screen.getByText(/single sign-on is not set up for Acme yet/i)).toBeTruthy();
+  });
+
+  it("keeps Log in off until both fields are filled in", () => {
+    render(<SignIn connections={[]} workspace="Acme" />);
+    expect((screen.getByRole("button", { name: "Log in" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: "name@company.com" } });
+    expect((screen.getByRole("button", { name: "Log in" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

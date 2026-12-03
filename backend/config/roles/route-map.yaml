@@ -19,7 +19,7 @@
 version: "1"
 rules:
   # ------------------------------------------------------------------ the caller's own account and the published catalogues
-  - {match: "* /authn/*", exempt: OWN_ACCOUNT, why: "own passkeys, recovery codes and recovery cancel"}
+  - {match: "* /authn/*", exempt: OWN_ACCOUNT, why: "own passkeys, password sign-in, recovery codes and recovery cancel"}
   - {match: "* /v1/step-up/*", exempt: OWN_ACCOUNT, why: "the caller proves their own action"}
   - {match: "* /sessions*", exempt: OWN_ACCOUNT, why: "own sessions"}
   - {match: "* /oauth2/*", exempt: OWN_ACCOUNT, why: "own consents and the user-info of the caller's own token"}

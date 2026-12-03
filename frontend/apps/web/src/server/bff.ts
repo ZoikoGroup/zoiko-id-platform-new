@@ -20,6 +20,8 @@ const API_PATH_PREFIXES = [
   "/oauth2/consents",
   "/sessions",
   "/authn/authenticators",
+  // The signed-in person's own email-and-password sign-in: status and the password itself. Never the sign-in. (The address is the security email: /v1/account/.)
+  "/authn/password$",
   "/authn/recovery-codes",
   "/authn/recovery/",
   "/admin/principals$",
@@ -168,6 +170,8 @@ const API_PATH_PREFIXES = [
 const PASSTHROUGH_PREFIXES = [
   "/authn/webauthn/",
   "/authn/step-up",
+  // Email + password sign-in: runs before there is a session.
+  "/authn/password/login$",
   "/authn/recovery$",
   "/authn/recovery/",
   "/oauth2/authorize",

@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError, type OnboardingItem, type OrgOnboarding, type OrgReadiness } from "@zoiko/api-client";
-import { Badge, Button, DateTime, EmptyState, LoadingRows, cn } from "@zoiko/ui";
+import { Badge, Button, DateTime, EmptyState, LoadingRows, cn, PageHeader } from "@zoiko/ui";
 import {
   AlertTriangle,
   Building2,
@@ -71,54 +71,21 @@ export function SetupPage({ orgParam }: { orgParam: string }) {
 
 function SetupHeroHeader({ orgId }: { orgId: string }) {
   return (
-    <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 560 160"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-y-0 end-0 h-full w-72 sm:w-[26rem] lg:w-[32rem]"
-      >
-        <defs>
-          <linearGradient id="zid-org-setup-ribbon-a" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
-            <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#2563EB" stopOpacity="0.45" />
-          </linearGradient>
-          <linearGradient id="zid-org-setup-ribbon-b" x1="10%" y1="100%" x2="100%" y2="10%">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0" />
-            <stop offset="60%" stopColor="#06B6D4" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.55" />
-          </linearGradient>
-        </defs>
-        <path d="M40 160 C 170 155, 340 120, 560 12 L 560 160 Z" fill="url(#zid-org-setup-ribbon-a)" />
-        <path
-          d="M120 160 C 260 142, 405 104, 560 28 L 560 66 C 415 124, 285 152, 165 160 Z"
-          fill="url(#zid-org-setup-ribbon-b)"
-        />
-        <path d="M90 158 C 235 148, 395 106, 560 18" fill="none" stroke="#60A5FA" strokeOpacity="0.35" strokeWidth="1.5" />
-      </svg>
-      <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-4">
-          <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.10)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
-            <Building2 aria-hidden className="size-5" />
-          </span>
-          <div className="min-w-0 max-w-2xl">
-            <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">
-              Organization Setup
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-              Verification facts come from the trust services and cannot be edited here. Setup steps are yours to complete. Nothing on this page can be bought or skipped.
-            </p>
-          </div>
-        </div>
-        <Link
+    <PageHeader
+      icon={Building2}
+      title="Organization Setup"
+      description="Verification facts come from the trust services and cannot be edited here. Setup steps are yours to complete. Nothing on this page can be bought or skipped."
+      actions={
+        <>
+          <Link
           href={inboxHref(orgId)}
           className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface/95 px-4 py-2 text-sm font-semibold text-brand-700 shadow-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-500"
         >
           Approvals
         </Link>
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }
 

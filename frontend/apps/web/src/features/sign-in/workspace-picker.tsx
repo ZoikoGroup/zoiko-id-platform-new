@@ -6,9 +6,9 @@ import { useState, type FormEvent } from "react";
 
 /** Which company you are signing in to. Switching reloads the page so the sign-in uses that
  * company's console client; it chooses where you authenticate, it grants nothing. */
-export function WorkspacePicker({ current }: { current: string | null }) {
+export function WorkspacePicker({ current, startOpen }: { current: string | null; startOpen?: boolean }) {
   // With no workspace chosen yet the form is open: most people arrive from a new browser and only know their email address.
-  const [editing, setEditing] = useState(current === null);
+  const [editing, setEditing] = useState(startOpen ?? current === null);
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge, Card } from "@zoiko/ui";
+import { Clock } from "lucide-react";
 
 import { ApiErrorView, useCellQuery } from "@/lib/cell";
 
@@ -13,7 +14,7 @@ export function ReviewQueue() {
   const d = q.data;
   if (!d) return null;
   return (
-    <Card title="Waiting for a reviewer" description="Oldest first. These are cases people decide: each needs two different reviewers. Your own case, and any you already signed, are not listed.">
+    <Card icon={Clock} title="Waiting for a reviewer" description="Oldest first. These are cases people decide: each needs two different reviewers. Your own case, and any you already signed, are not listed.">
       {d.items.length === 0 ? (
         <p className="text-sm text-muted">Nothing is waiting for you.</p>
       ) : (
