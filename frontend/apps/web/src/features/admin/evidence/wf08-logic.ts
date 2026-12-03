@@ -97,3 +97,11 @@ export const CLAIMS: { claim: string; allowed: "yes" | "yes, with limits" | "not
   { claim: "Post-quantum secure", allowed: "no", backing: "The trust bundle says not offered", missing: "A designed, tested, approved suite" },
   { claim: "Revocation is reflected everywhere at once", allowed: "no", backing: "The gateway re-reads state on every call", missing: "Acknowledgement from other enforcement points" },
 ];
+
+/** The environment chip: "Sandbox" for a local or test cell, else the cell's own environment, else the tenant's deployment mode. */
+export function environmentLabel(environment: string | undefined, deploymentMode: string | undefined): string {
+  const words = (s: string) => s.toLowerCase().replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+  if (environment === "local" || environment === "test") return "Sandbox";
+  if (environment) return words(environment);
+  return deploymentMode ? words(deploymentMode) : "Unknown";
+}

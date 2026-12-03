@@ -32,6 +32,8 @@ describe("the proxy allowlist", () => {
     ["saved solution configurations and quote requests","/v1/commercial/configurations"],
     ["the access readiness agent setup, runs and review proposals", "/v1/access-readiness/"],
     ["provisioning sources (list, register, suspend)", "/provisioning/sources"],
+    ["provisioning lifecycle health summary", "/provisioning/health$"],
+    ["security posture (privileged MFA and telemetry coverage)", "/v1/security/posture$"],
     ["directory syncs (connect, run, pause, resume, replace the secret)", "/provisioning/directory-syncs"],
     ["the trust store for chip signing certificates", "/v2/trust-store/"],
     ["the verification supplier budget", "/verification-budget"],

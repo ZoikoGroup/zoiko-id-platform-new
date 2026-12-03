@@ -76,3 +76,44 @@ export function suiteHeadline(s: Pick<DevSuiteStatus, "status" | "personas_passe
   if (s.status === "PASSED") return `Passed every scenario (${s.personas_passed} of ${s.personas_total}). This is a test result, not a certification.`;
   return "The latest run does not count: it failed, covers an older catalog, missed a scenario or is more than 90 days old.";
 }
+
+export function requestTypeLabel(route: string, method: string): string {
+  const r = route.toLowerCase();
+  if (r.includes("session")) return "Session";
+  if (r.includes("oauth") || r.includes("token") || r.includes("auth")) return "Auth";
+  if (r.includes("webhook") || r.includes("endpoint")) return "Webhook";
+  if (r.includes("application") || r.includes("credential")) return "Client";
+  if (r.includes("fixture") || r.includes("/try")) return "Sandbox";
+  return method.toUpperCase();
+}
+
+export function requestResultBadge(
+  status: number,
+  errorCode: string | null,
+): { tone: "ok" | "info" | "warn" | "danger"; label: string } {
+  if (status === 202) return { tone: "info", label: "202 pending" };
+  if (status >= 200 && status < 300) return { tone: "ok", label: `${status} ok` };
+  if (status === 401 || status === 403) return { tone: "warn", label: `${status} denied` };
+  if (status === 429) return { tone: "warn", label: "429 limited" };
+  if (status >= 400 && status < 500) {
+    return {
+      tone: "warn",
+      label: errorCode ? `${status} ${errorCode.toLowerCase().replaceAll("_", " ")}` : `${status} error`,
+    };
+  }
+  if (status >= 500) return { tone: "danger", label: `${status} failed` };
+  return { tone: "info", label: String(status) };
+}
+
+export function nextStepTargetTab(stepIndex: number): "api-sdks" | "sandbox" | "readiness" {
+  if (stepIndex <= 0) return "api-sdks";
+  if (stepIndex <= 2) return "sandbox";
+  return "readiness";
+}
+
+export function quickstartProgress(steps: { done: boolean }[]): { completed: number; total: number; pct: number } {
+  const total = steps.length;
+  const completed = steps.filter((s) => s.done).length;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+  return { completed, total, pct };
+}

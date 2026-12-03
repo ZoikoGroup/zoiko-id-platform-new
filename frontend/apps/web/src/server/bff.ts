@@ -84,7 +84,9 @@ const API_PATH_PREFIXES = [
   "/security-state/",
   "/signals",
   "/ssf/streams",
+  "/v1/security/posture$",
   "/provisioning/sources",
+  "/provisioning/health$",
   "/provisioning/directory-syncs",
   // Phase F: evidence, privacy, customer lockbox, residency, workload identity
   "/v1/evidence/",
