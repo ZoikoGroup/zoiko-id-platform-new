@@ -488,3 +488,95 @@ async def poll(
         )
     ).all()
     return [(r.jti, r.set_jwt) for r in rows]
+
+
+async def security_posture(
+    conn: AsyncConnection, tenant_id: str, *, now: datetime
+) -> dict[str, Any]:
+    """Live privileged-MFA enrollment and SSF telemetry coverage counts for one tenant."""
+    tid = uuid.UUID(tenant_id)
+    mfa_row = (
+        await conn.execute(
+            text(
+                "SELECT "
+                "  COUNT(DISTINCT CASE WHEN p.principal_type = 'HUMAN' THEN p.principal_id END) AS eligible, "
+                "  COUNT(DISTINCT CASE WHEN p.principal_type = 'HUMAN' "
+                "    AND a.authenticator_id IS NOT NULL THEN p.principal_id END) AS enrolled, "
+                "  COUNT(DISTINCT CASE WHEN p.principal_type <> 'HUMAN' THEN p.principal_id END) AS service_accounts "
+                "FROM platform.tenant_role_assignment tra "
+                "JOIN core.principal p "
+                "  ON p.principal_id = tra.principal_id AND p.tenant_id = tra.tenant_id "
+                "LEFT JOIN authn.authenticator a "
+                "  ON a.principal_id = p.principal_id "
+                "  AND a.tenant_id = p.tenant_id "
+                "  AND a.status = 'ACTIVE' "
+                "  AND a.authenticator_type IN ('PASSKEY', 'SECURITY_KEY', 'TOTP') "
+                "WHERE tra.tenant_id = :tid "
+                "  AND tra.status = 'ACTIVE' "
+                "  AND tra.role IN ('OWNER', 'ADMIN') "
+                "  AND p.status = 'ACTIVE'"
+            ),
+            {"tid": tid},
+        )
+    ).first()
+    stream_rows = (
+        await conn.execute(
+            text(
+                "SELECT "
+                "  s.stream_id, "
+                "  s.issuer, "
+                "  s.direction, "
+                "  s.status, "
+                "  GREATEST("
+                "    (SELECT MAX(sig.observed_at) FROM signals.security_signal sig "
+                "     WHERE sig.tenant_id = s.tenant_id AND sig.source_id = 'ssf:' || s.stream_id::text), "
+                "    (SELECT MAX(COALESCE(o.acked_at, o.created_at)) FROM signals.ssf_outbound_set o "
+                "     WHERE o.tenant_id = s.tenant_id AND o.stream_id = s.stream_id)"
+                "  ) AS last_seen_at "
+                "FROM signals.ssf_stream s "
+                "WHERE s.tenant_id = :tid AND s.status <> 'RETIRED' "
+                "ORDER BY s.created_at DESC, s.stream_id"
+            ),
+            {"tid": tid},
+        )
+    ).all()
+
+    eligible = int(mfa_row.eligible or 0) if mfa_row else 0
+    enrolled = int(mfa_row.enrolled or 0) if mfa_row else 0
+    service_accounts = int(mfa_row.service_accounts or 0) if mfa_row else 0
+
+    current = 0
+    stale_sources: list[dict[str, Any]] = []
+    for s in stream_rows:
+        last_seen = s.last_seen_at
+        is_fresh = (
+            s.status == "ACTIVE"
+            and last_seen is not None
+            and (now - last_seen).total_seconds() <= 86400
+        )
+        if is_fresh:
+            current += 1
+        else:
+            stale_sources.append(
+                {
+                    "stream_id": str(s.stream_id),
+                    "name": s.issuer,
+                    "direction": s.direction,
+                    "status": s.status,
+                    "last_seen_at": last_seen.isoformat() if last_seen is not None else None,
+                }
+            )
+
+    return {
+        "privileged_mfa": {
+            "enrolled": enrolled,
+            "eligible": eligible,
+            "service_accounts": service_accounts,
+        },
+        "telemetry": {
+            "current": current,
+            "total": len(stream_rows),
+            "stale_sources": stale_sources,
+        },
+        "as_of": now.isoformat(),
+    }

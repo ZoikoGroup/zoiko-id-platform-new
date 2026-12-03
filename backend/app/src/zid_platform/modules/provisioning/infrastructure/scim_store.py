@@ -394,3 +394,66 @@ async def groups_of(conn: AsyncConnection, user_id: str) -> list[tuple[str, str 
         )
     ).all()
     return [(str(r.group_id), r.display_name) for r in rows]
+
+
+async def source_last_activity(conn: AsyncConnection) -> dict[str, datetime]:
+    """Latest SCIM resource change or directory sync run timestamp per provisioning source."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT source_id, MAX(at) AS last_request_at FROM ("
+                "  SELECT source_id, updated_at AS at FROM platform.scim_resource "
+                "  UNION ALL "
+                "  SELECT source_id, last_run_at AS at FROM platform.directory_sync "
+                "  WHERE last_run_at IS NOT NULL"
+                ") t GROUP BY source_id"
+            )
+        )
+    ).all()
+    return {str(r.source_id): r.last_request_at for r in rows if r.last_request_at is not None}
+
+
+async def lifecycle_health(conn: AsyncConnection, tenant_id: str) -> dict[str, int]:
+    """Aggregate live provisioning mutations, unpublished outbox backlog, drift, and overdue revocations."""
+    tid = uuid.UUID(tenant_id)
+    row = (
+        await conn.execute(
+            text(
+                "SELECT "
+                "  (SELECT COALESCE(SUM(version), 0) FROM platform.scim_resource) + "
+                "  (SELECT COUNT(*) FROM events.outbox_event "
+                "   WHERE tenant_id = :tid AND aggregate_type = 'provisioning_lifecycle') AS accepted, "
+                "  (SELECT COUNT(*) FROM events.outbox_event "
+                "   WHERE tenant_id = :tid AND published_at IS NULL AND quarantined_reason IS NULL "
+                "     AND aggregate_type IN ('provisioning_source', 'provisioning_lifecycle', 'scim_user', 'scim_group', 'directory_sync')) "
+                "    AS pending_propagation, "
+                "  (SELECT COUNT(*) FROM platform.directory_sync "
+                "   WHERE last_outcome = 'FAILED' OR consecutive_failures > 0) + "
+                "  (SELECT COUNT(*) FROM platform.scim_resource r "
+                "   JOIN core.principal p ON p.principal_id = r.principal_id AND p.tenant_id = r.tenant_id "
+                "   WHERE r.resource_type = 'User' AND r.deleted_at IS NULL "
+                "     AND ((r.active = true AND p.status <> 'ACTIVE') OR (r.active = false AND p.status = 'ACTIVE'))) "
+                "    AS unresolved_drift, "
+                "  (SELECT COUNT(DISTINCT r.principal_id) FROM platform.scim_resource r "
+                "   LEFT JOIN core.principal p ON p.principal_id = r.principal_id AND p.tenant_id = r.tenant_id "
+                "   LEFT JOIN authn.session s ON s.principal_id = r.principal_id AND s.tenant_id = r.tenant_id "
+                "     AND s.status = 'ACTIVE' AND s.expires_at > now() "
+                "   WHERE r.resource_type = 'User' AND (r.active = false OR r.deleted_at IS NOT NULL) "
+                "     AND (p.status = 'ACTIVE' OR s.session_id IS NOT NULL)) AS revocation_overdue"
+            ),
+            {"tid": tid},
+        )
+    ).first()
+    if row is None:
+        return {
+            "accepted": 0,
+            "pending_propagation": 0,
+            "unresolved_drift": 0,
+            "revocation_overdue": 0,
+        }
+    return {
+        "accepted": int(row.accepted or 0),
+        "pending_propagation": int(row.pending_propagation or 0),
+        "unresolved_drift": int(row.unresolved_drift or 0),
+        "revocation_overdue": int(row.revocation_overdue or 0),
+    }

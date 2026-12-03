@@ -111,6 +111,7 @@ const STATES: Record<string, StateDef> = {
   COOLING_OFF: { tone: "warn", icon: Clock },
   PAUSED: { tone: "warn", icon: PauseCircle },
   SUSPENDED: { tone: "warn", icon: PauseCircle },
+  ATTENTION: { tone: "warn", icon: AlertTriangle },
   DEGRADED: { tone: "warn", icon: AlertTriangle },
   STEP_UP_REQUIRED: { tone: "warn", icon: AlertTriangle },
   REAUTH_REQUIRED: { tone: "warn", icon: AlertTriangle },
