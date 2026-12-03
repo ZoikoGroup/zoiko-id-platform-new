@@ -23,7 +23,7 @@ export const PAGE_RIGHTS: Record<string, string[]> = {
   policies: ["d.propose-approval-workflow-policies"],
   decisions: ["d.approve-eligible-pending-request", "d.execute-ordinary-approved-operation"],
   signals: ["c.view-organization-security-posture"],
-  evidence: ["f.view-authorized-audit-and-ledger-entries"],
+  evidence: ["f.view-authorized-audit-and-ledger-entries", "c.view-organization-security-posture"],
   agents: ["e.request-scoped-ai-agent-capability-grant", "e.approve-agent-authority-sensitive-tool-grant"],
   developers: ["e.inspect-assigned-api-event-metadata", "e.rotate-assigned-nonprivileged-api-credential"],
   integrations: ["e.view-integration-directory-status"],

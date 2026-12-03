@@ -336,6 +336,22 @@ export type SecurityState = {
   effective_at?: Iso | null;
   committed_at?: Iso | null;
 };
+export type SecurityPostureStaleSource = {
+  stream_id: string;
+  name: string;
+  direction: "RECEIVER" | "TRANSMITTER" | string;
+  status: string;
+  last_seen_at: Iso | null;
+};
+export type SecurityPosture = {
+  privileged_mfa: { enrolled: number; eligible: number; service_accounts: number };
+  telemetry: { current: number; total: number; stale_sources: SecurityPostureStaleSource[] };
+  as_of: Iso;
+  /** The cell's environment (local, test, staging, production). Absent from an older cell. */
+  environment?: string;
+  /** True only in a local or test cell, where every record is synthetic. Absent from an older cell. */
+  synthetic?: boolean;
+};
 export type SignalAccepted = { signal_id: string; status: string; state: SecurityStateValue; revision: number };
 export type SsfStream = {
   stream_id: string;
@@ -371,7 +387,15 @@ export type StreamPropagation = {
 
 /* ---------------------------------------------------------------- provisioning */
 
-export type ProvisioningSource = { source_id: string; client_id: string; display_name: string; status: string };
+export type ProvisioningSource = { source_id: string; client_id: string; display_name: string; status: string; last_request_at?: Iso | null };
+export type ProvisioningHealth = {
+  accepted: number;
+  pending_propagation: number;
+  unresolved_drift: number;
+  revocation_overdue: number;
+  as_of: Iso;
+  inbound_only: boolean;
+};
 /** Returned once by register: the connector's operator configures these; `client_created` says the cell made the OAuth client from the pasted public keys. */
 /** One connected company directory: the provider's own addresses and ids, the state, and how the last run went (a code and counts, never provider text). */
 export type DirectorySync = {
@@ -490,6 +514,49 @@ export type IssuedCredential = {
   expires_at: Iso | null;
 };
 
+/** Console inventory (GET /credentials/inventory): opaque reference, claim category and an actionable state. No subject or raw claim. */
+export type InventoryState = "ACTIVE" | "ATTENTION" | "SUSPENDED" | "REVOKED" | "EXPIRED";
+export type InventoryClaim = "Identity" | "Authority" | "Qualification" | "Other";
+export type InventoryCredential = {
+  credential_ref: string;
+  claim_category: InventoryClaim;
+  credential_type: string;
+  format: string;
+  state: InventoryState;
+  /** The status list entry itself; `state` also weighs expiry and whether the issuer resolves. */
+  status: IssuedCredentialStatus;
+  reasons: string[];
+  issued_at: Iso;
+  expires_at: Iso | null;
+  issuer_identifier: string;
+  /** Null when the issuer does not resolve to a current trust record ("Source unresolved"). */
+  issuer_label: string | null;
+  source_resolved: boolean;
+};
+export type InventorySummary = {
+  active: number;
+  attention: number;
+  by_state: Record<InventoryState, number>;
+  total: number;
+  as_of: Iso;
+};
+export type CredentialInventory = {
+  items: InventoryCredential[];
+  summary: InventorySummary;
+  facets: { claims: string[]; issuers: string[] };
+  matched: number;
+  page: number;
+  page_size: number;
+  /** True when the tenant has more credentials than the console reads at once. */
+  capped: boolean;
+  /** True only in a local or test cell, where every record is synthetic. */
+  synthetic: boolean;
+};
+export type InventoryQuery = { q?: string; claim?: InventoryClaim; state?: InventoryState; issuer?: string; page?: number; page_size?: number };
+export type InventoryCheck = { check: "status_list" | "not_expired" | "issuer_resolved"; ok: boolean; detail: string };
+/** Inspect: the row plus the raw id an administrator needs to apply a status change, and the checks behind the state. */
+export type InventoryDetail = InventoryCredential & { credential_id: string; checks: InventoryCheck[] };
+
 export type CredentialConfigurationItem = {
   configuration_id: string;
   credential_type: string;
@@ -531,7 +598,7 @@ export type RpRegistrationItem = {
   valid_to: Iso;
 };
 
-export type ProvisioningSourceItem = { source_id: string; client_id: string; display_name: string; status: string };
+export type ProvisioningSourceItem = { source_id: string; client_id: string; display_name: string; status: string; last_request_at?: Iso | null };
 
 export type PrincipalType = "HUMAN" | "ORGANIZATION" | "ORG_UNIT" | "DEVICE" | "APPLICATION" | "SERVICE" | "WORKLOAD" | "AI_AGENT";
 export type PrincipalStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "DISABLED" | "SUPERSEDED" | "ERASED";

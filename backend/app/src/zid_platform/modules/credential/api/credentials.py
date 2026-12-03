@@ -9,6 +9,7 @@ Issuer (controlled)
     GET  /.well-known/openid-credential-issuer | /.well-known/jwt-vc-issuer
     POST /credentials/nonce                           c_nonce for the key proof
     GET  /credentials                                 issued credentials       (credential.read, R1)
+    GET  /credentials/inventory | /credentials/inventory/{ref}   console inventory and Inspect (credential.read)
     POST /credentials                                 issue (access token scope credential:<config>)
     GET  /credentials/status-lists/{tenant}.{list}    Token Status List
     POST /credentials/{id}:revoke | :suspend | :reinstate      (credential.status.change, R3)
@@ -42,6 +43,7 @@ from zid_platform.modules.authentication.ports import require_step_up
 from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.modules.credential.application import issuer as issuing
 from zid_platform.modules.credential.application import verifier
+from zid_platform.modules.credential.domain import inventory
 from zid_platform.modules.credential.domain.credentials import (
     MDOC_ADAPTER,
     SD_JWT_ADAPTER,
@@ -261,6 +263,62 @@ async def list_credentials(
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="credential.read", resource="credential:*")
         return {"items": await store.list_issued(conn, status=status, limit=limit)}
+
+
+_INVENTORY_CAP = 500
+
+
+async def _inventory(request: Request, caller: Caller) -> list[dict[str, Any]]:
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="credential.read", resource="credential:*")
+        rows = await store.list_issued(conn, limit=_INVENTORY_CAP)
+        trust = await store.list_trust(conn)
+    return inventory.build(rows, trust)
+
+
+@router.get("/credentials/inventory")
+async def credential_inventory(
+    request: Request,
+    caller: CallerDep,
+    q: Annotated[str | None, Query(max_length=64)] = None,
+    claim: Literal["Identity", "Authority", "Qualification", "Other"] | None = None,
+    state: Literal["ACTIVE", "ATTENTION", "SUSPENDED", "REVOKED", "EXPIRED"] | None = None,
+    issuer: Annotated[str | None, Query(max_length=300)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> dict[str, Any]:
+    """Console inventory: opaque references, claim category, an actionable state and an issuer. No subject,
+    no document, no raw claim. A VALID status list entry is only ACTIVE when the issuer resolves."""
+    items = await _inventory(request, caller)
+    matched = inventory.filter_items(items, q=q, claim=claim, state=state, issuer=issuer)
+    start = (page - 1) * page_size
+    shown = [
+        {k: v for k, v in i.items() if k != "credential_id"}
+        for i in matched[start : start + page_size]
+    ]
+    return {
+        "items": shown,
+        "summary": inventory.summarize(items),
+        "facets": inventory.facets(items),
+        "matched": len(matched),
+        "page": page,
+        "page_size": page_size,
+        "capped": len(items) >= _INVENTORY_CAP,
+        # drives the "sandbox, sample values" wording: only a local or test cell holds synthetic data
+        "synthetic": getattr(request.app.state, "environment", "") in ("local", "test"),
+    }
+
+
+@router.get("/credentials/inventory/{credential_ref}")
+async def credential_inspect(
+    credential_ref: str, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    """One inventory row with the checks behind its state (Inspect). The raw credential id is returned
+    only so an authorized administrator can apply a status change."""
+    hits = [i for i in await _inventory(request, caller) if i["credential_ref"] == credential_ref]
+    if len(hits) != 1:
+        raise ZidError("NOT_FOUND", "Not found.", http_status=404)
+    return {**hits[0], "checks": inventory.sufficiency(hits[0])}
 
 
 @router.post("/credentials")

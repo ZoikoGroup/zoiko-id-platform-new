@@ -109,6 +109,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/credentials/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Credential Inventory
+         * @description Console inventory: opaque references, claim category, an actionable state and an issuer. No subject,
+         *     no document, no raw claim. A VALID status list entry is only ACTIVE when the issuer resolves.
+         */
+        get: operations["credential_inventory_credentials_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/credentials/inventory/{credential_ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Credential Inspect
+         * @description One inventory row with the checks behind its state (Inspect). The raw credential id is returned
+         *     only so an authorized administrator can apply a status change.
+         */
+        get: operations["credential_inspect_credentials_inventory__credential_ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/credentials/nonce": {
         parameters: {
             query?: never;
@@ -2124,6 +2166,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    credential_inventory_credentials_inventory_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                claim?: ("Identity" | "Authority" | "Qualification" | "Other") | null;
+                state?: ("ACTIVE" | "ATTENTION" | "SUSPENDED" | "REVOKED" | "EXPIRED") | null;
+                issuer?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    credential_inspect_credentials_inventory__credential_ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credential_ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
