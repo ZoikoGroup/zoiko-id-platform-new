@@ -91,7 +91,7 @@ export function BillingPage() {
 
 function BillingHeroHeader() {
   return (
-    <header className="relative mb-5 overflow-hidden rounded-2xl border border-border/80 bg-surface px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
+    <header className="relative mb-5 overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
       <svg
         aria-hidden="true"
         viewBox="0 0 560 160"
@@ -127,11 +127,11 @@ function BillingHeroHeader() {
         />
       </svg>
       <div className="relative z-10 flex items-start gap-4">
-        <span className="mt-0.5 flex size-12 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.08)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
+        <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl border border-[#DBEAFE] bg-white text-[#2563EB] shadow-[0_2px_8px_rgba(37,99,235,0.08)] dark:border-brand-200/40 dark:bg-raised dark:text-brand-500">
           <Receipt aria-hidden className="size-5" />
         </span>
         <div className="min-w-0 max-w-2xl">
-          <h1 className="font-serif text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[32px]">Billing</h1>
+          <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">Billing</h1>
           <p className="mt-1 text-sm leading-relaxed text-ink-muted">
             Your plan and what it includes, usage against it, the bill so far, invoices and budgets. Figures come from the platform&apos;s ledger; this page never decides what you can use.
           </p>

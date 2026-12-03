@@ -29,7 +29,7 @@ import {
   TextField,
   type Column,
 } from "@zoiko/ui";
-import { Cable, KeyRound, Plus, Route, ShieldAlert, Workflow } from "lucide-react";
+import { Cable, Globe, KeyRound, Plus, Route, ShieldAlert, Workflow } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -277,16 +277,16 @@ function ConnectorsSection() {
       header: "",
       align: "end",
       render: (c) => (
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onPress={() => setDialog({ kind: "credential", c })}>
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <Button size="xs" variant="secondary" onPress={() => setDialog({ kind: "credential", c })}>
             Credential
           </Button>
           {c.health === "QUARANTINED" ? (
-            <Button size="sm" onPress={() => setDialog({ kind: "release", c })}>
+            <Button size="xs" onPress={() => setDialog({ kind: "release", c })}>
               Release
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onPress={() => setDialog({ kind: "quarantine", c })}>
+            <Button size="xs" variant="ghost" onPress={() => setDialog({ kind: "quarantine", c })}>
               Quarantine
             </Button>
           )}
@@ -457,7 +457,7 @@ function MappingSection() {
           value={chosen}
           onChange={setConnector}
           options={(connectors.data?.items ?? []).map((c) => ({ id: c.connector_id, label: c.display_name }))}
-          className="min-w-64"
+          className="min-w-0 flex-1 basis-56"
         />
         <Button icon={<Plus aria-hidden className="size-4" />} isDisabled={!chosen} onPress={() => setDrafting(true)}>
           New release
@@ -587,7 +587,7 @@ function RoutingSection() {
       </Card>
       <Card title="Test routing">
         <div className="flex flex-wrap items-end gap-3">
-          <TextField label="E-mail domain" mono value={probe} onChange={setProbe} placeholder="example.com" className="min-w-64" />
+          <TextField label="E-mail domain" mono value={probe} onChange={setProbe} placeholder="example.com" className="min-w-0 flex-1 basis-56" />
           <Button variant="secondary" pending={resolve.isPending} isDisabled={!probe.trim()} onPress={() => resolve.mutate(probe.trim().toLowerCase())}>
             Resolve
           </Button>
@@ -613,12 +613,11 @@ function RoutingSection() {
  * credentials, immutable mapping releases with simulation, and multi-IdP login routing. */
 export function IntegrationsPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
-        icon={Cable}
+        icon={Globe}
         title="Integrations"
         description="The systems your company already runs and how Zoiko iD uses them: connectors, attribute mappings and sign-in routing."
-        breadcrumbs={[{ label: "Onboarding", href: "/admin/onboarding" }, { label: "Integrations" }]}
         actions={
           <ButtonLink href="/admin/applications" variant="secondary">
             Applications

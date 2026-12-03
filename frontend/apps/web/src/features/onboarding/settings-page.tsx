@@ -281,7 +281,7 @@ function Lifecycle({ tenant }: { tenant: TenantView }) {
               value={suspendReason}
               onChange={setSuspendReason}
               options={SUSPEND_REASONS}
-              className="min-w-56"
+              className="min-w-0 sm:min-w-56"
             />
             <Button
               variant="danger"
@@ -411,7 +411,7 @@ function History() {
     },
   ];
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Card title="Lifecycle" padded={false}>
         <QueryView query={transitions}>
           {(r) => (
@@ -448,10 +448,10 @@ function History() {
 export function SettingsPage() {
   const tenant = useTenant();
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         icon={Settings}
-        title="Company settings"
+        title="Company Settings"
         description="Your company workspace, its owners, lifecycle and change history."
       />
       <QueryView query={tenant}>

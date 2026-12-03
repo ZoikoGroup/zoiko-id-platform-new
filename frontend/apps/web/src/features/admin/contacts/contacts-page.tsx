@@ -22,7 +22,8 @@ export function ContactsPage() {
   return (
     <>
       <PageHeader
-        title="Email contacts"
+        icon={Mail}
+        title="Email Contacts"
         description="Where Zoiko iD sends notices for your organization. Addresses are stored encrypted and shown masked. Security, billing, privacy and incident notices always go to the contact for their purpose; optional product updates need a separate opt-in."
       />
       <div className="space-y-4">
@@ -57,7 +58,7 @@ function Organization() {
       key: "remove",
       header: "Actions",
       render: (c) => (
-        <Button variant="secondary" onPress={() => remove.mutate(c.contact_id)} isDisabled={remove.isPending} aria-label={`Remove the ${c.purpose.toLowerCase()} contact ${c.address}`}>
+        <Button size="xs" variant="secondary" onPress={() => remove.mutate(c.contact_id)} isDisabled={remove.isPending} aria-label={`Remove the ${c.purpose.toLowerCase()} contact ${c.address}`}>
           Remove
         </Button>
       ),
@@ -68,14 +69,14 @@ function Organization() {
     <>
       <Card title="Add a contact" description={help}>
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3" aria-label="Add an email contact">
-          <Select label="Purpose" options={PURPOSES.map((p) => ({ id: p.id, label: p.label }))} value={purpose} onChange={setPurpose} className="min-w-48" />
+          <Select label="Purpose" options={PURPOSES.map((p) => ({ id: p.id, label: p.label }))} value={purpose} onChange={setPurpose} className="min-w-0 flex-1 basis-40" />
           <TextField
             label="Email address"
             type="email"
             value={address}
             onChange={setAddress}
             errorMessage={address && !valid ? "Enter a plain email address, such as billing@yourcompany.com." : undefined}
-            className="min-w-72"
+            className="min-w-0 flex-1 basis-64"
           />
           <Button type="submit" isDisabled={!valid || add.isPending}>
             Add contact
@@ -124,7 +125,7 @@ function Mine() {
         className="flex flex-wrap items-end gap-3"
         aria-label="Set my security email"
       >
-        <TextField label="My email address" type="email" value={address} onChange={setAddress} errorMessage={address && !valid ? "Enter a plain email address." : undefined} className="min-w-72" />
+        <TextField label="My email address" type="email" value={address} onChange={setAddress} errorMessage={address && !valid ? "Enter a plain email address." : undefined} className="min-w-0 flex-1 basis-64" />
         <Button type="submit" isDisabled={!valid || save.isPending}>
           Save
         </Button>

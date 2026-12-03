@@ -83,13 +83,12 @@ const NAV: NavGroup[] = [
   {
     label: "Identity & Authority",
     items: [
-      { id: "team", label: "Directory & Teams", href: "/admin/team", icon: Users },
+      { id: "team", label: "Team & Invitations", href: "/admin/team", icon: Users },
       { id: "applications", label: "Applications & OAuth", href: "/admin/applications", icon: Layers },
       { id: "domains", label: "Domains", href: "/admin/domains", icon: Globe },
-      { id: "decisions", label: "Access Decisions", href: "/admin/decisions", icon: ShieldCheck },
+      { id: "policies", label: "Access Policies", href: "/admin/policies", icon: ShieldCheck },
       { id: "authority", label: "Authority & Approvals", href: "/admin/authority", icon: Gavel },
-      { id: "mandates", label: "Mandates", href: "/admin/mandates", icon: Scale },
-      { id: "agents", label: "Agents & Tools", href: "/admin/agents", icon: Bot },
+      { id: "agents", label: "Agents & Mandates", href: "/admin/agents", icon: Bot },
       { id: "credentials", label: "Credentials & Evidence", href: "/admin/credentials", icon: Wallet },
     ],
   },
@@ -107,7 +106,7 @@ const NAV: NavGroup[] = [
   {
     label: "Administration",
     items: [
-      { id: "settings", label: "Organization Settings", href: "/admin/settings", icon: Settings },
+      { id: "settings", label: "Company Setting", href: "/admin/settings", icon: Settings },
       { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", icon: CircleUserRound },
       { id: "residency", label: "Regions & Residency", href: "/admin/residency", icon: MapPin },
       { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },

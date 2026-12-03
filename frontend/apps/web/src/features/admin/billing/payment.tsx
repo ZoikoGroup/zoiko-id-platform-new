@@ -113,7 +113,7 @@ function Body({ p, onOnline, onlineBusy, onRetry, refetching, onStart, starting,
           <>
             <ul className="space-y-1">
               {due.map((d) => (
-                <li key={d.currency} className="text-2xl font-semibold tabular-nums text-ink">
+                <li key={d.currency} className="text-xl font-semibold tabular-nums text-ink">
                   {money(d.amount, d.currency)}
                 </li>
               ))}

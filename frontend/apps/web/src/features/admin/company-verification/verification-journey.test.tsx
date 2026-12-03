@@ -86,15 +86,27 @@ describe("get your company verified", () => {
     expect(within(onboarding!).queryByRole("link")).toBeNull();
   });
 
-  it("once the claim's company check is complete, the verify step is gone for good, whatever the stage or the KYB grade", async () => {
+  it("once the claim's company check is complete, the verify step is gone for good, whatever the KYB grade", async () => {
     fake.idv.cases.mockResolvedValue({ items: [{ decision: "APPROVED" }] });
-    fake.tenant.me.mockResolvedValue(workspace("ACTIVE"));
+    fake.tenant.me.mockResolvedValue(workspace("CONFIGURING"));
     fake.org.onboarding.mockResolvedValue(checklist("Verified"));
     mount();
     expect(await screen.findByText(/Your company is verified. Set up domains/)).toBeTruthy();
     const [, company, onboarding] = steps();
     expect(within(company!).queryByRole("link", { name: "Verify your company" })).toBeNull();
     expect(within(onboarding!).getByRole("link", { name: "Go to onboarding" }).getAttribute("href")).toBe("/admin/onboarding");
+  });
+
+  it("once onboarding is finished and the workspace is live, nothing is left to continue to", async () => {
+    fake.idv.cases.mockResolvedValue({ items: [{ decision: "APPROVED" }] });
+    fake.tenant.me.mockResolvedValue(workspace("ACTIVE"));
+    fake.org.onboarding.mockResolvedValue(checklist("Verified"));
+    mount();
+    expect(await screen.findByText("Onboarding is complete. Your company is live.")).toBeTruthy();
+    const [, , onboarding] = steps();
+    expect(within(onboarding!).queryByRole("link")).toBeNull();
+    expect(within(onboarding!).getByText("Done")).toBeTruthy();
+    expect(screen.queryByText("Go to onboarding")).toBeNull();
   });
 
   it("does not call a person verified because a check was started", async () => {
