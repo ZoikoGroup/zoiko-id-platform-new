@@ -86,6 +86,17 @@ EN: dict[str, tuple[str, str, str]] = {
         "We have no record that this organization may issue this kind of credential.",
         "Ask the issuer for a credential from a recognized source.",
     ),
+    # --- the credential inventory (Credentials & Evidence): a valid status list entry is not enough on its own
+    "SOURCE_UNRESOLVED": (
+        "The issuer does not resolve",
+        "The status list entry reads valid, but the issuer does not match a current trust record, so a valid signature is not enough to rely on this credential.",
+        "Add or renew the issuer's trust record, or ask the issuer for a credential from a trusted source.",
+    ),
+    "TYPE_NOT_COVERED_BY_ISSUER_TRUST": (
+        "The issuer is not trusted for this type",
+        "The issuer has a current trust record, but it does not cover this credential type.",
+        "Extend the issuer's trust record to this type, or treat the credential as unconfirmed.",
+    ),
     "CPD_REQUIREMENT_NOT_CONFIGURED": (
         "The requirement is not set up",
         "We cannot say whether this record meets the rule, because the rule has not been configured for this check.",

@@ -147,7 +147,10 @@ def test_scim_fields_round_trip(rt_url: str, owner_url: str) -> None:
         assert src["status"] == "ACTIVE" and src["client_created"] is False
         assert src["scim_base_url"].endswith("/scim/v2")
         assert src["token_endpoint"].endswith("/oauth2/token")
-        view = {k: src[k] for k in ("source_id", "client_id", "display_name", "status")}
+        # last_request_at is the connector's last SCIM call; it is None until the source has made one
+        view = {k: src[k] for k in ("source_id", "client_id", "display_name", "status")} | {
+            "last_request_at": None
+        }
         blank = http.post(
             "/provisioning/sources", headers=adm, json={"client_id": "x", "display_name": "   "}
         )
