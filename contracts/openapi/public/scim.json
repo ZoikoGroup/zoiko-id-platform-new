@@ -576,6 +576,30 @@
         ]
       }
     },
+    "/provisioning/health": {
+      "get": {
+        "description": "Live SCIM lifecycle health counts computed from provisioned resources, outbox, and sessions.",
+        "operationId": "provisioning_health_provisioning_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Provisioning Health Provisioning Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Provisioning Health",
+        "tags": [
+          "scim"
+        ]
+      }
+    },
     "/provisioning/lifecycle-events": {
       "post": {
         "description": "OVERLAY \u00a722: joiner / mover / leaver / leave from the HRIS (same source auth as SCIM).",
