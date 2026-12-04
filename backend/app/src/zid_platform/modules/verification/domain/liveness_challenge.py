@@ -21,11 +21,17 @@ from itertools import groupby
 
 TURNS = 3  # how many head turns are asked for; each is followed by a return to the middle
 DIRECTIONS = ("left", "right")
+VERTICAL = (
+    "up",
+    "down",
+)  # asked only when a deployment turns them on (ZID_VERIFY_LIVENESS_VERTICAL); the sideways turns alone are the default
 MIN_FRAMES = 8
 MAX_FRAMES = 40
 MAX_SECONDS = 40
 TURN_AT = 0.15  # nose offset, in eye distances, from the person's own straight position, that counts as turned
 CENTRE_WITHIN = 0.08  # and this close counts as straight again
+TURN_AT_V = 0.12  # up or down: the nose tip's position between the eye line (0) and the mouth line (1), change from the person's own straight position. Smaller than a sideways turn gives, so a looser engineering value, not a measured one
+CENTRE_WITHIN_V = 0.06
 MIN_RUN = 2  # a pose seen in fewer consecutive frames is noise
 MIN_FACE_SHARE = 0.8  # share of frames that must hold exactly one face
 MIN_SAME_PERSON = 0.25  # the lowest similarity any frame may have to the person's straight face (SFace cosine; turned heads score lower than a straight one)
@@ -40,10 +46,12 @@ REASONS = (
 )
 
 
-def challenge_for(nonce: str) -> tuple[str, ...]:
-    """The turns asked for, from the one-time capture value: the same value always gives the same order, and nobody knows it before the value is issued."""
+def challenge_for(nonce: str, *, vertical: bool = False) -> tuple[str, ...]:
+    """The turns asked for, from the one-time capture value: the same value always gives the same order, and nobody knows it before the value is issued.
+    With `vertical` off (the default) only left and right are asked, exactly as before; on, up and down join them."""
+    pool = DIRECTIONS + VERTICAL if vertical else DIRECTIONS
     digest = hashlib.sha256(("zid-liveness-challenge:" + nonce).encode()).digest()
-    return tuple(DIRECTIONS[digest[i] % len(DIRECTIONS)] for i in range(TURNS))
+    return tuple(pool[digest[i] % len(pool)] for i in range(TURNS))
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,13 +83,34 @@ def offset(landmarks: Sequence[tuple[float, float]]) -> float | None:
     return (nx - (rx + lx) / 2.0) / eye
 
 
-def _pose(value: float, baseline: float) -> str:
+def pitch(landmarks: Sequence[tuple[float, float]]) -> float | None:
+    """Where the nose tip sits between the eye line (0) and the mouth line (1). Looking up shortens the nose-to-eyes gap more than the mouth's (the nose sticks out further), so the value falls; looking down raises it.
+    None when the eyes and mouth are unusably close in the picture."""
+    if len(landmarks) < 5:
+        return None
+    eye_y = (landmarks[0][1] + landmarks[1][1]) / 2.0
+    mouth_y = (landmarks[3][1] + landmarks[4][1]) / 2.0
+    span = mouth_y - eye_y
+    if span < 1e-6:
+        return None
+    return (landmarks[2][1] - eye_y) / span
+
+
+def _pose(value: float, baseline: float, vertical: tuple[float, float] | None = None) -> str:
+    """One frame's pose. `vertical` is (pitch, the person's straight pitch) and is given only when up or down was asked for; the stronger of the two movements, in units of its own threshold, wins."""
     d = value - baseline
-    if d >= TURN_AT:
-        return "left"
-    if d <= -TURN_AT:
-        return "right"
-    return "centre" if abs(d) <= CENTRE_WITHIN else "between"
+    side = "left" if d >= TURN_AT else "right" if d <= -TURN_AT else None
+    if vertical is None:
+        if side:
+            return side
+        return "centre" if abs(d) <= CENTRE_WITHIN else "between"
+    dv = vertical[0] - vertical[1]
+    updown = "down" if dv >= TURN_AT_V else "up" if dv <= -TURN_AT_V else None
+    if side and updown:
+        return side if abs(d) / TURN_AT >= abs(dv) / TURN_AT_V else updown
+    if side or updown:
+        return side or updown or "between"
+    return "centre" if abs(d) <= CENTRE_WITHIN and abs(dv) <= CENTRE_WITHIN_V else "between"
 
 
 def _runs(labels: Sequence[str]) -> list[str]:
@@ -112,7 +141,21 @@ def evaluate(asked: Sequence[str], frames: Sequence[FrameRead]) -> Outcome:
         return Outcome(False, ("LIVENESS_FACE_LOST",))
     start = sorted(v for _, v in usable[:3])
     baseline = start[len(start) // 2]  # the person's own straight position, from their first frames
-    runs = _runs([_pose(v, baseline) for _, v in usable])
+    use_vertical = any(a in VERTICAL for a in asked)
+    pitches = [pitch(f.landmarks or ()) for f, _ in usable]
+    if use_vertical:
+        if any(p is None for p in pitches):
+            return Outcome(False, ("LIVENESS_FACE_LOST",))
+        first = sorted(p for p in pitches[:3] if p is not None)
+        straight_pitch = first[len(first) // 2]
+        poses = [
+            _pose(v, baseline, (p, straight_pitch))
+            for (_, v), p in zip(usable, pitches, strict=True)
+            if p is not None
+        ]
+    else:
+        poses = [_pose(v, baseline) for _, v in usable]
+    runs = _runs(poses)
     turns = [r for r in runs if r != "centre"]
     ends_straight = bool(runs) and runs[-1] == "centre"
     if turns != list(asked) or not ends_straight:

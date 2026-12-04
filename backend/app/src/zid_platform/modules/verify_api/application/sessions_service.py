@@ -258,6 +258,11 @@ async def _create(
             "workflow_id": app_settings.default_workflow(allowed, app["default_workflow_id"]),
         }
     clean = s.check_session_request(body)
+    if caller.environment == "SANDBOX" and "expected_name" in clean:
+        raise m.PartnerError(
+            "VALIDATION_FAILED",
+            "expected_name is for a live check on a production application. The sandbox takes made-up people only and has no document step.",
+        )
     if caller.environment == "SANDBOX":
         s.check_synthetic(
             clean

@@ -190,7 +190,15 @@ async def check_details(clean: bytes, details: Mapping[str, Any], sv: Services) 
     """The name the person typed (and, when typed, the number and birth date) against what the platform itself reads from the document photograph. Nothing is kept.
 
     The name must be found on the document: a name the document clearly contradicts, or one the reading cannot find, stops the step before anything is decided or spent, so a typing slip or a poor
-    photograph is put right and sent again. The number and birth date are held against the person only when the document clearly contradicts them."""
+    photograph is put right and sent again. The number and birth date are held against the person only when the document clearly contradicts them.
+    With no name to hold the document to (the company turned the name check off), nothing is asked of the name; and with nothing at all to compare, the document is not read."""
+    name = details.get("name")
+    if (
+        not (name and str(name).strip())
+        and not details.get("number")
+        and not details.get("birth_date")
+    ):
+        return
     try:
         page = await read_page_text(clean, transport=sv.imaging)
     except ImagingUnavailable as e:
@@ -203,7 +211,7 @@ async def check_details(clean: bytes, details: Mapping[str, Any], sv: Services) 
     birth = details.get("birth_date")
     found = document_details.compare(
         page,
-        name=details.get("name"),
+        name=name,
         number=details.get("number"),
         birth_date=birth if isinstance(birth, date) else None,
     )
@@ -216,7 +224,7 @@ async def check_details(clean: bytes, details: Mapping[str, Any], sv: Services) 
             + ". Correct them, then send again.",
             status=422,
         )
-    if found.get("name") != document_details.MATCH:
+    if name and str(name).strip() and found.get("name") != document_details.MATCH:
         raise CaptureError(
             "DOCUMENT_NAME_NOT_READ",
             "Your name could not be found on the document photograph. Take the photograph again in good light with the whole document in view, or check the name you typed.",

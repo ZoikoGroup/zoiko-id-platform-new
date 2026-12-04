@@ -64,6 +64,7 @@ x-backend: &backend
     ZID_VERIFY_KEEP_PHOTOS_DAYS: "14" # the document photograph and selfie of each Verify API attempt are kept ENCRYPTED for 14 days, then deleted, for people at the company to look at under a recorded reason. 0 keeps none. The hosted page's notice says which.
     ZID_VERIFY_SELF_SERVE_GO_LIVE: "on" # production opens BY ITSELF once the person's own identity check, the company check and a PAID plan are complete: no operator, no sandbox test. Off keeps the request an operator approves.
     ZID_VERIFY_ACTIVE_LIVENESS: "on" # the live check asks the person to turn their head as instructed and the server judges the recording (not independently certified)
+    ZID_VERIFY_LIVENESS_VERTICAL: "off" # "on" lets the challenge also ask for up and down (engineering thresholds, not measured on real captures)
     ZID_VERIFY_SINGLE_APPROVER: "on" # the person who asked for a Verify API go-live, price or production credential may also approve it (one operator and one company user can test end to end)
     ZID_API_AGENTS: "on" # API-based agents are OFF in production unless this is set (CR-144); the rehearsal turns them on to test them
     ZID_AGENT_RUN_ROLE: zid_runtime # the worker runs each company's queued agent run AS the runtime role (row-level security applies), not as its own BYPASSRLS role (CR-142)

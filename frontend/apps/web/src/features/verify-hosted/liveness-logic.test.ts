@@ -7,7 +7,8 @@ const asked: Turn[] = ["left", "right", "left"];
 describe("the head-turn challenge on the page", () => {
   it("reads the turns the server asked for and nothing else", () => {
     expect(askedTurns({ challenge: ["left", "right", "left"] })).toEqual(asked);
-    expect(askedTurns({ challenge: ["left", "up"] })).toBeNull();
+    expect(askedTurns({ challenge: ["left", "up", "down"] })).toEqual(["left", "up", "down"]);
+    expect(askedTurns({ challenge: ["left", "sideways"] })).toBeNull();
     expect(askedTurns({ challenge: [] })).toBeNull();
     expect(askedTurns({ challenge: "left" })).toBeNull();
     expect(askedTurns({})).toBeNull();
@@ -43,5 +44,14 @@ describe("the head-turn challenge on the page", () => {
     expect(instructionAt(asked, 1600).text).toMatch(/turn your head to your left/i);
     expect(instructionAt(asked, 1600 + 2800 + 100).turn).toBe("straight");
     expect(instructionAt(asked, totalMs(asked) + 5000).text).toMatch(/hold still/i);
+  });
+
+  it("tells the person to tilt their head for up and down, and keeps the same timing as a sideways turn", () => {
+    const t = timeline(["up", "down", "left"]);
+    expect(t.map((x) => x.turn)).toEqual(["straight", "up", "straight", "down", "straight", "left", "straight", "straight"]);
+    expect(t[1]!.text).toMatch(/tilt your head up/i);
+    expect(t[3]!.text).toMatch(/tilt your head down/i);
+    expect(t[5]!.text).toMatch(/turn your head to your left/i);
+    expect(totalMs(["up", "down", "left"])).toBe(totalMs(["left", "right", "left"]));
   });
 });

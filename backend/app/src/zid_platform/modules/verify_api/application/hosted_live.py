@@ -21,6 +21,7 @@ from zid_platform.modules.verification.ports import (
     CaseError,
     PartnerServices,
     partner_capture,
+    suspensions,
 )
 from zid_platform.modules.verify_api.application import media_service as media
 from zid_platform.modules.verify_api.application import sessions_service as ss
@@ -39,6 +40,11 @@ def active_liveness_on() -> bool:
     return os.environ.get("ZID_VERIFY_ACTIVE_LIVENESS", "off").strip().lower() == "on"
 
 
+def vertical_turns_on() -> bool:
+    """Whether the challenge may also ask for up and down (ZID_VERIFY_LIVENESS_VERTICAL=on). Off by default: the sideways turns are the better-tested signal, and the vertical thresholds are not yet measured on real captures."""
+    return os.environ.get("ZID_VERIFY_LIVENESS_VERTICAL", "off").strip().lower() == "on"
+
+
 def _b64(value: str, what: str) -> bytes:
     try:
         raw = base64.b64decode(value, validate=True)
@@ -54,13 +60,31 @@ def _refused(e: CaptureError) -> m.PartnerError:
     return m.PartnerError("CAPTURE_REFUSED" if e.status < 500 else "CAPTURE_UNAVAILABLE", e.detail)
 
 
-async def _live_row(conn: AsyncConnection, token: str, now: datetime) -> dict[str, Any]:
+async def _live_row(
+    conn: AsyncConnection, token: str, now: datetime, sv: PartnerServices | None = None
+) -> dict[str, Any]:
     row = await ss._by_link(conn, token, now)
     if row["environment"] != "PRODUCTION":
         raise m.PartnerError(
             "ENVIRONMENT_MISMATCH", "There is no photograph step on a sandbox test session."
         )
+    if sv is not None and await _paused(conn, sv, row, now):
+        raise m.PartnerError(
+            "MARKET_NOT_ENABLED",
+            "This verification is paused for this country right now. Try again later.",
+        )
     return row
+
+
+async def _paused(
+    conn: AsyncConnection, sv: PartnerServices, row: dict[str, Any], now: datetime
+) -> bool:
+    """True when an operator has suspended the global identity policy and this country is served by it (a country with its own policy is not touched)."""
+    try:
+        rules = partner_capture.rules_for(sv, row["country"])
+    except CaptureError:
+        return False
+    return rules is not None and bool(await suspensions.global_policy_stopped(conn, rules, at=now))
 
 
 def _rules(sv: PartnerServices, row: dict[str, Any]) -> Any:
@@ -84,7 +108,7 @@ async def extras(conn: AsyncConnection, row: dict[str, Any], sv: PartnerServices
         rules = partner_capture.enabled_rules(sv, row["country"])
     except CaptureError:
         rules = None
-    if rules is None:
+    if rules is None or await _paused(conn, sv, row, datetime.now(UTC)):
         return {"live": True, "available": False, "notice_version": None, "attempts_left": 0}
     async with in_tenant(conn, str(row["tenant_id"])):
         case = await partner_capture.find(conn, row["session_id"])
@@ -95,6 +119,7 @@ async def extras(conn: AsyncConnection, row: dict[str, Any], sv: PartnerServices
         "notice_version": partner_capture.notice_version(rules),
         "attempts_left": lv.attempts_left(used, partner_capture.max_attempts(rules)),
         "liveness": active_liveness_on(),  # the page then asks for the head-turn recording
+        "name": name_source(row),  # who supplies the name: the page asks for it only when `person`
         "photos_kept_days": media.keep_days(),  # 0: neither photograph is kept; otherwise they are kept this many days and the company can open them under a recorded reason
     }
 
@@ -103,6 +128,24 @@ def _back(row: dict[str, Any]) -> str | None:
     return (
         row["return_origin"] if row["return_origin"] in list(row["application_origins"]) else None
     )
+
+
+def name_source(row: dict[str, Any]) -> str:
+    """Where the name comes from for this session: `company` (sent when the session was created), `person` (typed on the page) or `none` (the company turned the name check off)."""
+    if row.get("expected_name"):
+        return "company"
+    return "person" if row.get("name_check_required", True) else "none"
+
+
+def _name_to_check(row: dict[str, Any], typed: str | None) -> str | None:
+    source = name_source(row)
+    if source == "company":
+        return str(row["expected_name"])
+    if source == "none":
+        return None
+    if not typed or not typed.strip():
+        raise m.PartnerError("VALIDATION_FAILED", "Type your name as it is on the document.")
+    return typed
 
 
 def _challenge_state(case: Any) -> str | None:
@@ -124,6 +167,7 @@ async def _finish(
     challenge: str | None = None,
     score: float | None = None,
     threshold: float | None = None,
+    name_checked: bool = True,
 ) -> None:
     target = s.Status.COMPLETED if result is lv.Result.VERIFIED else s.Status.INCONCLUSIVE
     s.check_transition(s.Status.PROCESSING, target)
@@ -132,7 +176,9 @@ async def _finish(
         row,
         target=target,
         outcome=s.Outcome(result.value),
-        checks=lv.checks_for(result, challenge=challenge, score=score, threshold=threshold),
+        checks=lv.checks_for(
+            result, challenge=challenge, score=score, threshold=threshold, name_checked=name_checked
+        ),
         reasons=list(reasons),
         sandbox=False,
         policy_version=case.policy_version,
@@ -153,7 +199,7 @@ async def consent(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now)
+    row = await _live_row(conn, token, now, sv)
     if s.Status(row["status"]) not in (s.Status.READY, s.Status.OPENED):
         raise m.PartnerError(
             "SESSION_STATE_INVALID", "This verification has already started or ended."
@@ -200,7 +246,7 @@ async def nonce(
     conn: AsyncConnection, token: str, sv: PartnerServices, now: datetime | None = None
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now)
+    row = await _live_row(conn, token, now, sv)
     status = s.Status(row["status"])
     if status not in (s.Status.OPENED, s.Status.ACTION_REQUIRED, s.Status.CAPTURE_STARTED):
         raise m.PartnerError(
@@ -228,7 +274,7 @@ async def nonce(
     }
     if active_liveness_on():
         out["challenge"] = list(
-            partner_capture.challenge_for(value)
+            partner_capture.challenge_for(value, vertical=vertical_turns_on())
         )  # the server decides the order; it judges the recording against it
     return out
 
@@ -242,16 +288,16 @@ async def capture(
     captured_at: str,
     image_base64: str,
     selfie_base64: str,
-    name: str,
+    name: str | None = None,
     number: str | None = None,
     birth_date: date | None = None,
     liveness_frames: list[tuple[int, str]] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    if not name.strip():
-        raise m.PartnerError("VALIDATION_FAILED", "Type your name as it is on the document.")
-    row = await _live_row(conn, token, now)
+    row = await _live_row(conn, token, now, sv)
+    # Whose name the document is held to: the one the company sent (the person's own typing is then ignored), else the one the person types, else none when the company turned the check off.
+    name = _name_to_check(row, name)
     if s.Status(row["status"]) is not s.Status.CAPTURE_STARTED:
         raise m.PartnerError("SESSION_STATE_INVALID", "Ask for a new capture step first.")
     rules = _rules(sv, row)
@@ -271,7 +317,7 @@ async def capture(
             if len(raw) > MAX_FRAME_BYTES:
                 raise m.PartnerError("VALIDATION_FAILED", "The recording is too large.")
             frames.append((t_ms, raw))
-        liveness = (frames, partner_capture.challenge_for(nonce))
+        liveness = (frames, partner_capture.challenge_for(nonce, vertical=vertical_turns_on()))
     try:
         taken = datetime.fromisoformat(captured_at)
     except ValueError as e:
@@ -343,6 +389,7 @@ async def capture(
         challenge=_challenge_state(case),
         score=face_score,
         threshold=partner_capture.face_threshold(rules),
+        name_checked=name is not None,
     )
     await db.end_launch(conn, row["session_id"])
     return {

@@ -892,10 +892,17 @@
             "title": "Liveness Frames"
           },
           "name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "nonce": {
             "maxLength": 128,
@@ -926,8 +933,7 @@
           "nonce",
           "captured_at",
           "image_base64",
-          "selfie_base64",
-          "name"
+          "selfie_base64"
         ],
         "title": "HostedCaptureBody",
         "type": "object"
@@ -1499,6 +1505,19 @@
             "title": "Customer Reference",
             "type": "string"
           },
+          "expected_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Name"
+          },
           "locale": {
             "anyOf": [
               {
@@ -1644,6 +1663,17 @@
               }
             ],
             "title": "Ip Allowlist"
+          },
+          "name_check_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Check Required"
           },
           "redirect_origins": {
             "anyOf": [
@@ -6099,6 +6129,92 @@
           }
         },
         "summary": "Hosted Simulate",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/insights": {
+      "get": {
+        "description": "Where the company's customers stop and why their checks end the way they do: counts and reason codes for its own sessions, never a person.",
+        "operationId": "insights_v1_verify_api_insights_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 12,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Environment"
+            }
+          },
+          {
+            "in": "query",
+            "name": "application_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Insights V1 Verify Api Insights Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Insights",
         "tags": [
           "verify-api"
         ]

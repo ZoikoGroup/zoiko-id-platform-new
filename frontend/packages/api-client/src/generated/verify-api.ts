@@ -1466,6 +1466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Insights
+         * @description Where the company's customers stop and why their checks end the way they do: counts and reason codes for its own sessions, never a person.
+         */
+        get: operations["insights_v1_verify_api_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/mcp": {
         parameters: {
             query?: never;
@@ -2622,7 +2642,7 @@ export interface components {
             /** Liveness Frames */
             liveness_frames?: components["schemas"]["LivenessFrame"][] | null;
             /** Name */
-            name: string;
+            name?: string | null;
             /** Nonce */
             nonce: string;
             /** Number */
@@ -2785,6 +2805,8 @@ export interface components {
             country: string;
             /** Customer Reference */
             customer_reference: string;
+            /** Expected Name */
+            expected_name?: string | null;
             /** Locale */
             locale?: string | null;
             /** Metadata */
@@ -2817,6 +2839,8 @@ export interface components {
             default_workflow_id?: string | null;
             /** Ip Allowlist */
             ip_allowlist?: string[] | null;
+            /** Name Check Required */
+            name_check_required?: boolean | null;
             /** Redirect Origins */
             redirect_origins?: string[] | null;
         };
@@ -5809,6 +5833,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    insights_v1_verify_api_insights_get: {
+        parameters: {
+            query?: {
+                days?: number | null;
+                environment?: string | null;
+                application_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

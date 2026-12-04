@@ -5063,12 +5063,14 @@ export type VerifyApiApplication = {
   branding: VerifyApiBranding;
   /** Networks the application's server may call from; empty means no restriction (CR-158). */
   ip_allowlist: string[];
+  /** When false, and the session carries no `expected_name`, the person is not asked for a name and the decision lists no name check (CR-187). */
+  name_check_required: boolean;
   created_at: Iso;
   updated_at: Iso;
 };
 /** Hosted-page settings: only these four, from an approved set. */
 export type VerifyApiBranding = { display_name?: string; theme?: string; support_url?: string; locale?: string };
-export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[] };
+export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[]; name_check_required?: boolean };
 /** What a person may see of a credential: the public client id and the last four characters of the secret, never the secret. */
 export type VerifyApiCredential = {
   credential_id: string;
@@ -5167,6 +5169,11 @@ export type VerifyApiGoLiveRequest = {
   decided_at: Iso | null;
 };
 /** An open go-live request as the operator plane reads it. */
+/** The company's logo for the verification page (CR-166). It is scanned and re-encoded on upload and shown to customers only once a Zoiko operator approves it (a sandbox page shows it while it waits). */
+export type VerifyApiLogo = { status: "NONE" | "PENDING" | "APPROVED" | "REJECTED"; shown: boolean; digest?: string; uploaded_at?: string; note?: string | null };
+/** A logo waiting for an operator: the image itself, so the operator looks at what customers would see. `digest` is what an approval is bound to. */
+export type VerifyApiLogoPending = { application_id: string; tenant_id: string; application_name: string; digest: string; uploaded_at: string; image_base64: string };
+export type VerifyApiLogoDecision = { application_id: string; status: "APPROVED" | "REJECTED" };
 export type VerifyApiGoLiveOperatorRequest = VerifyApiGoLiveRequest & { tenant_id: string; reviewer_id: string | null; accepted_by: string; attestations: string[] };
 export type VerifyApiAttestations = { company_verified: boolean; terms_signed: boolean; privacy_reviewed: boolean; billing_ready: boolean; provider_approved: boolean };
 /** Where a company's customers stop and why checks end as they do (counts and reason codes only). */

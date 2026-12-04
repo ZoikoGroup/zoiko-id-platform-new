@@ -148,6 +148,8 @@ class SessionBody(BaseModel):
     locale: str | None = Field(default=None, max_length=10)
     return_origin: str | None = Field(default=None, max_length=200)
     metadata: dict[str, str] | None = None
+    # The person's full name as the company holds it, for a live check. The document must carry this name, so the person is not asked to type it. Held only until the person has finished; never returned.
+    expected_name: str | None = Field(default=None, min_length=2, max_length=100)
 
 
 class FixtureBody(BaseModel):
@@ -190,7 +192,9 @@ class HostedCaptureBody(BaseModel):
     image_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
     selfie_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
     # typed by the person, compared once with the platform's own reading of the document, never stored
-    name: str = Field(min_length=1, max_length=120)
+    name: str | None = Field(
+        default=None, min_length=1, max_length=120
+    )  # needed only when the company did not send the name and has the name check on
     number: str | None = Field(default=None, max_length=40)
     birth_date: date | None = None
     # the head-turn recording (when the deployment asks for it): small frames with the time each was taken, in milliseconds from the start

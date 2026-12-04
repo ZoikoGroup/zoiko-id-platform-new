@@ -42,8 +42,8 @@ async def insert_session(
     await conn.execute(
         text(
             "INSERT INTO verify.api_session (session_id, tenant_id, application_id, environment, customer_reference, workflow_id, workflow_version, country, region, "
-            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, expires_at, recheck_of) "
-            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :x, :rc)"
+            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, expires_at, recheck_of, expected_name) "
+            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :x, :rc, :en)"
         ),
         {
             "sid": session_id,
@@ -64,6 +64,7 @@ async def insert_session(
             "lx": launch_expires_at,
             "x": expires_at,
             "rc": recheck_of,
+            "en": clean.get("expected_name"),
         },
     )
 
@@ -139,7 +140,7 @@ async def end_launch(conn: AsyncConnection, session_id: str) -> None:
     """The link stops working: a finished or canceled session has nothing left to open."""
     await conn.execute(
         text(
-            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL WHERE session_id = :s"
+            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL, expected_name = NULL WHERE session_id = :s"
         ),
         {"s": session_id},
     )
@@ -168,7 +169,7 @@ async def session_by_launch(conn: AsyncConnection, token_hash: bytes) -> dict[st
     row = (
         await conn.execute(
             text(
-                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
+                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, a.name_check_required AS name_check_required, s.expected_name AS expected_name, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
                 "FROM verify.api_session s JOIN verify.api_application a USING (application_id) WHERE s.launch_token_hash = :h"
             ),
             {"h": token_hash},

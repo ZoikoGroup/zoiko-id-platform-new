@@ -15,6 +15,15 @@ type Step =
 
 /** The test page a person reaches from a company's sandbox link (CR-151). Real capture arrives with the real engine; until then the page says plainly that this is a test and lets the
  * tester choose what the check should answer. It never shows the company's own reference for the person. */
+/** The company's logo above the page, when it has one that is approved. If the image cannot be loaded for any reason the page simply shows the company's name in the text, as it always does. */
+function CompanyLogo({ token, name }: { token: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img src={`/api/verify-hosted/${token}/logo`} alt={`${name} logo`} className="h-10 w-auto max-w-[180px] object-contain" onError={() => setFailed(true)} />
+  );
+}
+
 export function HostedVerification({ token, embedOrigin = null }: { token: string | null; embedOrigin?: string | null }) {
   const emit = useMemo(() => emitterFor(embedOrigin), [embedOrigin]);
   const [step, setStep] = useState<Step>(token ? { kind: "loading" } : { kind: "bad" });
@@ -111,7 +120,8 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
     return (
       <section className="space-y-5">
         <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
-        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} call={call} onEvent={emit} />
+        {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
+        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} nameSource={v.name === "company" || v.name === "none" ? v.name : "person"} call={call} onEvent={emit} />
         {safeSupport(v.support_url) ? (
           <p className="text-sm text-ink-muted">
             Need help?{" "}
@@ -126,6 +136,7 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
   return (
     <section className="space-y-5">
       <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
+        {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
       <div className="space-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Verify your identity</h1>
         <p className="text-ink-muted">

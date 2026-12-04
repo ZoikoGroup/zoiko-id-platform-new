@@ -101,7 +101,10 @@ def assurance_for(*, challenge: bool) -> dict[str, str]:
     return dict(CHALLENGE_ASSURANCE if challenge else LIVE_ASSURANCE)
 
 
-SCORE_KEYS = ("score", "threshold")  # kept on the stored decision for the company's own administrators; never in what its server or webhook receives
+SCORE_KEYS = (
+    "score",
+    "threshold",
+)  # kept on the stored decision for the company's own administrators; never in what its server or webhook receives
 
 
 def without_score(checks: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -114,10 +117,11 @@ def checks_for(
     challenge: str | None = None,
     score: float | None = None,
     threshold: float | None = None,
+    name_checked: bool = True,
 ) -> list[dict[str, str]]:
-    """The checks that ran, and only those: the typed name was on the document (every capture that reaches a decision passed it), and the face match."""
+    """The checks that ran, and only those: the name was on the document (every capture that reaches a decision passed it; absent when the company turned the check off), and the face match."""
     return [
-        {"method": NAME_CHECK, "result": "pass"},
+        *([{"method": NAME_CHECK, "result": "pass"}] if name_checked else []),
         *(
             [{"method": CHALLENGE_CHECK, "result": challenge}] if challenge else []
         ),  # only when the challenge was on: pass, or inconclusive when the last attempt did not follow the instructions
@@ -125,7 +129,11 @@ def checks_for(
             "method": CHECK_NAME,
             "result": "pass" if result is Result.VERIFIED else "inconclusive",
             **({"score": f"{score:.3f}"} if score is not None else {}),
-            **({"threshold": f"{threshold:.3f}"} if score is not None and threshold is not None else {}),
+            **(
+                {"threshold": f"{threshold:.3f}"}
+                if score is not None and threshold is not None
+                else {}
+            ),
         },
     ]
 

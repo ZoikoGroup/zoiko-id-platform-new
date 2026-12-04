@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@zoiko/ui";
-import { ArrowLeft, ArrowRight, Camera, CircleDot } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Camera, CircleDot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FRAME_INTERVAL_MS, framesFor, instructionAt, totalMs, type Instruction, type Turn } from "./liveness-logic";
@@ -122,7 +122,7 @@ export function LivenessStep({ asked, onBack, onDone }: { asked: Turn[]; onBack:
     <div className="space-y-4">
       <div>
         <h3 className="text-lg font-semibold text-ink">Show that you are there</h3>
-        <p className="mt-0.5 text-sm text-ink-muted">Keep your face inside the oval. When you press Start, follow the instructions on the screen. Turn your head slowly, then look straight at the camera each time.</p>
+        <p className="mt-0.5 text-sm text-ink-muted">Keep your face inside the oval. When you press Start, follow the instructions on the screen. Move your head slowly, then look straight at the camera each time.</p>
       </div>
       <div className="relative mx-auto w-full max-w-xl overflow-hidden rounded-2xl bg-black shadow-sm">
         <video ref={video} playsInline muted aria-label="Camera view of your face" className={state === "unavailable" ? "hidden" : "block w-full -scale-x-100"} />
@@ -140,7 +140,7 @@ export function LivenessStep({ asked, onBack, onDone }: { asked: Turn[]; onBack:
       <div role="status" aria-live="assertive" className="mx-auto flex min-h-14 max-w-xl items-center justify-center gap-3 rounded-xl bg-brand-50 px-4 py-3 text-center text-lg font-semibold text-ink">
         {state === "recording" && now ? (
           <>
-            {turn === "left" ? <ArrowLeft aria-hidden className="size-6 shrink-0" /> : turn === "right" ? <ArrowRight aria-hidden className="size-6 shrink-0" /> : <CircleDot aria-hidden className="size-6 shrink-0" />}
+            {turn === "left" ? <ArrowLeft aria-hidden className="size-6 shrink-0" /> : turn === "right" ? <ArrowRight aria-hidden className="size-6 shrink-0" /> : turn === "up" ? <ArrowUp aria-hidden className="size-6 shrink-0" /> : turn === "down" ? <ArrowDown aria-hidden className="size-6 shrink-0" /> : <CircleDot aria-hidden className="size-6 shrink-0" />}
             <span>{now.text}</span>
           </>
         ) : state === "working" ? (

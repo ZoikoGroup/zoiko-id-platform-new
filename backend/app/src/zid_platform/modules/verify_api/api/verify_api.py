@@ -177,6 +177,7 @@ class SettingsBody(BaseModel):
     default_workflow_id: str | None = Field(default=None, max_length=64)
     branding: dict[str, Any] | None = None
     ip_allowlist: list[str] | None = Field(default=None, max_length=20)
+    name_check_required: bool | None = None
 
 
 @router.put("/v1/verify-api/applications/{application_id}/settings")

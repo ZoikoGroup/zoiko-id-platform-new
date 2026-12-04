@@ -20,11 +20,13 @@ from sqlalchemy import text
 from test_idv_face_route_pg import similarity
 from test_idv_media_pg import entry, photo
 from test_idv_media_pg import fake_imaging as _fake_imaging  # noqa: F401  (autouse fixture)
-from zid_platform.modules.verification.application import partner_capture
-from zid_platform.modules.verification.infrastructure import face_lab
 from test_verify_api_go_live_pg import ALL, GOOD, SIGN, Company, code, operator_tx, uid
+from zid_platform.modules.verification.application import partner_capture
+from zid_platform.modules.verification.application import suspensions as suspension_service
 from zid_platform.modules.verification.application.capture_checks import FACE_ROUTE_ACK
 from zid_platform.modules.verification.domain import idv_policy
+from zid_platform.modules.verification.domain import suspension as sp
+from zid_platform.modules.verification.infrastructure import face_lab, idv_policy_file
 from zid_platform.modules.verify_api.api import sessions as sessions_api
 from zid_platform.modules.verify_api.application import approvals_service
 from zid_platform.modules.verify_api.application import go_live_service as go_live
@@ -119,7 +121,7 @@ class Customer:
 
     def __init__(self, co: Company, view: dict[str, Any]) -> None:
         self.co, self.session_id = co, view["session_id"]
-        self.typed_name = "Anna Mueller"
+        self.typed_name: str | None = "Anna Mueller"
         self.base = "/v1/verify-api/hosted/" + view["launch_url"].rsplit("/", 1)[-1]
 
     def get(self, suffix: str = "") -> Any:
@@ -140,7 +142,7 @@ class Customer:
                 "captured_at": datetime.now(UTC).isoformat(),
                 "image_base64": base64.b64encode(photo()).decode(),
                 "selfie_base64": base64.b64encode(photo()).decode(),
-                "name": self.typed_name,
+                **({"name": self.typed_name} if self.typed_name is not None else {}),
             },
         )
 
@@ -654,5 +656,186 @@ def test_a_still_face_does_not_pass_the_challenge_it_is_a_retake_that_spends_a_t
         assert decision["outcome"] == "inconclusive" and decision["assurance"] is None
         assert {"method": "active_liveness", "result": "inconclusive"} in decision["checks"]
         assert "not_verified" not in str(decision) and "fraud" not in str(decision).lower()
+    finally:
+        co.close()
+
+
+def global_policy_on(co: Company) -> None:
+    """The owners accept the built-in global policy in writing: a country with no policy of its own (here US) is served by it; GB keeps its own."""
+    state = co.http.app.state  # type: ignore[attr-defined]
+    table = idv_policy.parse({"markets": {"GLOBAL": face_policy()}})
+    state.idv_global_policy_ack = idv_policy_file.GLOBAL_POLICY_ACK
+    state.idv_global_policy = lambda: table["GLOBAL"]
+
+
+def pause_global(co: Company, *, by: str) -> None:
+    now = datetime.now(UTC)
+    s = sp.Suspension(
+        suspension_id="pause-global-idv",
+        version=1,
+        scope=sp.Scope(
+            provider=suspension_service.GLOBAL_POLICY_PROVIDER,
+            service_id=suspension_service.GLOBAL_POLICY_SERVICE,
+        ),
+        trigger=sp.Trigger.MANUAL,
+        status=sp.Status.ACTIVE,
+        reason="Pausing the global identity policy while a threshold is reviewed",
+        evidence_ref="INC-1001",
+        effective_at=now,
+        recorded_by=by,
+        recorded_at=now,
+    )
+
+    async def go() -> None:
+        async with operator_tx(co.rt_url) as c:
+            await suspension_service.apply_suspension(c, s, now=now)
+
+    asyncio.run(go())
+
+
+def resume_global(co: Company, *, by: str) -> None:
+    async def go() -> None:
+        async with operator_tx(co.rt_url) as c:
+            await suspension_service.lift_suspension(
+                c,
+                "pause-global-idv",
+                by=by,
+                reason="The review is finished and the threshold stands",
+                evidence_ref="INC-1001",
+                now=datetime.now(UTC),
+            )
+
+    asyncio.run(go())
+
+
+def test_an_operator_pause_of_the_global_policy_stops_new_checks_there_and_nowhere_else(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        global_policy_on(co)
+        us = Customer(co, create(co, bearer, country="US").json())
+        gb = Customer(co, create(co, bearer, country="GB").json())
+        assert us.get().json()["available"] is True and gb.get().json()["available"] is True
+
+        pause_global(co, by=uid())
+        # a country served by the global policy is paused at once: the page says it is not available, and no step can start
+        assert us.get().json()["available"] is False
+        refused = us.post("/consent", {"consented": True, "notice_version": "any"})
+        assert code(refused) == "MARKET_NOT_ENABLED"
+        # a country with a policy of its own is not touched
+        assert gb.get().json()["available"] is True
+
+        resume_global(co, by=uid())
+        assert us.get().json()["available"] is True
+    finally:
+        co.close()
+
+
+def production_app_id(co: Company) -> str:
+    apps = co.http.get("/v1/verify-api/applications", headers=co.h).json()["items"]
+    return next(a["application_id"] for a in apps if a["environment"] == "PRODUCTION")
+
+
+def test_a_name_the_company_sends_is_the_one_the_document_is_held_to_and_is_gone_when_the_person_is_done(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+
+        # the company's name is not the document's: whatever the person types, the document must carry the COMPANY's name, so a borrowed document is refused
+        other = Customer(co, create(co, bearer, expected_name="Robert Smithson").json())
+        assert other.get().json()["name"] == "company"
+        assert other.notice().status_code == 200
+        other.typed_name = (
+            "Anna Mueller"  # the name that IS on the document: ignored, the company's name decides
+        )
+        refused = other.attempt()
+        assert refused.status_code == 422 and code(refused) == "CAPTURE_REFUSED"
+
+        # the right name: nobody types anything, the decision lists the name check, and the name is never in any answer
+        view = create(co, bearer, expected_name="Anna Mueller", customer_reference="cust-2").json()
+        who = Customer(co, view)
+        who.typed_name = None
+        ctx = who.get().json()
+        assert ctx["name"] == "company" and "Mueller" not in str(ctx) and "Mueller" not in str(view)
+        assert who.notice().status_code == 200
+        done = who.attempt()
+        assert done.status_code == 200, done.text
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+        assert [c["method"] for c in decision["checks"]] == ["document_name", "face_match"]
+        shown = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer
+        ).text
+        assert "Mueller" not in shown
+        # held only until the person has finished
+        left = rows(
+            owner_url,
+            "SELECT count(*) FROM verify.api_session WHERE session_id = :s AND expected_name IS NOT NULL",
+            s=view["session_id"],
+        )
+        assert left[0][0] == 0
+    finally:
+        co.close()
+
+
+def test_with_the_name_check_off_nobody_types_a_name_and_the_decision_lists_no_name_check(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        app_id = production_app_id(co)
+        # on by default
+        assert Customer(co, create(co, bearer).json()).get().json()["name"] == "person"
+        off = co.http.put(
+            f"/v1/verify-api/applications/{app_id}/settings",
+            headers=co.h,
+            json={"name_check_required": False},
+        )
+        assert off.status_code == 200 and off.json()["name_check_required"] is False
+
+        view = create(co, bearer, customer_reference="cust-3").json()
+        who = Customer(co, view)
+        who.typed_name = None
+        assert who.get().json()["name"] == "none"
+        assert who.notice().status_code == 200
+        assert who.attempt().status_code == 200
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+        assert [c["method"] for c in decision["checks"]] == [
+            "face_match"
+        ]  # no name check ran, so none is claimed
+
+        # a company that sends a name still gets the check, whatever the setting says
+        named = Customer(co, create(co, bearer, expected_name="Anna Mueller").json())
+        assert named.get().json()["name"] == "company"
+    finally:
+        co.close()
+
+
+def test_a_sandbox_application_refuses_a_name_and_an_invalid_name_is_refused(
+    rt_url: str, owner_url: str
+) -> None:
+    co = Company(rt_url)
+    try:
+        bearer = co.ready()  # a sandbox application's bearer
+        refused = create(co, bearer, expected_name="Anna Mueller")
+        assert refused.status_code in (400, 422) and code(refused) == "VALIDATION_FAILED"
+        too_short = create(co, bearer, expected_name="A")
+        assert too_short.status_code in (400, 422)
     finally:
         co.close()

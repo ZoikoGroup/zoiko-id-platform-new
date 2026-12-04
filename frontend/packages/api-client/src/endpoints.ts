@@ -471,6 +471,11 @@ export function createCellApi(t: Transport) {
       buyPlan: (tier: string, body: M.VerifyPlanPurchaseIn) => post<M.VerifyPlanPurchased>(`/v1/verify-api/plan/${seg(tier)}:purchase`, body),
       /** Ask the cell to check the payment with Stripe once; the plan switches on only if Stripe confirms exactly the minimum. */
       confirmPlan: (body: { subscription_id?: string; session_id?: string }) => post<M.VerifyPlanConfirmed>("/v1/verify-api/plan:confirm", body),
+      /** The status of the application's logo. The image itself is at `/v1/verify-api/applications/{id}/logo/image`. */
+      logo: (id: string) => get<M.VerifyApiLogo>(`/v1/verify-api/applications/${seg(id)}/logo`),
+      /** Upload a JPEG or PNG (base64, up to 2 MB). It is scanned and re-encoded, then waits for an operator. */
+      uploadLogo: (id: string, imageBase64: string) => t.request<M.VerifyApiLogo>("PUT", `/v1/verify-api/applications/${seg(id)}/logo`, { body: { image_base64: imageBase64 } }),
+      removeLogo: (id: string) => t.request<M.VerifyApiLogo>("DELETE", `/v1/verify-api/applications/${seg(id)}/logo`),
       goLive: () => get<M.VerifyApiGoLive>("/v1/verify-api/go-live"),
       askToGoLive: (body: M.VerifyApiGoLiveIn) => post<M.VerifyApiGoLiveRequest>("/v1/verify-api/go-live-requests", body),
       withdrawGoLive: (id: string) => post<M.VerifyApiGoLiveRequest>(`/v1/verify-api/go-live-requests/${seg(id)}:withdraw`),
@@ -1458,6 +1463,10 @@ export function createOperatorApi(t: Transport) {
         post<{ request_id: string; status: string; tenant_id: string }>(`/v1/commercial/service-requests/${seg(id)}:move`, { status, note: note?.trim() || null }),
       /** Verify API partners asking to open production (CR-153): open requests, oldest first. */
       goLiveRequests: () => get<M.Items<M.VerifyApiGoLiveOperatorRequest>>("/operator/verify-api/go-live-requests"),
+      verifyLogos: () => get<M.Items<M.VerifyApiLogoPending>>("/operator/verify-api/logos"),
+      /** Approve or reject the logo whose image you looked at: the digest binds the decision to those exact bytes. A rejection needs a reason the company can read. */
+      decideVerifyLogo: (applicationId: string, digest: string, approve: boolean, note?: string) =>
+        post<M.VerifyApiLogoDecision>(`/operator/verify-api/logos/${seg(applicationId)}:${approve ? "approve" : "reject"}`, { digest, note: note?.trim() || null }),
       goLiveReview: (id: string) => post<M.VerifyApiGoLiveOperatorRequest>(`/operator/verify-api/go-live-requests/${seg(id)}:review`, {}),
       goLiveApprove: (id: string, confirmed: M.VerifyApiAttestations, note?: string) =>
         post<M.VerifyApiGoLiveOperatorRequest>(`/operator/verify-api/go-live-requests/${seg(id)}:approve`, { ...confirmed, note: note?.trim() || null }),

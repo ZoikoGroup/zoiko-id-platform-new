@@ -12,6 +12,8 @@ export type HostedView = {
   /** One of the approved themes; the page maps it to a fixed colour, never to anything the partner typed. */
   theme?: string;
   support_url?: string | null;
+  /** The company has an approved logo for this page (a sandbox page shows an uploaded one while it is still waiting). The page asks for the image and shows the name as text if it is not there. */
+  logo?: boolean;
   /** A production session: the person is photographed (document, then face). A sandbox session is a test page with no capture. */
   live?: boolean;
   notice_version?: string | null;
@@ -19,6 +21,8 @@ export type HostedView = {
   photos_kept_days?: number;
   /** The deployment asks for the head-turn recording (CR-185). */
   liveness?: boolean;
+  /** who supplies the name the document is checked against: the page asks for it only when `person`. Absent means `person`, as before. */
+  name?: "person" | "company" | "none";
 };
 
 const TOKEN = /^zvl_[A-Za-z0-9_-]{20,80}$/;

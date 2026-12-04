@@ -24,7 +24,7 @@ type Step =
 
 /** The person's side of a live check: the notice first and a plain choice, then the document, then the face, then a truthful end. Camera screens are the identity page's own. The page never shows a
  * score, a result or an accusation, and never stores a photograph: the two files live in memory until they are sent, and a retake discards them. */
-export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, liveness = false, call, onEvent }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; liveness?: boolean; call: Call; onEvent?: (e: EmbedEvent) => void }) {
+export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, liveness = false, nameSource = "person", call, onEvent }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; liveness?: boolean; nameSource?: "person" | "company" | "none"; call: Call; onEvent?: (e: EmbedEvent) => void }) {
   const [step, setStep] = useState<Step>({ kind: "notice" });
   // tell the company's page (when this is shown inside one) where the person is
   useEffect(() => {
@@ -56,7 +56,8 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         return;
       }
       await freshNonce();
-      setStep({ kind: "details" });
+      // the person types a name only when the company did not send it (or turn the check off)
+      setStep({ kind: nameSource === "person" ? "details" : "document" });
     } catch {
       setProblem("That could not be sent right now. Please try again.");
     } finally {
@@ -90,7 +91,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         captured_at: new Date().toISOString(),
         image_base64: await fileToBase64(document),
         selfie_base64: await fileToBase64(selfie),
-        name: name.trim(),
+        ...(nameSource === "person" ? { name: name.trim() } : {}),
         ...(number.trim() ? { number: number.trim() } : {}),
         ...(recording ? { liveness_frames: recording } : {}),
       });
@@ -98,7 +99,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         // the name was not on the document, or the document could not be read: nothing was decided or spent, so the person corrects the name or retakes the photograph
         const why = refusalText(r.data);
         setProblem(why ?? "That could not be sent. Please try again. If it keeps happening, the link may have ended.");
-        setStep({ kind: why ? "details" : "document" });
+        setStep({ kind: why && nameSource === "person" ? "details" : "document" });
         setDoc(null);
         await freshNonce();
         return;

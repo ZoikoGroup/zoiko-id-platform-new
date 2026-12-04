@@ -61,6 +61,7 @@ def application_view(a: dict[str, Any]) -> dict[str, Any]:
         "default_workflow_id": a["default_workflow_id"],
         "branding": dict(a["branding"] or {}),
         "ip_allowlist": list(a["ip_allowlist"]),
+        "name_check_required": bool(a["name_check_required"]),
         "created_at": _iso(a["created_at"]),
         "updated_at": _iso(a["updated_at"]),
     }
@@ -190,6 +191,7 @@ async def update_settings(
             "default_workflow_id",
             "branding",
             "ip_allowlist",
+            "name_check_required",
         }
     )
     if unknown:
@@ -222,10 +224,14 @@ async def update_settings(
         if "ip_allowlist" in body
         else list(a["ip_allowlist"])
     )
+    name_check = body.get("name_check_required", bool(a["name_check_required"]))
+    if not isinstance(name_check, bool):
+        raise m.PartnerError("VALIDATION_FAILED", "name_check_required is true or false.")
     await store.update_application_settings(
         conn,
         application_id,
         origins=origins,
+        name_check_required=name_check,
         allowed=allowed,
         default=default,
         branding=branding,
