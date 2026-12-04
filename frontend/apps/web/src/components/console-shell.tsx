@@ -115,7 +115,7 @@ const NAV: NavGroup[] = [
   {
     label: "My Account",
     items: [
-      { id: "account", label: "My Account", href: "/account", icon: LayoutDashboard },
+      { id: "account", label: "Profile", href: "/account", icon: LayoutDashboard },
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
@@ -228,6 +228,7 @@ export function ConsoleShell({
           </a>
         ) : null
       }
+      profileHref="/account/profile"
       user={{ name: `Principal ${shortId(subject.sub)}`, email: subject.sub, roles: me.roleLabel ? [me.roleLabel] : subject.acr ? [subject.acr] : undefined }}
       commands={commandsFor(nav)}
       search={async (query, signal) => {

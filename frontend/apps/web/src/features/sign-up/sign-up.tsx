@@ -3,9 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { RegistrationCapabilities } from "@zoiko/api-client";
 import { Banner, Button, ButtonLink, Card, RadioCards, TextField } from "@zoiko/ui";
-import { ShieldCheck } from "lucide-react";
+import { Fingerprint, ShieldCheck } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 
+import { AuthFrame } from "@/features/sign-in/auth-frame";
 import { TERMS } from "@/lib/legal";
 
 import { SignUpStatus } from "./status";
@@ -46,7 +47,7 @@ export function SsoOptions({ providers }: { providers: string[] }) {
 
 /** WF-13A-01: country, journey and email, then one generic answer. The server derives everything else (region, tenant, role, status);
  * nothing on this page is an authorization decision. The default is unselected for the journey and the country. */
-export function SignUp() {
+function SignUpForm() {
   const [journey, setJourney] = useState<Journey | null>(null);
   const [country, setCountry] = useState("");
   const [search, setSearch] = useState("");
@@ -144,9 +145,12 @@ export function SignUp() {
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Create your Zoiko iD.</h1>
+        <h1 className="font-display text-[1.5rem] font-bold tracking-tight text-ink sm:text-[1.75rem]">Create your Zoiko iD.</h1>
         <p className="mt-1 text-sm text-ink-muted">Your secure starting point for digital trust.</p>
       </div>
+      <Banner tone="info" icon={Fingerprint} title="No password to remember">
+        After you confirm your email you create a passkey: your fingerprint, face or screen lock signs you in. You can add an email and password later, in your profile.
+      </Banner>
 
       {messages.length > 0 ? (
         <div ref={summary} tabIndex={-1} role="alert" className="outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
@@ -281,5 +285,14 @@ export function SignUp() {
         </a>
       </nav>
     </div>
+  );
+}
+
+/** The registration screen: the same split page as sign-in, with the passkey as the way you will sign in. */
+export function SignUp() {
+  return (
+    <AuthFrame tab="register">
+      <SignUpForm />
+    </AuthFrame>
   );
 }

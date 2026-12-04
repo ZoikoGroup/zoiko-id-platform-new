@@ -16,6 +16,7 @@ import {
   Layers,
   LogOut,
   Menu as MenuIcon,
+  UserRound,
   Search,
   X,
   type LucideIcon,
@@ -40,6 +41,7 @@ import { Button } from "../components/button";
 import { Dialog } from "../components/overlay";
 import { cn } from "../utils/cn";
 import { CommandPalette, type Command, type SearchProvider } from "./command-palette";
+import { NavContext, type NavEntry } from "./nav-context";
 
 /* ---------------------------------------------------------------------------------------------- */
 
@@ -74,6 +76,8 @@ export type AppShellProps = {
   environments?: EnvironmentKind[];
   onSwitchEnvironment?: (env: EnvironmentKind) => void;
   user: { name: string; email?: string; roles?: string[] };
+  /** Where the Profile entry of the account menu goes. */
+  profileHref?: string;
   alerts?: AlertItem[];
   alertsHref?: string;
   helpHref?: string;
@@ -127,10 +131,14 @@ export function AppShell(props: AppShellProps) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [unsaved.dirty]);
 
+  const navEntries = useMemo<NavEntry[]>(() => props.nav.flatMap((g) => g.items.map((i) => ({ href: i.href, label: i.label, icon: i.icon }))), [props.nav]);
+  const navValue = useMemo(() => ({ currentPath: props.currentPath, entries: navEntries }), [props.currentPath, navEntries]);
+
   const guarded = (label: string, run: () => void) => (unsaved.dirty ? setPendingSwitch({ label, run }) : run());
 
   return (
     <UnsavedContext.Provider value={unsaved}>
+      <NavContext.Provider value={navValue}>
       <a
         href="#main"
         className="fixed start-2 top-2 z-[70] -translate-y-20 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-on-brand focus:translate-y-0"
@@ -234,6 +242,7 @@ export function AppShell(props: AppShellProps) {
           You have unsaved changes on this page. Switching context discards them; nothing has been submitted.
         </p>
       </Dialog>
+    </NavContext.Provider>
     </UnsavedContext.Provider>
   );
 }
@@ -367,6 +376,7 @@ function TopBar({
   environments,
   onSwitchEnvironment,
   user,
+  profileHref,
   alerts = [],
   alertsHref,
   helpHref,
@@ -557,6 +567,11 @@ function TopBar({
           </div>
           <Separator className="my-1 border-t border-border" />
           <AriaMenu aria-label="Account" onAction={(k) => k === "signout" && guarded("sign out", onSignOut)} className="outline-none">
+            {profileHref ? (
+              <MenuItem id="profile" href={profileHref} className="flex cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-sm text-ink outline-none focus:bg-hover">
+                <UserRound aria-hidden className="size-4" /> Profile
+              </MenuItem>
+            ) : null}
             <MenuItem id="signout" className="flex cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-sm text-ink outline-none focus:bg-hover">
               <LogOut aria-hidden className="size-4" /> Sign out
             </MenuItem>

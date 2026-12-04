@@ -39,6 +39,13 @@ export type AuthenticatorView = {
 };
 
 /** Result of passkey / federation sign-in (the cell also sets its session cookie). */
+/** Whether this person can sign in with an email address and a password, and what is pending (the cell never returns the address itself). */
+export type PasswordStatus = {
+  has_password: boolean;
+  email_masked: string | null;
+  email_verified: boolean;
+  pending_email_masked: string | null;
+};
 export type SignInResult = {
   session_id: string;
   principal_id: string;

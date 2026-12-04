@@ -2,7 +2,7 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { AppStatus, IntegrationApplication, Items, OAuthClientRecord } from "@zoiko/api-client";
-import { ActionMenu, ButtonLink, EmptyState, LoadingRows, cn } from "@zoiko/ui";
+import { ActionMenu, ButtonLink, EmptyState, LoadingRows, PageHeader, cn } from "@zoiko/ui";
 import {
   AlertTriangle,
   ArrowRight,
@@ -104,50 +104,46 @@ export function ApplicationsPage() {
   const onMove = (id: string, to: AppStatus) => move.mutate({ id, to });
 
   return (
-    <div className="-mx-4 -mt-6 sm:-mx-6">
+    <div className="-mx-4 sm:-mx-6">
       {/* Header band: title, actions and the page tabs (design: light wash fading to blue at the end). */}
-      <div className="border-b border-border bg-gradient-to-br from-surface via-surface to-brand-50 px-4 pt-4 sm:px-6 lg:pt-5">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-card">
-            <Layers aria-hidden className="size-5 text-brand-600" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[1.25rem] font-bold leading-tight tracking-tight text-ink sm:text-[1.5rem]">Applications &amp; OAuth Clients</h1>
-            <p className="mt-0.5 max-w-3xl text-sm text-ink-muted">
-              Manage your applications, OAuth clients, enforcement points (AUTHZEN) and access to Zoiko iD.
-            </p>
-          </div>
-          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <ButtonLink href="/admin/developers" variant="secondary" className="h-10 justify-center bg-surface px-3 text-sm sm:px-4">
-              <BookOpen aria-hidden className="size-4.5" /> Developer Docs
-            </ButtonLink>
-            <div className="flex h-10 overflow-hidden rounded-control bg-brand-600 text-on-brand shadow-sm">
-              <button
-                type="button"
-                onClick={() => setAdding("app")}
-                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm font-semibold outline-none sm:px-4 hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-              >
-                <Plus aria-hidden className="size-4.5" /> Add Application
-              </button>
-              <ActionMenu
-                label="More ways to add"
-                onAction={(id) => setAdding(id === "client" ? "client" : "app")}
-                items={[
-                  { id: "app", label: "Add application", icon: <Layers aria-hidden className="size-4" /> },
-                  { id: "client", label: "Create OAuth client", icon: <KeyRound aria-hidden className="size-4" /> },
-                ]}
-                trigger={
-                  <AriaButton
-                    aria-label="More ways to add"
-                    className="flex items-center border-s border-white/25 px-2.5 outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-                  >
-                    <ChevronDown aria-hidden className="size-4.5" />
-                  </AriaButton>
-                }
-              />
+      <div className="px-4 sm:px-6">
+        <PageHeader
+          icon={Layers}
+          title="Applications & OAuth Clients"
+          description="Manage your applications, OAuth clients, enforcement points (AUTHZEN) and access to Zoiko iD."
+          actions={
+            <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+              <ButtonLink href="/admin/developers" variant="secondary" className="h-10 justify-center bg-surface px-3 text-sm sm:px-4">
+                <BookOpen aria-hidden className="size-4.5" /> Developer Docs
+              </ButtonLink>
+              <div className="flex h-10 overflow-hidden rounded-control bg-brand-600 text-on-brand shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setAdding("app")}
+                  className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 text-sm font-semibold outline-none sm:px-4 hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                >
+                  <Plus aria-hidden className="size-4.5" /> Add Application
+                </button>
+                <ActionMenu
+                  label="More ways to add"
+                  onAction={(id) => setAdding(id === "client" ? "client" : "app")}
+                  items={[
+                    { id: "app", label: "Add application", icon: <Layers aria-hidden className="size-4" /> },
+                    { id: "client", label: "Create OAuth client", icon: <KeyRound aria-hidden className="size-4" /> },
+                  ]}
+                  trigger={
+                    <AriaButton
+                      aria-label="More ways to add"
+                      className="flex items-center border-s border-white/25 px-2.5 outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                    >
+                      <ChevronDown aria-hidden className="size-4.5" />
+                    </AriaButton>
+                  }
+                />
+              </div>
             </div>
-          </div>
-        </div>
+          }
+        />
         <PageTabs tab={tab} onChange={setTab} />
       </div>
 

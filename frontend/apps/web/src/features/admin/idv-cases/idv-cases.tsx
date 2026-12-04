@@ -2,7 +2,7 @@
 
 import { ApiError, type IdvCase, type IdvDecision } from "@zoiko/api-client";
 import { AccessUnavailable, Badge, Banner, Button, Card, DataTable, DateTime, EmptyState, LoadingRows, PageHeader, type Column } from "@zoiko/ui";
-import { CheckCircle2, Download, FileText, Info, Search, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Download, FileText, Info, Search, TriangleAlert, UserSearch } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -171,6 +171,7 @@ export function IdvCasesPage() {
           <ReviewQueue />
           <Card
             padded={false}
+            icon={UserSearch}
             title="Case queue"
             description="Tenant-scoped, permission-filtered. Counts are the cases your role may see."
             actions={
@@ -186,7 +187,7 @@ export function IdvCasesPage() {
                   type="button"
                   aria-pressed={filter === f.id}
                   onClick={() => setFilter(f.id)}
-                  className="whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1.5 text-sm text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-white"
+                  className="whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1.5 text-sm text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-semibold aria-pressed:text-canvas"
                 >
                   {f.label} <span className="tabular opacity-70">{countOf(f.id)}</span>
                 </button>
@@ -215,12 +216,12 @@ export function IdvCasesPage() {
               {rows.length} of {all.length} {all.length === 1 ? "case" : "cases"}
             </p>
           </Card>
-          <Card title="Queue rules" description="How this queue behaves.">
+          <Card icon={Info} title="Queue rules" description="How this queue behaves.">
             <ul className="divide-y divide-border">
               {RULES.map((r) => (
                 <li key={r.title} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-white ${r.warn ? "bg-warn-fg" : "bg-ok-fg"}`}>
-                    <r.icon aria-hidden className="size-4" />
+                  <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-white ${r.warn ? "bg-warn-solid" : "bg-ok-solid"}`}>
+                    <r.icon aria-hidden className="size-4" strokeWidth={2.5} />
                   </span>
                   <span>
                     <span className="block text-sm font-semibold text-ink">{r.title}</span>
@@ -233,6 +234,7 @@ export function IdvCasesPage() {
         </>
       ) : opened ? (
         <Card
+          icon={FileText}
           title={`Case ${opened.case_id.slice(0, 8)}`}
           description={routeText(opened)}
           actions={<Badge tone={DECISION[opened.decision].tone}>{label(opened.decision)}</Badge>}
