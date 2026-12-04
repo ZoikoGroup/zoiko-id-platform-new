@@ -40,7 +40,7 @@ export function WorkspacePicker({ current, startOpen }: { current: string | null
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 text-sm">
+      <div className="flex min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface px-3 py-1.5 text-sm">
         <span className="flex min-w-0 items-center gap-2 text-ink">
           <Building2 aria-hidden className="size-4 shrink-0 text-ink-subtle" />
           <span className="truncate">

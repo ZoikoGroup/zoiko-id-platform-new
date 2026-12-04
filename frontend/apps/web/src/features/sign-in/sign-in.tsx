@@ -1,8 +1,8 @@
 "use client";
 
 import { ApiError } from "@zoiko/api-client";
-import { Banner, Button } from "@zoiko/ui";
-import { ArrowRight, Building2, Eye, EyeOff, Fingerprint, Lock, Mail } from "lucide-react";
+import { Banner } from "@zoiko/ui";
+import { Building2, ChevronRight, Eye, EyeOff, Fingerprint, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 
@@ -29,8 +29,23 @@ function safePath(v: string | undefined) {
   return v && v.startsWith("/") && !v.startsWith("//") && !v.includes("\\") ? v : "/account";
 }
 
+const ROW =
+  "flex min-h-9 w-full items-center gap-3 py-1 rounded-lg border border-border-strong bg-white px-3.5 text-start text-sm font-medium text-ink shadow-sm outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Google's own four-colour G. */
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="size-5">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+      <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
 const FIELD =
-  "h-10 w-full rounded-control border border-border-strong bg-surface ps-10 text-sm text-ink outline-none placeholder:text-ink-subtle focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/40";
+  "h-9 w-full rounded-lg border border-border-strong bg-white ps-10 text-sm text-ink outline-none placeholder:text-ink-subtle focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/40";
 
 export function SignIn({
   returnTo,
@@ -55,11 +70,13 @@ export function SignIn({
   const [showPassword, setShowPassword] = useState(false);
   // The workspace form opens only when asked for (the Company SSO button, or a passkey this workspace does not know), so the page stays one screen.
   const [choosing, setChoosing] = useState(false);
-  const [ssoNote, setSsoNote] = useState(false);
+  const [note, setNote] = useState<"google" | "sso" | null>(null);
   const [failure, setFailure] = useState<string | null>(error ? (ERRORS[error] ?? "Sign-in failed. Please try again.") : null);
   // Assume support on the server so hydration matches; the client snapshot is the real check.
   const supported = useSyncExternalStore(noSubscribe, browserSupportsWebAuthn, () => true);
   const target = safePath(returnTo);
+  const google = connections.find((c) => /google/i.test(`${c.id} ${c.label}`));
+  const company = connections.filter((c) => c !== google);
 
   /** The saved workspace (zid_workspace cookie) names a client this cell does not know, e.g. after switching to another local database:
    * forget it, so the next attempt is not stuck on the same unknown client, and ask for the workspace again. */
@@ -120,12 +137,12 @@ export function SignIn({
 
   return (
     <AuthFrame tab="login" style={themeVars(brand.accent_hex)}>
-      <div className="space-y-4">
-        <div className="text-center">
+      <div className="space-y-2.5">
+        <div>
           {safeLogo(brand.logo) ? (
-            <img src={safeLogo(brand.logo) ?? ""} alt={workspace ?? "Company logo"} className="mx-auto mb-3 max-h-14 max-w-48 object-contain" />
+            <img src={safeLogo(brand.logo) ?? ""} alt={workspace ?? "Company logo"} className="mb-3 max-h-14 max-w-48 object-contain" />
           ) : null}
-          <h1 className="font-display text-[1.4rem] font-bold tracking-tight text-ink sm:text-[1.6rem]">Welcome back!</h1>
+          <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-tight text-[#050b1f] sm:text-[1.85rem]">Welcome back!</h1>
           <p className="mt-1 text-sm text-ink-muted">{brand.welcome_text || "Sign in to your Zoiko iD account."}</p>
         </div>
 
@@ -147,40 +164,45 @@ export function SignIn({
           </Banner>
         ) : null}
 
-        <div className="space-y-2">
-          <Button
-            size="lg"
-            className="w-full"
-            pending={pending}
-            isDisabled={!supported || pwPending}
-            icon={<Fingerprint aria-hidden className="size-5" />}
-            onPress={() => void signInWithPasskey()}
-          >
-            Sign in with a passkey
-          </Button>
-          {connections.map((c) => (
-            <a
-              key={c.id}
-              href={`/auth/federation/${encodeURIComponent(c.id)}?returnTo=${encodeURIComponent(target)}`}
-              className="flex h-10 w-full items-center gap-3 rounded-control border border-border-strong bg-surface px-3 text-sm font-medium text-ink shadow-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
+        <div className="space-y-1.5">
+          <button type="button" disabled={!supported || pwPending || pending} onClick={() => void signInWithPasskey()} className={ROW}>
+            <Fingerprint aria-hidden className="size-5 text-brand-700" />
+            <span className="flex-1">{pending ? "Waiting for your passkey…" : "Sign in with a passkey"}</span>
+            <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+          </button>
+          {google ? (
+            <a href={`/auth/federation/${encodeURIComponent(google.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
+              <GoogleMark />
+              <span className="flex-1">Continue with Google</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </a>
+          ) : (
+            <button type="button" onClick={() => setNote("google")} className={ROW}>
+              <GoogleMark />
+              <span className="flex-1">Continue with Google</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </button>
+          )}
+          {company.map((c) => (
+            <a key={c.id} href={`/auth/federation/${encodeURIComponent(c.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
               <Building2 aria-hidden className="size-5 text-ink-muted" />
-              <span className="flex-1">Continue with {c.label.replace(/^(sign[ -]?in|log ?in)( with| to)?\s+/i, "")}</span>
-              <ArrowRight aria-hidden className="size-4 text-ink-subtle" />
+              <span className="flex-1">Continue with {c.label.replace(/^(sign[ -]?in|log ?in)( with| to)?[ ]+/i, "")}</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
             </a>
           ))}
-          {connections.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => (workspace === null ? setChoosing(true) : setSsoNote(true))}
-              className="flex h-10 w-full items-center gap-3 rounded-control border border-border-strong bg-surface px-3 text-start text-sm font-medium text-ink shadow-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
+          {company.length === 0 ? (
+            <button type="button" onClick={() => (workspace === null ? setChoosing(true) : setNote("sso"))} className={ROW}>
               <Building2 aria-hidden className="size-5 text-ink-muted" />
               <span className="flex-1">Continue with Company SSO</span>
-              <ArrowRight aria-hidden className="size-4 text-ink-subtle" />
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
             </button>
           ) : null}
-          {ssoNote && connections.length === 0 ? (
+          {note === "google" ? (
+            <p role="status" className="text-xs text-ink-muted">
+              Google sign-in is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
+            </p>
+          ) : null}
+          {note === "sso" && company.length === 0 ? (
             <p role="status" className="text-xs text-ink-muted">
               Single sign-on is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
             </p>
@@ -189,14 +211,14 @@ export function SignIn({
 
         <div className="flex items-center gap-3 text-xs text-ink-subtle">
           <span className="h-px flex-1 bg-border" />
-          or sign in with email
+          or continue with
           <span className="h-px flex-1 bg-border" />
         </div>
 
-        <form className="space-y-3" onSubmit={(e) => void signInWithPassword(e)} aria-label="Sign in with email and password">
+        <form className="space-y-2" onSubmit={(e) => void signInWithPassword(e)} aria-label="Sign in with email and password">
           <div>
-            <label htmlFor="signin-email" className="mb-1 block text-sm font-medium text-ink">
-              Work email address
+            <label htmlFor="signin-email" className="mb-0.5 block text-sm font-medium text-ink">
+              Work Email address
             </label>
             <div className="relative">
               <Mail aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
@@ -213,7 +235,7 @@ export function SignIn({
             </div>
           </div>
           <div>
-            <label htmlFor="signin-password" className="mb-1 block text-sm font-medium text-ink">
+            <label htmlFor="signin-password" className="mb-0.5 block text-sm font-medium text-ink">
               Password
             </label>
             <div className="relative">
@@ -242,9 +264,13 @@ export function SignIn({
               Forgot password or passkey?
             </Link>
           </div>
-          <Button type="submit" size="lg" variant="primary" className="w-full min-h-10" pending={pwPending} isDisabled={pending || !email.trim() || !password} icon={<ArrowRight aria-hidden className="size-5" />}>
-            Log in
-          </Button>
+          <button
+            type="submit"
+            disabled={pending || pwPending || !email.trim() || !password}
+            className="h-10 w-full rounded-lg bg-gradient-to-r from-[#0b3f8f] to-[#1aa3d9] text-sm font-semibold text-white shadow-md outline-none transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {pwPending ? "Signing in…" : "Log In"}
+          </button>
         </form>
 
         <p className="text-center text-sm text-ink-muted">

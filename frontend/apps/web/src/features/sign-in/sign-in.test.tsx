@@ -65,10 +65,11 @@ describe("sign-in with an email and a password", () => {
   it("offers the passkey first and the email form below it, with Login, Register and Reset Password tabs", () => {
     render(<SignIn connections={[{ id: "c1", label: "Company SSO" }]} workspace="Acme" />);
     expect(screen.getByRole("button", { name: /sign in with a passkey/i })).toBeTruthy();
-    expect(screen.getByLabelText("Work email address")).toBeTruthy();
+    expect(screen.getByLabelText("Work Email address")).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
     expect(screen.getByRole("link", { name: /continue with company sso/i })).toBeTruthy();
-    expect(screen.queryByText(/apple|microsoft|google/i)).toBeNull(); // only the passkey and the company's own connections
+    expect(screen.getByRole("button", { name: /continue with google/i })).toBeTruthy(); // the passkey, Google and the company's own connections only
+    expect(screen.queryByText(/apple|microsoft/i)).toBeNull();
     const tabs = within(screen.getByRole("navigation", { name: "Account" }));
     for (const tab of ["Login", "Register", "Reset Password"]) expect(tabs.getByRole("link", { name: tab })).toBeTruthy();
   });
@@ -79,9 +80,9 @@ describe("sign-in with an email and a password", () => {
     vi.stubGlobal("location", { ...window.location, assign });
     flow.passwordSignIn.mockResolvedValueOnce({ session_id: "s" });
     render(<SignIn connections={[]} workspace="Acme" returnTo="/overview" />);
-    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: " name@company.com " } });
+    fireEvent.change(screen.getByLabelText("Work Email address"), { target: { value: " name@company.com " } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log In" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/overview"));
     expect(flow.passwordSignIn).toHaveBeenCalledWith("name@company.com", "correct horse battery");
     expect(fetchSpy).toHaveBeenCalledWith("/api/auth/session", expect.objectContaining({ method: "POST" }));
@@ -90,9 +91,9 @@ describe("sign-in with an email and a password", () => {
   it("says one thing for every refusal, and never which part was wrong", async () => {
     flow.passwordSignIn.mockRejectedValueOnce(new ApiError({ status: 401, code: "AUTHENTICATION_FAILED", message: "Authentication failed." } as never));
     render(<SignIn connections={[]} workspace="Acme" />);
-    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: "name@company.com" } });
+    fireEvent.change(screen.getByLabelText("Work Email address"), { target: { value: "name@company.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "not the password" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log In" }));
     await waitFor(() => expect(screen.getByText(/did not match, or this account has no password yet/i)).toBeTruthy());
   });
 
@@ -109,8 +110,8 @@ describe("sign-in with an email and a password", () => {
 
   it("keeps Log in off until both fields are filled in", () => {
     render(<SignIn connections={[]} workspace="Acme" />);
-    expect((screen.getByRole("button", { name: "Log in" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Work email address"), { target: { value: "name@company.com" } });
-    expect((screen.getByRole("button", { name: "Log in" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Log In" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Work Email address"), { target: { value: "name@company.com" } });
+    expect((screen.getByRole("button", { name: "Log In" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
