@@ -69,9 +69,9 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "applications", label: "Applications" },
   { id: "oauth", label: "OAuth Clients" },
-  { id: "enforcement", label: "Enforcement Points" },
-  { id: "scopes", label: "Scopes & Policies" },
-  { id: "credentials", label: "Credentials" },
+  // { id: "enforcement", label: "Enforcement Points" },
+  // { id: "scopes", label: "Scopes & Policies" },
+  // { id: "credentials", label: "Credentials" },
   { id: "test", label: "Test & Validate" },
 ];
 
