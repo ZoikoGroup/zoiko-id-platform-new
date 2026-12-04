@@ -170,6 +170,7 @@ class Settings(ServiceSettings):
         "verification:read",
         "verification:execute",
         "presentation:request",
+        "issuer:offers.read",  # CR-189: the person reads and answers the Pass enrollment notice
     )
     # ZID_TENANT_SIGNUP_ENABLED: public company sign-up (POST /v1/signup); needs the console
     # redirect URIs above. Off by default.

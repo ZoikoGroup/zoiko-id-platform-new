@@ -9,6 +9,7 @@ import { IssuerTrustSection } from "./issuer-trust";
 import { DossierSection } from "./dossier";
 import { AssuranceSection } from "./assurance";
 import { EvidenceSection } from "./evidence";
+import { PassSchemasSection } from "./pass-schemas";
 import { PresentationPanel } from "./presentation";
 import { RegistrySection } from "./registry";
 import { RelyingPartiesSection } from "./relying-parties";
@@ -32,6 +33,7 @@ export function CredentialsAdminPage() {
           { id: "trust", label: "Issuer trust", content: <IssuerTrustSection /> },
           { id: "rps", label: "Relying parties", content: <RelyingPartiesSection /> },
           { id: "presentations", label: "Presentations", content: <PresentationPanel /> },
+          { id: "pass", label: "Pass schemas", content: <PassSchemasSection /> },
           { id: "registry", label: "Trust registry", content: <RegistrySection /> },
           { id: "dossier", label: "Person dossier", content: <DossierSection /> },
           { id: "evidence", label: "Evidence", content: <EvidenceSection /> },

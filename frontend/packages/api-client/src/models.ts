@@ -5696,6 +5696,14 @@ export type ProviderEntitlementIn = { service_code: string; countries: string[];
 export type ProviderImpact = { provider_id: string; service_code: string; summary: Record<string, number>; scopes: { country: string; purpose: string; processing_region: string; outcome: string; replacement_provider_id: string | null; refusals: string[] }[]; limitations: string[] };
 export type ProviderRouteIn = { country: string; service_code: string; purpose: string; processing_region: string; required_assurance?: number; failing_over_from?: string | null; downgrade_approval_ref?: string | null };
 export type ProviderRouteOut = { provider_id: string | null; refusals: string[]; considered: Record<string, string[]>; approved_downgrade: boolean; limitations: string[] };
+export type PassSchema = { schema_id: string; version: number; market: string; status: string; min_grade: string; allowed_formats: string[]; max_source_age_days: number; claims: { claim: string; required_assertions: string[] }[] };
+export type PassSchemaIn = { schema_id: string; market: string; claims: { claim: string; required_assertions: string[] }[]; min_grade: string; allowed_formats: string[]; max_source_age_days: number };
+export type PassNotice = {
+  eligible: boolean; reasons: string[]; locale: string; code?: string; notice_digest: string | null;
+  notice: { notice_version: string; issuer: string; claims: string[]; schema: { schema_id: string; version: number }; purpose: string; custody: string; optional: string; retention: string; transfer: string; separate_from: string[]; wallet: { format: string; holder: string } } | null;
+  fallback: { route?: string; [k: string]: unknown };
+};
+export type PassEnrollment = { enrollment_id: string; case_id: string; schema_id: string; schema_version: number; format: string; claims: string[]; decision: string; decided_at: string; withdrawn_at: string | null };
 export type FraudQueryParams = { edge_types?: string[]; min_strength?: string; min_sessions?: number; min_not_verified?: number; multi_application?: boolean; window_days?: number; risk_class?: string; require_corroboration?: boolean };
 export type FraudQuery = {
   query_id: string; key: string; version: number; params: FraudQueryParams; checksum: string; status: string; replay: unknown; replayed_at: string | null; replay_current: boolean;

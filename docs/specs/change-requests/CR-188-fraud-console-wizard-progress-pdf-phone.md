@@ -16,3 +16,9 @@ A code on every wizard screen opens the same identity page on a phone. The phone
 
 ## Not in this change
 A cross-device photograph hand-off (a phone sending a photograph to the computer without signing in) is not built: it needs a short-lived anonymous upload route and a place to hold sensitive images between devices, which is a privacy and retention decision for the owners. Server-side PDF rendering. A drawn graph with pan and zoom (the picture is a fixed circular layout).
+
+## Follow-up (CR-189): provider entitlements, Zoiko iD Pass, consent withdrawal
+- **Provider entitlements** tab on the Coverage and routing page (list, withdrawal impact, suspend, revoke, record, routing dry run); `/v2/providers` on the proxy allowlist.
+- **Zoiko iD Pass.** `GET /v1/pass/claim-schemas?market=&status=` (approved schemas for anyone signed in; waiting ones need `credential.trust.manage`). An optional Pass card on an approved check (exact notice, the person's own tick, accept or decline, withdraw). An admin "Pass schemas" tab (propose, approve by a second person). The console client now requests `issuer:offers.read` (`ZID_TENANT_CONSOLE_SCOPES` default, the web BFF and the consent label). `SELF_SERVICE_SCOPES` is not widened. An already-registered console client keeps its old scopes until it is updated, so the Pass card stays hidden for it.
+- **Withdraw my consent** control on the person's check.
+- Frontend code nothing used was removed. Travel-rule routes stay unconnected (the product line is design-only).

@@ -45,6 +45,7 @@ describe("the proxy allowlist", () => {
     ["screening cases and their minimal status", "/v1/screening/cases"],
     ["screening owners roll-up", "/v1/screening/ownership/rollup"],
     ["identity proofing cases", "/v1/idv/"],
+    ["Zoiko iD Pass enrollment and claim schemas", "/v1/pass/"],
     ["Verify API applications, credentials and their sessions", "/v1/verify-api/applications"],
     ["Verify API results", "/v1/verify-api/sessions"],
     ["Verify API usage", "/v1/verify-api/usage"],

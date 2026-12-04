@@ -120,6 +120,7 @@ rules:
   - {match: "GET /v1/idv/*", gate: {action: b.view-verification-state-expiration, mode: R}}  # CR-110
   - {match: "* /v1/idv/*", exempt: NO_MATRIX_ACTION, why: "the applicant adds evidence to their own case and the platform judges it; a reviewer's signature stays under its protected action (verification.idv.review); the owners decide whether to add a matrix row"}
   - {match: "POST /v1/pass/eligibility", exempt: NO_MATRIX_ACTION, why: "ZID-CP-WF11 07 PASS-01: the person the case is about asks whether their own final proofing can produce a Pass offer (issuer:offers.read); reason codes only"}
+  - {match: "GET /v1/pass/claim-schemas", exempt: NO_MATRIX_ACTION, why: "the approved claim schemas for a market (claim names, grades and formats; no personal data); schemas waiting for approval stay under credential.trust.manage"}
   - {match: "GET /v1/pass/claim-schemas/*", exempt: NO_MATRIX_ACTION, why: "the approved claim schema version: claim names, grades and formats; no personal data"}
   - {match: "POST /v1/pass/claim-schemas", exempt: NO_MATRIX_ACTION, why: "proposing a claim schema stays under its protected action (credential.trust.manage)"}
   - {match: "POST /v1/pass/claim-schemas/*/versions/*/approve", exempt: NO_MATRIX_ACTION, why: "approval under credential.trust.manage, by someone other than the proposer (ZID-CP-WF11 12)"}

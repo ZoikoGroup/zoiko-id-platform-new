@@ -1120,6 +1120,17 @@ export function createCellApi(t: Transport) {
       decide: (id: string, body: M.OwnDecisionIn) => post<M.OwnDecision>(`/v2/ownership-graphs/${seg(id)}/confirmations`, body),
     },
 
+    /** Zoiko iD Pass (ZID-CP-WF11): the claim schemas and the person's own enrollment choice (CR-189). */
+    pass: {
+      schemas: (market?: string, status: "APPROVED" | "PROPOSED" = "APPROVED") => get<M.Items<M.PassSchema>>("/v1/pass/claim-schemas", { market, status }),
+      proposeSchema: (b: M.PassSchemaIn) => post<M.PassSchema>("/v1/pass/claim-schemas", b),
+      approveSchema: (id: string, version: number) => post<M.PassSchema>(`/v1/pass/claim-schemas/${seg(id)}/versions/${version}/approve`),
+      notice: (caseId: string, schemaId: string, format = "SD_JWT_VC") => post<M.PassNotice>("/v1/pass/enrollment-notice", { case_id: caseId, schema_id: schemaId, format }),
+      decide: (caseId: string, schemaId: string, decision: "ACCEPT" | "DECLINE", digest: string, format = "SD_JWT_VC") =>
+        post<M.PassEnrollment>("/v1/pass/enrollments", { case_id: caseId, schema_id: schemaId, format, decision, notice_digest: digest, ...(decision === "ACCEPT" ? { enroll_wallet: true } : {}) }),
+      withdraw: (id: string) => post<M.PassEnrollment>(`/v1/pass/enrollments/${seg(id)}:withdraw`),
+    },
+
     /** Identity proofing cases: the decision, its reasons and the six signal states (WF03, CR-110). Read, and a reviewer's signature. */
     idv: {
       /** Where the person got to in the wizard: the screen, document type and country only (CR-188). */
