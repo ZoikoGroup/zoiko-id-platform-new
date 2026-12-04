@@ -5687,6 +5687,15 @@ export type FraudOverview = {
   coverage: { sessions: number; sessions_with_observation: number; sessions_without: number; note: string };
   definitions: Record<string, string>;
 };
+export type ProviderEntitlement = {
+  entitlement_id: string; provider_id: string; service_code: string; countries: string[]; purposes: string[]; processing_regions: string[]; valid_from: string; valid_until: string | null;
+  assurance: number; status: string; status_reason: string | null; status_changed_at: string;
+};
+export type ProviderEntitlementList = { entitlements: ProviderEntitlement[]; limitations: string[] };
+export type ProviderEntitlementIn = { service_code: string; countries: string[]; purposes: string[]; processing_regions: string[]; valid_from: string; valid_until?: string | null; assurance: number; cost_rank?: number };
+export type ProviderImpact = { provider_id: string; service_code: string; summary: Record<string, number>; scopes: { country: string; purpose: string; processing_region: string; outcome: string; replacement_provider_id: string | null; refusals: string[] }[]; limitations: string[] };
+export type ProviderRouteIn = { country: string; service_code: string; purpose: string; processing_region: string; required_assurance?: number; failing_over_from?: string | null; downgrade_approval_ref?: string | null };
+export type ProviderRouteOut = { provider_id: string | null; refusals: string[]; considered: Record<string, string[]>; approved_downgrade: boolean; limitations: string[] };
 export type FraudQueryParams = { edge_types?: string[]; min_strength?: string; min_sessions?: number; min_not_verified?: number; multi_application?: boolean; window_days?: number; risk_class?: string; require_corroboration?: boolean };
 export type FraudQuery = {
   query_id: string; key: string; version: number; params: FraudQueryParams; checksum: string; status: string; replay: unknown; replayed_at: string | null; replay_current: boolean;

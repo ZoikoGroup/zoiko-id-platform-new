@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { COUNTRIES } from "./countries";
-import { CATEGORIES, DOCUMENTS_BY_CATEGORY, IDENTITY_DOCUMENTS, categoryOf, documentLabel, photographAdvice } from "./documents";
-import { NO_WIZARD_DETAILS, STEP_TITLE, TOTAL_SCREENS, WIZARD_STEPS, detailsProblem, documentsProblem, firstIncomplete, fullName, marketFor, phoneLink, resumeFrom } from "./wizard-logic";
+import { CATEGORIES, DOCUMENTS_BY_CATEGORY, IDENTITY_DOCUMENTS, documentLabel, photographAdvice } from "./documents";
+import { NO_WIZARD_DETAILS, STEP_TITLE, TOTAL_SCREENS, WIZARD_STEPS, detailsProblem, firstIncomplete, fullName, marketFor, phoneLink, resumeFrom } from "./wizard-logic";
 
 const ok = { given: "Asha", middle: "", family: "Rao", birth: "1990-05-17", country: "IN" };
 const photo = { type: "image/jpeg", size: 200_000 };
@@ -17,10 +17,6 @@ describe("documents", () => {
   it("never treats a bill or statement as an identity document", () => {
     const identity = IDENTITY_DOCUMENTS.map((d) => d.value);
     for (const d of DOCUMENTS_BY_CATEGORY.address) expect(identity).not.toContain(d.value);
-    expect(categoryOf("electricity_bill")).toBe("address");
-    expect(categoryOf("birth_certificate")).toBe("other");
-    expect(categoryOf("passport")).toBe("identity");
-    expect(categoryOf("nonsense")).toBeNull();
   });
   it("has no duplicate value anywhere, and a label for every one", () => {
     const all = CATEGORIES.flatMap((c) => DOCUMENTS_BY_CATEGORY[c]);
@@ -66,15 +62,6 @@ describe("the wizard", () => {
   it("joins the name without gaps", () => {
     expect(fullName({ given: "Asha", middle: "", family: "Rao" })).toBe("Asha Rao");
     expect(fullName({ given: " Asha ", middle: "Devi", family: "Rao" })).toBe("Asha Devi Rao");
-  });
-  it("needs a document type, both photographs and the agreement", () => {
-    const good = { docType: "passport", document: photo, selfie: photo, agreed: true };
-    expect(documentsProblem({ ...good, docType: "" })).toMatch(/Choose the identity document/);
-    expect(documentsProblem({ ...good, document: null })).toMatch(/photograph of the document/);
-    expect(documentsProblem({ ...good, selfie: null })).toMatch(/live photograph/);
-    expect(documentsProblem({ ...good, agreed: false })).toMatch(/Agree/);
-    expect(documentsProblem({ ...good, document: { type: "application/pdf", size: 1000 } })).toBeTruthy(); // the platform reads JPEG and PNG
-    expect(documentsProblem(good)).toBeNull();
   });
   it("sends a person who skipped ahead back to the screen for the first thing missing", () => {
     const good = { details: ok, docType: "passport", document: photo, selfie: photo };

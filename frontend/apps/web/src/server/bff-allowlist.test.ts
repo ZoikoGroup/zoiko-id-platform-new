@@ -39,6 +39,7 @@ describe("the proxy allowlist", () => {
     ["the face engine readiness view", "/verification-engine-readiness"],
     ["the identity method certification board", "/verification-method-certification"],
     ["the age check", "/v2/age-checks"],
+    ["provider entitlements, withdrawal impact and routing dry run", "/v2/providers"],
     ["the company verification grade and mandates", "/v1/kyb/"],
     ["screening eligibility", "/v1/screening/eligibility"],
     ["screening cases and their minimal status", "/v1/screening/cases"],

@@ -45,19 +45,6 @@ export function marketFor(country: string): string {
 
 type Photo = { type: string; size: number } | null;
 
-/** Why the documents cannot go on, or null. An identity document and a live selfie are both needed; the person agrees to the comparison. */
-export function documentsProblem(input: { docType: string; document: Photo; selfie: Photo; agreed: boolean }): string | null {
-  if (!input.docType) return "Choose the identity document you will photograph.";
-  if (!input.document) return "Add a photograph of the document.";
-  const doc = imageProblem(input.document);
-  if (doc) return doc;
-  if (!input.selfie) return "Add a live photograph of your face.";
-  const face = imageProblem(input.selfie);
-  if (face) return face;
-  if (!input.agreed) return "Agree to the comparison of your live photograph with the photograph on your document.";
-  return null;
-}
-
 /** The screen a person is sent back to when something is missing: the first one that is not ready, or null when everything is. The agreement is given on the review screen
  * itself, so it is not a reason to go back. */
 export function firstIncomplete(input: { details: WizardDetails; docType: string; document: Photo; selfie: Photo; agreed?: boolean }): WizardStep | null {

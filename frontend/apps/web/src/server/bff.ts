@@ -36,6 +36,8 @@ const API_PATH_PREFIXES = [
   "/verification-engine-readiness",
   "/verification-method-certification",
   "/v2/age-checks",
+  // What each provider may be used for, the impact of withdrawing one and a routing dry run (ZID-INT-002 08). The cell decides each call by protected action.
+  "/v2/providers",
   // A company's verification grade, entitlements and representatives' mandates (WF02, CR-109). The cell decides each call by action.
   "/v1/kyb/",
   // Authority credentials: issue from an approved mandate, and verify a presented one (ZID-CP-WF06 07.09, 07.10). The cell decides each call.

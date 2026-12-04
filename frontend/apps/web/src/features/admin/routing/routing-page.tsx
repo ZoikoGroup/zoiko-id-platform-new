@@ -4,9 +4,10 @@ import { AlertTriangle, ArrowRightCircle } from "lucide-react";
 import { useState } from "react";
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components";
 
+import { EntitlementsSection } from "./entitlements-section";
 import { ClaimsCostSection, CoverageSection, ProvidersSection, ReleasesSection, SimulationSection, TraceSection } from "./routing-sections";
 
-type RoutingTabId = "coverage" | "providers" | "simulation" | "trace" | "releases" | "claims";
+type RoutingTabId = "coverage" | "providers" | "simulation" | "trace" | "releases" | "claims" | "entitlements";
 
 export function RoutingPage() {
   const [tab, setTab] = useState<RoutingTabId>("coverage");
@@ -18,6 +19,7 @@ export function RoutingPage() {
     { id: "trace", label: "Trace & recovery", content: <TraceSection /> },
     { id: "releases", label: "Releases", content: <ReleasesSection /> },
     { id: "claims", label: "Claims & cost", content: <ClaimsCostSection /> },
+    { id: "entitlements", label: "Provider entitlements", content: <EntitlementsSection /> },
   ];
 
   return (

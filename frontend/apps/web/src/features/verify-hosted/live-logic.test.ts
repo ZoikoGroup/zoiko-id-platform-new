@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, isLive, nextAfter, noticeLines, refusalText, RETRY_GUIDANCE, retryText } from "./live-logic";
+import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, refusalText, RETRY_GUIDANCE, retryText } from "./live-logic";
 
 const file = (name: string) => new File(["x"], name);
 
 describe("the live check on the hosted page", () => {
-  it("knows a live view from a sandbox one", () => {
-    expect(isLive({ live: true })).toBe(true);
-    expect(isLive({ live: false })).toBe(false);
-    expect(isLive({})).toBe(false);
-  });
-
   it("gives a retake reason in plain words and never shows an unknown code", () => {
     for (const r of Object.keys(RETRY_GUIDANCE)) expect(retryText(r)).toBe(RETRY_GUIDANCE[r]);
     expect(retryText("SOMETHING_NEW_AND_INTERNAL")).toBe("That did not work. Please take both photographs again.");

@@ -13,7 +13,6 @@ export type LiveView = {
   photos_kept_days?: number;
 };
 
-export const isLive = (v: { live?: boolean }): v is LiveView & { live: true } => v.live === true;
 
 /** The reasons the cell may give a retake, in the person's words. Anything not listed gets the general line, so an unexpected code never shows as raw text. */
 export const RETRY_GUIDANCE: Record<string, string> = {
