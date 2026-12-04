@@ -157,7 +157,6 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
   return (
     <div className="space-y-5">
       <ApprovalsHeroHeader
-        orgId={orgId}
         onNewRequest={() => setAsking(true)}
       />
 
@@ -247,10 +246,8 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
 }
 
 function ApprovalsHeroHeader({
-  orgId,
   onNewRequest,
 }: {
-  orgId: string;
   onNewRequest: () => void;
 }) {
   return (
@@ -269,12 +266,6 @@ function ApprovalsHeroHeader({
             href={GOVERNANCE_HREF}
           >
             Governance and reviewers
-          </Link>
-          <Link
-            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface/95 px-3.5 py-2 font-medium text-brand-700 shadow-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-500"
-            href={setupHref(orgId)}
-          >
-            Organization setup
           </Link>
         </div>
         </>
