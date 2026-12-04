@@ -271,6 +271,9 @@ rules:
   - {match: "POST /v1/machine/builds/*:revoke", gate: {action: e.revoke-compromised-tenant-integration, mode: X}}
   - {match: "POST /v1/machine/tool-calls:authorize", exempt: PROTOCOL, why: "an agent asks the tool gateway with its own workload credential; the policy decision and the sponsor checks decide (WP-11)"}
   - {match: "POST /v1/machine/tool-grants:redeem", exempt: PROTOCOL, why: "a tool's own server spends a grant it was issued; the audience must be its own principal and the chain is re-checked (WP-11)"}
+  - {match: "POST /v1/machine/tool-calls:execute", exempt: PROTOCOL, why: "an agent hands back a grant the tool gateway issued to it and the exact arguments it was approved for; the platform spends the grant once, re-checks the chain, runs its own tool and signs a receipt. It decides nothing itself"}
+  - {match: "POST /v1/machine/agents/*/tool-runs", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
+  - {match: "POST /v1/machine/bills", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/machine/tool-calls:preflight", exempt: PROTOCOL, why: "an agent asks whether a call would be allowed with its own workload credential; the real gateway runs and its transaction is thrown away (CR-169)"}
   - {match: "POST /v1/machine/mcp", exempt: PROTOCOL, why: "an agent uses the tool gateway through an MCP-style front with its own workload credential; it decides nothing itself (CR-169)"}
   - {match: "POST /v1/machine/tool-actions/*:finalize", exempt: PROTOCOL, why: "a tool's own server reports what became of an action it redeemed; only that server is accepted (CR-169)"}

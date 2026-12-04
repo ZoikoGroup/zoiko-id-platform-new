@@ -40,6 +40,10 @@ describe("tool presets", () => {
     expect(new Set(TOOL_PRESETS.map((p) => p.id)).size).toBe(TOOL_PRESETS.length);
   });
 
+  it("offers only tools the platform can really run", () => {
+    expect(TOOL_PRESETS.map((p) => p.toolId)).toEqual(["read_mandate_metadata", "read_agent_identity_status", "invoices.approve", "purchases.create", "evidence.lookup"]);
+  });
+
   it("offers every action with its feature area, so a person picks instead of typing", () => {
     expect(ACTION_OPTIONS.find((o) => o.id === "invoice.approve")?.description).toContain("Payments and invoices");
     // the grant list plus the access readiness agent's two read actions

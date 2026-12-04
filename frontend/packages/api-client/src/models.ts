@@ -1839,6 +1839,57 @@ export type BuildRevoked = BuildItem & { releases_revoked: number; bindings_susp
 
 export type ToolStatus = "DRAFT" | "ACTIVE" | "SUSPENDED" | "RETIRED";
 export type ToolSideEffect = "NONE" | "REVERSIBLE" | "IRREVERSIBLE" | "EXTERNAL_TRANSACTION";
+/** A vendor bill a person added. An agent holding the invoices.approve tool may approve it, once. */
+export type PayableBill = {
+  bill_id: string;
+  vendor: string;
+  reference: string;
+  amount: string;
+  currency: string;
+  status: "PENDING" | "APPROVED";
+  created_at: string;
+  approved_by: string | null;
+  approved_on_behalf_of: string | null;
+  approved_action_id: string | null;
+  approved_at: string | null;
+};
+
+/** A purchase request an agent recorded with the purchases.create tool. A record, never a payment. */
+export type PurchaseRequest = {
+  request_id: string;
+  vendor: string;
+  description: string;
+  amount: string;
+  currency: string;
+  status: "REQUESTED";
+  requested_by: string;
+  on_behalf_of: string | null;
+  mandate_id: string | null;
+  action_id: string;
+  created_at: string;
+};
+
+/** One run of a platform tool by an agent, started by a person. The signed action is the agent's; the run names the person. */
+export type ToolRun = {
+  run_id: string;
+  agent_id: string;
+  tool_id: string;
+  action_id: string;
+  started_by: string;
+  outcome: "EXECUTED" | "FAILED";
+  created_at: string;
+};
+
+export type ToolRunResult = {
+  allowed: true;
+  run_id: string;
+  started_by: string;
+  tool_id: string;
+  outcome: "EXECUTED" | "FAILED";
+  result: Record<string, unknown>;
+  action: { action_id: string; state: string; conclusion: string; mandate_id: string | null };
+};
+
 export type ToolItem = {
   tool_id: string;
   version: string;
@@ -5065,7 +5116,8 @@ export type VerifyApiDecision = {
   decision_version: number;
   supersedes_decision_id: string | null;
   outcome: "verified" | "not_verified" | "inconclusive" | "review_required";
-  checks: { method: string; result: string }[];
+  /** `score` and `threshold` (the face similarity and what it needed) come only to the company's signed-in administrators, on the session detail. */
+  checks: { method: string; result: string; score?: string; threshold?: string }[];
   reason_codes: string[];
   policy_version: string;
   completed_at: Iso;
@@ -5117,6 +5169,18 @@ export type VerifyApiGoLiveRequest = {
 /** An open go-live request as the operator plane reads it. */
 export type VerifyApiGoLiveOperatorRequest = VerifyApiGoLiveRequest & { tenant_id: string; reviewer_id: string | null; accepted_by: string; attestations: string[] };
 export type VerifyApiAttestations = { company_verified: boolean; terms_signed: boolean; privacy_reviewed: boolean; billing_ready: boolean; provider_approved: boolean };
+/** Where a company's customers stop and why checks end as they do (counts and reason codes only). */
+export type VerifyApiInsights = {
+  days: number;
+  environment: "sandbox" | "production";
+  stages: { stage: "created" | "opened" | "started" | "decided"; label: string; count: number }[];
+  ended: { verified: number; not_verified: number; inconclusive: number; review_required: number; expired: number; canceled: number; still_open: number };
+  reasons: { code: string; count: number }[];
+  challenge: { passed: number; not_confirmed: number };
+  median_seconds: number | null;
+  share_reaching_answer: number | null;
+  note: string;
+};
 export type VerifyApiUsageCounts = { sessions_started: number; verified: number; not_verified: number; inconclusive: number; review_required: number; canceled: number; expired: number };
 export type VerifyApiUsageRow = VerifyApiUsageCounts & { application_id: string; application_name: string; environment: "sandbox" | "production" };
 /** An indicative cost in one currency: each priced usage fact with the price used, and whether every fact with usage was priced. Money is text, never a float; this is not an invoice. */

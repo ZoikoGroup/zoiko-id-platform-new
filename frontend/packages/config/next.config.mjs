@@ -17,8 +17,16 @@ export const securityHeaders = [
  * the camera, and only for its own origin: never an embedded frame. The browser still asks the person, every time it is not already allowed. */
 export const cameraHeader = { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" };
 
+/** Where a company's own page may show the verification inside its page (CR-186). The page itself is framed only by the origins that company registered: the proxy sets `frame-ancestors` per request from the
+ * application's registered origins, and `none` for anyone else, so the blanket `X-Frame-Options: DENY` is left off these two paths only (it would block the registered page too). */
+const FRAMEABLE = "verify/session/";
+const SCRIPT = "embed/";
+const withoutFrameDeny = securityHeaders.filter((h) => h.key !== "X-Frame-Options");
+/** The small script a company's page loads: it must be loadable from another origin, and nothing else about it is relaxed. */
+const scriptHeaders = withoutFrameDeny.map((h) => (h.key === "Cross-Origin-Resource-Policy" ? { key: h.key, value: "cross-origin" } : h));
+
 /**
- * @param {{ extra?: import("next").NextConfig, cameraPaths?: string[] }} [opts]
+ * @param {{ extra?: import("next").NextConfig, cameraPaths?: string[], embedPaths?: boolean }} [opts]
  * @returns {import("next").NextConfig}
  */
 export function zoikoNextConfig(opts = {}) {
@@ -30,7 +38,13 @@ export function zoikoNextConfig(opts = {}) {
     async headers() {
       // Next applies the rules in order and the last value of a header wins, so the camera rules come after the general one.
       return [
-        { source: "/:path*", headers: securityHeaders },
+        ...(opts.embedPaths
+          ? [
+              { source: `/((?!${FRAMEABLE}|${SCRIPT}).*)`, headers: securityHeaders },
+              { source: `/${FRAMEABLE}:token*`, headers: withoutFrameDeny },
+              { source: `/${SCRIPT}:file*`, headers: scriptHeaders },
+            ]
+          : [{ source: "/:path*", headers: securityHeaders }]),
         ...(opts.cameraPaths ?? []).map((source) => ({ source, headers: [cameraHeader] })),
       ];
     },

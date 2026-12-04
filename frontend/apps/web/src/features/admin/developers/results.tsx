@@ -8,7 +8,7 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, STATUS_FILTERS } from "./results-logic";
+import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, scoreLine, STATUS_FILTERS } from "./results-logic";
 import { SessionPhotographs } from "./session-photographs";
 import { sessionState } from "./test-lab-logic";
 
@@ -16,7 +16,7 @@ const KEY = ["verify-api", "results"];
 const when = (iso: string | null | undefined): string => (iso ? new Date(iso).toLocaleString("en-GB") : "-");
 
 /** Every verification your applications have started (CR-155): search by application, state or your customer's reference, open one to see how it was decided, and start a recheck. You see only the result:
- * which checks passed and why, never a photograph, a document or a score. */
+ * which checks passed and why, and the face similarity (for these signed-in administrators only), never a photograph or a document. */
 export function ResultsCard() {
   const [app, setApp] = useState("");
   const [environment, setEnvironment] = useState("");
@@ -137,6 +137,7 @@ function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () =>
                           {latest.checks.map((c) => (
                             <li key={c.method}>
                               {checkLabel(c.method)}: {c.result}
+                              {scoreLine(c) ? <span className="ml-2 font-medium text-ink">{scoreLine(c)}</span> : null}
                             </li>
                           ))}
                         </ul>

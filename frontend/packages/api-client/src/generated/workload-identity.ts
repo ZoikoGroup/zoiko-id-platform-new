@@ -568,6 +568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/machine/agents/{agent_id}/tool-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Tool Run
+         * @description Start an agent on one of the platform's own tools. The person needs authority for the tool's action; the agent still has to pass every gateway check.
+         */
+        post: operations["start_tool_run_v1_machine_agents__agent_id__tool_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/machine/agents/{agent_id}:activate": {
         parameters: {
             query?: never;
@@ -726,6 +746,24 @@ export interface paths {
          *     passes, and an out-of-date but genuinely signed statement is kept as a FAILED record so the refusal is evidence.
          */
         post: operations["verify_attestation_v1_machine_attestations_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/machine/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bills */
+        get: operations["list_bills_v1_machine_bills_get"];
+        put?: never;
+        /** Add Bill */
+        post: operations["add_bill_v1_machine_bills_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1407,6 +1445,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/machine/purchase-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Purchase Requests */
+        get: operations["list_purchase_requests_v1_machine_purchase_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/machine/revocations": {
         parameters: {
             query?: never;
@@ -1615,6 +1670,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/machine/tool-calls:execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute Tool Call
+         * @description Run one of the platform's own tools (evidence.lookup, invoices.approve, purchases.create) with a grant the gateway issued to this agent.
+         *
+         *     The grant is spent once, the chain is re-checked now, the tool runs, and a signed receipt records what happened. A tool whose server is a third party is not run here.
+         */
+        post: operations["execute_tool_call_v1_machine_tool_calls_execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/machine/tool-calls:preflight": {
         parameters: {
             query?: never;
@@ -1650,6 +1727,23 @@ export interface paths {
          *     leaks to another service is worthless there. The chain is checked again now, and the grant is marked used.
          */
         post: operations["redeem_tool_grant_v1_machine_tool_grants_redeem_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/machine/tool-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tool Runs */
+        get: operations["list_tool_runs_v1_machine_tool_runs_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1896,6 +1990,17 @@ export interface components {
             /** Statement */
             statement: string;
         };
+        /** BillBody */
+        BillBody: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Reference */
+            reference: string;
+            /** Vendor */
+            vendor: string;
+        };
         /** BindingBody */
         BindingBody: {
             /** Agent Principal Id */
@@ -1942,6 +2047,18 @@ export interface components {
             provenance_ref?: string | null;
             /** Source Ref */
             source_ref?: string | null;
+        };
+        /**
+         * BuiltinToolExecuteBody
+         * @description The agent hands back the grant it was given and the exact arguments it was approved for.
+         */
+        BuiltinToolExecuteBody: {
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Grant */
+            grant: string;
         };
         /** ChildBody */
         ChildBody: {
@@ -2386,6 +2503,24 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+        };
+        /**
+         * ToolRunBody
+         * @description A person tells the agent what to do. The agent is in the path, never in the body.
+         */
+        ToolRunBody: {
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Mandate Id */
+            mandate_id?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Represented Principal Id */
+            represented_principal_id?: string | null;
+            /** Tool Id */
+            tool_id: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3732,6 +3867,43 @@ export interface operations {
             };
         };
     };
+    start_tool_run_v1_machine_agents__agent_id__tool_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolRunBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     activate_agent_v1_machine_agents__agent_id__activate_post: {
         parameters: {
             query?: never;
@@ -4027,6 +4199,63 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_v1_machine_bills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    add_bill_v1_machine_bills_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5464,6 +5693,28 @@ export interface operations {
             };
         };
     };
+    list_purchase_requests_v1_machine_purchase_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     list_stops_v1_machine_revocations_get: {
         parameters: {
             query?: {
@@ -5905,6 +6156,41 @@ export interface operations {
             };
         };
     };
+    execute_tool_call_v1_machine_tool_calls_execute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinToolExecuteBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preflight_tool_call_v1_machine_tool_calls_preflight_post: {
         parameters: {
             query?: never;
@@ -5971,6 +6257,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tool_runs_v1_machine_tool_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

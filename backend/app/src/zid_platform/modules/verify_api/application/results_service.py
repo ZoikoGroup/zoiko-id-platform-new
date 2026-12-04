@@ -86,7 +86,10 @@ async def detail(
         **svc.session_view(row),
         "application_id": str(row["application_id"]),
         "application_name": names.get(str(row["application_id"]), ""),
-        "decisions": [svc.decision_view(d, row) for d in await db.list_decisions(conn, session_id)],
+        "decisions": [
+            svc.decision_view(d, row, with_score=True)
+            for d in await db.list_decisions(conn, session_id)
+        ],
         "rechecks": [
             {
                 "session_id": r["session_id"],

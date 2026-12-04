@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import base64
 import binascii
-from datetime import UTC, datetime
+import os
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -30,6 +31,12 @@ from zid_platform.modules.verify_api.infrastructure import session_store as db
 
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 MAX_SELFIE_BYTES = 6 * 1024 * 1024
+MAX_FRAME_BYTES = 600 * 1024  # one frame of the head-turn recording: a small, compressed picture
+
+
+def active_liveness_on() -> bool:
+    """Whether the head-turn challenge is part of a live check on this deployment (ZID_VERIFY_ACTIVE_LIVENESS=on). Off by default: a deployment turns it on when its page and face service are ready."""
+    return os.environ.get("ZID_VERIFY_ACTIVE_LIVENESS", "off").strip().lower() == "on"
 
 
 def _b64(value: str, what: str) -> bytes:
@@ -87,6 +94,7 @@ async def extras(conn: AsyncConnection, row: dict[str, Any], sv: PartnerServices
         "available": True,
         "notice_version": partner_capture.notice_version(rules),
         "attempts_left": lv.attempts_left(used, partner_capture.max_attempts(rules)),
+        "liveness": active_liveness_on(),  # the page then asks for the head-turn recording
         "photos_kept_days": media.keep_days(),  # 0: neither photograph is kept; otherwise they are kept this many days and the company can open them under a recorded reason
     }
 
@@ -97,6 +105,15 @@ def _back(row: dict[str, Any]) -> str | None:
     )
 
 
+def _challenge_state(case: Any) -> str | None:
+    """How the head-turn challenge went on the last attempt: None when it was not asked for, `pass`, or `inconclusive` when the instructions were not followed."""
+    if not active_liveness_on():
+        return None
+    if any(r.startswith("LIVENESS_") and r != "LIVENESS_CHALLENGE_PASSED" for r in case.reasons):
+        return "inconclusive"
+    return "pass" if "LIVENESS_CHALLENGE_PASSED" in case.reasons else None
+
+
 async def _finish(
     conn: AsyncConnection,
     row: dict[str, Any],
@@ -104,6 +121,9 @@ async def _finish(
     result: lv.Result,
     reasons: tuple[str, ...],
     now: datetime,
+    challenge: str | None = None,
+    score: float | None = None,
+    threshold: float | None = None,
 ) -> None:
     target = s.Status.COMPLETED if result is lv.Result.VERIFIED else s.Status.INCONCLUSIVE
     s.check_transition(s.Status.PROCESSING, target)
@@ -112,7 +132,7 @@ async def _finish(
         row,
         target=target,
         outcome=s.Outcome(result.value),
-        checks=lv.checks_for(result),
+        checks=lv.checks_for(result, challenge=challenge, score=score, threshold=threshold),
         reasons=list(reasons),
         sandbox=False,
         policy_version=case.policy_version,
@@ -145,6 +165,7 @@ async def consent(
         )
     if s.Status(row["status"]) is s.Status.READY:
         await db.set_status(conn, row["session_id"], s.Status.OPENED.value, now, opened=True)
+        await ss.announce_progress(conn, row, s.Status.OPENED)
     tenant = str(row["tenant_id"])
     try:
         async with in_tenant(conn, tenant):
@@ -198,12 +219,18 @@ async def nonce(
     if status is not s.Status.CAPTURE_STARTED:
         s.check_transition(status, s.Status.CAPTURE_STARTED)
         await db.set_status(conn, row["session_id"], s.Status.CAPTURE_STARTED.value, now)
-    return {
+        await ss.announce_progress(conn, row, s.Status.CAPTURE_STARTED)
+    out: dict[str, Any] = {
         "nonce": value,
         "attempts_left": lv.attempts_left(
             partner_capture.attempts_used(case), partner_capture.max_attempts(rules)
         ),
     }
+    if active_liveness_on():
+        out["challenge"] = list(
+            partner_capture.challenge_for(value)
+        )  # the server decides the order; it judges the recording against it
+    return out
 
 
 async def capture(
@@ -215,9 +242,15 @@ async def capture(
     captured_at: str,
     image_base64: str,
     selfie_base64: str,
+    name: str,
+    number: str | None = None,
+    birth_date: date | None = None,
+    liveness_frames: list[tuple[int, str]] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
+    if not name.strip():
+        raise m.PartnerError("VALIDATION_FAILED", "Type your name as it is on the document.")
     row = await _live_row(conn, token, now)
     if s.Status(row["status"]) is not s.Status.CAPTURE_STARTED:
         raise m.PartnerError("SESSION_STATE_INVALID", "Ask for a new capture step first.")
@@ -226,6 +259,19 @@ async def capture(
         _b64(image_base64, "document photograph"),
         _b64(selfie_base64, "live photograph"),
     )
+    liveness = None
+    if active_liveness_on():
+        if not liveness_frames:
+            raise m.PartnerError(
+                "VALIDATION_FAILED", "Follow the head-turn instructions while the camera records."
+            )
+        frames: list[tuple[int, bytes]] = []
+        for t_ms, b64 in liveness_frames:
+            raw = _b64(b64, "recording")
+            if len(raw) > MAX_FRAME_BYTES:
+                raise m.PartnerError("VALIDATION_FAILED", "The recording is too large.")
+            frames.append((t_ms, raw))
+        liveness = (frames, partner_capture.challenge_for(nonce))
     try:
         taken = datetime.fromisoformat(captured_at)
     except ValueError as e:
@@ -241,8 +287,9 @@ async def capture(
                 "CAPTURE_REFUSED", "This verification cannot continue. Ask for a new link."
             )
         await db.set_status(conn, row["session_id"], s.Status.SUBMITTED.value, now)
+        await ss.announce_progress(conn, row, s.Status.SUBMITTED)
         try:
-            case, _problem = await partner_capture.submit(
+            case, _problem, face_score = await partner_capture.submit(
                 conn,
                 case.case_id,
                 rules,
@@ -252,6 +299,8 @@ async def capture(
                 image=image,
                 selfie=selfie,
                 now=now,
+                details={"name": name, "number": number, "birth_date": birth_date},
+                liveness=liveness,
             )
             # Only when the deployment chose to keep photographs (ZID_VERIFY_KEEP_PHOTOS_DAYS): kept encrypted with an end date, for the people at the company to look at under a recorded reason.
             await media.keep_capture(
@@ -282,8 +331,19 @@ async def capture(
     if outcome.result is lv.Result.RETRY:
         s.check_transition(s.Status.PROCESSING, s.Status.ACTION_REQUIRED)
         await db.set_status(conn, row["session_id"], s.Status.ACTION_REQUIRED.value, now)
+        await ss.announce_progress(conn, row, s.Status.ACTION_REQUIRED)
         return {"done": False, "retry": True, "reason": outcome.reasons[0], "attempts_left": left}
-    await _finish(conn, row, case, outcome.result, outcome.reasons, now)
+    await _finish(
+        conn,
+        row,
+        case,
+        outcome.result,
+        outcome.reasons,
+        now,
+        challenge=_challenge_state(case),
+        score=face_score,
+        threshold=partner_capture.face_threshold(rules),
+    )
     await db.end_launch(conn, row["session_id"])
     return {
         "done": True,

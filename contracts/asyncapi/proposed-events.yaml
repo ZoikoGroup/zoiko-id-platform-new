@@ -676,6 +676,12 @@ events:
     source: ZID-EXT-IDV-001 epic E08; CR-152
     lane: domain
     source_status: "proposed"
+  verification.api.session_progress:
+    cloudevents_type: com.zoiko.id.verification.api.session_progress.v1
+    meaning: "A person moved forward in a verification started through a Verify API application: opened, capture started, submitted, or asked to retake (session id, application id, customer reference, status, sandbox flag). It carries no decision."
+    source: ZID-EXT-IDV-001 epic E08; CR-182
+    lane: domain
+    source_status: "proposed"
   kyb.claim.finalized:
     cloudevents_type: com.zoiko.id.kyb.claim.finalized.v1
     meaning: "One KYB claim family (legal existence, ownership/control, person identity or authority) reached a state a second person finalized (case id, claim, state, version, reason codes, policy version, decision id). Never sent for a proposal."

@@ -39,3 +39,14 @@ describe("results card", () => {
     expect(STATUS_FILTERS.map((s) => s.id)).toContain("manual_review");
   });
 });
+
+describe("the face similarity shown to the company's administrators", async () => {
+  const { scoreLine } = await import("./results-logic");
+  it("says how far above or below the line the face was, and nothing when none was measured", () => {
+    expect(scoreLine({ score: "0.620", threshold: "0.363" })).toBe("Similarity 0.62 (needed 0.36): above the line");
+    expect(scoreLine({ score: "0.300", threshold: "0.363" })).toContain("below the line");
+    expect(scoreLine({ score: "0.500" })).toBe("Similarity 0.50");
+    expect(scoreLine({})).toBeNull();
+    expect(scoreLine({ score: "x" })).toBeNull();
+  });
+});

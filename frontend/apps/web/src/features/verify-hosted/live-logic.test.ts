@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { attemptsText, captureProblem, DECLINED_TEXT, EXHAUSTED_TEXT, finishedLive, isLive, nextAfter, noticeLines, RETRY_GUIDANCE, retryText } from "./live-logic";
+import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, isLive, nextAfter, noticeLines, refusalText, RETRY_GUIDANCE, retryText } from "./live-logic";
 
 const file = (name: string) => new File(["x"], name);
 
@@ -47,5 +47,21 @@ describe("the live check on the hosted page", () => {
     expect(nextAfter({ done: false, attempts_left: -1 })).toMatchObject({ kind: "retry", left: 0 });
     expect(nextAfter({ done: true })).toEqual({ kind: "done", exhausted: false });
     expect(nextAfter({ done: true, closed: true })).toEqual({ kind: "done", exhausted: true });
+  });
+});
+
+describe("the name typed before the photographs", () => {
+  it("needs a name, written out, and is not picky about anything else", () => {
+    expect(detailsProblem("")).not.toBeNull();
+    expect(detailsProblem(" A ")).not.toBeNull();
+    expect(detailsProblem("Anna Mueller")).toBeNull();
+    expect(detailsProblem("x".repeat(121))).not.toBeNull();
+  });
+
+  it("shows the server's plain sentence when the name was not on the document, and nothing else", () => {
+    expect(refusalText({ error: { code: "CAPTURE_REFUSED", message: "These details are not on the document photograph: name." } })).toContain("name");
+    expect(refusalText({ error: { code: "VALIDATION_FAILED", message: "no" } })).toBeNull();
+    expect(refusalText(null)).toBeNull();
+    expect(refusalText({ error: { code: "CAPTURE_REFUSED", message: "x".repeat(500) } })).toBeNull();
   });
 });

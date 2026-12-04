@@ -462,6 +462,8 @@ export function createCellApi(t: Transport) {
       sessionMedia: (id: string) => get<M.VerifyApiMediaList>(`/v1/verify-api/sessions/${seg(id)}/media`),
       /** One photograph, after the person says why. The reason is recorded before the image is returned. */
       openMedia: (id: string, mediaId: string, reason: string) => post<M.VerifyApiMediaOpened>(`/v1/verify-api/sessions/${seg(id)}/media/${seg(mediaId)}:open`, { reason }),
+      /** Where customers stop and why checks end as they do, for the last 7, 30 or 90 days. */
+      insights: (query?: { days?: number; environment?: "SANDBOX" | "PRODUCTION"; application_id?: string }) => get<M.VerifyApiInsights>("/v1/verify-api/insights", query),
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
       plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
@@ -1269,6 +1271,12 @@ export function createCellApi(t: Transport) {
       approveBuild: (id: string) => post<M.BuildItem>(`/v1/machine/builds/${seg(id)}:approve`),
       revokeBuild: (id: string, reason_code: string) => post<M.BuildRevoked>(`/v1/machine/builds/${seg(id)}:revoke`, { reason_code }),
       tools: () => get<M.Items<M.ToolItem>>("/v1/machine/tools"),
+      bills: () => get<{ bills: M.PayableBill[] }>("/v1/machine/bills"),
+      addBill: (body: { vendor: string; reference: string; amount: string; currency: string }) => post<M.PayableBill>("/v1/machine/bills", body),
+      purchaseRequests: () => get<{ purchase_requests: M.PurchaseRequest[] }>("/v1/machine/purchase-requests"),
+      toolRuns: () => get<{ runs: M.ToolRun[] }>("/v1/machine/tool-runs"),
+      startToolRun: (agentId: string, body: { tool_id: string; arguments: Record<string, unknown>; mandate_id?: string; represented_principal_id?: string }) =>
+        post<M.ToolRunResult>(`/v1/machine/agents/${seg(agentId)}/tool-runs`, body),
       registerTool: (body: M.ToolCreate) => post<M.ToolItem>("/v1/machine/tools", body),
       activateTool: (id: string) => post<M.ToolItem>(`/v1/machine/tools/${seg(id)}:activate`),
       suspendTool: (id: string, reason_code: string) => post<M.ToolItem>(`/v1/machine/tools/${seg(id)}:suspend`, { reason_code }),

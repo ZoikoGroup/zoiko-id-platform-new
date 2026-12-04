@@ -6,6 +6,7 @@ import { ShieldCheck } from "lucide-react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 
+import { InsightsSection } from "./insights";
 import { attention, isWaiting, percent, successRate } from "./overview-logic";
 import { outcomeLabel } from "./results-logic";
 import { ENDPOINTS_KEY } from "./shared";
@@ -75,6 +76,8 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
           );
         }}
       </QueryView>
+
+      <InsightsSection />
 
       <Card
         title="Latest verifications"

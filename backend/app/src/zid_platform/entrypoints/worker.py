@@ -490,7 +490,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
                 run_role=settings.agent_run_role,
                 schedules_enabled=settings.access_readiness_schedules,
                 read_grants=_read_grant_authority(),  # type: ignore[arg-type]
-                plan_enforcement=settings.commercial_enforcement,
+                plan_enforcement=settings.agent_plan_mode,
                 runner_mode=settings.access_readiness_runner,
             ),
         )
@@ -541,7 +541,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         from zid_platform.modules.machine.ports import configure_agent_governance, governance_sweep
 
         configure_agent_governance(
-            settings.agent_governance, settings.commercial_enforcement
+            settings.agent_governance, settings.agent_plan_mode
         )  # the worker is its own process
         return await governance_sweep(conn, now)
 
@@ -554,7 +554,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         )
 
         configure_api_agent_tool_ceiling(settings.api_agent_tool_ceiling)
-        configure_agent_governance(settings.agent_governance, settings.commercial_enforcement)
+        configure_agent_governance(settings.agent_governance, settings.agent_plan_mode)
         return await daara_work_queue(conn, now, run_role=settings.agent_run_role)
 
     async def daara_schedule(conn: AsyncConnection, now: datetime) -> object:
@@ -564,7 +564,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
             daara_schedule_due,
         )
 
-        configure_agent_governance(settings.agent_governance, settings.commercial_enforcement)
+        configure_agent_governance(settings.agent_governance, settings.agent_plan_mode)
         return await daara_schedule_due(conn, now)
 
     async def credential_recheck(conn: AsyncConnection, now: datetime) -> object:

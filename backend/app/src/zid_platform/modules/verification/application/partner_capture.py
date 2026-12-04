@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -27,13 +27,20 @@ from zid_platform.modules.verification.application import idv_case as svc
 from zid_platform.modules.verification.application.capture_checks import (
     FACE_ROUTE_ACK,
     CaptureError,
+    check_liveness,
     clean_and_read,
     face_against_document,
 )
-from zid_platform.modules.verification.domain.idv_decision import AlternateRoute
+from zid_platform.modules.verification.domain import document_details
+from zid_platform.modules.verification.domain import liveness_challenge as lc
+from zid_platform.modules.verification.domain.idv_decision import AlternateRoute, FaceMatch
 from zid_platform.modules.verification.domain.idv_evidence import Envelope
 from zid_platform.modules.verification.domain.idv_policy import MarketRules, PolicyError
 from zid_platform.modules.verification.infrastructure import idv_policy_file
+from zid_platform.modules.verification.infrastructure.image_inspect import (
+    ImagingUnavailable,
+    read_page_text,
+)
 
 FACE_ROUTE_ID = "WEB_FACE"
 CASE_ERROR = svc.CaseError
@@ -78,6 +85,12 @@ def rules_for(sv: Services, country: str) -> MarketRules | None:
     except PolicyError as e:
         raise CaptureError("IDV_POLICY_FILE_INVALID", str(e), status=503, retryable=True) from e
     return rules
+
+
+def face_threshold(rules: MarketRules) -> float | None:
+    """The similarity a face needs on this market's face route, or None when the market has no such route."""
+    route = face_route(rules)
+    return route.face_threshold if route is not None else None
 
 
 def face_route(rules: MarketRules) -> AlternateRoute | None:
@@ -170,6 +183,47 @@ async def abandon(conn: AsyncConnection, case_id: str, rules: MarketRules, now: 
     return await svc.abandon(conn, case_id, rules, now=now)
 
 
+challenge_for = lc.challenge_for  # the head turns asked for, from a one-time capture value (the Verify API page shows them and the server judges them)
+
+
+async def check_details(clean: bytes, details: Mapping[str, Any], sv: Services) -> None:
+    """The name the person typed (and, when typed, the number and birth date) against what the platform itself reads from the document photograph. Nothing is kept.
+
+    The name must be found on the document: a name the document clearly contradicts, or one the reading cannot find, stops the step before anything is decided or spent, so a typing slip or a poor
+    photograph is put right and sent again. The number and birth date are held against the person only when the document clearly contradicts them."""
+    try:
+        page = await read_page_text(clean, transport=sv.imaging)
+    except ImagingUnavailable as e:
+        raise CaptureError(
+            "DOCUMENT_READING_UNAVAILABLE",
+            "The document reading is not available right now. Try again soon.",
+            status=503,
+            retryable=True,
+        ) from e
+    birth = details.get("birth_date")
+    found = document_details.compare(
+        page,
+        name=details.get("name"),
+        number=details.get("number"),
+        birth_date=birth if isinstance(birth, date) else None,
+    )
+    wrong = document_details.contradicted(found)
+    if wrong:
+        raise CaptureError(
+            "DETAILS_DO_NOT_MATCH_DOCUMENT",
+            "These details are not on the document photograph: "
+            + ", ".join(w.replace("_", " ") for w in wrong)
+            + ". Correct them, then send again.",
+            status=422,
+        )
+    if found.get("name") != document_details.MATCH:
+        raise CaptureError(
+            "DOCUMENT_NAME_NOT_READ",
+            "Your name could not be found on the document photograph. Take the photograph again in good light with the whole document in view, or check the name you typed.",
+            status=422,
+        )
+
+
 async def submit(
     conn: AsyncConnection,
     case_id: str,
@@ -181,8 +235,11 @@ async def submit(
     image: bytes,
     selfie: bytes,
     now: datetime,
-) -> tuple[Case, str | None]:
-    """The two photographs. Returns the case as the engine now sees it and, when no face could be compared, the sidecar's reason. Raises `CaptureError` for a file that is refused or a service that is down
+    details: Mapping[str, Any] | None = None,
+    liveness: tuple[Sequence[tuple[int, bytes]], Sequence[str]] | None = None,
+) -> tuple[Case, str | None, float | None]:
+    """The two photographs. Returns the case as the engine now sees it, when no face could be compared the sidecar's reason, and the face similarity (None when none was measured).
+    The similarity is for the company's own administrators, never for the customer. Raises `CaptureError` for a file that is refused or a service that is down
     (nothing is spent), and the case service's `CaseError` for a closed case or no tries left."""
     route = face_route(rules)
     case = await svc.get(conn, case_id)
@@ -197,15 +254,33 @@ async def submit(
             "FACE_CONSENT_REQUIRED", "Agree to the comparison of your photographs first."
         )
     clean, reading = await clean_and_read(image, scanner=sv.scanner, transport=sv.imaging)
-    face, _cosine, problem = await face_against_document(
-        face_ack=sv.face_ack,
-        consent=True,
-        selfie=selfie,
-        document=clean,
-        threshold=route.face_threshold,
-        scanner=sv.scanner,
-        transport=sv.imaging,
-    )
+    if details is not None:
+        await check_details(clean, details, sv)
+    extra: tuple[str, ...] = ()
+    asked_ok = True
+    if liveness is not None:
+        # the head turns first: a face is never matched against a presentation that did not do what was asked
+        outcome = await check_liveness(
+            liveness[0], liveness[1], face_ack=sv.face_ack, consent=True, scanner=sv.scanner
+        )
+        asked_ok = outcome.passed
+        extra = outcome.reasons if not outcome.passed else ("LIVENESS_CHALLENGE_PASSED",)
+    if asked_ok:
+        face, cosine, problem = await face_against_document(
+            face_ack=sv.face_ack,
+            consent=True,
+            selfie=selfie,
+            document=clean,
+            threshold=route.face_threshold,
+            scanner=sv.scanner,
+            transport=sv.imaging,
+        )
+    else:
+        face, problem, cosine = (
+            FaceMatch.INCONCLUSIVE,
+            extra[0] if extra else None,
+            None,
+        )  # a retake, never a rejection
     checks = {
         k: v for k, v in reading.checks.items() if not k.startswith("MRZ_")
     }  # this route reads no machine-readable lines: their absence is not a doubt about the picture
@@ -221,8 +296,9 @@ async def submit(
         web=True,
         declared=None,
         face=face,
+        extra=extra,
     )
-    return done, problem
+    return done, problem, cosine
 
 
 async def revoke_claim(conn: AsyncConnection, case_id: str, now: datetime) -> None:

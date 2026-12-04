@@ -659,6 +659,26 @@ def test_a_suspended_application_stops_creating_sessions_and_its_links_stop_open
         w.close()
 
 
+def test_a_link_says_which_pages_may_show_it_inside_their_own_page_and_a_wrong_link_says_nothing(
+    rt_url: str, owner_url: str
+) -> None:
+    """CR-186: only the addresses the company registered on the application may frame the verification page; a wrong link gets the one answer."""
+    w = World(rt_url)
+    try:
+        h = w.server(origins=["https://shop.example.com", "https://app.example.com"])
+        token = w.link_token(w.create(h).json())
+        r = w.http.get(f"/v1/verify-api/hosted/{token}/frame-origins")
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-store", r.text
+        assert r.json()["origins"] == ["https://app.example.com", "https://shop.example.com"]
+        bare = w.server(name="No origins")
+        token2 = w.link_token(w.create(bare).json())
+        assert w.http.get(f"/v1/verify-api/hosted/{token2}/frame-origins").json()["origins"] == []
+        wrong = w.http.get("/v1/verify-api/hosted/zvl_" + "x" * 43 + "/frame-origins")
+        assert wrong.status_code == 404 and code(wrong) == "LAUNCH_INVALID"
+    finally:
+        w.close()
+
+
 def test_guessing_launch_links_is_limited_and_the_catalogue_is_readable(
     rt_url: str, owner_url: str
 ) -> None:

@@ -1375,6 +1375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/hosted/{token}/frame-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hosted Frame Origins
+         * @description Which pages may show this verification inside their own page. Only the addresses the company registered; the web page uses it to allow framing by exactly those.
+         */
+        get: operations["hosted_frame_origins_v1_verify_api_hosted__token__frame_origins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/hosted/{token}/logo": {
         parameters: {
             query?: never;
@@ -2593,12 +2613,20 @@ export interface components {
         };
         /** HostedCaptureBody */
         HostedCaptureBody: {
+            /** Birth Date */
+            birth_date?: string | null;
             /** Captured At */
             captured_at: string;
             /** Image Base64 */
             image_base64: string;
+            /** Liveness Frames */
+            liveness_frames?: components["schemas"]["LivenessFrame"][] | null;
+            /** Name */
+            name: string;
             /** Nonce */
             nonce: string;
+            /** Number */
+            number?: string | null;
             /** Selfie Base64 */
             selfie_base64: string;
         };
@@ -2608,6 +2636,13 @@ export interface components {
             consented: boolean;
             /** Notice Version */
             notice_version: string;
+        };
+        /** LivenessFrame */
+        LivenessFrame: {
+            /** Image Base64 */
+            image_base64: string;
+            /** T Ms */
+            t_ms: number;
         };
         /** LogoUploadBody */
         LogoUploadBody: {
@@ -5607,6 +5642,37 @@ export interface operations {
                 "application/json": components["schemas"]["HostedConsentBody"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hosted_frame_origins_v1_verify_api_hosted__token__frame_origins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

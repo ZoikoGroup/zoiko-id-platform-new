@@ -26,6 +26,7 @@ GET  /v1/verify-api/errors                                             the error
 
 The person opening the launch link (no sign-in; the link is the grant):
 GET  /v1/verify-api/hosted/{token}                                     who is asking and why, whether this is a test
+GET  /v1/verify-api/hosted/{token}/frame-origins                        the addresses that may show this page inside their own page (embedding)
 POST /v1/verify-api/hosted/{token}:open                                the person opened it
 POST /v1/verify-api/hosted/{token}:simulate                            a sandbox test page picks a simulated outcome
 POST /v1/verify-api/hosted/{token}/consent                             a LIVE session: the person answers the notice (a decline ends the session, nothing photographed)
@@ -36,7 +37,7 @@ POST /v1/verify-api/hosted/{token}/capture                             a LIVE se
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Query, Request
@@ -176,12 +177,24 @@ class HostedConsentBody(BaseModel):
 _IMAGE_B64 = (6 * 1024 * 1024 * 4) // 3 + 16
 
 
+class LivenessFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    t_ms: int = Field(ge=0, le=120_000)
+    image_base64: str = Field(min_length=8, max_length=(600 * 1024 * 4) // 3 + 16)
+
+
 class HostedCaptureBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nonce: str = Field(min_length=8, max_length=128)
     captured_at: str = Field(max_length=40)
     image_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
     selfie_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
+    # typed by the person, compared once with the platform's own reading of the document, never stored
+    name: str = Field(min_length=1, max_length=120)
+    number: str | None = Field(default=None, max_length=40)
+    birth_date: date | None = None
+    # the head-turn recording (when the deployment asks for it): small frames with the time each was taken, in milliseconds from the start
+    liveness_frames: list[LivenessFrame] | None = Field(default=None, max_length=40)
 
 
 @router.get("/v1/verify-api/openapi.json")
@@ -511,7 +524,7 @@ async def create_session(
 async def list_sessions(
     request: Request,
     who: VerifyApiDep,
-    status: str | None = Query(default=None, max_length=24),
+    status: str | None = Query(default=None, max_length=40),
     customer_reference: str | None = Query(default=None, max_length=128),
     created_from: datetime | None = None,
     created_to: datetime | None = None,
@@ -661,6 +674,12 @@ async def hosted_context(token: str, request: Request) -> JSONResponse:
     return await _hosted(request, token, go)
 
 
+@router.get("/v1/verify-api/hosted/{token}/frame-origins")
+async def hosted_frame_origins(token: str, request: Request) -> JSONResponse:
+    """Which pages may show this verification inside their own page. Only the addresses the company registered; the web page uses it to allow framing by exactly those."""
+    return await _hosted(request, token, lambda conn: svc.hosted_frame_origins(conn, token))
+
+
 @router.post("/v1/verify-api/hosted/{token}:open")
 async def hosted_open(token: str, request: Request) -> JSONResponse:
     sv = partner_capture.services_from_state(request.app.state)
@@ -706,6 +725,12 @@ async def hosted_capture(token: str, body: HostedCaptureBody, request: Request) 
             captured_at=body.captured_at,
             image_base64=body.image_base64,
             selfie_base64=body.selfie_base64,
+            name=body.name,
+            number=body.number,
+            birth_date=body.birth_date,
+            liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
+            if body.liveness_frames
+            else None,
         ),
     )
 

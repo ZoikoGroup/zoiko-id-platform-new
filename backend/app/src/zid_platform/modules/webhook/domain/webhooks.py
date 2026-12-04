@@ -379,6 +379,7 @@ SUBSCRIBABLE = {
     "com.zoiko.id.screening.case.outcome_changed.v1": "A screening case moved between in review and complete (case id, market, outcome, revision; no name, list, candidate or reason: fetch the case for the calibrated status)",
     "com.zoiko.id.verification.api.session_decided.v1": "A verification started through your Verify API application got a decision (session id, outcome, checks passed or failed, reason codes, decision version and the one it replaces; no document, photograph or score)",
     "com.zoiko.id.verification.api.session_closed.v1": "A verification started through your Verify API application ended without a decision: canceled or ran out of time",
+    "com.zoiko.id.verification.api.session_progress.v1": "A person moved forward in a verification started through your Verify API application: opened the link, started the capture, submitted, or was asked to retake (session id, status; no decision)",
     "com.zoiko.id.credential.status.changed.v1": "Credential status update",
     "com.zoiko.id.credential.status_changed.v1": "Credential claim status changed (a source revoked, suspended or expired a checked claim)",
     "com.zoiko.id.privacy.consent.withdrawn.v1": "Consent withdrawn",

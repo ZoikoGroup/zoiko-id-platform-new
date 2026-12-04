@@ -434,7 +434,7 @@ def expired_from_printed(
 async def submit_document(
     conn: AsyncConnection, case_id: str, rules: MarketRules, envelope: ev.Envelope, *, checks: dict[str, str],
     printed: dict[str, str] | None, now: datetime, web: bool = False, declared: dict[str, str] | None = None,
-    face: FaceMatch | None = None,
+    face: FaceMatch | None = None, extra: tuple[str, ...] = (),
 ) -> Case:  # fmt: skip
     """A document photograph: the capture's envelope is checked (the digest is the one the platform computed from the bytes, never the client's), the image checks become the printed-document signal, and the printed
     machine-readable data, which the platform read itself, is kept as digests for the chip comparison."""
@@ -470,6 +470,7 @@ async def submit_document(
         declared_matches=declared_matches,
         mrz_ok=mrz_ok,
         face=face,
+        extra=extra,
     )
 
 
@@ -589,6 +590,7 @@ async def submit_optical(
     declared_matches: str | None = None,
     mrz_ok: bool | None = None,
     face: FaceMatch | None = None,
+    extra: tuple[str, ...] = (),
 ) -> Case:
     c = await _require_open(conn, case_id)
     state, _why = ev.optical_state(results, rules.optical_required)
@@ -613,7 +615,7 @@ async def submit_optical(
         rules,
         trigger="optical",
         now=now,
-        extra_reasons=("FACE_CONSENT_GIVEN",) if face is not None else (),
+        extra_reasons=(("FACE_CONSENT_GIVEN",) if face is not None else ()) + extra,
     )
 
 

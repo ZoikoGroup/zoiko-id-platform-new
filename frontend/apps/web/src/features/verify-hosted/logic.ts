@@ -17,6 +17,8 @@ export type HostedView = {
   notice_version?: string | null;
   attempts_left?: number;
   photos_kept_days?: number;
+  /** The deployment asks for the head-turn recording (CR-185). */
+  liveness?: boolean;
 };
 
 const TOKEN = /^zvl_[A-Za-z0-9_-]{20,80}$/;

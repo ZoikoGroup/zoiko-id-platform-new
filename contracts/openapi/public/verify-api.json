@@ -853,6 +853,18 @@
       "HostedCaptureBody": {
         "additionalProperties": false,
         "properties": {
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
           "captured_at": {
             "maxLength": 40,
             "title": "Captured At",
@@ -864,11 +876,44 @@
             "title": "Image Base64",
             "type": "string"
           },
+          "liveness_frames": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LivenessFrame"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Liveness Frames"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
           "nonce": {
             "maxLength": 128,
             "minLength": 8,
             "title": "Nonce",
             "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
           },
           "selfie_base64": {
             "maxLength": 8388624,
@@ -881,7 +926,8 @@
           "nonce",
           "captured_at",
           "image_base64",
-          "selfie_base64"
+          "selfie_base64",
+          "name"
         ],
         "title": "HostedCaptureBody",
         "type": "object"
@@ -904,6 +950,29 @@
           "notice_version"
         ],
         "title": "HostedConsentBody",
+        "type": "object"
+      },
+      "LivenessFrame": {
+        "additionalProperties": false,
+        "properties": {
+          "image_base64": {
+            "maxLength": 819216,
+            "minLength": 8,
+            "title": "Image Base64",
+            "type": "string"
+          },
+          "t_ms": {
+            "maximum": 120000.0,
+            "minimum": 0.0,
+            "title": "T Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "t_ms",
+          "image_base64"
+        ],
+        "title": "LivenessFrame",
         "type": "object"
       },
       "LogoUploadBody": {
@@ -5823,6 +5892,47 @@
         ]
       }
     },
+    "/v1/verify-api/hosted/{token}/frame-origins": {
+      "get": {
+        "description": "Which pages may show this verification inside their own page. Only the addresses the company registered; the web page uses it to allow framing by exactly those.",
+        "operationId": "hosted_frame_origins_v1_verify_api_hosted__token__frame_origins_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hosted Frame Origins",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
     "/v1/verify-api/hosted/{token}/logo": {
       "get": {
         "description": "No sign-in: the link is the grant. One 404 for everything (a wrong link, no logo, a logo not yet approved), so the page just shows the name.",
@@ -7923,7 +8033,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 24,
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {

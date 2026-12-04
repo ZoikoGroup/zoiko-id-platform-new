@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
-from zid_outbox import emit
+from zid_outbox import emit, next_version
 
 from zid_platform.modules.verify_api.application import live_service, observe
 from zid_platform.modules.verify_api.application import usage_service as usage
@@ -66,8 +66,11 @@ def session_view(
     return out
 
 
-def decision_view(d: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
-    """The minimized decision (section 10.2): the outcome, which checks passed, reason codes and provenance. Never a photograph, a document image, a score or a reviewer's note."""
+def decision_view(
+    d: dict[str, Any], row: dict[str, Any], *, with_score: bool = False
+) -> dict[str, Any]:
+    """The minimized decision (section 10.2): the outcome, which checks passed, reason codes and provenance. Never a photograph, a document image or a reviewer's note, and no score: what a company's server and
+    webhook receive carries none. Only the company's own signed-in administrators see the face similarity, in the console (`with_score`)."""
     return {
         "session_id": d["session_id"],
         "decision_id": d["decision_id"],
@@ -75,8 +78,17 @@ def decision_view(d: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "outcome": d["outcome"],
         "assurance": {"scheme": "zoikoid-proofing", "level": "SANDBOX_SIMULATED"}
         if d["sandbox"]
-        else (dict(lv.LIVE_ASSURANCE) if d["outcome"] == "verified" else None),
-        "checks": list(d["checks"]),
+        else (
+            lv.assurance_for(
+                challenge=any(
+                    c.get("method") == lv.CHALLENGE_CHECK and c.get("result") == "pass"
+                    for c in d["checks"]
+                )
+            )
+            if d["outcome"] == "verified"
+            else None
+        ),
+        "checks": list(d["checks"]) if with_score else lv.without_score(list(d["checks"])),
         "reason_codes": list(d["reason_codes"]),
         "evidence_receipt_id": None,  # no signed evidence receipt exists yet; a sandbox decision has no evidence behind it at all
         "policy_version": d["policy_version"],
@@ -127,6 +139,46 @@ async def _announce(
                 "customer_reference": row["customer_reference"],
                 "sandbox": row["environment"] == "SANDBOX",
                 **data,
+            },
+        )
+
+
+PROGRESS_EVENT = "verification.api.session_progress"
+PROGRESS_AGGREGATE = (
+    "verify_api_session_progress"  # its own stream: its versions never mix with the decision's
+)
+PROGRESS_STATUSES = frozenset(
+    {
+        s.Status.READY,  # announced as `created`: the session exists and its link can be used
+        s.Status.OPENED,
+        s.Status.CAPTURE_STARTED,
+        s.Status.SUBMITTED,
+        s.Status.ACTION_REQUIRED,
+    }
+)
+
+
+async def announce_progress(conn: AsyncConnection, row: dict[str, Any], status: s.Status) -> None:
+    """Tell the company how far the person has got (opened, capture started, submitted, retake needed). It carries no decision: only the decision webhook does.
+    Like the other session events it holds opaque ids and the status, never a photograph, a document detail or a score."""
+    if status not in PROGRESS_STATUSES:
+        return
+    tenant = str(row["tenant_id"])
+    async with in_tenant(conn, tenant):
+        await emit(
+            conn,
+            name=PROGRESS_EVENT,
+            tenant_id=tenant,
+            aggregate_type=PROGRESS_AGGREGATE,
+            aggregate_id=row["session_id"],
+            aggregate_version=await next_version(conn, PROGRESS_AGGREGATE, row["session_id"]),
+            data={
+                "session_id": row["session_id"],
+                "application_id": str(row["application_id"]),
+                "customer_reference": row["customer_reference"],
+                "sandbox": row["environment"] == "SANDBOX",
+                "status": "created" if status is s.Status.READY else status.value,
+                **({"expires_at": _iso(row["expires_at"])} if status is s.Status.READY else {}),
             },
         )
 
@@ -280,6 +332,7 @@ async def _create(
         conn, created_row
     )  # production only; a sandbox session is never usage
     observe.SESSIONS.inc(environment=created_row["environment"].lower(), event="started")
+    await announce_progress(conn, created_row, s.Status.READY)
     return session_view(
         created_row, url=launch_url(origin, token), url_expires=launch_expires
     ), True
@@ -686,6 +739,14 @@ async def hosted_context(
     return _public(await _by_link(conn, token, now or datetime.now(UTC)))
 
 
+async def hosted_frame_origins(
+    conn: AsyncConnection, token: str, now: datetime | None = None
+) -> dict[str, Any]:
+    """The addresses allowed to show this link's page inside their own page (CR-186): exactly the origins the company registered on the application. One answer for every wrong link, like the page itself."""
+    row = await _by_link(conn, token, now or datetime.now(UTC))
+    return {"origins": sorted({str(o) for o in row["application_origins"]})}
+
+
 async def hosted_open(
     conn: AsyncConnection, token: str, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -695,6 +756,7 @@ async def hosted_open(
         s.check_transition(s.Status.READY, s.Status.OPENED)
         await db.set_status(conn, row["session_id"], s.Status.OPENED.value, now, opened=True)
         row = {**row, "status": s.Status.OPENED.value}
+        await announce_progress(conn, row, s.Status.OPENED)
     return _public(row)
 
 

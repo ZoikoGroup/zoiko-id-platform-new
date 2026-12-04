@@ -51,6 +51,8 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     # main's Verify API sessions (CR-152): only a decision or a close is announced, so they feed the decision split, never a funnel
     "verification.api.session_decided": ("status", "outcome", "decision_version", "policy_version"),
     "verification.api.session_closed": ("status",),
+    # how far a person got (CR-182): created, opened, capture_started, submitted, action_required. With these a company session has a funnel like any other.
+    "verification.api.session_progress": ("status", "expires_at"),
     "webhook.delivery.succeeded": WEBHOOK,
     "webhook.delivery.failed": WEBHOOK,
     "webhook.delivery.exhausted": WEBHOOK,

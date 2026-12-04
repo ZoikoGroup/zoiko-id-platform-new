@@ -259,3 +259,61 @@ async def pause_mandates_of_executors(conn: AsyncConnection, agent_ids: list[str
         {"a": [uuid.UUID(x) for x in agent_ids]},
     )
     return int(res.rowcount or 0)
+
+
+async def reserve_for_executor(
+    conn: AsyncConnection,
+    tenant_id: str,
+    mandate_id: str,
+    *,
+    executor_id: str,
+    action: str,
+    tool: str,
+    value: tuple[str, str],
+    idempotency_key: str,
+    transaction_context: str,
+    cell_id: uuid.UUID,
+    writer_epoch: int,
+    now: datetime,
+) -> str:
+    """Hold capacity on a mandate for its executor, the same checks as the executor's own reservation route. Returns the reservation id, or raises ValueError(<reason code>).
+
+    Used when the platform runs a tool as the executing agent: the capacity is held first and committed when the tool reports EXECUTED."""
+    from decimal import Decimal, InvalidOperation
+
+    from zid_platform.modules.mandate.domain.ledger import Amounts, LedgerError
+    from zid_platform.modules.mandate.infrastructure.ledger_store import reserve_capacity
+    from zid_platform.modules.mandate.infrastructure.mandate_store import load_terms
+
+    try:
+        terms, _, _ = await load_terms(conn, mandate_id)
+    except (LedgerError, ValueError) as e:
+        raise ValueError("MANDATE_NOT_FOUND") from e
+    if terms.executor_principal_id != executor_id:
+        raise ValueError("MANDATE_EXECUTOR_MISMATCH")
+    if action not in terms.actions:
+        raise ValueError("MANDATE_SCOPE_EXCEEDED")
+    if tool not in terms.tools:
+        raise ValueError("MANDATE_TOOL_NOT_ALLOWED")
+    try:
+        amount = Decimal(value[0])
+        if not amount.is_finite() or amount <= 0:
+            raise InvalidOperation
+    except InvalidOperation as e:
+        raise ValueError("MANDATE_VALUE_INVALID") from e
+    try:
+        res = await reserve_capacity(
+            conn,
+            tenant_id=uuid.UUID(tenant_id),
+            mandate_id=uuid.UUID(mandate_id),
+            idempotency_key=idempotency_key,
+            transaction_context=transaction_context,
+            amounts=Amounts(amount, 1, 0),
+            currency=value[1],
+            cell_id=cell_id,
+            writer_epoch=writer_epoch,
+            now=now,
+        )
+    except LedgerError as e:
+        raise ValueError(getattr(e, "code", "MANDATE_RESERVE_REFUSED")) from e
+    return str(res.reservation_id)

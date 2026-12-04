@@ -32,6 +32,14 @@ export const ENVIRONMENT_FILTERS: { id: string; label: string }[] = [
 ];
 
 export const checkLabel = (m: string): string => CHECK_LABEL[m] ?? m.replace(/_/g, " ");
+/** The face similarity as a line for the company's administrators, or null when none was measured: "Similarity 0.62 (needed 0.36): above the line". The customer never sees this. */
+export function scoreLine(c: { score?: string; threshold?: string }): string | null {
+  const s = Number(c.score);
+  if (c.score === undefined || !Number.isFinite(s)) return null;
+  const t = Number(c.threshold);
+  if (c.threshold === undefined || !Number.isFinite(t)) return `Similarity ${s.toFixed(2)}`;
+  return `Similarity ${s.toFixed(2)} (needed ${t.toFixed(2)}): ${s >= t ? "above" : "below"} the line`;
+}
 export const outcomeLabel = (o: string): { label: string; tone: "ok" | "danger" | "warn" | "neutral" } => OUTCOME_LABEL[o] ?? { label: o, tone: "neutral" };
 
 /** The reference exactly as typed, trimmed. It is matched exactly, never searched, so a partial reference finds nothing. */

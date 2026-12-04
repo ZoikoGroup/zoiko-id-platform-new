@@ -19,6 +19,7 @@ export const isLive = (v: { live?: boolean }): v is LiveView & { live: true } =>
 export const RETRY_GUIDANCE: Record<string, string> = {
   FACE_NOT_FOUND_OR_UNCLEAR: "We could not see your face clearly. Face the camera in good light, take off glasses or a hat, and try again.",
   FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO: "We could not match the two photographs. Use good, even light with no glare, hold the document flat, and try again.",
+  LIVENESS_NOT_CONFIRMED: "We could not see you follow the instructions. Keep your face inside the oval in good light, turn your head slowly as asked, and look straight at the camera each time.",
   DOCUMENT_UNREADABLE: "We could not read the document. Put it on a plain surface, fill the frame, avoid glare and shadows, and try again.",
   DOCUMENT_EXPIRED: "That document is out of date. Use a document that is still valid.",
   ENGINE_UNAVAILABLE: "We could not check your photographs just now. Nothing was lost. Please try again in a moment.",
@@ -33,11 +34,13 @@ export function attemptsText(left: number): string {
 }
 
 /** The notice before anything is photographed: who is asking, what is taken, who processes it, what is kept, and that the person can stop. The company is named as the controller. */
-export function noticeLines(requestedBy: string, photosKeptDays = 0): string[] {
+export function noticeLines(requestedBy: string, photosKeptDays = 0, liveness = false): string[] {
   return [
     `${requestedBy} has asked Zoiko iD to check who you are.`,
     "You will photograph an identity document and then take a photograph of your face. Zoiko iD compares the face on the document with your photograph.",
-    "This is a photograph and face comparison. It does not test whether a live person is in front of the camera, and it does not check that the document is genuine.",
+    liveness
+      ? "You will also be asked to turn your head as the screen tells you while the camera records a short clip. This is a simple check that a person is there. It is not independently certified, and it does not check that the document is genuine. The clip is checked in memory and is not kept."
+      : "This is a photograph and face comparison. It does not test whether a live person is in front of the camera, and it does not check that the document is genuine.",
     photosKeptDays > 0
       ? `Zoiko iD does this for ${requestedBy}. Both photographs are kept, encrypted, for ${photosKeptDays} ${photosKeptDays === 1 ? "day" : "days"} so that people at ${requestedBy} can look at them to understand what happened, and then they are deleted. Each time one is opened, the reason is recorded. ${requestedBy} receives the result.`
       : `Zoiko iD does this for ${requestedBy} and keeps neither photograph. ${requestedBy} receives the result.`,
@@ -67,4 +70,18 @@ export type CaptureAnswer = { done: boolean; retry?: boolean; reason?: string | 
 export function nextAfter(a: CaptureAnswer): { kind: "retry"; text: string; left: number } | { kind: "done"; exhausted: boolean } {
   if (a.done) return { kind: "done", exhausted: a.closed === true };
   return { kind: "retry", text: retryText(a.reason), left: Math.max(0, a.attempts_left ?? 0) };
+}
+
+/** Why the typed details cannot be sent yet, or null. The name is required and must be written as it is on the document; the number is optional. */
+export function detailsProblem(name: string): string | null {
+  const n = name.trim();
+  if (n.length < 2) return "Type your name as it is written on the document.";
+  if (n.length > 120) return "That name is too long.";
+  return null;
+}
+
+/** The plain sentence a refused capture carries (the document did not match the typed name, or could not be read), or null when the answer has none. */
+export function refusalText(data: unknown): string | null {
+  const e = (data as { error?: { code?: string; message?: string } } | null)?.error;
+  return e && e.code === "CAPTURE_REFUSED" && typeof e.message === "string" && e.message.length <= 400 ? e.message : null;
 }
