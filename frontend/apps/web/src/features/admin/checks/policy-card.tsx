@@ -65,7 +65,7 @@ export function PolicyCard() {
     },
   ];
   return (
-    <Card title="Verification policy (A11)" description="What every case must ask for, and which proof of address documents you accept, per country and purpose. It takes effect only when someone other than its author approves it, and can only narrow what the platform accepts.">
+    <Card icon={FileCheck} title="Verification policy (A11)" description="What every case must ask for, and which proof of address documents you accept, per country and purpose. It takes effect only when someone other than its author approves it, and can only narrow what the platform accepts.">
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField label="Country (ISO)" value={market} onChange={setMarket} isRequired />
         <TextField label="Purpose" value={purpose} onChange={setPurpose} isRequired />

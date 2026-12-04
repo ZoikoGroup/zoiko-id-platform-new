@@ -6,9 +6,9 @@ import { useState, type FormEvent } from "react";
 
 /** Which company you are signing in to. Switching reloads the page so the sign-in uses that
  * company's console client; it chooses where you authenticate, it grants nothing. */
-export function WorkspacePicker({ current }: { current: string | null }) {
+export function WorkspacePicker({ current, startOpen }: { current: string | null; startOpen?: boolean }) {
   // With no workspace chosen yet the form is open: most people arrive from a new browser and only know their email address.
-  const [editing, setEditing] = useState(current === null);
+  const [editing, setEditing] = useState(startOpen ?? current === null);
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export function WorkspacePicker({ current }: { current: string | null }) {
 
   if (!editing) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 text-sm">
+      <div className="flex min-w-0 items-center justify-between gap-3 rounded-card border border-border bg-surface px-3 py-1.5 text-sm">
         <span className="flex min-w-0 items-center gap-2 text-ink">
           <Building2 aria-hidden className="size-4 shrink-0 text-ink-subtle" />
           <span className="truncate">
