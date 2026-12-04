@@ -67,3 +67,33 @@ export function firstIncomplete(input: { details: WizardDetails; docType: string
   if (!input.selfie || imageProblem(input.selfie)) return "SELFIE";
   return null;
 }
+
+export type SavedProgress = { saved: boolean; step?: string; doc_type?: string; country?: string };
+
+/** Where a returning person starts. Only the screen, the document type and the country were saved: details and photographs never are, so anyone who got past the guide
+ * resumes at the details screen with their document and country already chosen. Null when nothing useful was saved. */
+export function resumeFrom(p: SavedProgress | undefined): { step: WizardStep; docType: string; country: string } | null {
+  if (!p?.saved || !p.step) return null;
+  const at = (WIZARD_STEPS as readonly string[]).indexOf(p.step);
+  if (at <= 0) return null;
+  const step: WizardStep = at <= WIZARD_STEPS.indexOf("HOW") ? (p.step as WizardStep) : "DETAILS";
+  return { step, docType: p.doc_type ?? "", country: p.country ?? "" };
+}
+
+export const WIZARD_PATH = "/account/identity-proofing";
+
+/** The link a phone opens to carry on. It is the same sign-in page for the same account, with no token and nothing personal in it: the phone signs in and the saved screen is offered.
+ * An address that only this computer can reach (localhost) cannot work on a phone, so the person is told instead of shown a code that fails. */
+export function phoneLink(origin: string): { link: string | null; problem: string | null } {
+  let u: URL;
+  try {
+    u = new URL(origin);
+  } catch {
+    return { link: null, problem: "This page's address could not be read." };
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { link: null, problem: "This page's address could not be read." };
+  if (/^(localhost|127\.|\[?::1\]?$|0\.0\.0\.0)/i.test(u.hostname)) {
+    return { link: null, problem: "This computer is using an address a phone cannot reach. Open this page on the real site address, or type the address into your phone and sign in." };
+  }
+  return { link: `${u.origin}${WIZARD_PATH}`, problem: null };
+}

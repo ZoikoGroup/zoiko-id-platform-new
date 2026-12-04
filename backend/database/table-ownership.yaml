@@ -1664,6 +1664,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-GAP-001 v2.0 DTV-24 (a person decision on one ownership candidate; append-only; reviewer is never the graph author); CR-103"
+  verify.idv_wizard_progress:
+    role: cell
+    module: verification
+    tenant_scoped: true
+    source: "CR-188 (the screen, document type and country a person reached in the identity wizard; no photograph or personal detail; lapses after 30 days)"
   verify.idv_case:
     role: cell
     module: verification

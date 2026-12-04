@@ -4796,6 +4796,7 @@ export type KybPolicyProposed = { policy_hash: string; market_key: string; versi
 
 /** An identity proofing case (WF03, CR-110): codes and states only, no document data, image or score. */
 export type IdvDecision = "APPROVED" | "REVIEW_REQUIRED" | "REJECTED" | "INDETERMINATE" | "ABANDONED";
+export type IdvProgress = { saved: boolean; step?: string; doc_type?: string; country?: string; updated_at?: string };
 export type IdvCase = {
   case_id: string;
   market: string;
@@ -5686,6 +5687,36 @@ export type FraudOverview = {
   coverage: { sessions: number; sessions_with_observation: number; sessions_without: number; note: string };
   definitions: Record<string, string>;
 };
+export type FraudQueryParams = { edge_types?: string[]; min_strength?: string; min_sessions?: number; min_not_verified?: number; multi_application?: boolean; window_days?: number; risk_class?: string; require_corroboration?: boolean };
+export type FraudQuery = {
+  query_id: string; key: string; version: number; params: FraudQueryParams; checksum: string; status: string; replay: unknown; replayed_at: string | null; replay_current: boolean;
+  maker: string; approver: string | null; decision_note: string | null; created_at: string; updated_at: string;
+};
+export type FraudBlockEntry = {
+  entry_id: string; lead_id: string; reason_code: string; basis_ref: string; status: string; entry_version: number; expires_at: string | null; review_due: boolean; review_due_at: string | null;
+  maker: string; approver: string | null; challenge_note: string | null; outcome_note: string | null; created_at: string; scope: string; matches_by: string;
+};
+export type FraudBlockCheck = { [k: string]: unknown };
+export type FraudProposeIn = { lead_id: string; proposal_type: string; target_ids: string[]; basis_ref: string; impact_assessment_ref: string; expires_at: string; expected_lead_version?: number };
+export type FraudGraphNode = { id: string; type: string; outcome: string; country: string | null; is_seed: boolean };
+export type FraudGraphEdge = { edge_id: string; type: string; nodes: [string, string]; strength: string; method: string; confidence_class: string; status: string; edge_version: number; weak_only: boolean; evidence_ref: string[]; first_seen: string; last_seen: string; expires_at: string | null };
+export type FraudGraph = { graph_snapshot_id: string; nodes: FraudGraphNode[]; edges: FraudGraphEdge[]; has_more: boolean; masked: boolean; source_gap: boolean };
+export type FraudTimelineItem = { [k: string]: unknown };
+export type FraudQuality = {
+  as_of: string; warning: string | null;
+  sources: { source: string; enabled: boolean; state: string; last_ingested: string | null; observations: Record<string, number> }[];
+  coverage: { sessions: number; with_observation: number; without: number; share_observed: number | null };
+  last_24h: { sessions: number; observations_read: number };
+  quarantined: { source: string; reason: string; count: number }[];
+  retention: { observation_days: number; lead_days: number; expiring_within_30_days: number; note: string };
+};
+export type FraudAnalytics = {
+  as_of: string; window: string; quality: { labelled: number | string; precision: number | string | null; reliable?: boolean; [k: string]: unknown }; inconclusive: number; unreviewed: number;
+  mean_handling_hours: number | null; handled_leads: number; by_rule: { group: string; labelled: number | string; confirmed_share: number | string }[]; by_country: { group: string; labelled: number | string; confirmed_share: number | string }[];
+  fairness_note: string; prevented_loss: null; prevented_loss_note: string;
+};
+export type FraudMetrics = { as_of: string; values: Record<string, number | string | null>; definitions: Record<string, string>; reliable?: boolean; reconciliation: string };
+
 export type TrustRoomCatalogue = { items: { evidence_id: string; scheme: string; kind: string; legal_entity: string; products: string[]; period_end: string; state: string }[]; terms_version: string };
 export type TrustRoomMine = { request_id: string; evidence_id: string; organization: string; purpose: string; status: string; created_at: string; decision_reason: string; grant_expires_at: string | null; downloads_left: number | null; revoked: boolean };
 export type TrustAdvisory = { advisory_id: string; incident_ref: string; versions: { seq: number; kind: string; title: string; body: string; published: boolean; created_at: string }[] };

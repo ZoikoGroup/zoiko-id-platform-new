@@ -490,6 +490,22 @@ export function createCellApi(t: Transport) {
       fraudNote: (id: string, body: string) => post<unknown>(`/v1/verify-api/fraud/leads/${seg(id)}/notes`, { kind: "NOTE", body }),
       fraudActions: (leadId?: string) => get<M.Items<M.FraudAction>>("/v1/verify-api/fraud/actions", leadId ? { lead_id: leadId } : {}),
       fraudActionDecide: (id: string, op: "approve" | "reject" | "revoke", body: { manifest_checksum?: string; note?: string }) => post<M.FraudAction>(`/v1/verify-api/fraud/actions/${seg(id)}:${op}`, op === "approve" ? body : { note: body.note ?? "" }),
+      fraudPropose: (b: M.FraudProposeIn, idempotencyKey: string) => post<M.FraudAction>("/v1/verify-api/fraud/actions:propose", b, { idempotencyKey }),
+      fraudGraph: (seed: string, depth = 2, limit = 200) => get<M.FraudGraph>(`/v1/verify-api/fraud/graphs/${seg(seed)}`, { depth, limit }),
+      fraudGraphAsOf: (seed: string, at: string, depth = 2, limit = 200) => get<M.FraudGraph>(`/v1/verify-api/fraud/graphs/${seg(seed)}/as-of`, { at, depth, limit }),
+      fraudEdgeChallenge: (edgeId: string, action: string, reason: string, version?: number) => post<unknown>(`/v1/verify-api/fraud/edges/${seg(edgeId)}:challenge`, { action, reason, expected_version: version }),
+      fraudTimeline: (leadId: string) => get<M.Items<M.FraudTimelineItem>>(`/v1/verify-api/fraud/leads/${seg(leadId)}/timeline`),
+      fraudQueries: (status?: string) => get<M.Items<M.FraudQuery>>("/v1/verify-api/fraud/queries", status ? { status } : {}),
+      fraudQueryCreate: (key: string, params: M.FraudQueryParams) => post<M.FraudQuery>("/v1/verify-api/fraud/queries", { key, params }),
+      fraudQueryAct: (id: string, op: "replay" | "submit" | "approve" | "reject" | "retire", note?: string) => post<M.FraudQuery>(`/v1/verify-api/fraud/queries/${seg(id)}:${op}`, op === "approve" || op === "reject" || op === "retire" ? { note: note ?? "" } : {}),
+      fraudBlocklist: (status?: string) => get<M.Items<M.FraudBlockEntry>>("/v1/verify-api/fraud/blocklist", status ? { status } : {}),
+      fraudBlockPropose: (leadId: string, reason: string, basis: string) => post<M.FraudBlockEntry>("/v1/verify-api/fraud/blocklist", { lead_id: leadId, reason_code: reason, basis_ref: basis }),
+      fraudBlockCheck: (reference: string) => post<M.FraudBlockCheck>("/v1/verify-api/fraud/blocklist:check", { customer_reference: reference }),
+      fraudBlockAct: (id: string, op: "approve" | "reject" | "challenge" | "resolve" | "remove", body: { note: string; expected_version?: number; uphold?: boolean }) =>
+        post<M.FraudBlockEntry>(`/v1/verify-api/fraud/blocklist/${seg(id)}:${op}`, op === "approve" || op === "reject" ? { note: body.note } : body),
+      fraudQuality: () => get<M.FraudQuality>("/v1/verify-api/fraud/quality"),
+      fraudAnalytics: () => get<M.FraudAnalytics>("/v1/verify-api/fraud/analytics"),
+      fraudMetrics: () => get<M.FraudMetrics>("/v1/verify-api/fraud/metrics"),
       /** Case review and four-eyes control (CR-167). Every change names the case version the person read. */
       reviewCases: (q: { status?: string; queue?: string } = {}) => get<M.ReviewList>("/v1/verify-api/review-cases", q),
       reviewCase: (id: string) => get<M.ReviewCaseDetail>(`/v1/verify-api/review-cases/${seg(id)}`),
@@ -1100,6 +1116,10 @@ export function createCellApi(t: Transport) {
 
     /** Identity proofing cases: the decision, its reasons and the six signal states (WF03, CR-110). Read, and a reviewer's signature. */
     idv: {
+      /** Where the person got to in the wizard: the screen, document type and country only (CR-188). */
+      progress: () => get<M.IdvProgress>("/v1/idv/progress"),
+      saveProgress: (b: { step: string; doc_type: string; country: string }) => t.request<M.IdvProgress>("PUT", "/v1/idv/progress", { body: b }),
+      clearProgress: () => t.request<void>("DELETE", "/v1/idv/progress"),
       cases: () => get<{ items: M.IdvCase[] }>("/v1/idv/cases"),
       case: (id: string) => get<M.IdvCaseDetail>(`/v1/idv/cases/${seg(id)}`),
       review: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/reviews`),

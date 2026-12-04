@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { COUNTRIES } from "./countries";
 import { CATEGORIES, DOCUMENTS_BY_CATEGORY, IDENTITY_DOCUMENTS, categoryOf, documentLabel, photographAdvice } from "./documents";
-import { NO_WIZARD_DETAILS, STEP_TITLE, TOTAL_SCREENS, WIZARD_STEPS, detailsProblem, documentsProblem, firstIncomplete, fullName, marketFor } from "./wizard-logic";
+import { NO_WIZARD_DETAILS, STEP_TITLE, TOTAL_SCREENS, WIZARD_STEPS, detailsProblem, documentsProblem, firstIncomplete, fullName, marketFor, phoneLink, resumeFrom } from "./wizard-logic";
 
 const ok = { given: "Asha", middle: "", family: "Rao", birth: "1990-05-17", country: "IN" };
 const photo = { type: "image/jpeg", size: 200_000 };
@@ -90,5 +90,28 @@ describe("the wizard", () => {
   it("does not send a person back for the agreement, which is given on the review screen itself", () => {
     const good = { details: ok, docType: "passport", document: photo, selfie: photo };
     expect(firstIncomplete({ ...good, agreed: false })).toBeNull();
+  });
+});
+
+describe("resumeFrom", () => {
+  it("returns nothing for nothing saved or a start", () => {
+    expect(resumeFrom(undefined)).toBeNull();
+    expect(resumeFrom({ saved: false })).toBeNull();
+    expect(resumeFrom({ saved: true, step: "INTRO" })).toBeNull();
+  });
+  it("keeps early screens and sends later ones back to the details, which are never saved", () => {
+    expect(resumeFrom({ saved: true, step: "HOW", doc_type: "PASSPORT", country: "GB" })).toEqual({ step: "HOW", docType: "PASSPORT", country: "GB" });
+    expect(resumeFrom({ saved: true, step: "SELFIE", doc_type: "PASSPORT", country: "GB" })?.step).toBe("DETAILS");
+  });
+});
+
+describe("phoneLink", () => {
+  it("is the sign-in page for the same account, with nothing personal in it", () => {
+    expect(phoneLink("https://id.zoiko.test")).toEqual({ link: "https://id.zoiko.test/account/identity-proofing", problem: null });
+  });
+  it("refuses an address a phone cannot reach", () => {
+    expect(phoneLink("http://localhost:3000").link).toBeNull();
+    expect(phoneLink("http://127.0.0.1:3000").problem).toMatch(/cannot reach/);
+    expect(phoneLink("not a url").link).toBeNull();
   });
 });
