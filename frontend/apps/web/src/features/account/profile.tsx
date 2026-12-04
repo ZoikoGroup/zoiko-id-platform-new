@@ -6,6 +6,7 @@ import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-rea
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import { AccountHighlights } from "@/features/account/overview";
 import { standing, useTenant } from "@/features/onboarding/shared";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { useRuntime } from "@/lib/runtime";
@@ -167,17 +168,20 @@ function EmailAndPassword() {
   );
 }
 
-/** The person's own page: who they are on this platform, the basic ways to manage their sign-in, and the backup email and password. */
-export function ProfilePage() {
+/** The person's own page, and the one place for it: "Profile" in the menu and "My account" in the sidebar both open this. Who they are on this platform, the
+ * account at a glance, the backup email and password, and the settings that belong to them. */
+export function ProfilePage({ welcome = false }: { welcome?: boolean }) {
   const { session } = useRuntime();
   const tenant = useTenant();
   const authenticators = useCellQuery(["me", "authenticators", "profile"], (api) => api.me.authenticators());
+  const userinfo = useCellQuery(["me", "userinfo"], (api) => api.me.userinfo());
   const me = standing(tenant.data);
   if (!session?.authenticated) return <EmptyState icon={UserRound} title="Sign in to see your profile" />;
   const passkeys = (authenticators.data?.items ?? []).filter((a) => a.status === "ACTIVE").length;
   return (
     <div className="space-y-4">
-      <PageHeader icon={UserRound} title="Profile" description="Who you are on Zoiko iD, how you sign in, and the settings that belong to you." />
+      <PageHeader icon={UserRound} title="Profile" description="Who you are on Zoiko iD, how you sign in, the apps you have connected and the settings that belong to you." />
+      <AccountHighlights welcome={welcome} />
       <Card icon={ShieldCheck} title="Your account">
         {tenant.isPending && tenant.fetchStatus !== "idle" ? (
           <LoadingRows rows={2} />
@@ -189,6 +193,7 @@ export function ProfilePage() {
               ["Role", me.roleLabel ?? "No role"],
               ["Sign-in strength", session.subject.acr ?? "—"],
               ["Workspace", tenant.data?.display_name ?? "—"],
+              ["Tenant ID", userinfo.data ? <CopyId key="t" value={userinfo.data.tenant_id} short={false} label="tenant" /> : "—"],
               ["Passkeys", authenticators.isSuccess ? `${passkeys} active` : "—"],
             ]}
           />

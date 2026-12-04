@@ -13,7 +13,7 @@ import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_outbox import emit
@@ -27,10 +27,6 @@ from zid_platform.modules.authentication.application.webauthn import (
 from zid_platform.modules.authentication.domain import password as pw
 from zid_platform.modules.authentication.domain.authenticator import AuthnError
 from zid_platform.modules.authentication.infrastructure import password_store as store
-from zid_platform.modules.communication.ports import (
-    principal_address_masked,
-    principals_for_address,
-)
 from zid_platform.modules.configuration.ports import session_expiry
 from zid_platform.modules.principal.ports import load_principal
 from zid_platform.modules.session.ports import (
@@ -41,6 +37,19 @@ from zid_platform.modules.session.ports import (
 )
 
 FAILED = "PASSWORD_AUTHENTICATION_FAILED"
+
+
+class ContactDirectory(Protocol):
+    """Who an email address belongs to, and the masked address of a person: the communication module owns the contacts, so the application wires it in at start-up
+    (app.state.contact_directory) instead of this module importing it, which would tie authentication into a dependency cycle with communication."""
+
+    async def principals_for_address(
+        self, conn: AsyncConnection, tenant_id: str, address: str
+    ) -> list[str]: ...
+
+    async def principal_address_masked(
+        self, conn: AsyncConnection, tenant_id: str, principal_id: str
+    ) -> str | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,9 +79,10 @@ async def login(
     email: str,
     password: str,
     now: datetime,
+    contacts: ContactDirectory,
 ) -> PasswordLogin | None:
     """The new session, or None for any failure. The caller commits the transaction either way, so a failed attempt is counted and recorded."""
-    owners = await principals_for_address(conn, tenant_id, email)
+    owners = await contacts.principals_for_address(conn, tenant_id, email)
     if (
         len(owners) != 1
     ):  # unknown address, or one shared by several people: nobody can sign in with it
@@ -136,9 +146,11 @@ async def login(
     return PasswordLogin(session, await issue_handle(conn, session.session_id), pw.PASSWORD_AMR)
 
 
-async def status(conn: AsyncConnection, tenant_id: str, principal_id: str) -> dict[str, Any]:
+async def status(
+    conn: AsyncConnection, tenant_id: str, principal_id: str, contacts: ContactDirectory
+) -> dict[str, Any]:
     cred = await store.get(conn, tenant_id, principal_id)
-    masked = await principal_address_masked(conn, tenant_id, principal_id)
+    masked = await contacts.principal_address_masked(conn, tenant_id, principal_id)
     return {
         "has_password": cred is not None and cred.password_hash is not None,
         "email_masked": masked,
@@ -148,10 +160,16 @@ async def status(conn: AsyncConnection, tenant_id: str, principal_id: str) -> di
 
 
 async def set_password(
-    conn: AsyncConnection, tenant_id: str, principal_id: str, password: str, *, now: datetime
+    conn: AsyncConnection,
+    tenant_id: str,
+    principal_id: str,
+    password: str,
+    *,
+    now: datetime,
+    contacts: ContactDirectory,
 ) -> None:
     """Needs a confirmed security email: a password with no address to sign in with would be a way in that nobody can use or audit."""
-    if await principal_address_masked(conn, tenant_id, principal_id) is None:
+    if await contacts.principal_address_masked(conn, tenant_id, principal_id) is None:
         raise AuthnError("EMAIL_NOT_VERIFIED", "confirm your email address first")
     pw.check_new_password(password)
     hashed = await asyncio.to_thread(pw.hash_new_password, password)

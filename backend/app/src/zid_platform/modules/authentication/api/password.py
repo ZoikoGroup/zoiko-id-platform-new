@@ -31,6 +31,7 @@ from zid_platform.modules.authentication.api.webauthn import (
     _tenant,
 )
 from zid_platform.modules.authentication.application import password as service
+from zid_platform.modules.authentication.application.password import ContactDirectory
 from zid_platform.modules.authentication.domain.authenticator import AuthnError
 
 router = APIRouter(tags=["authentication"])
@@ -48,6 +49,12 @@ class PasswordLoginIn(ClientRef):
 class PasswordIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=1, max_length=1024)
+
+
+def _contacts(request: Request) -> ContactDirectory:
+    """The contact directory the application wired in at start-up (communication owns the contacts)."""
+    directory: ContactDirectory = request.app.state.contact_directory
+    return directory
 
 
 def _password_error(e: AuthnError) -> ZidError:
@@ -70,7 +77,13 @@ async def password_login(
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), _ctx().with_identity(tenant, None)) as c:
         done = await service.login(
-            c, settings, tenant_id=tenant, email=body.email, password=body.password, now=now
+            c,
+            settings,
+            tenant_id=tenant,
+            email=body.email,
+            password=body.password,
+            now=now,
+            contacts=_contacts(request),
         )
     if (
         done is None
@@ -91,7 +104,9 @@ async def password_login(
 @router.get("/authn/password")
 async def password_status(request: Request, caller: CallerDep) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as c:
-        return await service.status(c, caller.ctx.tenant_id or "", caller.ctx.principal_id or "")
+        return await service.status(
+            c, caller.ctx.tenant_id or "", caller.ctx.principal_id or "", _contacts(request)
+        )
 
 
 @router.put("/authn/password", status_code=204)
@@ -112,6 +127,7 @@ async def set_password(body: PasswordIn, request: Request, caller: CallerDep) ->
                 caller.ctx.principal_id or "",
                 body.password,
                 now=datetime.now(UTC),
+                contacts=_contacts(request),
             )
         except AuthnError as e:
             raise _password_error(e) from e

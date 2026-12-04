@@ -328,7 +328,7 @@ export function OverviewPage({ welcome, carry, environment }: { welcome: boolean
                 <Banner tone="info" title="No company workspace">
                   You are signed in, but not part of a company workspace. Manage your passkeys and sessions under{" "}
                   <a href="/account" className="font-medium text-brand-700 hover:underline">
-                    My account
+                    Profile
                   </a>
                   .
                 </Banner>
@@ -379,7 +379,7 @@ export function OverviewPage({ welcome, carry, environment }: { welcome: boolean
                     <p className="text-sm text-ink-muted">
                       Manage your passkeys, sessions and privacy under{" "}
                       <a href="/account" className="font-medium text-brand-700 hover:underline">
-                        My account
+                        Profile
                       </a>
                       .
                     </p>
@@ -400,13 +400,13 @@ function PersonalWorkspace() {
     <Card title="Your personal workspace" description="Your account is active. It is not identity verified, and nothing here requires it.">
       <div className="space-y-3">
         <ul className="space-y-1 text-sm text-ink-muted">
-          <li>Manage your passkeys, sessions and privacy under My account.</li>
+          <li>Manage your passkeys, sessions and privacy under Profile.</li>
           <li>Verify your identity only when something asks for it (a verified-person badge, or to claim an organization).</li>
           <li>If you are invited to an organization, the invitation appears here for you to accept or decline.</li>
         </ul>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/account" variant="secondary" icon={<KeyRound aria-hidden className="size-4" />}>
-            My account
+            Profile
           </ButtonLink>
           <ButtonLink href="/account/verification" variant="secondary" icon={<CheckCircle2 aria-hidden className="size-4" />}>
             Verify my identity

@@ -90,6 +90,7 @@ def create_app(
     app.state.tenant_signup_notice_version = settings.tenant_signup_notice_version
     app.state.registration_tenant = settings.registration_tenant_id
     app.state.email_config = None
+    app.state.contact_directory = _contact_directory()  # who an email address belongs to (password sign-in); wired here so authentication does not import communication
     app.state.email_sender = None
     if settings.registration_tenant_id:
         from .modules.communication.ports import EmailConfig, build_sender
@@ -917,6 +918,17 @@ def create_app(
 
             app.include_router(operator_password_router)
     return app
+
+
+def _contact_directory() -> object:
+    """The communication module's contact lookups, handed to password sign-in as an object with two methods."""
+    from .modules.communication import ports as communication
+
+    class _Directory:
+        principals_for_address = staticmethod(communication.principals_for_address)
+        principal_address_masked = staticmethod(communication.principal_address_masked)
+
+    return _Directory()
 
 
 def _operator_password_logins(settings: Settings) -> dict[str, dict[str, str]]:
