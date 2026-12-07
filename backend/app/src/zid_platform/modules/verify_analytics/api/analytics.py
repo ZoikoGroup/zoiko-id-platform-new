@@ -8,6 +8,7 @@
     GET  /v1/verify-analytics/lineage/{metric_id}    sources, watermark and correction count behind one metric
     GET  /v1/verify-analytics/quality                per-source freshness, late and rejected counts
     GET  /v1/verify-analytics/operations             API availability, SLO catalogue, published incidents
+    GET  /v1/verify-analytics/failures               why verifications fail: refusals by reason, where unfinished sessions stopped, decision reasons
     GET  /v1/verify-analytics/economics              quantities; cost per approved subject and yield only with billing access
     GET  /v1/verify-analytics/coverage               markets, their routes and whether a face comparison is authorized
     GET  /v1/verify-analytics/sessions/{ref}/timeline one session's event timeline (drill)
@@ -37,8 +38,10 @@ from zid_platform.modules.tenant.ports import billing_permission_checker
 from zid_platform.modules.verification.ports import idv_coverage
 from zid_platform.modules.verify_analytics.application import service as svc
 from zid_platform.modules.verify_analytics.domain import access as ac
+from zid_platform.modules.verify_analytics.domain import failures as fl
 from zid_platform.modules.verify_analytics.domain import metrics as mx
 from zid_platform.modules.verify_analytics.domain.definitions import CATALOGUE
+from zid_platform.modules.verify_api.ports import failure_facts
 
 router = APIRouter(tags=["verify-analytics"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -227,6 +230,21 @@ async def operations(
         }  # fmt: skip
 
     return await _run(request, caller, "analytics.operations.read", go)
+
+
+@router.get(f"{P}/failures")
+async def failures(request: Request, caller: CallerDep, w: WindowDep) -> dict[str, Any]:
+    """Why verifications fail, in words. Counts only, with the small-group rule; the applicant's own details are never read."""
+    env, k, stale = _policy(request)
+    lo, hi = _window(w)
+
+    async def go(conn: AsyncConnection, t: str, me: str) -> dict[str, Any]:
+        raw = await failure_facts.read(conn, lo=lo, hi=hi, environment=env)
+        q, fresh, mark = await svc.quality(conn, now=datetime.now(UTC), stale_after=stale)
+        return {**fl.build(raw, k=k), "quality": q, "sources": fresh, "watermark_utc": mark,
+                "scope": {"from": lo.isoformat(), "to": hi.isoformat(), "timezone": w.tz, "environment": env}}  # fmt: skip
+
+    return await _run(request, caller, "analytics.read", go)
 
 
 @router.get(f"{P}/economics")

@@ -48,6 +48,8 @@ describe("the proxy allowlist", () => {
     ["Zoiko iD Pass enrollment and claim schemas", "/v1/pass/"],
     ["Verify API applications, credentials and their sessions", "/v1/verify-api/applications"],
     ["Verify API results", "/v1/verify-api/sessions"],
+    ["Verify API overview insights", "/v1/verify-api/insights"],
+    ["Verify API plan, purchase and payment confirmation", "/v1/verify-api/plan"],
     ["Verify API usage", "/v1/verify-api/usage"],
     ["Verify API disputes, appeals and erasure requests", "/v1/verify-api/cases"],
     ["Verify API credential approvals", "/v1/verify-api/credential-approvals"],

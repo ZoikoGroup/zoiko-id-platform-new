@@ -1013,6 +1013,31 @@
         "title": "MediaOpenBody",
         "type": "object"
       },
+      "PartnerConsentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "consented": {
+            "title": "Consented",
+            "type": "boolean"
+          },
+          "notice_shown": {
+            "title": "Notice Shown",
+            "type": "boolean"
+          },
+          "notice_version": {
+            "maxLength": 80,
+            "title": "Notice Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consented",
+          "notice_version",
+          "notice_shown"
+        ],
+        "title": "PartnerConsentBody",
+        "type": "object"
+      },
       "PeoplePlanConfirmBody": {
         "additionalProperties": false,
         "properties": {
@@ -8364,6 +8389,186 @@
           }
         },
         "summary": "Get Session",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/capture": {
+      "post": {
+        "operationId": "capture_photos_v1_verify_api_verification_sessions__session_id__capture_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostedCaptureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capture Photos",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/capture-consent": {
+      "post": {
+        "operationId": "capture_consent_v1_verify_api_verification_sessions__session_id__capture_consent_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerConsentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capture Consent",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/capture-nonce": {
+      "post": {
+        "operationId": "capture_nonce_v1_verify_api_verification_sessions__session_id__capture_nonce_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capture Nonce",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/capture-requirements": {
+      "get": {
+        "operationId": "capture_requirements_v1_verify_api_verification_sessions__session_id__capture_requirements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Capture Requirements",
         "tags": [
           "verify-api"
         ]

@@ -15,6 +15,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.verify_api.infrastructure import single_approver
+
 _APP = (
     "application_id, tenant_id, name, environment, status, scopes, redirect_origins, created_by, created_at, updated_at, "
     "allowed_workflows, default_workflow_id, branding, ip_allowlist, name_check_required"
@@ -419,7 +421,7 @@ async def insert_confirmation(
 
 _IN_FORCE = (
     "SELECT c.resulting_scopes FROM verify.api_scope_change c WHERE c.application_id = :a AND c.effective_at <= :now "
-    "AND (NOT c.requires_approval OR EXISTS (SELECT 1 FROM verify.api_scope_approval p WHERE p.change_id = c.change_id AND p.approver <> c.proposed_by)) "
+    "AND (NOT c.requires_approval OR EXISTS (SELECT 1 FROM verify.api_scope_approval p WHERE p.change_id = c.change_id AND (p.approver <> c.proposed_by OR CAST(:single AS boolean)))) "
     "ORDER BY c.version DESC LIMIT 1"
 )
 
@@ -429,7 +431,7 @@ async def scopes_in_force(
 ) -> list[str] | None:
     """The scopes of the newest change that is effective and, where it needed a second person, approved. None when the application has never had a change (its own scopes apply)."""
     row = (
-        await conn.execute(text(_IN_FORCE), {"a": uuid.UUID(application_id), "now": now})
+        await conn.execute(text(_IN_FORCE), {"a": uuid.UUID(application_id), "now": now, "single": single_approver.enabled()})
     ).first()
     return list(row.resulting_scopes) if row else None
 

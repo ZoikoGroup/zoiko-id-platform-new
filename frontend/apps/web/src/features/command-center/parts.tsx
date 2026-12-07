@@ -2,6 +2,7 @@
 
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
 import { Badge, Banner } from "@zoiko/ui";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { basis, label, rowLabel, shown } from "./logic";
@@ -48,7 +49,7 @@ export function Figures({
   unit?: string;
   countKey?: string;
 }) {
-  if (!rows.length) return <p className="text-sm text-ink-muted">{caption}: no data in this window.</p>;
+  if (!rows.length) return <p className="text-sm text-ink-muted">{caption}: no recorded events in this window. Widen the dates, clear the Market box, or check Definitions for which events feed this figure.</p>;
   const max = Math.max(1, ...rows.map((r) => (typeof r[valueKey] === "number" ? (r[valueKey] as number) : 0)));
   return (
     <table className="w-full text-sm">
@@ -119,6 +120,16 @@ export function Withheld({ error }: { error: unknown }) {
       {code === "ANALYTICS_PERMISSION_REQUIRED"
         ? "This view needs an analytics access bundle. An Owner can give it under Command Center, Access & privacy."
         : "Your account cannot do this here."}
+    </Banner>
+  );
+}
+
+/** Said once, in the views that measure each photograph attempt: where those figures come from, so an empty one is understood rather than doubted. */
+export function AttemptNote() {
+  return (
+    <Banner tone="info" title="Where these figures come from">
+      Attempt-level figures are measured on Zoiko&apos;s hosted verification pages, which report every photograph attempt. A verification created through the Verify API reports how far the person got and the final decision, not each attempt, so
+      these figures stay empty for it. To see why API verifications stop, open <Link className="underline" href="/verify-api/command-center/failures">Why they fail</Link>.
     </Banner>
   );
 }

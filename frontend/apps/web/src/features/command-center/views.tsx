@@ -2,14 +2,14 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
-import { Banner, Button, Card, Code, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, Code, TextField } from "@zoiko/ui";
 import Link from "next/link";
 import { useState } from "react";
 
 import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { CAUSE, shown, windowParams, type WindowState } from "./logic";
-import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
+import { ago, CAUSE, countText, failureHeadline, shown, splitRefusals, windowParams, type WindowState } from "./logic";
+import { AttemptNote, denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
 
 type Props = { w: WindowState };
 type CohortDim = "method" | "market" | "device_tier" | "platform" | "os_major" | "browser" | "locale";
@@ -119,6 +119,7 @@ export function FirstAttemptView({ w }: Props) {
       {(r) => (
         <div className="space-y-5">
           <Freshness quality={r.quality} sources={[]} scope={r.scope} />
+          <AttemptNote />
           <Tiles>{pick(r, "M06") ? <Tile g={pick(r, "M06")!} dataLabel={r.scope.data_label} hint="Measured Zoiko figure. No target is approved and no vendor benchmark is shown as ours." /> : null}</Tiles>
           <Section title="First-attempt completion by cohort">
             <label className="mb-2 block text-sm">
@@ -173,6 +174,7 @@ export function RiskView({ w }: Props) {
         return (
           <div className="space-y-5">
             <Freshness quality={r.quality} sources={[]} scope={r.scope} />
+            <AttemptNote />
             <Section title="Signals and findings, kept apart">
               <Figures caption="Counts in this window" unit="count" valueKey="count" labelKey="series" labelTitle="Series"
                 rows={[
@@ -613,5 +615,170 @@ function Schedules({ w }: Props) {
         )}
       </Loaded>
     </Section>
+  );
+}
+
+/** Why verifications fail: what stopped people, who can fix it, and where the unfinished ones are. Counts only; the applicant's own details are never read. */
+export function FailuresView({ w }: Props) {
+  const q = useCellQuery(["verify-analytics", "failures", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+  return (
+    <Loaded q={q}>
+      {(f) => {
+        const now = new Date();
+        const split = splitRefusals(f.refusals);
+        return (
+          <div className="space-y-5">
+            <Freshness quality={f.quality} sources={f.sources} />
+            <Banner tone={f.sessions.total === null ? "info" : (f.sessions.unfinished ?? 0) > 0 ? "warn" : "ok"} title="What this window shows">
+              {failureHeadline(f)}
+            </Banner>
+            <Tiles>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm font-medium text-ink-muted">Sessions started</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.total)}</p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm font-medium text-ink-muted">Decided</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.decided)}</p>
+                <p className="mt-1 text-xs text-ink-muted">{f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ")}: ${countText(o.count, o.suppressed)}`).join(" · ") || "No decision yet"}</p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm font-medium text-ink-muted">Not finished</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.unfinished)}</p>
+                <p className="mt-1 text-xs text-ink-muted">Still open or abandoned</p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm font-medium text-ink-muted">Refusals and errors</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0))}</p>
+                <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
+              </div>
+            </Tiles>
+            <RefusalTable title="People could not finish" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
+            <RefusalTable title="Setup problems" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
+            <div className="grid gap-5 lg:grid-cols-2">
+              <Section title="Where unfinished sessions stopped">
+                {f.stages.length ? (
+                  <table className="w-full text-sm">
+                    <caption className="sr-only">Unfinished sessions by step</caption>
+                    <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Step reached</th><th scope="col" className="py-1 text-right font-medium">Sessions</th></tr></thead>
+                    <tbody>
+                      {f.stages.map((s) => (
+                        <tr key={s.status} className="border-t border-border"><th scope="row" className="py-1.5 text-left font-normal">{s.label}</th><td className="py-1.5 text-right tabular">{countText(s.count, s.suppressed)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="text-sm text-ink-muted">No unfinished sessions in this window.</p>
+                )}
+              </Section>
+              <Section title="Why decisions went the way they did">
+                {f.decision_reasons.length ? (
+                  <table className="w-full text-sm">
+                    <caption className="sr-only">Decision reasons</caption>
+                    <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 text-right font-medium">Count</th></tr></thead>
+                    <tbody>
+                      {f.decision_reasons.map((r) => (
+                        <tr key={`${r.outcome}-${r.code}`} className="border-t border-border">
+                          <th scope="row" className="py-1.5 text-left font-normal">{r.label}</th>
+                          <td className="py-1.5">{r.outcome.replaceAll("_", " ")}</td>
+                          <td className="py-1.5 text-right tabular">{countText(r.count, r.suppressed)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="text-sm text-ink-muted">No decisions in this window.</p>
+                )}
+              </Section>
+            </div>
+            <Section title="Unfinished sessions">
+              {f.unfinished_sessions.length ? (
+                <ul className="divide-y divide-border text-sm">
+                  {f.unfinished_sessions.map((s) => (
+                    <UnfinishedSession key={s.session_ref} s={s} now={now} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-muted">{f.sessions.total === null ? "Withheld while the window holds fewer sessions than the minimum group." : "Every session in this window finished."}</p>
+              )}
+              <p className="mt-3 text-xs text-ink-muted">Session references are opaque ids. No name, document detail or photograph is read here; cases are opened in <Link className="underline" href="/admin/idv-cases">Verification cases</Link>.</p>
+            </Section>
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function RefusalTable({ title, intro, rows, now }: { title: string; intro: string; rows: VA.FailureRow[]; now: Date }) {
+  return (
+    <Section title={title}>
+      <p className="mb-3 text-sm text-ink-muted">{intro}</p>
+      {rows.length ? (
+        <table className="w-full text-sm">
+          <caption className="sr-only">{title}</caption>
+          <thead>
+            <tr className="text-left text-ink-muted">
+              <th scope="col" className="py-1 pr-3 font-medium">What happened</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">Times</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">Sessions</th>
+              <th scope="col" className="py-1 pr-3 font-medium">Last</th>
+              <th scope="col" className="py-1 font-medium">What to do</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.code} className="border-t border-border align-top">
+                <th scope="row" className="py-2 pr-3 text-left font-normal">
+                  {r.what}
+                  <span className="mt-0.5 block text-xs text-ink-muted"><Code>{r.code}</Code> · HTTP {r.status}</span>
+                </th>
+                <td className="py-2 pr-3 text-right tabular">{countText(r.count, r.suppressed)}</td>
+                <td className="py-2 pr-3 text-right tabular">{countText(r.sessions, r.suppressed)}</td>
+                <td className="py-2 pr-3 text-ink-muted">{r.suppressed ? "Withheld" : ago(r.last_at, now)}</td>
+                <td className="py-2">{r.todo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-ink-muted">None recorded in this window.</p>
+      )}
+    </Section>
+  );
+}
+
+function UnfinishedSession({ s, now }: { s: VA.Failures["unfinished_sessions"][number]; now: Date }) {
+  const [open, setOpen] = useState(false);
+  const t = useCellQuery(["verify-analytics", "timeline", s.session_ref], (api) => api.verifyAnalytics.timeline(s.session_ref), { enabled: open });
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Code>{s.session_ref.slice(0, 16)}</Code>
+        <Badge tone="warn" size="xs">{s.stage}</Badge>
+        {s.market ? <span className="text-ink-muted">{s.market}</span> : null}
+        <span className="text-ink-muted">started {ago(s.started_at, now)}</span>
+        {s.refusals ? <Badge tone="danger" size="xs">{s.refusals} photo refusal{s.refusals === 1 ? "" : "s"}</Badge> : null}
+        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide steps" : "Show steps"}</Button>
+      </div>
+      {s.why ? <p className="mt-1 text-ink-muted">Last problem: {s.why}</p> : null}
+      {open ? (
+        <div className="mt-2 rounded-md bg-sunken p-3">
+          <Loaded q={t}>
+            {(d) =>
+              d.timeline.length ? (
+                <ol className="space-y-1 text-xs">
+                  {d.timeline.map((e, i) => (
+                    <li key={`${e.at}-${i}`}><span className="tabular text-ink-muted">{new Date(e.at).toLocaleString()}</span> · {e.event.replaceAll("_", " ").replace(/^verification (api )?(session )?/, "")}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-xs text-ink-muted">No recorded steps for this session yet.</p>
+              )
+            }
+          </Loaded>
+        </div>
+      ) : null}
+    </li>
   );
 }

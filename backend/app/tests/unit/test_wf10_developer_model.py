@@ -1112,3 +1112,9 @@ def test_the_sandbox_refuses_what_looks_like_a_real_persons_details_and_accepts_
         e.value.code == "SANDBOX_REQUIRES_SYNTHETIC_DATA"
         and "made-up people only" in e.value.detail
     )
+
+
+def test_single_approver_mode_lets_the_proposer_approve_their_own_scope_change() -> None:
+    assert sc.approval_problems("a", "a", [], allow_own=True) == []
+    # only the person-versus-person check relaxes: approving twice is still refused
+    assert sc.approval_problems("a", "a", ["a"], allow_own=True) == ["ALREADY_APPROVED_BY_THIS_PERSON"]

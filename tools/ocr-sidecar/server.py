@@ -47,12 +47,22 @@ def engine() -> str:
         return "tesseract unavailable"
 
 
-def read_region(img: Image.Image, box: tuple[int, int, int, int], lang: str) -> tuple[str, float]:
-    crop = img.crop(box).convert("L")
+def prepare(crop: Image.Image) -> Image.Image:
+    """A document photograph read better: a small picture is enlarged (letters under about 20 pixels tall are misread), and contrast is stretched so a
+    pale print on a coloured or shaded background stands out. Used for whole-page reads only; a machine-readable zone is read as it is."""
+    grey = crop.convert("L")
+    if max(grey.size) < 2200:
+        k = min(2.5, 2200 / max(grey.size))
+        grey = grey.resize((int(grey.width * k), int(grey.height * k)), Image.LANCZOS)
+    return ImageOps.autocontrast(grey, cutoff=1)
+
+
+def read_region(img: Image.Image, box: tuple[int, int, int, int], lang: str, psm: str = "6", page: bool = False) -> tuple[str, float]:
+    crop = prepare(img.crop(box)) if page else img.crop(box).convert("L")
     buf = io.BytesIO()
     crop.save(buf, format="PNG")
     run = subprocess.run(
-        ["tesseract", "stdin", "stdout", "-l", lang, "--psm", "6", "tsv"],
+        ["tesseract", "stdin", "stdout", "-l", lang, "--psm", psm, "tsv"],
         input=buf.getvalue(),
         capture_output=True,
         timeout=TIMEOUT_SECONDS,
@@ -147,7 +157,13 @@ def handle(body: dict) -> tuple[int, dict]:
             return 422, {"error": "REGION_OUT_OF_BOUNDS", "region": name}
         box = (int(x * width), int(y * height), max(int(x * width) + 1, int((x + w) * width)), max(int(y * height) + 1, int((y + h) * height)))
         try:
-            text, conf = read_region(img, box, lang)
+            if name == "page":
+                # a whole document: a block pass and a sparse-text pass (finds names set apart from the body, beside a photograph or in a box); both texts are kept
+                text, conf = read_region(img, box, lang, "6", True)
+                more, conf2 = read_region(img, box, lang, "11", True)
+                text, conf = (text + chr(10) + more)[:MAX_TEXT], max(conf, conf2)
+            else:
+                text, conf = read_region(img, box, lang)
         except subprocess.TimeoutExpired:
             return 504, {"error": "OCR_TIMEOUT", "region": name}
         out.append({"name": name, "text": text, "confidence": conf})

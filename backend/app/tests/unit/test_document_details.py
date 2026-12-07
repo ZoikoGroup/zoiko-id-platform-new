@@ -51,3 +51,13 @@ def test_only_the_year_printed_matches_a_year_of_birth_card():
 
 def test_an_untyped_detail_is_absent():
     assert d.compare(AADHAAR, name="", number=None, birth_date=None) == {}
+
+
+def test_a_name_printed_split_or_joined_differently_still_matches():
+    split = AADHAAR.replace("ANILKUMAR", "ANIL KUMAR")
+    assert d.compare(split, name="Anilkumar Nakuluri", number=None, birth_date=None) == {"name": "MATCH"}
+    assert d.compare(AADHAAR, name="Anil Kumar Nakuluri", number=None, birth_date=None) == {"name": "MATCH"}
+
+
+def test_joining_words_never_makes_a_different_name_match():
+    assert d.compare(AADHAAR, name="Anil Rao", number=None, birth_date=None) == {"name": "MISMATCH"}

@@ -102,6 +102,33 @@ export type Operations = {
   freshness: { quality: Quality; sources: Freshness[] };
 };
 
+/** Why verifications fail (GET /v1/verify-analytics/failures). A group under the policy minimum has `suppressed: true` and a null count. */
+export type FailureRow = {
+  code: string;
+  who: "applicant" | "integration";
+  what: string;
+  todo: string;
+  status: number;
+  count: number | null;
+  sessions: number | null;
+  last_at: string | null;
+  suppressed?: boolean;
+};
+
+export type Failures = {
+  sessions: { total: number | null; decided: number | null; unfinished: number | null };
+  outcomes: { outcome: string; count: number | null; suppressed: boolean }[];
+  refusals: FailureRow[];
+  stages: { status: string; label: string; count: number | null; suppressed?: boolean }[];
+  decision_reasons: { outcome: string; code: string; label: string; count: number | null; suppressed?: boolean }[];
+  unfinished_sessions: { session_ref: string; status: string; stage: string; market: string | null; started_at: string | null; refusals: number; last_error: string | null; why: string | null }[];
+  min_group: number;
+  quality: Quality;
+  sources: Freshness[];
+  watermark_utc: string | null;
+  scope: { from: string; to: string; timezone: string; environment: string };
+};
+
 export type Economics = {
   approved_subjects: number | null;
   billable_units: { meter: string; month: string; net?: string; frozen?: boolean };

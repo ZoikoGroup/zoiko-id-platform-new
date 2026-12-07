@@ -9,6 +9,10 @@ GET  /v1/verify-api/verification-sessions/{id}                         where one
 GET  /v1/verify-api/verification-sessions/{id}/decision                the minimized decision                          decisions:read
 POST /v1/verify-api/verification-sessions/{id}:cancel                  end a session                                   verifications:create
 POST /v1/verify-api/verification-sessions/{id}/resume-token            a fresh launch link for a person who left      verifications:resume
+GET  /v1/verify-api/verification-sessions/{id}/capture-requirements  the notice to show and the steps, for a partner that takes the photographs in its own screens   verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture-consent        the person's answer to that notice, attested by the partner                    verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture-nonce          the one-time value (and head turns) the next capture must carry                verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture                the document and live photographs, sent by the partner's server                verifications:capture
 POST /v1/verify-api/verification-sessions/{id}:recheck                  a new session that follows a finished one, with Idempotency-Key  verifications:recheck
 POST /v1/verify-api/sandbox/fixtures/{outcome}/sessions                create a session already at a simulated outcome verifications:create
 POST /v1/verify-api/sandbox/sessions/{id}:simulate                     drive a sandbox session to a simulated outcome   verifications:create
@@ -53,6 +57,7 @@ from zid_platform.modules.verify_api.api.verify_api import VerifyApiDep
 from zid_platform.modules.verify_api.application import (
     hosted_live,
     onboarding_service,
+    partner_live,
     partner_spec,
     people_tier_service,
 )
@@ -586,6 +591,72 @@ async def resume_token(session_id: str, request: Request, who: VerifyApiDep) -> 
     except PartnerError as e:
         raise _fail(e) from e
     return _no_store(view)
+
+
+class PartnerConsentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    consented: bool
+    notice_version: str = Field(max_length=80)
+    # the partner says it showed the person the notice text from `capture-requirements`, in full, before they answered
+    notice_shown: bool
+
+
+@router.get("/v1/verify-api/verification-sessions/{session_id}/capture-requirements")
+async def capture_requirements(session_id: str, request: Request, who: VerifyApiDep) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(await partner_live.requirements(conn, who, session_id, sv))
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture-consent")
+async def capture_consent(
+    session_id: str, body: PartnerConsentBody, request: Request, who: VerifyApiDep
+) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(
+                await partner_live.consent(
+                    conn, who, session_id, sv, notice_version=body.notice_version,
+                    consented=body.consented, notice_shown=body.notice_shown,
+                )
+            )
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture-nonce")
+async def capture_nonce(session_id: str, request: Request, who: VerifyApiDep) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(await partner_live.nonce(conn, who, session_id, sv))
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture")
+async def capture_photos(
+    session_id: str, body: HostedCaptureBody, request: Request, who: VerifyApiDep
+) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(
+                await partner_live.capture(
+                    conn, who, session_id, sv, nonce=body.nonce, captured_at=body.captured_at,
+                    image_base64=body.image_base64, selfie_base64=body.selfie_base64,
+                    name=body.name, number=body.number, birth_date=body.birth_date,
+                    liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
+                    if body.liveness_frames
+                    else None,
+                )
+            )
+    except PartnerError as e:
+        raise _fail(e) from e
 
 
 @router.post("/v1/verify-api/verification-sessions/{session_id}:recheck", status_code=201)

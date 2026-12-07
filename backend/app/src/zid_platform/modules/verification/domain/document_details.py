@@ -36,7 +36,19 @@ def _name(text: str, typed: str) -> str:
     seen = _words(text)
     if len(text) < GOOD_READING or not seen:
         return NOT_READ
-    found = sum(1 for w in wanted if any(SequenceMatcher(None, w, s).ratio() >= 0.8 for s in seen))
+    # The same name is often printed with its parts split or joined differently ("ANILKUMAR" or "ANIL KUMAR"), so a word
+    # also counts when it matches two neighbouring words of the reading run together, and two neighbouring typed words
+    # run together can match one word of the reading.
+    joined_seen = seen + [a + b for a, b in zip(seen, seen[1:])]
+
+    def close(a: str, b: str) -> bool:
+        return SequenceMatcher(None, a, b).ratio() >= 0.8
+
+    covered = [any(close(w, s) for s in joined_seen) for w in wanted]
+    for i in range(len(wanted) - 1):
+        if not (covered[i] and covered[i + 1]) and any(close(wanted[i] + wanted[i + 1], s) for s in seen):
+            covered[i] = covered[i + 1] = True
+    found = sum(covered)
     if found == len(wanted) or (len(wanted) >= 3 and found >= len(wanted) - 1):
         return MATCH
     return MISMATCH if found / len(wanted) < 0.5 else NOT_READ

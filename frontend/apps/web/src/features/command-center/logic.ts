@@ -1,8 +1,9 @@
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
 
-/** The twelve governed views of the Command Center (ZID-CPS-WF-02 section 06.1). */
+/** The thirteen governed views of the Command Center (ZID-CPS-WF-02 section 06.1). */
 export const VIEWS = [
   { slug: "overview", label: "Overview" },
+  { slug: "failures", label: "Why they fail" },
   { slug: "conversion", label: "Conversion" },
   { slug: "first-attempt", label: "First attempt" },
   { slug: "decisions", label: "Decisions & review" },
@@ -77,3 +78,37 @@ export const CAUSE: Record<string, string> = {
   RISK: "Capture origin flagged",
   UNKNOWN: "Not recorded",
 };
+
+/** A count the reader can trust: withheld is said in words and never shown as zero (section 06 truthfulness). */
+export function countText(n: number | null | undefined, suppressed?: boolean): string {
+  if (suppressed) return "Withheld";
+  if (n === null || n === undefined) return "Withheld";
+  return new Intl.NumberFormat().format(n);
+}
+
+/** Refusals split by who can fix them: the applicant (photograph, typed details) or the company's own setup. */
+export function splitRefusals(rows: VA.FailureRow[]): { applicant: VA.FailureRow[]; integration: VA.FailureRow[] } {
+  return { applicant: rows.filter((r) => r.who === "applicant"), integration: rows.filter((r) => r.who === "integration") };
+}
+
+/** How long ago, in the words a person uses. */
+export function ago(iso: string | null | undefined, now: Date): string {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129_600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86_400)} days ago`;
+}
+
+/** One sentence that says what the page found, so the first thing read is the answer. */
+export function failureHeadline(f: Pick<VA.Failures, "sessions" | "refusals" | "min_group">): string {
+  const total = f.sessions.total;
+  if (total === null) return `Fewer than ${f.min_group} sessions in this window, so the figures are withheld to protect the people in them. Widen the dates.`;
+  if (total === 0) return "No sessions were started in this window.";
+  const top = f.refusals.find((r) => !r.suppressed && r.count);
+  const unfinished = f.sessions.unfinished ?? 0;
+  const parts = [`${total} session${total === 1 ? "" : "s"} started`, `${unfinished} not finished`];
+  if (top) parts.push(`most common stop: ${top.what.replace(/\.$/, "").toLowerCase()}`);
+  return parts.join(" · ");
+}

@@ -1,0 +1,111 @@
+"""Why verifications fail (Command Center): plain reasons, applicant versus integration, waiting is not failing, small groups withheld."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from zid_platform.modules.verify_analytics.domain import failures as fl
+
+T = datetime(2026, 12, 7, 8, 0, tzinfo=UTC)
+
+
+def err(code: str, status: int, n: int, sessions: int) -> dict[str, object]:
+    return {"error_code": code, "status": status, "n": n, "sessions": sessions, "last_at": T}
+
+
+def raw(**kw: object) -> dict[str, object]:
+    return {"errors": [], "states": {}, "outcomes": {}, "reasons": [], "stuck": [], **kw}
+
+
+def test_a_name_refusal_is_the_applicants_and_says_what_to_do() -> None:
+    out = fl.build(raw(errors=[err("CAPTURE_REFUSED", 422, 11, 8)]), k=2)
+    r = out["refusals"][0]
+    assert (r["who"], r["count"], r["sessions"]) == (fl.APPLICANT, 11, 8)
+    assert "name" in r["todo"].lower() and r["last_at"].startswith("2026-12-07")
+
+
+def test_setup_mistakes_are_the_integrations() -> None:
+    out = fl.build(
+        raw(errors=[err("MARKET_NOT_ENABLED", 403, 4, 3), err("TENANT_SCOPE_DENIED", 403, 6, 3)]),
+        k=2,
+    )
+    assert {r["who"] for r in out["refusals"]} == {fl.INTEGRATION}
+
+
+def test_waiting_for_a_decision_is_not_counted_as_a_failure() -> None:
+    out = fl.build(
+        raw(errors=[err("DECISION_NOT_AVAILABLE", 404, 47, 12), err("CAPTURE_REFUSED", 422, 3, 3)]),
+        k=2,
+    )
+    assert [r["code"] for r in out["refusals"]] == ["CAPTURE_REFUSED"]
+
+
+def test_an_unknown_code_is_still_shown_with_its_status() -> None:
+    out = fl.build(raw(errors=[err("SOMETHING_NEW", 409, 5, 5)]), k=2)
+    assert "409" in out["refusals"][0]["what"] and out["refusals"][0]["who"] == fl.INTEGRATION
+
+
+def test_a_small_group_is_withheld_and_so_is_its_neighbour() -> None:
+    out = fl.build(
+        raw(
+            errors=[
+                err("CAPTURE_REFUSED", 422, 40, 30),
+                err("NOT_FOUND", 404, 1, 1),
+                err("VALIDATION_FAILED", 422, 9, 9),
+            ]
+        ),
+        k=5,
+    )
+    by = {r["code"]: r for r in out["refusals"]}
+    assert by["NOT_FOUND"]["suppressed"] is True and by["NOT_FOUND"]["count"] is None
+    assert (
+        by["VALIDATION_FAILED"].get("suppressed") is True
+    )  # the next smallest, so the difference cannot reveal the first
+    assert by["CAPTURE_REFUSED"]["count"] == 40
+
+
+def test_one_person_retrying_is_one_person_for_the_group_rule() -> None:
+    out = fl.build(
+        raw(errors=[err("CAPTURE_REFUSED", 422, 30, 1), err("NOT_FOUND", 404, 30, 30)]), k=5
+    )
+    assert {r["code"] for r in out["refusals"] if r.get("suppressed")} >= {"CAPTURE_REFUSED"}
+
+
+def test_stages_say_where_people_stopped_and_decision_reasons_use_words() -> None:
+    out = fl.build(
+        raw(
+            states={"ready": 9, "capture_started": 8, "completed": 2},
+            outcomes={"verified": 2},
+            reasons=[{"outcome": "verified", "reason": "FACE_MATCHES_DOCUMENT_PHOTO", "n": 2}],
+        ),
+        k=2,
+    )
+    assert [s["label"] for s in out["stages"]] == [
+        "Link created, never opened",
+        "Started the photographs, did not finish",
+    ]
+    assert out["decision_reasons"][0]["label"] == "Face matches the document photograph"
+    assert out["sessions"] == {"total": 19, "decided": 2, "unfinished": 17}
+
+
+def test_individual_unfinished_sessions_are_listed_only_when_the_total_clears_the_minimum() -> None:
+    stuck = [
+        {
+            "session_id": "vfs_1",
+            "status": "capture_started",
+            "country": "GB",
+            "created_at": T,
+            "last_error": "CAPTURE_REFUSED",
+            "refusals": 3,
+        }
+    ]
+    shown = fl.build(raw(states={"capture_started": 3}, stuck=stuck), k=2)["unfinished_sessions"]
+    assert shown[0]["refusals"] == 3 and "photograph" in shown[0]["why"]
+    assert (
+        fl.build(raw(states={"capture_started": 1}, stuck=stuck), k=2)["unfinished_sessions"] == []
+    )
+
+
+def test_an_error_before_any_session_exists_is_sized_by_its_requests() -> None:
+    out = fl.build(raw(errors=[err("MARKET_NOT_ENABLED", 403, 4, 0)]), k=2)
+    assert out["refusals"][0]["count"] == 4 and not out["refusals"][0].get("suppressed")

@@ -63,7 +63,12 @@ def _refused(e: CaptureError) -> m.PartnerError:
 async def _live_row(
     conn: AsyncConnection, token: str, now: datetime, sv: PartnerServices | None = None
 ) -> dict[str, Any]:
-    row = await ss._by_link(conn, token, now)
+    return await ensure_live(conn, await ss._by_link(conn, token, now), now, sv)
+
+
+async def ensure_live(
+    conn: AsyncConnection, row: dict[str, Any], now: datetime, sv: PartnerServices | None = None
+) -> dict[str, Any]:
     if row["environment"] != "PRODUCTION":
         raise m.PartnerError(
             "ENVIRONMENT_MISMATCH", "There is no photograph step on a sandbox test session."
@@ -199,7 +204,19 @@ async def consent(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now, sv)
+    return await consent_for(conn, await _live_row(conn, token, now, sv), sv, notice_version=notice_version, consented=consented, now=now)
+
+
+async def consent_for(
+    conn: AsyncConnection,
+    row: dict[str, Any],
+    sv: PartnerServices,
+    *,
+    notice_version: str,
+    consented: bool,
+    now: datetime,
+) -> dict[str, Any]:
+    """The notice answer for a session already loaded (by the person's link, or by the partner's own credentials)."""
     if s.Status(row["status"]) not in (s.Status.READY, s.Status.OPENED):
         raise m.PartnerError(
             "SESSION_STATE_INVALID", "This verification has already started or ended."
@@ -246,7 +263,12 @@ async def nonce(
     conn: AsyncConnection, token: str, sv: PartnerServices, now: datetime | None = None
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now, sv)
+    return await nonce_for(conn, await _live_row(conn, token, now, sv), sv, now)
+
+
+async def nonce_for(
+    conn: AsyncConnection, row: dict[str, Any], sv: PartnerServices, now: datetime
+) -> dict[str, Any]:
     status = s.Status(row["status"])
     if status not in (s.Status.OPENED, s.Status.ACTION_REQUIRED, s.Status.CAPTURE_STARTED):
         raise m.PartnerError(
@@ -295,7 +317,28 @@ async def capture(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now, sv)
+    return await capture_for(
+        conn, await _live_row(conn, token, now, sv), sv, nonce=nonce, captured_at=captured_at,
+        image_base64=image_base64, selfie_base64=selfie_base64, name=name, number=number,
+        birth_date=birth_date, liveness_frames=liveness_frames, now=now,
+    )
+
+
+async def capture_for(
+    conn: AsyncConnection,
+    row: dict[str, Any],
+    sv: PartnerServices,
+    *,
+    nonce: str,
+    captured_at: str,
+    image_base64: str,
+    selfie_base64: str,
+    name: str | None = None,
+    number: str | None = None,
+    birth_date: date | None = None,
+    liveness_frames: list[tuple[int, str]] | None = None,
+    now: datetime,
+) -> dict[str, Any]:
     # Whose name the document is held to: the one the company sent (the person's own typing is then ignored), else the one the person types, else none when the company turned the check off.
     name = _name_to_check(row, name)
     if s.Status(row["status"]) is not s.Status.CAPTURE_STARTED:

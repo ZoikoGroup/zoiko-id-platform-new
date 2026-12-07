@@ -63,6 +63,7 @@ SCOPES = (
     "verifications:read",
     "verifications:list",
     "verifications:resume",
+    "verifications:capture",
     "verifications:recheck",
     "decisions:read",
     "webhooks:read",
@@ -71,7 +72,9 @@ SCOPES = (
     "applications:submit",
 )
 # What a new SANDBOX application gets when it does not ask for a narrower set: everything it needs to run the whole sandbox journey, but not the call that asks for production.
-DEFAULT_SANDBOX_SCOPES = tuple(s for s in SCOPES if s != "applications:submit")
+DEFAULT_SANDBOX_SCOPES = tuple(
+    s for s in SCOPES if s not in ("applications:submit", "verifications:capture")
+)  # capture is a production scope: the sandbox has no photograph step
 
 MAX_APPLICATIONS_PER_TENANT = 25
 MAX_LIVE_CREDENTIALS_PER_APPLICATION = (

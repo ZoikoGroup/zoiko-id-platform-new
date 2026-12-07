@@ -15,9 +15,9 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_crypto import CryptoError, verify_external_jws
 
+from zid_platform.modules.verify_api.application import approval_policy, observe
 from zid_platform.modules.verify_api.application import approvals_service as approvals
 from zid_platform.modules.verify_api.application import certificates as certs
-from zid_platform.modules.verify_api.application import observe
 from zid_platform.modules.verify_api.domain import app_settings, scope_changes
 from zid_platform.modules.verify_api.domain import approvals as approval_rules
 from zid_platform.modules.verify_api.domain import credential_options as opts
@@ -744,7 +744,7 @@ async def approve_scope_change(
     if not c["requires_approval"]:
         raise m.PartnerError("APPROVAL_STATE_INVALID", "This change does not need an approval.")
     problems = scope_changes.approval_problems(
-        str(c["proposed_by"]), approver, list(c["approvers"])
+        str(c["proposed_by"]), approver, list(c["approvers"]), allow_own=approval_policy.single_approver()
     )
     if "PROPOSER_CANNOT_APPROVE_OWN_CHANGE" in problems:
         raise m.PartnerError(

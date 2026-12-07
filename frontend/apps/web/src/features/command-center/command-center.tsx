@@ -11,6 +11,7 @@ import {
   DefinitionsView,
   DeliveryView,
   EconomicsView,
+  FailuresView,
   FirstAttemptView,
   IncidentsView,
   OverviewView,
@@ -19,7 +20,7 @@ import {
   RiskView,
 } from "./views";
 
-/** The Command Center (ZID-CPS-WF-02): twelve read-only views over governed aggregates. It decides nothing, charges nothing and opens no
+/** The Command Center (ZID-CPS-WF-02): thirteen read-only views over governed aggregates. It decides nothing, charges nothing and opens no
  * evidence: cases, billing, webhooks and routing stay on their own pages under their own access. */
 export function CommandCenter({ view }: { view: ViewSlug }) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -38,6 +39,7 @@ export function CommandCenter({ view }: { view: ViewSlug }) {
         </form>
       ) : null}
       {view === "overview" ? <OverviewView w={w} /> : null}
+      {view === "failures" ? <FailuresView w={w} /> : null}
       {view === "conversion" ? <ConversionView w={w} /> : null}
       {view === "first-attempt" ? <FirstAttemptView w={w} /> : null}
       {view === "decisions" ? <DecisionsView w={w} /> : null}

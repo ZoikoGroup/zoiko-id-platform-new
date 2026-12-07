@@ -1,0 +1,76 @@
+"""What went wrong, read from what the Verify API itself recorded (the Command Center's "Why verifications fail" view).
+
+Read-only counts and opaque ids inside the caller's own transaction (row-level security applies): which refusals and errors the API gave, where unfinished sessions stopped, and the reason codes of
+decisions. Never a name, a document field or media. The words and the small-group rule belong to the analytics module; this only reads."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+ROUTE = "/v1/verify-api/verification-sessions%"
+OPEN_STATES = ("ready", "opened", "capture_started", "submitted", "action_required")
+
+
+async def read(
+    conn: AsyncConnection, *, lo: datetime, hi: datetime, environment: str
+) -> dict[str, Any]:
+    args = {"lo": lo, "hi": hi, "env": environment}
+    errors = (
+        await conn.execute(
+            text(
+                "SELECT error_code, status, count(*) AS n, count(DISTINCT session_id) AS sessions, max(occurred_at) AS last_at FROM verify.api_request_log "
+                "WHERE occurred_at >= :lo AND occurred_at < :hi AND lower(environment) = lower(:env) AND status >= 400 AND error_code IS NOT NULL AND route LIKE :r "
+                "GROUP BY error_code, status ORDER BY n DESC"
+            ),
+            {**args, "r": ROUTE},
+        )
+    ).mappings().all()  # fmt: skip
+    states = (
+        await conn.execute(
+            text(
+                "SELECT status, count(*) AS n FROM verify.api_session WHERE created_at >= :lo AND created_at < :hi AND lower(environment) = lower(:env) GROUP BY status"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
+    outcomes = (
+        await conn.execute(
+            text(
+                "SELECT outcome, count(*) AS n FROM verify.api_decision WHERE completed_at >= :lo AND completed_at < :hi AND sandbox = (lower(:env) <> 'production') GROUP BY outcome"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
+    reasons = (
+        await conn.execute(
+            text(
+                "SELECT outcome, r AS reason, count(*) AS n FROM verify.api_decision d, unnest(d.reason_codes) AS r "
+                "WHERE completed_at >= :lo AND completed_at < :hi AND sandbox = (lower(:env) <> 'production') GROUP BY outcome, r ORDER BY n DESC"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
+    stuck = (
+        await conn.execute(
+            text(
+                "SELECT s.session_id, s.status, s.country, s.created_at, s.opened_at, s.expires_at, "
+                "(SELECT l.error_code FROM verify.api_request_log l WHERE l.session_id = s.session_id AND l.status >= 400 AND l.error_code IS NOT NULL "
+                "   AND l.error_code <> 'DECISION_NOT_AVAILABLE' ORDER BY l.occurred_at DESC LIMIT 1) AS last_error, "
+                "(SELECT count(*) FROM verify.api_request_log l WHERE l.session_id = s.session_id AND l.status >= 400 AND l.error_code = 'CAPTURE_REFUSED') AS refusals "
+                "FROM verify.api_session s WHERE s.created_at >= :lo AND s.created_at < :hi AND lower(s.environment) = lower(:env) AND s.status = ANY(:open) "
+                "ORDER BY s.created_at DESC LIMIT 25"
+            ),
+            {**args, "open": list(OPEN_STATES)},
+        )
+    ).mappings().all()  # fmt: skip
+    return {
+        "errors": [dict(r) for r in errors],
+        "states": {r["status"]: int(r["n"]) for r in states},
+        "outcomes": {r["outcome"]: int(r["n"]) for r in outcomes},
+        "reasons": [dict(r) for r in reasons],
+        "stuck": [dict(r) for r in stuck],
+    }

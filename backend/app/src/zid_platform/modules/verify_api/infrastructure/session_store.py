@@ -178,6 +178,22 @@ async def session_by_launch(conn: AsyncConnection, token_hash: bytes) -> dict[st
     return _row(row) if row else None
 
 
+async def session_for_capture(
+    conn: AsyncConnection, session_id: str, application_id: str
+) -> dict[str, Any] | None:
+    """A partner's own session with the same joined columns the person's page has (the application's name, branding and name-check setting), so one capture engine serves both. Only this application's sessions."""
+    row = (
+        await conn.execute(
+            text(
+                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, a.name_check_required AS name_check_required, s.expected_name AS expected_name, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
+                "FROM verify.api_session s JOIN verify.api_application a USING (application_id) WHERE s.session_id = :s AND s.application_id = :a FOR UPDATE OF s"
+            ),
+            {"s": session_id, "a": uuid.UUID(application_id)},
+        )
+    ).first()
+    return _row(row) if row else None
+
+
 # ------------------------------------------------------------------------------- decisions
 
 

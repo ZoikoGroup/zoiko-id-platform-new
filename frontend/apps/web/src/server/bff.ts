@@ -166,6 +166,9 @@ const API_PATH_PREFIXES = [
   "/v1/verify-api/claims$",
   "/v1/verify-api/credential-policy$",
   "/v1/verify-api/scope-changes",
+  // The Overview tab's insights and the plan and payment tab (plan, purchase, confirm). The cell decides each call by permission and protected action.
+  "/v1/verify-api/insights",
+  "/v1/verify-api/plan",
 ];
 
 /** Browser-facing cell flows relayed on this origin (cell session cookie + Origin check). */

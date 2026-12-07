@@ -972,6 +972,7 @@ export function createCellApi(t: Transport) {
       definitions: () => get<{ metrics: VA.Definition[] }>("/v1/verify-analytics/definitions"),
       quality: () => get<{ quality: VA.Quality; watermark_utc: string | null; sources: VA.Freshness[]; stale_after_minutes: number }>("/v1/verify-analytics/quality"),
       operations: (days = 7) => get<VA.Operations>("/v1/verify-analytics/operations", { days }),
+      failures: (w: VA.Window) => get<VA.Failures>("/v1/verify-analytics/failures", w),
       economics: (w: VA.Window) => get<VA.Economics>("/v1/verify-analytics/economics", w),
       coverage: () => get<VA.Coverage>("/v1/verify-analytics/coverage"),
       timeline: (ref: string) => get<VA.Timeline>(`/v1/verify-analytics/sessions/${seg(ref)}/timeline`),
