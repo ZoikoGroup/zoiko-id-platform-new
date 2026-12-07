@@ -1,7 +1,7 @@
 import type { VerifyApiDecision } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { checkLabel, cleanReference, historyLines, outcomeLabel, photoOutcome, STATUS_FILTERS } from "./results-logic";
+import { checkLabel, cleanReference, historyLines, outcomeLabel, photoOutcome, riskLevel, STATUS_FILTERS } from "./results-logic";
 
 const d = (n: number, outcome: VerifyApiDecision["outcome"], sup: string | null): VerifyApiDecision => ({
   decision_id: `dec_${n}`,
@@ -58,5 +58,13 @@ describe("a kept photograph that was refused", () => {
     expect(photoOutcome({ result: "REFUSED", reason_code: "DETAILS_DO_NOT_MATCH_DOCUMENT" }).text).toContain("not found on the document");
     expect(photoOutcome({ result: "REFUSED", reason_code: "DOCUMENT_NAME_NOT_READ" }).text).toContain("could not be read");
     expect(photoOutcome({ result: "REFUSED", reason_code: "SOMETHING_NEW" })).toEqual({ refused: true, text: "Refused before a decision was made." });
+  });
+});
+
+describe("risk summary words", () => {
+  it("names each level and falls back to the raw level", () => {
+    expect(riskLevel("HIGH")).toEqual({ label: "High risk", tone: "danger" });
+    expect(riskLevel("NOT_ENOUGH_SIGNALS").tone).toBe("neutral");
+    expect(riskLevel("NEW").label).toBe("NEW");
   });
 });

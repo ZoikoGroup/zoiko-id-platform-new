@@ -324,6 +324,10 @@ def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_
         assert decision["outcome"] == "review_required"
         assert decision["reason_codes"] == ["NEAR_MATCH_SENT_FOR_REVIEW"]
         assert "0.33" not in str(decision)  # the score is never in what the company's server receives
+        assert "risk" not in decision  # the risk summary is for the company's own administrators, in the console
+        seen = co.http.get(f"/v1/verify-api/sessions/{view['session_id']}", headers=co.h).json()
+        risk = seen["decisions"][-1]["risk"]
+        assert risk["level"] == "MEDIUM" and risk["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE" and risk["rules_version"] == "r1"
 
         similarity(monkeypatch, 0.1)  # far under: still a plain retake
         far = Customer(co, create(co, bearer).json())

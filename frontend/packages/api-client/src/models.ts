@@ -5126,7 +5126,10 @@ export type VerifyApiDecision = {
   completed_at: Iso;
   sandbox: boolean;
   assurance: { scheme: string; level: string } | null;
+  /** Advice for the company's reviewers, made when the decision was: never a score, never changes the outcome, never sent to the company's server or webhook. */
+  risk?: VerifyApiRisk | null;
 };
+export type VerifyApiRisk = { rules_version: string; level: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS"; reasons: { code: string; text: string }[]; not_available: string[] };
 /** A photograph kept for a verification: a pointer, never the image. */
 export type VerifyApiMedia = {
   media_id: string;

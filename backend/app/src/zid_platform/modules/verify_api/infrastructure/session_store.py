@@ -157,6 +157,48 @@ async def add_refusal(conn: AsyncConnection, session_id: str) -> int:
     return int(row[0]) if row else 0
 
 
+async def risk_inputs(conn: AsyncConnection, session_id: str) -> dict[str, Any]:
+    """What the risk summary needs from the session itself: refused photographs so far, other sessions of the same company and application that used the same customer reference, and the seconds since the link was opened."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT s.refusals, "
+                "(SELECT count(*) FROM verify.api_session o WHERE o.application_id = s.application_id AND o.customer_reference = s.customer_reference AND o.session_id <> s.session_id) AS others, "
+                "EXTRACT(EPOCH FROM (now() - s.opened_at)) AS seconds "
+                "FROM verify.api_session s WHERE s.session_id = :s"
+            ),
+            {"s": session_id},
+        )
+    ).first()
+    if row is None:
+        return {"refusals": 0, "others": 0, "seconds": None}
+    return {"refusals": int(row.refusals), "others": int(row.others), "seconds": float(row.seconds) if row.seconds is not None else None}
+
+
+async def save_risk(conn: AsyncConnection, *, session_id: str, decision_id: str, tenant_id: str, risk: dict[str, Any]) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO verify.api_session_risk (session_id, decision_id, tenant_id, rules_version, level, reasons) "
+            "VALUES (:s, :d, :t, :v, :l, CAST(:r AS jsonb)) ON CONFLICT (session_id, decision_id) DO NOTHING"
+        ),
+        {"s": session_id, "d": decision_id, "t": uuid.UUID(tenant_id), "v": risk["rules_version"], "l": risk["level"], "r": json.dumps({"reasons": risk["reasons"], "not_available": risk["not_available"]})},
+    )
+
+
+async def risks_of(conn: AsyncConnection, session_id: str) -> dict[str, dict[str, Any]]:
+    """The stored risk summary of each decision of a session, by decision id."""
+    rows = (
+        await conn.execute(
+            text("SELECT decision_id, rules_version, level, reasons FROM verify.api_session_risk WHERE session_id = :s"),
+            {"s": session_id},
+        )
+    ).all()
+    return {
+        r.decision_id: {"rules_version": r.rules_version, "level": r.level, "reasons": r.reasons["reasons"], "not_available": r.reasons["not_available"]}
+        for r in rows
+    }
+
+
 async def set_status(
     conn: AsyncConnection,
     session_id: str,

@@ -27,6 +27,7 @@ from zid_platform.modules.verify_api.application import media_service as media
 from zid_platform.modules.verify_api.application import sessions_service as ss
 from zid_platform.modules.verify_api.domain import live as lv
 from zid_platform.modules.verify_api.domain import model as m
+from zid_platform.modules.verify_api.domain import risk as rk
 from zid_platform.modules.verify_api.domain import sessions as s
 from zid_platform.modules.verify_api.infrastructure import session_store as db
 
@@ -184,6 +185,34 @@ def _challenge_state(case: Any) -> str | None:
     return "pass" if "LIVENESS_CHALLENGE_PASSED" in case.reasons else None
 
 
+async def _save_risk(
+    conn: AsyncConnection,
+    row: dict[str, Any],
+    made: dict[str, Any],
+    case: Any,
+    *,
+    score: float | None,
+    threshold: float | None,
+    near_miss: bool,
+) -> None:
+    """The risk summary for the decision just made: advice for the company's reviewers, stored with the rules version. Never changes the outcome."""
+    seen = await db.risk_inputs(conn, row["session_id"])
+    risk = rk.assess(
+        rk.Facts(
+            refusals=seen["refusals"],
+            attempts_used=partner_capture.attempts_used(case),
+            face_score=score,
+            face_threshold=threshold,
+            near_miss=near_miss,
+            reasons=tuple(made["reason_codes"]),
+            other_sessions_same_reference=seen["others"],
+            seconds_to_finish=seen["seconds"],
+        )
+    )
+    async with in_tenant(conn, str(row["tenant_id"])):
+        await db.save_risk(conn, session_id=row["session_id"], decision_id=made["decision_id"], tenant_id=str(row["tenant_id"]), risk=risk)
+
+
 async def _finish(
     conn: AsyncConnection,
     row: dict[str, Any],
@@ -198,7 +227,7 @@ async def _finish(
 ) -> None:
     target = s.Status.COMPLETED if result is lv.Result.VERIFIED else s.Status.INCONCLUSIVE
     s.check_transition(s.Status.PROCESSING, target)
-    await ss.record_decision(
+    made = await ss.record_decision(
         conn,
         row,
         target=target,
@@ -211,6 +240,7 @@ async def _finish(
         policy_version=case.policy_version,
         now=now,
     )
+    await _save_risk(conn, row, made, case, score=score, threshold=threshold, near_miss=False)
     async with in_tenant(conn, str(row["tenant_id"])):
         if result is lv.Result.VERIFIED:
             await partner_capture.revoke_claim(conn, case.case_id, now)
@@ -231,7 +261,7 @@ async def _send_to_review(
     from zid_platform.modules.verify_api.application import review_service
 
     s.check_transition(s.Status.PROCESSING, s.Status.MANUAL_REVIEW)
-    await ss.record_decision(
+    made = await ss.record_decision(
         conn,
         row,
         target=s.Status.MANUAL_REVIEW,
@@ -242,6 +272,7 @@ async def _send_to_review(
         policy_version=case.policy_version,
         now=now,
     )
+    await _save_risk(conn, row, made, case, score=score, threshold=threshold, near_miss=True)
     async with in_tenant(conn, str(row["tenant_id"])):
         await review_service.open_from_session(conn, {**row, "status": s.Status.MANUAL_REVIEW.value}, now)
     return {"done": True, "closed": False, "review": True, "return_origin": _back(row)}

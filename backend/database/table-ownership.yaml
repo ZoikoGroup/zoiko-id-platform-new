@@ -1109,6 +1109,11 @@ tables:
     module: verify_api
     tenant_scoped: true
     source: "ZID-EXT-IDV-001 photographs kept only when the deployment chose to (verify_api_0020)"
+  verify.api_session_risk:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "ZID-EXT-IDV-001 risk summary of a verification, with its rules version (verify_api_0027, CR-197)"
   verify.api_media_access:
     role: cell
     module: verify_api

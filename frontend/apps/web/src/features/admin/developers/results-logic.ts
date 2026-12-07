@@ -40,6 +40,15 @@ export function scoreLine(c: { score?: string; threshold?: string }): string | n
   if (c.threshold === undefined || !Number.isFinite(t)) return `Similarity ${s.toFixed(2)}`;
   return `Similarity ${s.toFixed(2)} (needed ${t.toFixed(2)}): ${s >= t ? "above" : "below"} the line`;
 }
+export const RISK_LEVEL: Record<string, { label: string; tone: "ok" | "danger" | "warn" | "neutral" }> = {
+  LOW: { label: "Low risk", tone: "ok" },
+  MEDIUM: { label: "Medium risk", tone: "warn" },
+  HIGH: { label: "High risk", tone: "danger" },
+  NOT_ENOUGH_SIGNALS: { label: "Not enough signals", tone: "neutral" },
+};
+export const riskLevel = (l: string): { label: string; tone: "ok" | "danger" | "warn" | "neutral" } => RISK_LEVEL[l] ?? { label: l, tone: "neutral" };
+export const NOT_CHECKED: Record<string, string> = { DEVICE: "the device", NETWORK: "the network", DOCUMENT_AUTHENTICITY: "whether the document is genuine" };
+
 export const outcomeLabel = (o: string): { label: string; tone: "ok" | "danger" | "warn" | "neutral" } => OUTCOME_LABEL[o] ?? { label: o, tone: "neutral" };
 
 /** The reference exactly as typed, trimmed. It is matched exactly, never searched, so a partial reference finds nothing. */
