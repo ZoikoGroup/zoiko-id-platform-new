@@ -12,6 +12,7 @@ The HTTP client and DNS resolver are injected, so egress can run through the SSR
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
@@ -33,7 +34,6 @@ from zid_platform.modules.webhook.domain.webhooks import (
     check_resolution,
     classify,
     content_digest,
-    disable_after,
     next_step,
     should_disable,
     sign_request,
@@ -229,6 +229,15 @@ async def _delivery_outcome(
             data={"delivery_id": str(r.delivery_id), "event_id": str(r.event_id), "event_type": r.event_type, "attempt": attempt, "status_code": code,
                   "final": status is not DeliveryStatus.RETRY_SCHEDULED, "delay_ms": round((now - r.created_at).total_seconds() * 1000)},
         )  # fmt: skip
+
+
+def disable_after() -> int:
+    """How many deliveries in a row must end undelivered before an endpoint is switched off (ZID_WEBHOOK_DISABLE_AFTER, 3 to 1000, default 25)."""
+    try:
+        n = int(os.environ.get("ZID_WEBHOOK_DISABLE_AFTER", "25"))
+    except ValueError:
+        return 25
+    return min(1000, max(3, n))
 
 
 async def _switch_off_if_dead(conn: AsyncConnection, r: Any, now: datetime) -> bool:

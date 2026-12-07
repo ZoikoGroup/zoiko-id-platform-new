@@ -164,7 +164,7 @@ def test_an_endpoint_that_never_delivers_in_its_last_deliveries_is_switched_off(
 
 
 def test_the_switch_off_limit_is_bounded(monkeypatch) -> None:
-    from zid_platform.modules.webhook.domain.webhooks import disable_after
+    from zid_platform.modules.webhook.infrastructure.delivery import disable_after
 
     monkeypatch.delenv("ZID_WEBHOOK_DISABLE_AFTER", raising=False)
     assert disable_after() == 25

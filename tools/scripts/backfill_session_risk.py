@@ -3,7 +3,7 @@
 Builds a summary for each decided Verify API session that has none, from what was stored: the refusal count, the decision's reason codes and face score, and other sessions that used the same customer reference.
 Tries used and the time taken were not stored, so those two rules never fire here. Idempotent: a summary that exists is never touched.
 
-    python tools/scripts/backfill_session_risk.py --url postgresql+asyncpg://postgres:PASSWORD@host:port/zid_cell            # dry run: prints how many
+    python tools/scripts/backfill_session_risk.py --url "$DATABASE_URL"            # dry run: prints how many
     python tools/scripts/backfill_session_risk.py --url ... --apply                                                          # writes them
 
 Run as the database owner (row-level security is bypassed). Needs the platform's Python environment."""

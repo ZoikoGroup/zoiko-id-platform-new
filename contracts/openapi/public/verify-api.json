@@ -1714,6 +1714,17 @@
               }
             ],
             "title": "Redirect Origins"
+          },
+          "share_risk_summary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Risk Summary"
           }
         },
         "title": "SettingsBody",
