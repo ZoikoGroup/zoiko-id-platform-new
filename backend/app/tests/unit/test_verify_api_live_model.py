@@ -19,13 +19,16 @@ def code(fn: Any, *a: Any, **k: Any) -> str:
 def test_the_assurance_and_the_check_say_exactly_what_ran_and_nothing_more() -> None:
     assert lv.LIVE_ASSURANCE == {"scheme": "zoikoid-proofing", "level": "FACE_MATCH_NO_LIVENESS"}
     for result in lv.Result:
-        checks = lv.checks_for(result)
-        assert [c["method"] for c in checks] == [
+        assert [c["method"] for c in lv.checks_for(result, name_checked=False)] == [
             "face_match"
         ]  # never a document authenticity or a liveness line
-    assert lv.checks_for(lv.Result.VERIFIED)[0]["result"] == "pass"
+        assert [c["method"] for c in lv.checks_for(result)] == [
+            "document_name",
+            "face_match",
+        ]  # the typed name was found on the document: the only other check that ran
+    assert lv.checks_for(lv.Result.VERIFIED)[-1]["result"] == "pass"
     assert (
-        lv.checks_for(lv.Result.INCONCLUSIVE)[0]["result"] == "inconclusive"
+        lv.checks_for(lv.Result.INCONCLUSIVE)[-1]["result"] == "inconclusive"
     )  # never "fail": a mismatch is not an accusation
     text = (lv.LIVE_POLICY_NOTE + " ".join(lv.PARTNER_REASONS)).lower()
     for claim in ("liveness_pass", "authentic", "fraud", "verified person"):

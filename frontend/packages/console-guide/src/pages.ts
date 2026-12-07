@@ -34,7 +34,7 @@ export const PAGES: readonly GuidePage[] = [
   { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", group: "My Account", keywords: "recovery codes backup account recovery" },
   { id: "my-privacy", label: "Privacy", href: "/account/privacy", group: "My Account", keywords: "privacy my data consent rights preferences" },
   { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", group: "Administration", keywords: "identity providers sso federation saml oidc enterprise single sign-on" },
-  { id: "verification", label: "Verification", href: "/admin/verification", group: "Verify", keywords: "verification verifications adapters profiles kyc" },
+  { id: "verification", label: "Profiles & Providers", href: "/admin/verification", group: "Verify", keywords: "verification verifications adapters profiles kyc" },
   { id: "credentials", label: "Credentials & Trust", href: "/admin/credentials", group: "Identity & Authority", keywords: "credentials credential issue issuance verifiable trust issuer wallet" },
   { id: "authority", label: "Authority & Approvals", href: "/admin/authority", group: "Identity & Authority", keywords: "authority delegation delegate grants" },
   { id: "policies", label: "Access Policies", href: "/admin/policies", group: "Identity & Authority", keywords: "access policies policy library cedar release draft publish review access decisions decision allow deny effective access" },

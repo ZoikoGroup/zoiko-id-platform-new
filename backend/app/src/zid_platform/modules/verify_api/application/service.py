@@ -62,6 +62,7 @@ def application_view(a: dict[str, Any]) -> dict[str, Any]:
         "branding": dict(a["branding"] or {}),
         "ip_allowlist": list(a["ip_allowlist"]),
         "name_check_required": bool(a["name_check_required"]),
+        "share_risk_summary": bool(a["share_risk_summary"]),
         "created_at": _iso(a["created_at"]),
         "updated_at": _iso(a["updated_at"]),
     }
@@ -192,6 +193,7 @@ async def update_settings(
             "branding",
             "ip_allowlist",
             "name_check_required",
+            "share_risk_summary",
         }
     )
     if unknown:
@@ -227,11 +229,15 @@ async def update_settings(
     name_check = body.get("name_check_required", bool(a["name_check_required"]))
     if not isinstance(name_check, bool):
         raise m.PartnerError("VALIDATION_FAILED", "name_check_required is true or false.")
+    share_risk = body.get("share_risk_summary", bool(a["share_risk_summary"]))
+    if not isinstance(share_risk, bool):
+        raise m.PartnerError("VALIDATION_FAILED", "share_risk_summary is true or false.")
     await store.update_application_settings(
         conn,
         application_id,
         origins=origins,
         name_check_required=name_check,
+        share_risk_summary=share_risk,
         allowed=allowed,
         default=default,
         branding=branding,

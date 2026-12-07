@@ -331,6 +331,13 @@ def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_
         listing = co.http.get("/v1/verify-api/sessions", headers=co.h).json()
         assert next(i for i in listing["items"] if i["session_id"] == view["session_id"])["risk_level"] == "MEDIUM"
 
+        # a company that turns it on receives the level and reasons with the decision it fetches, still no score
+        changed = co.http.put(f"/v1/verify-api/applications/{seen['application_id']}/settings", headers=co.h, json={"share_risk_summary": True})
+        assert changed.status_code == 200 and changed.json()["share_risk_summary"] is True, changed.text
+        shared = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
+        assert shared["risk"]["level"] == "MEDIUM" and shared["risk"]["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE"
+        assert "0.33" not in str(shared)
+
         similarity(monkeypatch, 0.1)  # far under: still a plain retake
         far = Customer(co, create(co, bearer).json())
         assert far.notice().status_code == 200

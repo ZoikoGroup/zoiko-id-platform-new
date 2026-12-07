@@ -496,7 +496,12 @@ async def get_decision(
             "DECISION_NOT_AVAILABLE",
             f"There is no decision yet: the session is {row['status'].replace('_', ' ')}.",
         )
-    return decision_view(d, row)
+    view = decision_view(d, row)
+    if await db.shares_risk(conn, str(row["application_id"])):
+        found = (await db.risks_of(conn, session_id)).get(d["decision_id"])
+        if found:  # the level and the reasons, never a score; only for a company that turned it on
+            view["risk"] = {"level": found["level"], "reasons": found["reasons"], "rules_version": found["rules_version"]}
+    return view
 
 
 async def cancel_session(

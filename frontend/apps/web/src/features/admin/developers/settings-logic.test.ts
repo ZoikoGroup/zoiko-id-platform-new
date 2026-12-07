@@ -15,6 +15,7 @@ const app = (over: Partial<VerifyApiApplication> = {}): VerifyApiApplication => 
   branding: {},
   ip_allowlist: [],
   name_check_required: true,
+  share_risk_summary: false,
   created_at: "2026-11-24T10:00:00Z",
   updated_at: "2026-11-24T10:00:00Z",
   ...over,
@@ -57,6 +58,8 @@ describe("application settings form", () => {
     expect(toDraft(app({ name_check_required: false })).nameCheck).toBe(false);
     expect(toSettings({ ...toDraft(app()), nameCheck: false }).name_check_required).toBe(false);
     expect(toSettings(toDraft(app())).name_check_required).toBe(true);
+    expect(toDraft(app()).shareRisk).toBe(false);
+    expect(toSettings({ ...toDraft(app()), shareRisk: true }).share_risk_summary).toBe(true);
   });
   it("labels workflows with a fallback", () => {
     expect(workflowLabel("wf_document_selfie")).toBe("ID document and selfie");

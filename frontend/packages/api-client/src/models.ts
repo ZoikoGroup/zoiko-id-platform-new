@@ -5066,12 +5066,13 @@ export type VerifyApiApplication = {
   ip_allowlist: string[];
   /** When false, and the session carries no `expected_name`, the person is not asked for a name and the decision lists no name check (CR-187). */
   name_check_required: boolean;
+  share_risk_summary: boolean;
   created_at: Iso;
   updated_at: Iso;
 };
 /** Hosted-page settings: only these four, from an approved set. */
 export type VerifyApiBranding = { display_name?: string; theme?: string; support_url?: string; locale?: string };
-export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[]; name_check_required?: boolean };
+export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[]; name_check_required?: boolean; share_risk_summary?: boolean };
 /** What a person may see of a credential: the public client id and the last four characters of the secret, never the secret. */
 export type VerifyApiCredential = {
   credential_id: string;

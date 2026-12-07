@@ -30,6 +30,7 @@ export type SettingsDraft = {
   origins: string;
   ipAllowlist: string; // one per line; empty = no restriction
   nameCheck: boolean; // ask the person for the name on the document and check it (on by default)
+  shareRisk: boolean; // receive the risk level and reasons with each decision the server fetches (off by default)
 };
 
 /** The form as the application stands. An empty allowed list means every workflow, so every box starts ticked. */
@@ -44,6 +45,7 @@ export function toDraft(a: VerifyApiApplication): SettingsDraft {
     origins: a.redirect_origins.join("\n"),
     ipAllowlist: a.ip_allowlist.join("\n"),
     nameCheck: a.name_check_required !== false,
+    shareRisk: a.share_risk_summary === true,
   };
 }
 
@@ -81,5 +83,6 @@ export function toSettings(d: SettingsDraft): VerifyApiSettingsIn {
     branding,
     ip_allowlist: parseAllowlist(d.ipAllowlist),
     name_check_required: d.nameCheck,
+    share_risk_summary: d.shareRisk,
   };
 }

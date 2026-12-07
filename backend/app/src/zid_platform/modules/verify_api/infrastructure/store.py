@@ -19,7 +19,7 @@ from zid_platform.modules.verify_api.infrastructure import single_approver
 
 _APP = (
     "application_id, tenant_id, name, environment, status, scopes, redirect_origins, created_by, created_at, updated_at, "
-    "allowed_workflows, default_workflow_id, branding, ip_allowlist, name_check_required"
+    "allowed_workflows, default_workflow_id, branding, ip_allowlist, name_check_required, share_risk_summary"
 )
 _CRED = "credential_id, application_id, tenant_id, client_id, secret_hint, status, created_by, created_at, expires_at, last_used_at, revoked_at, replaced_by, auth_method, public_jwk, cert_sha256"
 
@@ -124,12 +124,13 @@ async def update_application_settings(
     branding: dict[str, str],
     ip_allowlist: list[str],
     name_check_required: bool,
+    share_risk_summary: bool,
     now: datetime,
 ) -> None:
     await conn.execute(
         text(
             "UPDATE verify.api_application SET redirect_origins = :o, allowed_workflows = :w, default_workflow_id = :d, "
-            "branding = CAST(:b AS jsonb), ip_allowlist = :ip, name_check_required = :nc, updated_at = :n WHERE application_id = :i"
+            "branding = CAST(:b AS jsonb), ip_allowlist = :ip, name_check_required = :nc, share_risk_summary = :sr, updated_at = :n WHERE application_id = :i"
         ),
         {
             "i": uuid.UUID(application_id),
@@ -139,6 +140,7 @@ async def update_application_settings(
             "b": json.dumps(branding),
             "ip": ip_allowlist,
             "nc": name_check_required,
+            "sr": share_risk_summary,
             "n": now,
         },
     )

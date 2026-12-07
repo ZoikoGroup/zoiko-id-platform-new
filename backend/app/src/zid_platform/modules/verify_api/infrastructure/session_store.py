@@ -175,6 +175,17 @@ async def risk_inputs(conn: AsyncConnection, session_id: str) -> dict[str, Any]:
     return {"refusals": int(row.refusals), "others": int(row.others), "seconds": float(row.seconds) if row.seconds is not None else None}
 
 
+async def shares_risk(conn: AsyncConnection, application_id: str) -> bool:
+    """Whether this application chose to receive the risk summary with each decision it fetches."""
+    row = (
+        await conn.execute(
+            text("SELECT share_risk_summary FROM verify.api_application WHERE application_id = :a"),
+            {"a": uuid.UUID(str(application_id))},
+        )
+    ).first()
+    return bool(row and row[0])
+
+
 async def save_risk(conn: AsyncConnection, *, session_id: str, decision_id: str, tenant_id: str, risk: dict[str, Any]) -> None:
     await conn.execute(
         text(
