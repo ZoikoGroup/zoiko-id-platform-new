@@ -4,7 +4,8 @@ import { Banner, Button, Card, Checkbox, Select, TextField } from "@zoiko/ui";
 import { ArrowLeft, ArrowRight, Camera, Check, Clock, FileText, IdCard, Lock, ScanFace, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { useCellMutation } from "@/lib/cell";
+import { QrCode } from "@/features/verify-session/qr";
+import { useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { CameraStep } from "./camera-step";
 import { COUNTRIES } from "./countries";
@@ -21,6 +22,8 @@ import {
   firstIncomplete,
   fullName,
   marketFor,
+  phoneLink,
+  resumeFrom,
   type WizardDetails,
   type WizardStep,
 } from "./wizard-logic";
@@ -116,6 +119,36 @@ function Thumb({ file, caption, retake, onRetake }: { file: File | null; caption
   );
 }
 
+/** "Continue on my phone": a code that opens this same page on a phone. The phone signs in to the same account and is offered the saved screen; the photographs are taken there, so no
+ * photograph travels between the two devices and nothing new can be reached with the link. */
+function PhoneHandoff() {
+  const [open, setOpen] = useState(false);
+  const here = typeof window === "undefined" ? "" : window.location.origin;
+  const { link, problem } = phoneLink(here);
+  return (
+    <div className="rounded-xl border border-border bg-surface-sunken p-3 text-sm">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="font-semibold text-brand-700 hover:underline">
+        Continue on my phone
+      </button>
+      {open ? (
+        <div className="mt-3 flex flex-wrap items-start gap-4">
+          {link ? <QrCode text={link} label="Scan with your phone's camera to open identity verification" size={160} /> : null}
+          <div className="max-w-sm space-y-1 text-ink-muted">
+            {link ? (
+              <>
+                <p>Scan this with your phone&apos;s camera, sign in to the same account, and choose &quot;Pick up where you left off&quot;.</p>
+                <p>Your photographs and details are not carried across: you take them on the phone. The code holds no personal information.</p>
+              </>
+            ) : (
+              <p role="alert">{problem}</p>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Identity verification, one task at a time, as in the reference product: what you need, your details, how it works, which document, a photograph of it (the camera opens with
  * a guide), a selfie (an oval guide), and a review with the agreement before anything is sent. The same screens and the same documents for every country. Nothing here can mark
  * anyone verified: the server decides. */
@@ -134,6 +167,17 @@ export function IdentityWizard() {
     heading.current?.focus();
   }, [step]);
 
+  // Progress is kept on the server: the screen, the document type and the country, and nothing else (no photograph, no name, no date of birth).
+  const saved = useCellQuery(["idv-progress"], (api) => api.idv.progress());
+  const resume = resumeFrom(saved.data);
+  const [dismissed, setDismissed] = useState(false);
+  const save = useCellMutation<{ step: string; doc_type: string; country: string }, unknown>((api, b) => api.idv.saveProgress(b));
+  const saveNow = save.mutate;
+  useEffect(() => {
+    if (step !== "INTRO") saveNow({ step, doc_type: docType, country: details.country.trim().toUpperCase().slice(0, 2) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- save only when the screen, document type or country changes, not when the mutation object does
+  }, [step, docType, details.country]);
+
   const position = WIZARD_STEPS.indexOf(step) + 1;
   const set = (k: keyof WizardDetails) => (v: string) => setDetails((d) => ({ ...d, [k]: v }));
   const next = (to: WizardStep) => {
@@ -146,7 +190,7 @@ export function IdentityWizard() {
       if (!document || !selfie) throw new Error("photographs missing");
       const opened = await api.idv.open(marketFor(details.country), FACE_ROUTE);
       const { nonce } = await api.idv.nonce(opened.case_id);
-      return api.idv.documentImage(opened.case_id, {
+      const sent = await api.idv.documentImage(opened.case_id, {
         nonce,
         image_base64: await fileToBase64(document),
         captured_at: new Date().toISOString(),
@@ -154,6 +198,8 @@ export function IdentityWizard() {
         consent: agreed,
         details: { name: fullName(details), birth_date: details.birth },
       });
+      await api.idv.clearProgress().catch(() => undefined); // a case exists now: the saved screen is no longer needed
+      return sent;
     },
     { invalidate: [MY_IDV_KEY], success: "Received. Checking now" },
   );
@@ -167,6 +213,29 @@ export function IdentityWizard() {
         <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink outline-none">
           {STEP_TITLE[step]}
         </h2>
+
+        {step !== "REVIEW" ? <PhoneHandoff /> : null}
+
+        {step === "INTRO" && resume && !dismissed ? (
+          <Banner tone="info" title="Pick up where you left off?">
+            <p>You had reached "{STEP_TITLE[resume.step]}". For your privacy we keep only where you got to, so you will type your details and take your photographs again.</p>
+            <div className="mt-2 flex gap-2">
+              <Button
+                onPress={() => {
+                  setDocType(resume.docType);
+                  setDetails((d) => ({ ...d, country: resume.country }));
+                  setDismissed(true);
+                  next(resume.step);
+                }}
+              >
+                Continue
+              </Button>
+              <Button variant="secondary" onPress={() => setDismissed(true)}>
+                Start again
+              </Button>
+            </div>
+          </Banner>
+        ) : null}
 
         {step === "INTRO" ? (
           <div className="space-y-5">
@@ -318,10 +387,11 @@ export function IdentityWizard() {
           <CameraStep
             key="document"
             title={`Photograph of your ${docName.toLowerCase()}`}
-            hint={`Photograph ${photographAdvice(docType)}. You can also upload a clear picture of it.`}
+            hint={`Photograph ${photographAdvice(docType)}. You can also upload a clear picture of it, or a PDF (its first page is used).`}
             facing="environment"
             frame="document"
             allowUpload
+            acceptPdf
             uploadLabel="Document photograph"
             deviceLabel="Document photograph from your device camera"
             busy={submit.isPending}

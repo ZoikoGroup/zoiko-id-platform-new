@@ -59,12 +59,12 @@ import { CredentialsAdminPage } from "./page";
 afterEach(cleanup);
 
 describe("CredentialsAdminPage", () => {
-  it("renders the Credentials & Evidence header, the warning banner and the three top tabs", () => {
+  it("renders the Credentials & Evidence header, the warning banner and the four top tabs", () => {
     render(<CredentialsAdminPage />);
     expect(screen.getByRole("heading", { name: "Credentials & Evidence" })).toBeTruthy();
     expect(screen.getByText("VALID IS NOT SUFFICIENT")).toBeTruthy();
     const top = screen.getByRole("tablist", { name: "Credentials and evidence" });
-    expect(within(top).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Credentials", "Evidence", "Sharing & status"]);
+    expect(within(top).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Credentials", "Evidence", "Sharing & status", "Pass schemas"]);
     const sub = screen.getByRole("tablist", { name: "Credential views" });
     expect(within(sub).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Credential", "Verify a presentation"]);
   });

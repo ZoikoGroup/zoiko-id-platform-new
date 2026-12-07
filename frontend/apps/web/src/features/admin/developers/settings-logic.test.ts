@@ -14,6 +14,8 @@ const app = (over: Partial<VerifyApiApplication> = {}): VerifyApiApplication => 
   default_workflow_id: null,
   branding: {},
   ip_allowlist: [],
+  name_check_required: true,
+  share_risk_summary: false,
   created_at: "2026-11-24T10:00:00Z",
   updated_at: "2026-11-24T10:00:00Z",
   ...over,
@@ -50,6 +52,14 @@ describe("application settings form", () => {
     expect(draftProblem({ ...base, ipAllowlist: "0.0.0.0/0" })).toContain("every address");
     expect(draftProblem({ ...base, ipAllowlist: "203.0.113.0/24\nnonsense" })).toContain("not an IP");
     expect(toSettings({ ...base, ipAllowlist: "203.0.113.7\n203.0.113.7, 10.0.0.0/8" }).ip_allowlist).toEqual(["203.0.113.7", "10.0.0.0/8"]);
+  });
+  it("keeps the name check on by default, and sends the choice", () => {
+    expect(toDraft(app()).nameCheck).toBe(true);
+    expect(toDraft(app({ name_check_required: false })).nameCheck).toBe(false);
+    expect(toSettings({ ...toDraft(app()), nameCheck: false }).name_check_required).toBe(false);
+    expect(toSettings(toDraft(app())).name_check_required).toBe(true);
+    expect(toDraft(app()).shareRisk).toBe(false);
+    expect(toSettings({ ...toDraft(app()), shareRisk: true }).share_risk_summary).toBe(true);
   });
   it("labels workflows with a fallback", () => {
     expect(workflowLabel("wf_document_selfie")).toBe("ID document and selfie");

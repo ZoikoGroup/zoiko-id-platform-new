@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import ipaddress
+import os
 import random
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -337,6 +338,23 @@ def next_step(
     return NextStep(DeliveryStatus.RETRY_SCHEDULED, now + delay)
 
 
+def disable_after() -> int:
+    """How many deliveries in a row must end undelivered before an endpoint is switched off (ZID_WEBHOOK_DISABLE_AFTER, 3 to 1000, default 25)."""
+    try:
+        n = int(os.environ.get("ZID_WEBHOOK_DISABLE_AFTER", "25"))
+    except ValueError:
+        return 25
+    return min(1000, max(3, n))
+
+
+def should_disable(latest_final: Sequence[str], *, limit: int) -> bool:
+    """`latest_final` is the endpoint's most recent deliveries that have ended, newest first. An endpoint that has not delivered once in its last `limit` is dead (a closed tunnel, a retired server): keep it from collecting
+    retries for ever, and tell its owner. One delivered message in the run keeps it alive."""
+    if len(latest_final) < limit:
+        return False
+    return all(s in (DeliveryStatus.FAILED.value, DeliveryStatus.EXHAUSTED.value) for s in latest_final[:limit])
+
+
 # ---------------------------------------------------------------- subscribable event types (§17)
 
 # Event types an endpoint may subscribe to (API-001 §17, EVENTS-001 §17 "exact allowlisted event
@@ -379,6 +397,7 @@ SUBSCRIBABLE = {
     "com.zoiko.id.screening.case.outcome_changed.v1": "A screening case moved between in review and complete (case id, market, outcome, revision; no name, list, candidate or reason: fetch the case for the calibrated status)",
     "com.zoiko.id.verification.api.session_decided.v1": "A verification started through your Verify API application got a decision (session id, outcome, checks passed or failed, reason codes, decision version and the one it replaces; no document, photograph or score)",
     "com.zoiko.id.verification.api.session_closed.v1": "A verification started through your Verify API application ended without a decision: canceled or ran out of time",
+    "com.zoiko.id.verification.api.session_progress.v1": "A person moved forward in a verification started through your Verify API application: opened the link, started the capture, submitted, or was asked to retake (session id, status; no decision)",
     "com.zoiko.id.credential.status.changed.v1": "Credential status update",
     "com.zoiko.id.credential.status_changed.v1": "Credential claim status changed (a source revoked, suspended or expired a checked claim)",
     "com.zoiko.id.privacy.consent.withdrawn.v1": "Consent withdrawn",

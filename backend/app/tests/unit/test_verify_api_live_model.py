@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from zid_platform.modules.verify_api.domain import live as lv
+from zid_platform.modules.verify_api.domain import sessions as ss
 from zid_platform.modules.verify_api.domain.model import PartnerError
 
 
@@ -18,13 +19,16 @@ def code(fn: Any, *a: Any, **k: Any) -> str:
 def test_the_assurance_and_the_check_say_exactly_what_ran_and_nothing_more() -> None:
     assert lv.LIVE_ASSURANCE == {"scheme": "zoikoid-proofing", "level": "FACE_MATCH_NO_LIVENESS"}
     for result in lv.Result:
-        checks = lv.checks_for(result)
-        assert [c["method"] for c in checks] == [
+        assert [c["method"] for c in lv.checks_for(result, name_checked=False)] == [
             "face_match"
         ]  # never a document authenticity or a liveness line
-    assert lv.checks_for(lv.Result.VERIFIED)[0]["result"] == "pass"
+        assert [c["method"] for c in lv.checks_for(result)] == [
+            "document_name",
+            "face_match",
+        ]  # the typed name was found on the document: the only other check that ran
+    assert lv.checks_for(lv.Result.VERIFIED)[-1]["result"] == "pass"
     assert (
-        lv.checks_for(lv.Result.INCONCLUSIVE)[0]["result"] == "inconclusive"
+        lv.checks_for(lv.Result.INCONCLUSIVE)[-1]["result"] == "inconclusive"
     )  # never "fail": a mismatch is not an accusation
     text = (lv.LIVE_POLICY_NOTE + " ".join(lv.PARTNER_REASONS)).lower()
     for claim in ("liveness_pass", "authentic", "fraud", "verified person"):
@@ -105,3 +109,55 @@ def test_a_production_session_needs_the_live_workflow_a_named_check_and_a_named_
     )
     assert code(lv.check_live_eligible, **{**ok, "country": "FR"}) == "MARKET_NOT_ENABLED"
     assert code(lv.check_live_eligible, **{**ok, "grant_markets": []}) == "MARKET_NOT_ENABLED"
+
+
+def test_when_production_opens_by_itself_the_owner_is_not_limited_to_the_countries_typed_in_the_request() -> (
+    None
+):
+    ok: dict[str, Any] = {
+        "country": "in",
+        "workflow_id": "wf_document_selfie",
+        "grant_markets": ["GB"],
+        "grant_methods": ["face_match"],
+    }
+    assert code(lv.check_live_eligible, **ok) == "MARKET_NOT_ENABLED"
+    lv.check_live_eligible(**ok, any_market=True)
+    # the workflow and the check are still required: only the country list stops being a wall
+    assert (
+        code(lv.check_live_eligible, **{**ok, "workflow_id": "wf_document_only"}, any_market=True)
+        == "PRODUCT_NOT_ENTITLED"
+    )
+    assert (
+        code(lv.check_live_eligible, **{**ok, "grant_methods": []}, any_market=True)
+        == "PRODUCT_NOT_ENTITLED"
+    )
+
+
+def test_a_refused_photograph_leaves_the_person_where_they_can_try_again() -> None:
+    # a refusal spends no try and rolls back, so the session still waits for photographs; answering the notice again there is accepted (CAPTURE_STARTED, or ACTION_REQUIRED after a retake)
+    assert ss.RETRYABLE == frozenset({ss.Status.CAPTURE_STARTED, ss.Status.ACTION_REQUIRED})
+    assert not ss.RETRYABLE & ss.FINAL
+    assert (
+        ss.Status.READY not in ss.RETRYABLE
+    )  # a session never opened still needs the normal first answer
+
+
+def test_the_refusal_limit_is_bounded(monkeypatch) -> None:
+    from zid_platform.modules.verify_api.application import hosted_live as hl
+
+    monkeypatch.delenv("ZID_VERIFY_MAX_REFUSALS", raising=False)
+    assert hl.max_refusals() == 5
+    for raw, want in (("1", 2), ("500", 50), ("x", 5), ("7", 7)):
+        monkeypatch.setenv("ZID_VERIFY_MAX_REFUSALS", raw)
+        assert hl.max_refusals() == want
+
+
+def test_only_a_measured_face_that_just_missed_goes_to_a_person() -> None:
+    miss = ["FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO"]
+    assert lv.near_miss(miss, 0.33, 0.363, 0.05) is True
+    assert lv.near_miss(miss, 0.30, 0.363, 0.05) is False  # too far under
+    assert lv.near_miss(miss, 0.33, 0.363, 0.0) is False  # off by default
+    assert lv.near_miss(miss, 0.40, 0.363, 0.05) is False  # not under the line
+    assert lv.near_miss(["FACE_NOT_FOUND_OR_UNCLEAR"], 0.33, 0.363, 0.05) is False  # an unclear picture is a retake
+    assert lv.near_miss(miss, None, 0.363, 0.05) is False
+    assert lv.checks_for(lv.Result.INCONCLUSIVE, review=True)[-1]["result"] == "review"

@@ -232,7 +232,7 @@ export const SECTIONS: Section[] = [
     title: "Operations",
     blocks: [
       { kind: "table", head: ["Method", "Path", "Scope", "What it does"], rows: OPERATIONS.map((o) => [o.method, o.path, o.scope, o.summary]) },
-      { kind: "note", tone: "info", title: "Fields", text: "Create takes customer_reference (your own ID for the customer, up to 128 characters; it is not an identity), country (two letters), purpose_code, and optionally workflow_id, workflow_version, region, locale, return_origin (one of your registered addresses) and metadata (up to 10 short text pairs). Unknown fields are refused." },
+      { kind: "note", tone: "info", title: "Fields", text: "Create takes customer_reference (your own ID for the customer, up to 128 characters; it is not an identity), country (two letters), purpose_code, and optionally workflow_id, workflow_version, region, locale, return_origin (one of your registered addresses), metadata (up to 10 short text pairs) and, on a production application, expected_name. Unknown fields are refused. expected_name is the customer's full name as you hold it (2 to 100 characters): the document must carry that name, so the customer is not asked to type one. Zoiko iD keeps it only until the customer has finished and never returns it; the sandbox refuses it." },
     ],
   },
   {
@@ -245,6 +245,37 @@ export const SECTIONS: Section[] = [
         "A recheck is a new verification that follows a finished one. It reuses the original's customer, workflow and market, and leaves the original untouched.",
         "List results are newest first. Pass the next_cursor from one page to get the next; limit is 1 to 100.",
       ] },
+    ],
+  },
+  {
+    id: "embed",
+    title: "Show the verification inside your own page",
+    blocks: [
+      { kind: "p", text: "Your customer does not have to leave your site. Your server creates the verification as usual and passes the launch link to your page, and one small script shows the verification inside your page, on your page's own address, with the camera working." },
+      { kind: "list", items: [
+        "Register your page's address: add it to the application's redirect origins (for example https://shop.example.com). Only a page on a registered address may show the verification. Any other page sees a blank frame, so a stranger cannot put it on their site.",
+        "Load the script from your Zoiko iD address, then call ZoikoVerify.open with the launch link your server got from create. Pass container (an element or selector) to place it in your page, or leave it out for a pop-up over your page.",
+        "The script tells your page where the customer is: ready, step (notice, details, document, selfie), finished (completed, declined or exhausted) and error. Use these only to update your own screen.",
+        "Never decide from those messages. They come from the customer's browser, which the customer controls. The decision reaches your server by the signed webhook and by the decision call, and that is what you act on.",
+        "The camera is allowed for the frame by the allow=\"camera\" attribute the script sets. If you build the frame yourself, add it.",
+        "For testing on your own computer, http://localhost and http://127.0.0.1 are accepted as registered addresses. Phones and other computers need an https address, because browsers allow the camera only on https and on localhost.",
+      ] },
+      { kind: "code", caption: "In your page", examples: [
+        { lang: "node", code: lines(
+          "<script src=\"https://YOUR-ZOIKO-ID-ADDRESS/embed/zoiko-verify.js\"></script>",
+          "<div id=\"verify\"></div>",
+          "<script>",
+          "  // launchUrl comes from YOUR server: it called POST /v1/verify-api/verification-sessions and returned launch_url",
+          "  const flow = ZoikoVerify.open({",
+          "    link: launchUrl,",
+          "    container: \"#verify\",",
+          "    onEvent: (e) => console.log(e.type, e.step ?? e.outcome ?? \"\"),",
+          "    onFinished: () => { /* ask YOUR server for the result, which it holds from the webhook */ },",
+          "  });",
+          "</script>",
+        ) },
+      ] },
+      { kind: "note", tone: "info", title: "Prefer a full-page redirect?", text: "Send the customer to the launch link as before. Set return_origin on create (one of your registered addresses) and the last screen links back to you." },
     ],
   },
   {
@@ -294,6 +325,7 @@ export const SECTIONS: Section[] = [
       { kind: "table", head: ["Event type", "When"], rows: [
         ["com.zoiko.id.verification.api.session_decided.v1", "A verification got a decision. data has session_id, application_id, customer_reference, status, outcome, decision_id, decision_version, supersedes_decision_id, reason_codes, policy_version and sandbox."],
         ["com.zoiko.id.verification.api.session_closed.v1", "A verification ended without a decision: canceled or expired. data has session_id, application_id, customer_reference, status and sandbox."],
+        ["com.zoiko.id.verification.api.session_progress.v1", "How far the customer has got: created, opened, capture_started, submitted or action_required (a retake is needed). data has session_id, application_id, customer_reference, sandbox and status (created also carries expires_at). It never carries a decision: only session_decided does."],
       ] },
       { kind: "list", items: [
         "Check the signature before you trust a message. Each delivery carries Content-Digest (SHA-256 of the body), Signature-Input and Signature (an RFC 9421 HTTP message signature, algorithm Ed25519) and X-Zoiko-Event-ID. Fetch the public key named by keyid from GET /v1/webhooks/signing-keys. Reject a missing, invalid or old signature.",
@@ -349,7 +381,7 @@ export const SECTIONS: Section[] = [
     title: "Going live",
     blocks: [
       { kind: "p", text: "In the console, Developers, Go live, shows what is left. You need a test verification that passed, one that failed, and a working webhook endpoint. Then you ask, accept the terms and data-processing terms, and our team reviews your company and the countries and checks you want. After approval you can create production applications." },
-      { kind: "note", tone: "info", title: "What a live verification is", text: "A customer photographs an identity document and takes a live photograph of their face, and Zoiko iD compares the two. It runs no liveness test and does not check that the document is genuine, so a verified result carries the assurance level FACE_MATCH_NO_LIVENESS and lists one check: face_match. A face that does not match is a retake and, after the allowed tries, inconclusive. It is never reported as not verified, because the check cannot tell a different person from a poor photograph. Neither photograph is kept." },
+      { kind: "note", tone: "info", title: "What a live verification is", text: "A customer photographs an identity document and takes a live photograph of their face. Zoiko iD checks that the name is on the document and compares the face with the document photograph. By default it runs no liveness test and does not check that the document is genuine, so a verified result carries the assurance level FACE_MATCH_NO_LIVENESS and lists the checks document_name and face_match. The name is the one you sent as expected_name; if you sent none, the customer types it. In the application settings you can turn the name check off: then nobody is asked for a name and the decision lists face_match alone, because no name check ran. Where Zoiko iD has switched on the head-turn challenge, the customer is also asked to turn their head (left or right, and up or down where that is switched on) as the screen says while the camera records a short clip, a verified result carries FACE_MATCH_CHALLENGE_LIVENESS and also lists active_liveness. That challenge is built by Zoiko iD and is not independently certified: it makes a printed photograph or a still image fail, but it does not stop a live replay, a deepfake or a mask. A face that does not match, or a challenge that was not followed, is a retake and, after the allowed tries, inconclusive. It is never reported as not verified, because the check cannot tell a different person from a poor photograph. The recording is checked in memory and not kept." },
       { kind: "note", tone: "warn", title: "Live verification is enabled country by country", text: "Your approval names the countries and the check (face_match). Zoiko iD must also have enabled each country. If it has not, creating a session answers MARKET_NOT_ENABLED and nothing is created. The document-only workflow is sandbox only and is refused in production with PRODUCT_NOT_ENTITLED. The sandbox can still return outcomes live never will (not_verified and a review), so handle them; they are marked sandbox." },
       { kind: "list", items: [
         "Your customer's page tells them who is asking, what is photographed, who processes it and that nothing is kept. They must agree before anything is photographed, and can stop at any time.",

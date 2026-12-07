@@ -15,6 +15,8 @@ const apps: VerifyApiApplication[] = [
     default_workflow_id: null,
     branding: {},
     ip_allowlist: [],
+    name_check_required: true,
+    share_risk_summary: false,
     created_at: "2026-12-01T10:00:00Z",
     updated_at: "2026-12-01T10:00:00Z",
   },

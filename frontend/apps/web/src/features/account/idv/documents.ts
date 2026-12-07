@@ -5,18 +5,6 @@
 
 export type DocumentCategory = "identity" | "address" | "other";
 
-export const CATEGORY_LABEL: Record<DocumentCategory, string> = {
-  identity: "Identity document",
-  address: "Address or residency document",
-  other: "Other document",
-};
-
-export const CATEGORY_HINT: Record<DocumentCategory, string> = {
-  identity: "A government-issued document that proves who you are.",
-  address: "A bill, statement or agreement that proves where you live.",
-  other: "Anything else, such as a birth or marriage certificate.",
-};
-
 export type DocumentOption = { value: string; label: string };
 
 export const DOCUMENTS_BY_CATEGORY: Record<DocumentCategory, DocumentOption[]> = {
@@ -62,10 +50,6 @@ export function documentLabel(value: string): string {
     if (hit) return hit.label;
   }
   return value;
-}
-
-export function categoryOf(value: string): DocumentCategory | null {
-  return CATEGORIES.find((c) => DOCUMENTS_BY_CATEGORY[c].some((d) => d.value === value)) ?? null;
 }
 
 /** What to photograph, in plain words, for the chosen identity document. */

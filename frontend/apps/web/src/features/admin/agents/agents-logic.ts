@@ -49,7 +49,7 @@ export const TOOL_PRESETS: ToolPreset[] = [
   {
     id: "invoice-approve",
     label: "Approve invoices",
-    description: "Decides an invoice. Can be undone, so no mandate is forced.",
+    description: "Approves a vendor bill that a person added, once. Nothing is paid. No mandate is forced.",
     toolId: "invoices.approve",
     action: "invoice.approve",
     risk: 2,
@@ -58,20 +58,9 @@ export const TOOL_PRESETS: ToolPreset[] = [
     human: false,
   },
   {
-    id: "payment-release",
-    label: "Release payments",
-    description: "Moves company money out. Always needs a mandate and, here, a person's approval.",
-    toolId: "payments.release",
-    action: "payment.release",
-    risk: 3,
-    effect: "EXTERNAL_TRANSACTION",
-    mandate: true,
-    human: true,
-  },
-  {
     id: "purchase-create",
     label: "Create purchases",
-    description: "Commits the company to a purchase. Always needs a mandate.",
+    description: "Records a purchase request against the agent's mandate. Nothing is paid. Always needs a mandate.",
     toolId: "purchases.create",
     action: "purchase.create",
     risk: 3,
@@ -82,7 +71,7 @@ export const TOOL_PRESETS: ToolPreset[] = [
   {
     id: "evidence-read",
     label: "Read evidence and audit",
-    description: "Looks things up and changes nothing.",
+    description: "Reads the audit trail of one object and changes nothing.",
     toolId: "evidence.lookup",
     action: "evidence.read",
     risk: 1,
@@ -91,8 +80,6 @@ export const TOOL_PRESETS: ToolPreset[] = [
     human: false,
   },
 ];
-
-export const CUSTOM_PRESET = "custom";
 
 /** Every action the dialog knows, labelled with its feature area, for a dropdown. */
 export const ACTION_OPTIONS: Opt[] = [

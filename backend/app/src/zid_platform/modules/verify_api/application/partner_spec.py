@@ -22,6 +22,10 @@ PARTNER_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("post", "/v1/verify-api/verification-sessions/{session_id}:cancel"),
     ("post", "/v1/verify-api/verification-sessions/{session_id}/resume-token"),
     ("post", "/v1/verify-api/verification-sessions/{session_id}:recheck"),
+    ("get", "/v1/verify-api/verification-sessions/{session_id}/capture-requirements"),
+    ("post", "/v1/verify-api/verification-sessions/{session_id}/capture-consent"),
+    ("post", "/v1/verify-api/verification-sessions/{session_id}/capture-nonce"),
+    ("post", "/v1/verify-api/verification-sessions/{session_id}/capture"),
     ("post", "/v1/verify-api/sandbox/fixtures/{outcome}/sessions"),
     ("post", "/v1/verify-api/sandbox/sessions/{session_id}:simulate"),
 )

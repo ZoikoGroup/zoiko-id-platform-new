@@ -335,6 +335,42 @@
         "title": "AttestationBody",
         "type": "object"
       },
+      "BillBody": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "vendor": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "reference",
+          "amount",
+          "currency"
+        ],
+        "title": "BillBody",
+        "type": "object"
+      },
       "BindingBody": {
         "additionalProperties": false,
         "properties": {
@@ -474,6 +510,29 @@
           "artifact_digest"
         ],
         "title": "BuildBody",
+        "type": "object"
+      },
+      "BuiltinToolExecuteBody": {
+        "additionalProperties": false,
+        "description": "The agent hands back the grant it was given and the exact arguments it was approved for.",
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "grant": {
+            "maxLength": 8192,
+            "minLength": 20,
+            "title": "Grant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant",
+          "arguments"
+        ],
+        "title": "BuiltinToolExecuteBody",
         "type": "object"
       },
       "ChildBody": {
@@ -1839,6 +1898,67 @@
           "currency"
         ],
         "title": "ToolCallValue",
+        "type": "object"
+      },
+      "ToolRunBody": {
+        "additionalProperties": false,
+        "description": "A person tells the agent what to do. The agent is in the path, never in the body.",
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "mandate_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Id"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "represented_principal_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Represented Principal Id"
+          },
+          "tool_id": {
+            "maxLength": 128,
+            "minLength": 3,
+            "title": "Tool Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "arguments"
+        ],
+        "title": "ToolRunBody",
         "type": "object"
       },
       "ValidationError": {
@@ -3951,6 +4071,61 @@
         ]
       }
     },
+    "/v1/machine/agents/{agent_id}/tool-runs": {
+      "post": {
+        "description": "Start an agent on one of the platform's own tools. The person needs authority for the tool's action; the agent still has to pass every gateway check.",
+        "operationId": "start_tool_run_v1_machine_agents__agent_id__tool_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Tool Run V1 Machine Agents  Agent Id  Tool Runs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Tool Run",
+        "tags": [
+          "agent-registers"
+        ]
+      }
+    },
     "/v1/machine/agents/{agent_id}:activate": {
       "post": {
         "operationId": "activate_agent_v1_machine_agents__agent_id__activate_post",
@@ -4373,6 +4548,70 @@
         "summary": "Verify Attestation",
         "tags": [
           "workload-identity"
+        ]
+      }
+    },
+    "/v1/machine/bills": {
+      "get": {
+        "operationId": "list_bills_v1_machine_bills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Bills V1 Machine Bills Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Bills",
+        "tags": [
+          "agent-registers"
+        ]
+      },
+      "post": {
+        "operationId": "add_bill_v1_machine_bills_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Bill V1 Machine Bills Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Bill",
+        "tags": [
+          "agent-registers"
         ]
       }
     },
@@ -6403,6 +6642,29 @@
         ]
       }
     },
+    "/v1/machine/purchase-requests": {
+      "get": {
+        "operationId": "list_purchase_requests_v1_machine_purchase_requests_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Purchase Requests V1 Machine Purchase Requests Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Purchase Requests",
+        "tags": [
+          "agent-registers"
+        ]
+      }
+    },
     "/v1/machine/revocations": {
       "get": {
         "operationId": "list_stops_v1_machine_revocations_get",
@@ -7017,6 +7279,50 @@
         ]
       }
     },
+    "/v1/machine/tool-calls:execute": {
+      "post": {
+        "description": "Run one of the platform's own tools (evidence.lookup, invoices.approve, purchases.create) with a grant the gateway issued to this agent.\n\nThe grant is spent once, the chain is re-checked now, the tool runs, and a signed receipt records what happened. A tool whose server is a third party is not run here.",
+        "operationId": "execute_tool_call_v1_machine_tool_calls_execute_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuiltinToolExecuteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Execute Tool Call V1 Machine Tool Calls Execute Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execute Tool Call",
+        "tags": [
+          "agent-tool-gateway"
+        ]
+      }
+    },
     "/v1/machine/tool-calls:preflight": {
       "post": {
         "description": "Would this call be allowed right now? The real gateway runs and its transaction is thrown away, so nothing is granted, recorded, reserved or metered. ALLOW, DENY, APPROVAL_REQUIRED or UNAVAILABLE, with the reasons.",
@@ -7102,6 +7408,29 @@
         "summary": "Redeem Tool Grant",
         "tags": [
           "agent-tool-gateway"
+        ]
+      }
+    },
+    "/v1/machine/tool-runs": {
+      "get": {
+        "operationId": "list_tool_runs_v1_machine_tool_runs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Tool Runs V1 Machine Tool Runs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tool Runs",
+        "tags": [
+          "agent-registers"
         ]
       }
     },

@@ -44,6 +44,27 @@ async def blocking_for(
     return sp.blocking(await suspension_store.for_provider(conn, call.provider), call, at)
 
 
+# The kill switch for the built-in global identity policy (config/idv/global-policy.yaml). An operator applies a suspension on this provider and
+# service from the existing Holds screen; while one is in force, no NEW identity check starts under the global policy. A country with a policy
+# of its own is not touched. It is always enforced and takes effect at once; lifting it is the rollback, by a different person.
+GLOBAL_POLICY_PROVIDER = "zoiko-id"
+GLOBAL_POLICY_SERVICE = "GLOBAL_IDV_POLICY"  # upper case: the operator form upper-cases the service
+_GLOBAL_MARKET = "GLOBAL"
+
+
+async def global_policy_stopped(
+    conn: AsyncConnection, rules: object, *, at: datetime
+) -> list[sp.Suspension]:
+    """The suspensions that stop a new check under these rules now. Empty unless the rules are the global policy and an operator has suspended it."""
+    if getattr(rules, "market", None) != _GLOBAL_MARKET:
+        return []
+    return await blocking_for(
+        conn,
+        sp.Invocation(provider=GLOBAL_POLICY_PROVIDER, service_id=GLOBAL_POLICY_SERVICE),
+        at=at,
+    )
+
+
 async def hold_suspended(
     conn: AsyncConnection, decisions: Mapping[CertScope, Decision], *, at: datetime
 ) -> dict[CertScope, Decision]:

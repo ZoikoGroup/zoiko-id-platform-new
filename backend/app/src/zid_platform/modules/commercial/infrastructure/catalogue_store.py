@@ -403,14 +403,16 @@ async def approve(
 async def readiness(conn: AsyncConnection, price_book_id: str) -> dict[str, Any]:
     """What a price book still lacks before an approver should approve it.
 
-    Every released, priced SKU (flat or metered) needs a line for every published plan that is not Enterprise (Enterprise is priced by contract). A line at
-    a zero rate is reported as FREE so an approver sees it was chosen. Contract and pass-through SKUs are never priced from the book."""
+    Every released, priced SKU (flat or metered) needs a line for every published plan that is not Enterprise (Enterprise is priced by contract) and not free.
+    A plan with no platform fee (the Developer plan) is free: nothing is billed on it, so it needs no price lines, and a meter with no line is simply not
+    charged (the rating run says so as a warning). A line at a zero rate on a charged plan is reported as FREE so an approver sees it was chosen.
+    Contract and pass-through SKUs are never priced from the book."""
     missing = (
         await conn.execute(
             text(
                 "SELECT s.sku_id, s.description, p.plan_code FROM commercial.sku s CROSS JOIN commercial.plan p "
                 "WHERE s.released AND s.retired_at IS NULL AND s.consumption IN ('FLAT', 'METERED') "
-                "AND p.published AND p.plan_code <> 'ENTERPRISE' "
+                "AND p.published AND p.plan_code <> 'ENTERPRISE' AND p.platform_fee > 0 "
                 "AND NOT EXISTS (SELECT 1 FROM commercial.price_book_line l WHERE l.price_book_id = :i AND l.sku_id = s.sku_id AND l.plan_code = p.plan_code) "
                 "ORDER BY p.sort_order, s.sku_id"
             ),

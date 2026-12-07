@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from zid_platform.modules.verify_analytics.application.ingest import ALLOWED, short_name, wanted
 from zid_platform.modules.verify_analytics.application.service import cell
@@ -329,4 +330,38 @@ def test_verify_api_sessions_count_in_the_decision_split_by_outcome_but_never_in
     assert (
         wanted("com.zoiko.id.verification.api.session_decided.v1")
         and "customer_reference" not in ALLOWED["verification.api.session_decided"]
+    )
+
+
+def test_verify_api_sessions_that_announce_their_progress_have_a_funnel() -> None:
+    t0 = datetime(2026, 11, 1, tzinfo=UTC)
+    expires = (t0 + timedelta(hours=1)).isoformat()
+
+    def step(ref: str, status: str, minutes: int, **more: str) -> dict[str, Any]:
+        return {"event_type": "verification.api.session_progress", "session_ref": ref, "occurred_at": t0 + timedelta(minutes=minutes), "attrs": {"status": status, **more}}  # fmt: skip
+
+    facts = [
+        # one finishes, one stops after starting the capture, one is never opened
+        step("zvs_1", "created", 0, expires_at=expires),
+        step("zvs_1", "opened", 1),
+        step("zvs_1", "capture_started", 2),
+        step("zvs_1", "submitted", 3),
+        {
+            "event_type": "verification.api.session_decided",
+            "session_ref": "zvs_1",
+            "occurred_at": t0 + timedelta(minutes=4),
+            "attrs": {"status": "completed", "outcome": "verified", "decision_version": 1},
+        },  # fmt: skip
+        step("zvs_2", "created", 0, expires_at=expires),
+        step("zvs_2", "opened", 1),
+        step("zvs_2", "capture_started", 2),
+        step("zvs_3", "created", 0, expires_at=expires),
+    ]
+    js = mx.journeys(facts)
+    now = t0 + timedelta(days=1)
+    got = {r["step"]: r["count"] for r in mx.funnel(js, now=now, k=1, cohort="created")["steps"]}
+    assert got == {"created": 3, "started": 2, "submitted": 1, "decided": 1}
+    assert (
+        wanted("com.zoiko.id.verification.api.session_progress.v1")
+        and "customer_reference" not in ALLOWED["verification.api.session_progress"]
     )

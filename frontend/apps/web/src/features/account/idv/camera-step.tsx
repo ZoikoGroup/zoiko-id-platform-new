@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { analyseFrame, cropToFrame, FRAME_ASPECT, FRAME_WIDTH_SHARE, hintFor } from "./capture-logic";
 import { imageProblem } from "./logic";
+import { claimsPdf, pdfFirstPageToJpeg } from "./pdf-page";
 import { useObjectUrl } from "./use-object-url";
 
 const PREVIEW_WIDTH = 160;
@@ -20,6 +21,7 @@ export function CameraStep({
   facing,
   frame,
   allowUpload = false,
+  acceptPdf = false,
   uploadLabel,
   deviceLabel,
   busy = false,
@@ -32,6 +34,8 @@ export function CameraStep({
   frame: "document" | "face";
   /** The document may be uploaded as a picture; a selfie is taken live (or with the device's camera app). */
   allowUpload?: boolean;
+  /** The upload also takes a PDF; its first page is drawn as a picture in the browser. Only the document screen sets this. */
+  acceptPdf?: boolean;
   /** Accessible names of the two file inputs. */
   uploadLabel?: string;
   deviceLabel: string;
@@ -117,8 +121,18 @@ export function CameraStep({
     );
   }
 
-  function chosen(file: File | undefined) {
-    if (!file) return;
+  async function chosen(picked: File | undefined) {
+    if (!picked) return;
+    let file = picked;
+    if (acceptPdf && claimsPdf(picked)) {
+      try {
+        setProblem(null);
+        file = await pdfFirstPageToJpeg(picked);
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : "That PDF could not be read.");
+        return;
+      }
+    }
     const why = imageProblem(file);
     if (why) {
       setProblem(why);
@@ -209,12 +223,12 @@ export function CameraStep({
           ) : (
             <>
               {allowUpload ? (
-                <FileButton ariaLabel={uploadLabel ?? "Upload a picture"} onFile={chosen} icon={<Upload aria-hidden className="size-4" />}>
+                <FileButton ariaLabel={uploadLabel ?? "Upload a picture"} accept={acceptPdf ? "image/jpeg,image/png,application/pdf" : undefined} onFile={(f) => void chosen(f)} icon={<Upload aria-hidden className="size-4" />}>
                   Upload a picture
                 </FileButton>
               ) : null}
               {state !== "live" ? (
-                <FileButton ariaLabel={deviceLabel} capture={facing} onFile={chosen} icon={<Camera aria-hidden className="size-4" />}>
+                <FileButton ariaLabel={deviceLabel} capture={facing} onFile={(f) => void chosen(f)} icon={<Camera aria-hidden className="size-4" />}>
                   Use device camera
                 </FileButton>
               ) : null}
@@ -235,14 +249,14 @@ export function CameraStep({
 }
 
 /** A button that opens the device's file picker. The real input stays in the page, spread over the button, so a keyboard or screen reader reaches it by its label. */
-function FileButton({ ariaLabel, capture, onFile, icon, children }: { ariaLabel: string; capture?: "user" | "environment"; onFile: (f: File | undefined) => void; icon: ReactNode; children: ReactNode }) {
+function FileButton({ ariaLabel, capture, accept = "image/jpeg,image/png", onFile, icon, children }: { ariaLabel: string; accept?: string; capture?: "user" | "environment"; onFile: (f: File | undefined) => void; icon: ReactNode; children: ReactNode }) {
   return (
     <label className="relative inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-surface-sunken focus-within:outline focus-within:outline-2 focus-within:outline-brand-600">
       {icon}
       {children}
       <input
         type="file"
-        accept="image/jpeg,image/png"
+        accept={accept}
         capture={capture}
         aria-label={ariaLabel}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"

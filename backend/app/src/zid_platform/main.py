@@ -360,7 +360,7 @@ def create_app(
         settings.api_agents, settings.environment
     )  # API agents ship OFF in production (CR-144)
 
-    configure_agent_governance(settings.agent_governance, settings.commercial_enforcement)
+    configure_agent_governance(settings.agent_governance, settings.agent_plan_mode)
     app.state.agent_governance = settings.agent_governance
     app.state.build_registries = tuple(h.lower() for h in settings.build_registries)
     app.state.build_registries_private = tuple(h.lower() for h in settings.build_registries_private)
@@ -599,6 +599,7 @@ def create_app(
         from .modules.machine.api.idp import router as idp_router
         from .modules.machine.api.mcp import metadata_router as mcp_metadata_router
         from .modules.machine.api.mcp import router as mcp_router
+        from .modules.machine.api.registers import router as registers_router
         from .modules.machine.api.revocation import router as revocation_router
         from .modules.machine.api.tool_actions import router as tool_actions_router
         from .modules.machine.api.tool_calls import router as tool_calls_router
@@ -717,6 +718,7 @@ def create_app(
         from .modules.verification.api.offerings import router as offerings_router
         from .modules.verification.api.pass_eligibility import router as pass_eligibility_router
         from .modules.verification.api.pass_enrollment import router as pass_enrollment_router
+        from .modules.verification.api.idv_progress import router as idv_progress_router
         from .modules.verification.api.routing import router as verification_routing_router
         from .modules.verification.api.tiers import router as verification_tiers_router
         from .modules.verification.api.v2_age import router as v2_age_router
@@ -824,6 +826,7 @@ def create_app(
             check_policies_router,
             pass_eligibility_router,
             pass_enrollment_router,
+            idv_progress_router,
             v2_ownership_router,
             authority_credentials_router,
             kyb_company_router,
@@ -858,6 +861,7 @@ def create_app(
             access_readiness_router,
             tool_calls_router,
             tool_actions_router,
+            registers_router,
             revocation_router,
             idp_router,
             mcp_router,
@@ -1030,6 +1034,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
 
     configure_ledger(environment=settings.environment, region=settings.cell_id)
     app.state.commercial_enforcement = settings.commercial_enforcement
+    app.state.agent_plan_enforcement = settings.agent_plan_mode
     app.state.activation_payment = settings.activation_payment
     app.state.step_up_enforcement = settings.step_up_enforcement
     from . import approval_wiring  # noqa: F401  (registers approval executors that need other modules)

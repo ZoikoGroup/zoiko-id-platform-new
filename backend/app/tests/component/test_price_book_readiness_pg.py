@@ -18,6 +18,7 @@ def test_an_empty_draft_lists_every_unpriced_pair_and_a_complete_one_is_ready(rt
             )
             did = draft["price_book_id"]
             empty = await store.readiness(c, did)
+            assert all(x["plan"] != "DEVELOPER" for x in empty["missing"]), "the free Developer plan needs no price lines"
             for pair in empty["missing"]:
                 await store.put_line(
                     c,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -20,8 +21,12 @@ from test_idv_face_route_pg import similarity
 from test_idv_media_pg import entry, photo
 from test_idv_media_pg import fake_imaging as _fake_imaging  # noqa: F401  (autouse fixture)
 from test_verify_api_go_live_pg import ALL, GOOD, SIGN, Company, code, operator_tx, uid
+from zid_platform.modules.verification.application import partner_capture
+from zid_platform.modules.verification.application import suspensions as suspension_service
 from zid_platform.modules.verification.application.capture_checks import FACE_ROUTE_ACK
 from zid_platform.modules.verification.domain import idv_policy
+from zid_platform.modules.verification.domain import suspension as sp
+from zid_platform.modules.verification.infrastructure import face_lab, idv_policy_file
 from zid_platform.modules.verify_api.api import sessions as sessions_api
 from zid_platform.modules.verify_api.application import approvals_service
 from zid_platform.modules.verify_api.application import go_live_service as go_live
@@ -116,6 +121,7 @@ class Customer:
 
     def __init__(self, co: Company, view: dict[str, Any]) -> None:
         self.co, self.session_id = co, view["session_id"]
+        self.typed_name: str | None = "Anna Mueller"
         self.base = "/v1/verify-api/hosted/" + view["launch_url"].rsplit("/", 1)[-1]
 
     def get(self, suffix: str = "") -> Any:
@@ -136,12 +142,31 @@ class Customer:
                 "captured_at": datetime.now(UTC).isoformat(),
                 "image_base64": base64.b64encode(photo()).decode(),
                 "selfie_base64": base64.b64encode(photo()).decode(),
+                **({"name": self.typed_name} if self.typed_name is not None else {}),
             },
         )
 
     def attempt(self) -> Any:
         nonce = self.post("/nonce").json()["nonce"]
         return self.capture(nonce)
+
+
+PAGE = {
+    "text": "UNITED KINGDOM DRIVING LICENCE 1. MUELLER 2. ANNA 3. 01.02.1990 4a. 01.01.2020 4b. 01.01.2030 5. MUELLER9990101AB1CD 8. 1 HIGH STREET LONDON"
+}
+
+
+@pytest.fixture(autouse=True)
+def page_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the photo service reads off the document as free text, which a test can change through PAGE."""
+    PAGE["text"] = (
+        "UNITED KINGDOM DRIVING LICENCE 1. MUELLER 2. ANNA 3. 01.02.1990 4a. 01.01.2020 4b. 01.01.2030 5. MUELLER9990101AB1CD 8. 1 HIGH STREET LONDON"
+    )
+
+    async def read(image: bytes, **_: Any) -> str:
+        return PAGE["text"]
+
+    monkeypatch.setattr(partner_capture, "read_page_text", read)
 
 
 def rows(owner_url: str, sql: str, **p: Any) -> list[Any]:
@@ -239,8 +264,9 @@ def test_a_customer_reads_the_notice_agrees_is_photographed_and_a_match_is_verif
             "level": "FACE_MATCH_NO_LIVENESS",
         }
         assert decision["checks"] == [
-            {"method": "face_match", "result": "pass"}
-        ]  # the ONE check that ran
+            {"method": "document_name", "result": "pass"},
+            {"method": "face_match", "result": "pass"},
+        ]  # the checks that ran: the typed name was on the document, and the faces matched
         assert decision["reason_codes"] == REASON_MATCH
         assert decision["evidence_receipt_id"] is None and decision["decision_version"] == 1
         # the assurance level says "no liveness" by name; nothing ELSE in the decision may claim or hint at a check that did not run, or at a score
@@ -273,6 +299,49 @@ def test_a_customer_reads_the_notice_agrees_is_photographed_and_a_match_is_verif
             and usage["totals"]["production"]["sessions_started"] == 1
         )
         assert usage["reconciliation"]["reconciled"] is True
+    finally:
+        co.close()
+
+
+def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_a_retake(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZID_VERIFY_REVIEW_BAND", "0.05")
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+
+        similarity(monkeypatch, 0.33)  # 0.033 under the 0.363 line
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        answer = who.attempt().json()
+        assert answer["done"] is True and answer["review"] is True and answer["closed"] is False
+        got = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer).json()
+        assert got["status"] == "manual_review"
+        decision = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
+        assert decision["outcome"] == "review_required"
+        assert decision["reason_codes"] == ["NEAR_MATCH_SENT_FOR_REVIEW"]
+        assert "0.33" not in str(decision)  # the score is never in what the company's server receives
+        assert "risk" not in decision  # the risk summary is for the company's own administrators, in the console
+        seen = co.http.get(f"/v1/verify-api/sessions/{view['session_id']}", headers=co.h).json()
+        risk = seen["decisions"][-1]["risk"]
+        assert risk["level"] == "MEDIUM" and risk["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE" and risk["rules_version"] == "r1"
+        listing = co.http.get("/v1/verify-api/sessions", headers=co.h).json()
+        assert next(i for i in listing["items"] if i["session_id"] == view["session_id"])["risk_level"] == "MEDIUM"
+
+        # a company that turns it on receives the level and reasons with the decision it fetches, still no score
+        changed = co.http.put(f"/v1/verify-api/applications/{seen['application_id']}/settings", headers=co.h, json={"share_risk_summary": True})
+        assert changed.status_code == 200 and changed.json()["share_risk_summary"] is True, changed.text
+        shared = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
+        assert shared["risk"]["level"] == "MEDIUM" and shared["risk"]["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE"
+        assert "0.33" not in str(shared)
+
+        similarity(monkeypatch, 0.1)  # far under: still a plain retake
+        far = Customer(co, create(co, bearer).json())
+        assert far.notice().status_code == 200
+        assert far.attempt().json()["retry"] is True
     finally:
         co.close()
 
@@ -320,12 +389,28 @@ def test_a_face_that_does_not_match_is_a_retake_and_then_inconclusive_never_not_
             "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO",
             "ATTEMPTS_USED_UP",
         ]
-        assert decision["checks"] == [{"method": "face_match", "result": "inconclusive"}]
+        assert decision["checks"] == [
+            {"method": "document_name", "result": "pass"},
+            {"method": "face_match", "result": "inconclusive"},
+        ]
         assert (
             decision["assurance"] is None
         )  # no grade is claimed for a check that did not confirm anything
         assert "not_verified" not in str(decision) and "fraud" not in str(decision).lower()
         assert who.get().status_code == 404  # the link ends with the session
+        # the company was told how far the person got, in order and with no gaps, and none of it is a decision
+        progress = rows(
+            owner_url,
+            "SELECT aggregate_version, payload FROM events.outbox_event WHERE aggregate_type = 'verify_api_session_progress' "
+            "AND aggregate_id = :s ORDER BY aggregate_version",
+            s=view["session_id"],
+        )
+        seen = [json.loads(p)["status"] if isinstance(p, str) else p["status"] for _, p in progress]
+        assert [v for v, _ in progress] == list(range(1, len(progress) + 1))
+        assert seen[0] == "created" and seen[1] == "opened"
+        assert "action_required" in seen and "submitted" in seen
+        assert set(seen) <= {"created", "opened", "capture_started", "submitted", "action_required"}
+        assert "outcome" not in str(progress) and "reason" not in str(progress)
         # a final, unconfirmed check is still a completed check for usage: one fact
         usage = co.http.get("/v1/verify-api/usage", headers=co.h).json()
         assert (
@@ -446,5 +531,354 @@ def test_a_sandbox_session_has_no_photograph_steps_and_no_session_can_be_driven_
             co.http.post("/v1/verify-api/hosted/zvl_" + "a" * 40 + "/nonce", json={}).status_code
             == 404
         )
+    finally:
+        co.close()
+
+
+def test_the_name_typed_must_be_on_the_document_or_nothing_is_decided_and_no_try_is_spent(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.9)  # the faces match: only the name is in question
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+
+        # a name the document clearly contradicts: corrected and sent again, nothing decided or spent
+        who.typed_name = "John Smith"
+        wrong = who.attempt()
+        assert wrong.status_code == 422 or wrong.status_code == 409, wrong.text
+        assert code(wrong) == "CAPTURE_REFUSED" and "name" in wrong.text
+        # a photograph the reading could not use: the same, with a different message
+        PAGE["text"] = ""
+        who.typed_name = "Anna Mueller"
+        unread = who.attempt()
+        assert code(unread) == "CAPTURE_REFUSED" and "could not be found" in unread.text
+        # no name at all is not allowed
+        nonce = who.post("/nonce").json()["nonce"]
+        body = {
+            "nonce": nonce,
+            "captured_at": datetime.now(UTC).isoformat(),
+            "image_base64": base64.b64encode(photo()).decode(),
+            "selfie_base64": base64.b64encode(photo()).decode(),
+        }
+        assert who.post("/capture", body).status_code == 422
+
+        # tries were not spent, and the right name on a readable document is approved
+        PAGE["text"] = (
+            "UNITED KINGDOM DRIVING LICENCE 1. MUELLER 2. ANNA 3. 01.02.1990 4a. 01.01.2020 4b. 01.01.2030 5. MUELLER9990101AB1CD 8. 1 HIGH STREET LONDON"
+        )
+        done = who.attempt().json()
+        assert done["done"] is True, done
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+    finally:
+        co.close()
+
+
+# ---------------------------------------------------------------------------------------------------------- the head-turn challenge (CR-185)
+
+PLAN: dict[str, list[float]] = {"offsets": []}
+
+
+def turns(asked: list[str], *, start: float = 0.02) -> list[float]:
+    """The nose offsets of a person who does what is asked: straight, each turn held and returned from."""
+    side = {"left": 0.3, "right": -0.3}
+    out = [start, start]
+    for d in asked:
+        out += [start + side[d] / 2, start + side[d], start + side[d], start + 0.01, start]
+    return out
+
+
+@pytest.fixture
+def challenge_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZID_VERIFY_ACTIVE_LIVENESS", "on")
+
+    async def frames(pictures: list[bytes], **_: Any) -> list[dict[str, Any]]:
+        offs = PLAN["offsets"]
+        assert len(offs) == len(pictures)
+        return [
+            {
+                "faces": 1,
+                "landmarks": [[100, 100], [160, 100], [130 + o * 60, 125], [110, 150], [150, 150]],
+                "similarity": 0.6,
+            }
+            for o in offs
+        ]
+
+    monkeypatch.setattr(face_lab, "frames", frames)
+
+
+def challenged(who: Customer, follow: bool) -> Any:
+    """One attempt with the recording: what the server asked for (or a still face when `follow` is false)."""
+    answer = who.post("/nonce").json()
+    asked = answer["challenge"]
+    assert len(asked) == 3 and set(asked) <= {"left", "right"}
+    PLAN["offsets"] = turns(asked) if follow else [0.02] * 17
+    frames = [
+        {"t_ms": i * 300, "image_base64": base64.b64encode(photo()).decode()}
+        for i in range(len(PLAN["offsets"]))
+    ]
+    return who.post(
+        "/capture",
+        {
+            "nonce": answer["nonce"],
+            "captured_at": datetime.now(UTC).isoformat(),
+            "image_base64": base64.b64encode(photo()).decode(),
+            "selfie_base64": base64.b64encode(photo()).decode(),
+            "name": who.typed_name,
+            "liveness_frames": frames,
+        },
+    )
+
+
+def test_a_person_who_follows_the_head_turn_instructions_is_verified_and_the_decision_says_so_and_that_it_is_uncertified(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch, challenge_on: None
+) -> None:
+    similarity(monkeypatch, 0.9)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.get().json()["liveness"] is True  # the page is told to ask for the recording
+        assert who.notice().status_code == 200
+        done = challenged(who, follow=True).json()
+        assert done["done"] is True, done
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+        assert decision["checks"] == [
+            {"method": "document_name", "result": "pass"},
+            {"method": "active_liveness", "result": "pass"},
+            {"method": "face_match", "result": "pass"},
+        ]
+        assert decision["assurance"] == {
+            "scheme": "zoikoid-proofing",
+            "level": "FACE_MATCH_CHALLENGE_LIVENESS",
+        }
+    finally:
+        co.close()
+
+
+def test_a_still_face_does_not_pass_the_challenge_it_is_a_retake_that_spends_a_try_and_then_inconclusive_never_not_verified(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch, challenge_on: None
+) -> None:
+    similarity(monkeypatch, 0.9)  # the faces match: only the head turns are in question
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        first = challenged(who, follow=False).json()
+        assert (
+            first["done"] is False
+            and first["retry"] is True
+            and first["reason"] == "LIVENESS_NOT_CONFIRMED"
+        ), first
+        assert first["attempts_left"] == 2
+        # a recording missing altogether is refused and spends nothing
+        nonce = who.post("/nonce").json()["nonce"]
+        none = who.post("/capture", {"nonce": nonce, "captured_at": datetime.now(UTC).isoformat(), "image_base64": base64.b64encode(photo()).decode(), "selfie_base64": base64.b64encode(photo()).decode(), "name": who.typed_name})  # fmt: skip
+        assert none.status_code == 422
+        assert challenged(who, follow=False).json()["attempts_left"] == 1
+        last = challenged(who, follow=False).json()
+        assert last == {"done": True, "closed": True, "return_origin": None}
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "inconclusive" and decision["assurance"] is None
+        assert {"method": "active_liveness", "result": "inconclusive"} in decision["checks"]
+        assert "not_verified" not in str(decision) and "fraud" not in str(decision).lower()
+    finally:
+        co.close()
+
+
+def global_policy_on(co: Company) -> None:
+    """The owners accept the built-in global policy in writing: a country with no policy of its own (here US) is served by it; GB keeps its own."""
+    state = co.http.app.state  # type: ignore[attr-defined]
+    table = idv_policy.parse({"markets": {"GLOBAL": face_policy()}})
+    state.idv_global_policy_ack = idv_policy_file.GLOBAL_POLICY_ACK
+    state.idv_global_policy = lambda: table["GLOBAL"]
+
+
+def pause_global(co: Company, *, by: str) -> None:
+    now = datetime.now(UTC)
+    s = sp.Suspension(
+        suspension_id="pause-global-idv",
+        version=1,
+        scope=sp.Scope(
+            provider=suspension_service.GLOBAL_POLICY_PROVIDER,
+            service_id=suspension_service.GLOBAL_POLICY_SERVICE,
+        ),
+        trigger=sp.Trigger.MANUAL,
+        status=sp.Status.ACTIVE,
+        reason="Pausing the global identity policy while a threshold is reviewed",
+        evidence_ref="INC-1001",
+        effective_at=now,
+        recorded_by=by,
+        recorded_at=now,
+    )
+
+    async def go() -> None:
+        async with operator_tx(co.rt_url) as c:
+            await suspension_service.apply_suspension(c, s, now=now)
+
+    asyncio.run(go())
+
+
+def resume_global(co: Company, *, by: str) -> None:
+    async def go() -> None:
+        async with operator_tx(co.rt_url) as c:
+            await suspension_service.lift_suspension(
+                c,
+                "pause-global-idv",
+                by=by,
+                reason="The review is finished and the threshold stands",
+                evidence_ref="INC-1001",
+                now=datetime.now(UTC),
+            )
+
+    asyncio.run(go())
+
+
+def test_an_operator_pause_of_the_global_policy_stops_new_checks_there_and_nowhere_else(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        global_policy_on(co)
+        us = Customer(co, create(co, bearer, country="US").json())
+        gb = Customer(co, create(co, bearer, country="GB").json())
+        assert us.get().json()["available"] is True and gb.get().json()["available"] is True
+
+        pause_global(co, by=uid())
+        # a country served by the global policy is paused at once: the page says it is not available, and no step can start
+        assert us.get().json()["available"] is False
+        refused = us.post("/consent", {"consented": True, "notice_version": "any"})
+        assert code(refused) == "MARKET_NOT_ENABLED"
+        # a country with a policy of its own is not touched
+        assert gb.get().json()["available"] is True
+
+        resume_global(co, by=uid())
+        assert us.get().json()["available"] is True
+    finally:
+        co.close()
+
+
+def production_app_id(co: Company) -> str:
+    apps = co.http.get("/v1/verify-api/applications", headers=co.h).json()["items"]
+    return next(a["application_id"] for a in apps if a["environment"] == "PRODUCTION")
+
+
+def test_a_name_the_company_sends_is_the_one_the_document_is_held_to_and_is_gone_when_the_person_is_done(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+
+        # the company's name is not the document's: whatever the person types, the document must carry the COMPANY's name, so a borrowed document is refused
+        other = Customer(co, create(co, bearer, expected_name="Robert Smithson").json())
+        assert other.get().json()["name"] == "company"
+        assert other.notice().status_code == 200
+        other.typed_name = (
+            "Anna Mueller"  # the name that IS on the document: ignored, the company's name decides
+        )
+        refused = other.attempt()
+        assert refused.status_code == 422 and code(refused) == "CAPTURE_REFUSED"
+
+        # the right name: nobody types anything, the decision lists the name check, and the name is never in any answer
+        view = create(co, bearer, expected_name="Anna Mueller", customer_reference="cust-2").json()
+        who = Customer(co, view)
+        who.typed_name = None
+        ctx = who.get().json()
+        assert ctx["name"] == "company" and "Mueller" not in str(ctx) and "Mueller" not in str(view)
+        assert who.notice().status_code == 200
+        done = who.attempt()
+        assert done.status_code == 200, done.text
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+        assert [c["method"] for c in decision["checks"]] == ["document_name", "face_match"]
+        shown = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer
+        ).text
+        assert "Mueller" not in shown
+        # held only until the person has finished
+        left = rows(
+            owner_url,
+            "SELECT count(*) FROM verify.api_session WHERE session_id = :s AND expected_name IS NOT NULL",
+            s=view["session_id"],
+        )
+        assert left[0][0] == 0
+    finally:
+        co.close()
+
+
+def test_with_the_name_check_off_nobody_types_a_name_and_the_decision_lists_no_name_check(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        app_id = production_app_id(co)
+        # on by default
+        assert Customer(co, create(co, bearer).json()).get().json()["name"] == "person"
+        off = co.http.put(
+            f"/v1/verify-api/applications/{app_id}/settings",
+            headers=co.h,
+            json={"name_check_required": False},
+        )
+        assert off.status_code == 200 and off.json()["name_check_required"] is False
+
+        view = create(co, bearer, customer_reference="cust-3").json()
+        who = Customer(co, view)
+        who.typed_name = None
+        assert who.get().json()["name"] == "none"
+        assert who.notice().status_code == 200
+        assert who.attempt().status_code == 200
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified"
+        assert [c["method"] for c in decision["checks"]] == [
+            "face_match"
+        ]  # no name check ran, so none is claimed
+
+        # a company that sends a name still gets the check, whatever the setting says
+        named = Customer(co, create(co, bearer, expected_name="Anna Mueller").json())
+        assert named.get().json()["name"] == "company"
+    finally:
+        co.close()
+
+
+def test_a_sandbox_application_refuses_a_name_and_an_invalid_name_is_refused(
+    rt_url: str, owner_url: str
+) -> None:
+    co = Company(rt_url)
+    try:
+        bearer = co.ready()  # a sandbox application's bearer
+        refused = create(co, bearer, expected_name="Anna Mueller")
+        assert refused.status_code in (400, 422) and code(refused) == "VALIDATION_FAILED"
+        too_short = create(co, bearer, expected_name="A")
+        assert too_short.status_code in (400, 422)
     finally:
         co.close()

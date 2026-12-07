@@ -140,7 +140,7 @@ async def erase_reference(conn: AsyncConnection, tenant_id: str, reference_hash:
     so the audit trail and the usage record remain whole. Returns how many sessions were changed. Inside the company's scope."""
     result = await conn.execute(
         text(
-            "UPDATE verify.api_session SET customer_reference = 'erased-' || substr(md5(session_id), 1, 12), metadata = '{}', return_origin = NULL "
+            "UPDATE verify.api_session SET customer_reference = 'erased-' || substr(md5(session_id), 1, 12), metadata = '{}', return_origin = NULL, expected_name = NULL "
             f"WHERE {_MATCH}"
         ),
         {"t": tenant_id, "h": reference_hash},

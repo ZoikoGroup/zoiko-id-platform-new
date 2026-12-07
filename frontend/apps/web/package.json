@@ -24,6 +24,7 @@
     "iovalkey": "0.3.3",
     "lucide-react": "0.544.0",
     "next": "16.4.6",
+    "pdfjs-dist": "5.4.296",
     "qrcode": "1.5.4",
     "react": "19.2.0",
     "react-aria-components": "1.13.0",

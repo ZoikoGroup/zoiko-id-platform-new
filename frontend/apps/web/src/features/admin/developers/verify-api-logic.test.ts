@@ -10,6 +10,7 @@ describe("scopes in words", () => {
         "decisions:read",
         "products:read",
         "usage:read",
+        "verifications:capture",
         "verifications:create",
         "verifications:list",
         "verifications:read",
@@ -28,8 +29,9 @@ describe("scopes in words", () => {
     expect(scopeLabel("unknown:thing")).toBe("unknown:thing");
   });
   it("gives a new sandbox application everything but the call that asks for production", () => {
-    expect(DEFAULT_SCOPES).toHaveLength(SCOPES.length - 1);
+    expect(DEFAULT_SCOPES).toHaveLength(SCOPES.length - 2);
     expect(DEFAULT_SCOPES).not.toContain("applications:submit");
+    expect(DEFAULT_SCOPES).not.toContain("verifications:capture"); // a production scope: the sandbox has no photograph step
   });
 });
 

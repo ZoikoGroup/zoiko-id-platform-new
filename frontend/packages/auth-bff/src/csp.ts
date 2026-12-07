@@ -10,9 +10,9 @@ export function createNonce(): string {
 
 /**
  * `strict-dynamic` + nonce for scripts; no inline styles beyond React's style attributes; no
- * framing anywhere (`frame-ancestors 'none'`). Dev mode relaxes only what HMR needs.
+ * framing anywhere (`frame-ancestors 'none'`) unless the caller names the exact origins that may (the verification page, for the company that registered them). Dev mode relaxes only what HMR needs.
  */
-export function buildCsp(nonce: string, opts: { dev?: boolean; connectSrc?: string[] } = {}): string {
+export function buildCsp(nonce: string, opts: { dev?: boolean; connectSrc?: string[]; frameAncestors?: string[] } = {}): string {
   const dev = opts.dev ?? false;
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
@@ -22,7 +22,7 @@ export function buildCsp(nonce: string, opts: { dev?: boolean; connectSrc?: stri
     "font-src": ["'self'", "data:"],
     "connect-src": ["'self'", ...(dev ? ["ws:", "wss:"] : []), ...(opts.connectSrc ?? [])],
     "frame-src": ["'none'"],
-    "frame-ancestors": ["'none'"],
+    "frame-ancestors": opts.frameAncestors?.length ? opts.frameAncestors : ["'none'"],
     "form-action": ["'self'"],
     "base-uri": ["'none'"],
     "object-src": ["'none'"],

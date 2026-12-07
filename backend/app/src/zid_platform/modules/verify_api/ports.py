@@ -5,6 +5,7 @@ from zid_platform.modules.verify_api.api.go_live import fail as go_live_fail
 from zid_platform.modules.verify_api.api.verify_api import VerifyApiDep, verify_api_caller
 from zid_platform.modules.verify_api.application import (
     cases_service,
+    failure_facts,
     go_live_service,
     logo_service,
     people_settlement_service,
@@ -23,6 +24,7 @@ __all__ = [
     "VerifyApiDep",
     "case_fail",
     "cases_service",
+    "failure_facts",
     "go_live_fail",
     "go_live_service",
     "logo_service",

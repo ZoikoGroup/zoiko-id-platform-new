@@ -42,8 +42,8 @@ async def insert_session(
     await conn.execute(
         text(
             "INSERT INTO verify.api_session (session_id, tenant_id, application_id, environment, customer_reference, workflow_id, workflow_version, country, region, "
-            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, expires_at, recheck_of) "
-            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :x, :rc)"
+            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, expires_at, recheck_of, expected_name) "
+            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :x, :rc, :en)"
         ),
         {
             "sid": session_id,
@@ -64,6 +64,7 @@ async def insert_session(
             "lx": launch_expires_at,
             "x": expires_at,
             "rc": recheck_of,
+            "en": clean.get("expected_name"),
         },
     )
 
@@ -139,10 +140,74 @@ async def end_launch(conn: AsyncConnection, session_id: str) -> None:
     """The link stops working: a finished or canceled session has nothing left to open."""
     await conn.execute(
         text(
-            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL WHERE session_id = :s"
+            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL, expected_name = NULL WHERE session_id = :s"
         ),
         {"s": session_id},
     )
+
+
+async def add_refusal(conn: AsyncConnection, session_id: str) -> int:
+    """One more refused photograph on this session; returns how many it has had."""
+    row = (
+        await conn.execute(
+            text("UPDATE verify.api_session SET refusals = refusals + 1 WHERE session_id = :s RETURNING refusals"),
+            {"s": session_id},
+        )
+    ).first()
+    return int(row[0]) if row else 0
+
+
+async def risk_inputs(conn: AsyncConnection, session_id: str) -> dict[str, Any]:
+    """What the risk summary needs from the session itself: refused photographs so far, other sessions of the same company and application that used the same customer reference, and the seconds since the link was opened."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT s.refusals, "
+                "(SELECT count(*) FROM verify.api_session o WHERE o.application_id = s.application_id AND o.customer_reference = s.customer_reference AND o.session_id <> s.session_id) AS others, "
+                "EXTRACT(EPOCH FROM (now() - s.opened_at)) AS seconds "
+                "FROM verify.api_session s WHERE s.session_id = :s"
+            ),
+            {"s": session_id},
+        )
+    ).first()
+    if row is None:
+        return {"refusals": 0, "others": 0, "seconds": None}
+    return {"refusals": int(row.refusals), "others": int(row.others), "seconds": float(row.seconds) if row.seconds is not None else None}
+
+
+async def shares_risk(conn: AsyncConnection, application_id: str) -> bool:
+    """Whether this application chose to receive the risk summary with each decision it fetches."""
+    row = (
+        await conn.execute(
+            text("SELECT share_risk_summary FROM verify.api_application WHERE application_id = :a"),
+            {"a": uuid.UUID(str(application_id))},
+        )
+    ).first()
+    return bool(row and row[0])
+
+
+async def save_risk(conn: AsyncConnection, *, session_id: str, decision_id: str, tenant_id: str, risk: dict[str, Any]) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO verify.api_session_risk (session_id, decision_id, tenant_id, rules_version, level, reasons) "
+            "VALUES (:s, :d, :t, :v, :l, CAST(:r AS jsonb)) ON CONFLICT (session_id, decision_id) DO NOTHING"
+        ),
+        {"s": session_id, "d": decision_id, "t": uuid.UUID(tenant_id), "v": risk["rules_version"], "l": risk["level"], "r": json.dumps({"reasons": risk["reasons"], "not_available": risk["not_available"]})},
+    )
+
+
+async def risks_of(conn: AsyncConnection, session_id: str) -> dict[str, dict[str, Any]]:
+    """The stored risk summary of each decision of a session, by decision id."""
+    rows = (
+        await conn.execute(
+            text("SELECT decision_id, rules_version, level, reasons FROM verify.api_session_risk WHERE session_id = :s"),
+            {"s": session_id},
+        )
+    ).all()
+    return {
+        r.decision_id: {"rules_version": r.rules_version, "level": r.level, "reasons": r.reasons["reasons"], "not_available": r.reasons["not_available"]}
+        for r in rows
+    }
 
 
 async def set_status(
@@ -168,10 +233,26 @@ async def session_by_launch(conn: AsyncConnection, token_hash: bytes) -> dict[st
     row = (
         await conn.execute(
             text(
-                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
+                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, a.name_check_required AS name_check_required, s.expected_name AS expected_name, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
                 "FROM verify.api_session s JOIN verify.api_application a USING (application_id) WHERE s.launch_token_hash = :h"
             ),
             {"h": token_hash},
+        )
+    ).first()
+    return _row(row) if row else None
+
+
+async def session_for_capture(
+    conn: AsyncConnection, session_id: str, application_id: str
+) -> dict[str, Any] | None:
+    """A partner's own session with the same joined columns the person's page has (the application's name, branding and name-check setting), so one capture engine serves both. Only this application's sessions."""
+    row = (
+        await conn.execute(
+            text(
+                f"SELECT {_SESSION_S}, a.name AS application_name, a.status AS application_status, a.branding AS branding, a.redirect_origins AS application_origins, a.name_check_required AS name_check_required, s.expected_name AS expected_name, EXISTS (SELECT 1 FROM verify.api_logo l WHERE l.application_id = a.application_id AND l.status <> 'REMOVED' AND (l.status = 'APPROVED' OR (a.environment = 'SANDBOX' AND l.status <> 'REJECTED'))) AS has_logo "
+                "FROM verify.api_session s JOIN verify.api_application a USING (application_id) WHERE s.session_id = :s AND s.application_id = :a FOR UPDATE OF s"
+            ),
+            {"s": session_id, "a": uuid.UUID(application_id)},
         )
     ).first()
     return _row(row) if row else None
@@ -353,6 +434,22 @@ async def latest_outcomes(conn: AsyncConnection, session_ids: list[str]) -> dict
         )
     ).all()
     return {str(r.session_id): str(r.outcome) for r in rows}
+
+
+async def latest_risk_levels(conn: AsyncConnection, session_ids: list[str]) -> dict[str, str]:
+    """The risk level of each session's newest decision, in one query. A session without a summary (decided before it existed, or not decided) has no entry."""
+    if not session_ids:
+        return {}
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT DISTINCT ON (r.session_id) r.session_id, r.level FROM verify.api_session_risk r JOIN verify.api_decision d USING (decision_id) "
+                "WHERE r.session_id = ANY(:ids) ORDER BY r.session_id, d.decision_version DESC"
+            ),
+            {"ids": session_ids},
+        )
+    ).all()
+    return {str(r.session_id): str(r.level) for r in rows}
 
 
 async def list_decisions(conn: AsyncConnection, session_id: str) -> list[dict[str, Any]]:

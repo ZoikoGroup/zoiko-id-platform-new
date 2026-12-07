@@ -7,6 +7,7 @@ import { useDirectMode } from "@/features/commercial/mode";
 import { ReviewHoldsView } from "@/features/commercial/review-holds";
 import { VerifyCasesView } from "@/features/commercial/verify-cases";
 import { VerifyGoLiveView } from "@/features/commercial/verify-go-live";
+import { VerifyLogosView } from "@/features/commercial/verify-logos";
 import { VerifyPricesView } from "@/features/commercial/verify-prices";
 import { VerifySettlementView } from "@/features/commercial/verify-settlement";
 import { VerifyTiersView } from "@/features/commercial/verify-tiers";
@@ -39,6 +40,7 @@ export function IdentityOpsPage() {
         label="Identity verification"
         tabs={[
           { id: "go-live", label: "Production access", content: <VerifyGoLiveView /> },
+          { id: "logos", label: "Logos", content: <VerifyLogosView /> },
           { id: "cases", label: "Disputes and appeals", content: <VerifyCasesView /> },
           { id: "holds", label: "Reviews on hold", content: <ReviewHoldsView /> },
           { id: "tiers", label: "Plans and prices", content: <VerifyTiersView /> },

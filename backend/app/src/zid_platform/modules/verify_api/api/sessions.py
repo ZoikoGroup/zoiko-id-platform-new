@@ -9,6 +9,10 @@ GET  /v1/verify-api/verification-sessions/{id}                         where one
 GET  /v1/verify-api/verification-sessions/{id}/decision                the minimized decision                          decisions:read
 POST /v1/verify-api/verification-sessions/{id}:cancel                  end a session                                   verifications:create
 POST /v1/verify-api/verification-sessions/{id}/resume-token            a fresh launch link for a person who left      verifications:resume
+GET  /v1/verify-api/verification-sessions/{id}/capture-requirements  the notice to show and the steps, for a partner that takes the photographs in its own screens   verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture-consent        the person's answer to that notice, attested by the partner                    verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture-nonce          the one-time value (and head turns) the next capture must carry                verifications:capture
+POST /v1/verify-api/verification-sessions/{id}/capture                the document and live photographs, sent by the partner's server                verifications:capture
 POST /v1/verify-api/verification-sessions/{id}:recheck                  a new session that follows a finished one, with Idempotency-Key  verifications:recheck
 POST /v1/verify-api/sandbox/fixtures/{outcome}/sessions                create a session already at a simulated outcome verifications:create
 POST /v1/verify-api/sandbox/sessions/{id}:simulate                     drive a sandbox session to a simulated outcome   verifications:create
@@ -26,6 +30,7 @@ GET  /v1/verify-api/errors                                             the error
 
 The person opening the launch link (no sign-in; the link is the grant):
 GET  /v1/verify-api/hosted/{token}                                     who is asking and why, whether this is a test
+GET  /v1/verify-api/hosted/{token}/frame-origins                        the addresses that may show this page inside their own page (embedding)
 POST /v1/verify-api/hosted/{token}:open                                the person opened it
 POST /v1/verify-api/hosted/{token}:simulate                            a sandbox test page picks a simulated outcome
 POST /v1/verify-api/hosted/{token}/consent                             a LIVE session: the person answers the notice (a decline ends the session, nothing photographed)
@@ -36,7 +41,7 @@ POST /v1/verify-api/hosted/{token}/capture                             a LIVE se
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Query, Request
@@ -52,6 +57,7 @@ from zid_platform.modules.verify_api.api.verify_api import VerifyApiDep
 from zid_platform.modules.verify_api.application import (
     hosted_live,
     onboarding_service,
+    partner_live,
     partner_spec,
     people_tier_service,
 )
@@ -147,6 +153,8 @@ class SessionBody(BaseModel):
     locale: str | None = Field(default=None, max_length=10)
     return_origin: str | None = Field(default=None, max_length=200)
     metadata: dict[str, str] | None = None
+    # The person's full name as the company holds it, for a live check. The document must carry this name, so the person is not asked to type it. Held only until the person has finished; never returned.
+    expected_name: str | None = Field(default=None, min_length=2, max_length=100)
 
 
 class FixtureBody(BaseModel):
@@ -176,12 +184,26 @@ class HostedConsentBody(BaseModel):
 _IMAGE_B64 = (6 * 1024 * 1024 * 4) // 3 + 16
 
 
+class LivenessFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    t_ms: int = Field(ge=0, le=120_000)
+    image_base64: str = Field(min_length=8, max_length=(600 * 1024 * 4) // 3 + 16)
+
+
 class HostedCaptureBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nonce: str = Field(min_length=8, max_length=128)
     captured_at: str = Field(max_length=40)
     image_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
     selfie_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
+    # typed by the person, compared once with the platform's own reading of the document, never stored
+    name: str | None = Field(
+        default=None, min_length=1, max_length=120
+    )  # needed only when the company did not send the name and has the name check on
+    number: str | None = Field(default=None, max_length=40)
+    birth_date: date | None = None
+    # the head-turn recording (when the deployment asks for it): small frames with the time each was taken, in milliseconds from the start
+    liveness_frames: list[LivenessFrame] | None = Field(default=None, max_length=40)
 
 
 @router.get("/v1/verify-api/openapi.json")
@@ -511,7 +533,7 @@ async def create_session(
 async def list_sessions(
     request: Request,
     who: VerifyApiDep,
-    status: str | None = Query(default=None, max_length=24),
+    status: str | None = Query(default=None, max_length=40),
     customer_reference: str | None = Query(default=None, max_length=128),
     created_from: datetime | None = None,
     created_to: datetime | None = None,
@@ -569,6 +591,77 @@ async def resume_token(session_id: str, request: Request, who: VerifyApiDep) -> 
     except PartnerError as e:
         raise _fail(e) from e
     return _no_store(view)
+
+
+class PartnerConsentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    consented: bool
+    notice_version: str = Field(max_length=80)
+    # the partner says it showed the person the notice text from `capture-requirements`, in full, before they answered
+    notice_shown: bool
+
+
+@router.get("/v1/verify-api/verification-sessions/{session_id}/capture-requirements")
+async def capture_requirements(session_id: str, request: Request, who: VerifyApiDep) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(await partner_live.requirements(conn, who, session_id, sv))
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture-consent")
+async def capture_consent(
+    session_id: str, body: PartnerConsentBody, request: Request, who: VerifyApiDep
+) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(
+                await partner_live.consent(
+                    conn, who, session_id, sv, notice_version=body.notice_version,
+                    consented=body.consented, notice_shown=body.notice_shown,
+                )
+            )
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture-nonce")
+async def capture_nonce(session_id: str, request: Request, who: VerifyApiDep) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    try:
+        async with _tx(request, who) as conn:
+            return _no_store(await partner_live.nonce(conn, who, session_id, sv))
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/capture")
+async def capture_photos(
+    session_id: str, body: HostedCaptureBody, request: Request, who: VerifyApiDep
+) -> JSONResponse:
+    sv = partner_capture.services_from_state(request.app.state)
+    refused: PartnerError | None = None
+    try:
+        async with _tx(request, who) as conn:
+            try:
+                return _no_store(
+                    await partner_live.capture(
+                        conn, who, session_id, sv, nonce=body.nonce, captured_at=body.captured_at,
+                        image_base64=body.image_base64, selfie_base64=body.selfie_base64,
+                        name=body.name, number=body.number, birth_date=body.birth_date,
+                        liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
+                        if body.liveness_frames
+                        else None,
+                    )
+                )
+            except hosted_live.KeptRefusal as k:
+                refused = k  # leave the block normally, so the refused photographs kept for the company are committed; the partner is told right after
+    except PartnerError as e:
+        raise _fail(e) from e
+    raise _fail(refused) from refused
 
 
 @router.post("/v1/verify-api/verification-sessions/{session_id}:recheck", status_code=201)
@@ -638,13 +731,19 @@ async def _hosted(request: Request, token: str, fn: Any) -> JSONResponse:
             retry_after_ms=int(wait) * 1000,
             headers={"Retry-After": str(int(wait))},
         )
+    refused: PartnerError | None = None
     try:
         async with request_engine(request).begin() as conn, store.auth_scope(conn):
-            out = await fn(conn)
+            try:
+                out = await fn(conn)
+            except hosted_live.KeptRefusal as k:
+                refused = k  # leave the block normally, so the refused photographs kept for the company are committed; the person is told right after
     except PartnerError as e:
         if e.code == "LAUNCH_INVALID":
             _hosted_limiter.failed(who)
         raise _fail(e) from e
+    if refused is not None:
+        raise _fail(refused) from refused
     return _no_store(out)
 
 
@@ -659,6 +758,12 @@ async def hosted_context(token: str, request: Request) -> JSONResponse:
         )
 
     return await _hosted(request, token, go)
+
+
+@router.get("/v1/verify-api/hosted/{token}/frame-origins")
+async def hosted_frame_origins(token: str, request: Request) -> JSONResponse:
+    """Which pages may show this verification inside their own page. Only the addresses the company registered; the web page uses it to allow framing by exactly those."""
+    return await _hosted(request, token, lambda conn: svc.hosted_frame_origins(conn, token))
 
 
 @router.post("/v1/verify-api/hosted/{token}:open")
@@ -706,6 +811,12 @@ async def hosted_capture(token: str, body: HostedCaptureBody, request: Request) 
             captured_at=body.captured_at,
             image_base64=body.image_base64,
             selfie_base64=body.selfie_base64,
+            name=body.name,
+            number=body.number,
+            birth_date=body.birth_date,
+            liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
+            if body.liveness_frames
+            else None,
         ),
     )
 

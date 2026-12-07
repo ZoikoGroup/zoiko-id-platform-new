@@ -44,7 +44,7 @@ from zid_platform.modules.evidence.ports import (
     verify_chip,
 )
 from zid_platform.modules.verification.application import idv_case as svc
-from zid_platform.modules.verification.application import idv_claims, idv_media
+from zid_platform.modules.verification.application import idv_claims, idv_media, suspensions
 from zid_platform.modules.verification.application.idv_document import read_document
 from zid_platform.modules.verification.domain import document_details
 from zid_platform.modules.verification.domain.countries import Capability
@@ -275,6 +275,14 @@ async def open_case(body: OpenIn, request: Request, caller: CallerDep) -> dict[s
         request, body.market.upper(), Capability.INDIVIDUAL_VERIFICATION, caller.ctx
     )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        stopped = await suspensions.global_policy_stopped(conn, rules, at=datetime.now(UTC))
+        if stopped:  # the operator kill switch for the global policy: no new check, a country with its own policy is not touched
+            raise ZidError(
+                "GLOBAL_POLICY_SUSPENDED",
+                "Identity checks for this country are paused. Try again later.",
+                http_status=503,
+                retryable=True,
+            )
         try:
             c = await svc.open_case(
                 conn,

@@ -11,7 +11,7 @@ Recording never blocks a verification: the ledger write never raises (the platfo
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -39,6 +39,110 @@ COST_NOTE = (
     "A currency marked incomplete has usage with no approved price yet, so its total is not the full amount."
 )
 FINAL_OUTCOMES = ("verified", "not_verified")
+
+
+WINDOWS = (7, 30, 90)
+STAGES = (
+    ("created", "Link made"),
+    ("opened", "Opened by the customer"),
+    ("started", "Started the photographs"),
+    ("decided", "Reached an answer"),
+)
+
+
+def check_window(days: int | None, environment: str | None) -> tuple[int, str]:
+    """The number of days (7, 30 or 90; 30 when none) and the environment (PRODUCTION when none) an insight is about."""
+    if days is not None and days not in WINDOWS:
+        raise m.PartnerError("VALIDATION_FAILED", "days is 7, 30 or 90.")
+    env = (environment or "PRODUCTION").upper()
+    if env not in ("SANDBOX", "PRODUCTION"):
+        raise m.PartnerError("VALIDATION_FAILED", "environment is SANDBOX or PRODUCTION.")
+    return days or 30, env
+
+
+async def insights(
+    conn: AsyncConnection,
+    days: int,
+    environment: str,
+    application_id: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Where a company's customers stop and why their checks end the way they do, from its own sessions and decisions (company rows only, by row-level security). Counts and reason codes only: no person,
+    no photograph, no customer reference. A retake that was followed by a later pass is not a separate row here (the decision records only how a check ended), so retakes show as the reason a check ended without an answer."""
+    now = now or datetime.now(UTC)
+    since = now - timedelta(days=days)
+    row = (
+        await conn.execute(
+            text(
+                """
+                WITH s AS (
+                  SELECT * FROM verify.api_session
+                  WHERE environment = :env AND created_at >= :since AND (CAST(:app AS text) IS NULL OR application_id::text = :app)
+                ), d AS (
+                  SELECT DISTINCT ON (x.session_id) x.session_id, x.outcome, x.reason_codes, x.checks, x.completed_at
+                  FROM verify.api_decision x JOIN s USING (session_id)
+                  ORDER BY x.session_id, x.decision_version DESC
+                )
+                SELECT
+                  (SELECT count(*) FROM s) AS created,
+                  (SELECT count(*) FROM s WHERE opened_at IS NOT NULL) AS opened,
+                  (SELECT count(*) FROM s WHERE status IN ('capture_started','submitted','processing','action_required','manual_review','completed','inconclusive')) AS started,
+                  (SELECT count(*) FROM d) AS decided,
+                  (SELECT count(*) FROM d WHERE outcome = 'verified') AS verified,
+                  (SELECT count(*) FROM d WHERE outcome = 'not_verified') AS not_verified,
+                  (SELECT count(*) FROM d WHERE outcome = 'inconclusive') AS inconclusive,
+                  (SELECT count(*) FROM d WHERE outcome = 'review_required') AS review_required,
+                  (SELECT count(*) FROM s WHERE status = 'expired') AS expired,
+                  (SELECT count(*) FROM s WHERE status = 'canceled') AS canceled,
+                  (SELECT count(*) FROM s WHERE status IN ('created','ready','opened','capture_started','submitted','processing','action_required','manual_review')) AS still_open,
+                  (SELECT count(*) FROM d WHERE checks @> '[{"method": "active_liveness", "result": "pass"}]'::jsonb) AS challenge_passed,
+                  (SELECT count(*) FROM d WHERE 'LIVENESS_NOT_CONFIRMED' = ANY (reason_codes)) AS challenge_not_confirmed,
+                  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM (s.completed_at - s.opened_at)))
+                     FROM s WHERE s.completed_at IS NOT NULL AND s.opened_at IS NOT NULL) AS median_seconds
+                """
+            ),
+            {"env": environment, "since": since, "app": application_id},
+        )
+    ).mappings().one()
+    reasons = (
+        await conn.execute(
+            text(
+                """
+                WITH s AS (
+                  SELECT session_id FROM verify.api_session
+                  WHERE environment = :env AND created_at >= :since AND (CAST(:app AS text) IS NULL OR application_id::text = :app)
+                ), d AS (
+                  SELECT DISTINCT ON (x.session_id) x.session_id, x.reason_codes
+                  FROM verify.api_decision x JOIN s USING (session_id)
+                  ORDER BY x.session_id, x.decision_version DESC
+                )
+                SELECT code, count(*) AS n FROM d, unnest(d.reason_codes) AS code GROUP BY code ORDER BY n DESC, code LIMIT 8
+                """
+            ),
+            {"env": environment, "since": since, "app": application_id},
+        )
+    ).all()
+    counts = {k: int(row[k] or 0) for k in row.keys() if k != "median_seconds"}
+    created = counts["created"]
+    return {
+        "days": days,
+        "environment": environment.lower(),
+        "stages": [{"stage": k, "label": label, "count": counts[k]} for k, label in STAGES],
+        "ended": {
+            "verified": counts["verified"],
+            "not_verified": counts["not_verified"],
+            "inconclusive": counts["inconclusive"],
+            "review_required": counts["review_required"],
+            "expired": counts["expired"],
+            "canceled": counts["canceled"],
+            "still_open": counts["still_open"],
+        },
+        "reasons": [{"code": str(c), "count": int(n)} for c, n in reasons],
+        "challenge": {"passed": counts["challenge_passed"], "not_confirmed": counts["challenge_not_confirmed"]},
+        "median_seconds": round(float(row["median_seconds"])) if row["median_seconds"] is not None else None,
+        "share_reaching_answer": round(counts["decided"] / created, 4) if created else None,
+        "note": "Counts of your own sessions in this period. A customer who retook and then passed appears once, with the final answer.",
+    }
 
 
 def check_month(value: str | None, now: datetime | None = None) -> date:
