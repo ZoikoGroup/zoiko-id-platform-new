@@ -682,6 +682,12 @@ events:
     source: ZID-EXT-IDV-001 epic E08; CR-182
     lane: domain
     source_status: "proposed"
+  verification.api.capture_attempt:
+    cloudevents_type: com.zoiko.id.verification.api.capture_attempt.v1
+    meaning: "One photograph pair sent through a Verify API application came to a result: accepted, a retake asked for, refused before any decision, sent to a person, or the last try ended without a result (session id, application id, attempt number, result, reason code, sandbox flag). For the company's own analytics; it carries no photograph, score or document detail."
+    source: ZID-EXT-IDV-001 epic E08; CR-196
+    lane: domain
+    source_status: "proposed"
   kyb.claim.finalized:
     cloudevents_type: com.zoiko.id.kyb.claim.finalized.v1
     meaning: "One KYB claim family (legal existence, ownership/control, person identity or authority) reached a state a second person finalized (case id, claim, state, version, reason codes, policy version, decision id). Never sent for a proposal."

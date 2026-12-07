@@ -33,7 +33,9 @@ from zid_platform.modules.webhook.domain.webhooks import (
     check_resolution,
     classify,
     content_digest,
+    disable_after,
     next_step,
+    should_disable,
     sign_request,
     validate_url,
 )
@@ -229,6 +231,34 @@ async def _delivery_outcome(
         )  # fmt: skip
 
 
+async def _switch_off_if_dead(conn: AsyncConnection, r: Any, now: datetime) -> bool:
+    """An endpoint whose last deliveries all ended undelivered is switched off and its owner is alerted (the `webhook.endpoint.disabled` alert). Its undelivered messages stay listed, and can be replayed once it is fixed and resumed."""
+    limit = disable_after()
+    recent = (
+        await conn.execute(
+            text(
+                "SELECT status FROM events.webhook_delivery WHERE endpoint_id = :e AND status IN ('DELIVERED', 'FAILED', 'EXHAUSTED') "
+                "ORDER BY created_at DESC LIMIT :n"
+            ),
+            {"e": r.endpoint_id, "n": limit},
+        )
+    ).all()
+    if not should_disable([x.status for x in recent], limit=limit):
+        return False
+    done = await conn.execute(
+        text("UPDATE events.webhook_endpoint SET status = 'DISABLED', updated_at = now() WHERE endpoint_id = :e AND status = 'ACTIVE'"),
+        {"e": r.endpoint_id},
+    )
+    if done.rowcount != 1:
+        return False
+    async with in_tenant(conn, str(r.tenant_id)):
+        await emit(
+            conn, name="webhook.endpoint.disabled", tenant_id=str(r.tenant_id), aggregate_type="webhook_endpoint", aggregate_id=str(r.endpoint_id), aggregate_version=1,
+            data={"endpoint_id": str(r.endpoint_id), "status": "DISABLED", "reason": "REPEATED_FAILURE", "failed_in_a_row": limit},
+        )  # fmt: skip
+    return True
+
+
 async def deliver_due(
     conn: AsyncConnection,
     *,
@@ -254,7 +284,10 @@ async def deliver_due(
     ).all()
     counts: dict[str, int] = {}
     inflight: dict[uuid.UUID, int] = {}
+    off: set[uuid.UUID] = set()  # endpoints switched off during this pass: their other deliveries wait
     for r in rows:
+        if r.endpoint_id in off:
+            continue
         if inflight.get(r.endpoint_id, 0) >= r.max_inflight:
             continue  # this endpoint's share is used up; its other deliveries wait for the next pass
         inflight[r.endpoint_id] = inflight.get(r.endpoint_id, 0) + 1
@@ -313,6 +346,9 @@ async def deliver_due(
                 ),
                 {"e": r.endpoint_id},
             )
+            off.add(r.endpoint_id)
+        elif step.status in (DeliveryStatus.FAILED, DeliveryStatus.EXHAUSTED) and await _switch_off_if_dead(conn, r, now):
+            off.add(r.endpoint_id)
         counts[step.status.value] = counts.get(step.status.value, 0) + 1
     return counts
 

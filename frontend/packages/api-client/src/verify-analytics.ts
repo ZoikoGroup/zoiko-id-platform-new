@@ -120,6 +120,8 @@ export type Failures = {
   daily: { day: string; started: number | null; verified: number | null; not_verified: number | null; unfinished: number | null; suppressed?: boolean }[];
   sessions: { total: number | null; decided: number | null; unfinished: number | null };
   outcomes: { outcome: string; count: number | null; suppressed: boolean }[];
+  /** Photograph attempts by result and reason (accepted, retake, refused, sent to a person). */
+  attempts: { result: string; result_label: string; code: string | null; label: string | null; count: number | null; sessions: number | null; suppressed?: boolean }[];
   refusals: FailureRow[];
   stages: { status: string; label: string; count: number | null; suppressed?: boolean }[];
   decision_reasons: { outcome: string; code: string; label: string; count: number | null; suppressed?: boolean }[];

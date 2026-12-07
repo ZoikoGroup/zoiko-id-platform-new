@@ -61,3 +61,11 @@ def test_a_name_printed_split_or_joined_differently_still_matches():
 
 def test_joining_words_never_makes_a_different_name_match():
     assert d.compare(AADHAAR, name="Anil Rao", number=None, birth_date=None) == {"name": "MISMATCH"}
+
+
+def test_a_name_with_accents_matches_whether_or_not_the_person_types_them():
+    card = "REPUBLIQUE FRANCAISE\nCARTE NATIONALE D'IDENTITE\nNOM: MÜLLER\nPRENOM: JOSÉ ŁUKASZ\nNE LE 14.03.1994\nNUMERO 7421553091871234"
+    for typed in ("José Müller", "Jose Muller", "Jose Mueller"):
+        assert d.compare(card, name=typed, number=None, birth_date=None) == {"name": "MATCH"}, typed
+    assert d.compare(card, name="Jose Nowak", number=None, birth_date=None)["name"] != "MATCH"
+    assert d.fold("Straße Ærø Đurić") == "STRASSE AERO DURIC"

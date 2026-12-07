@@ -60,6 +60,23 @@ class KeptRefusal(m.PartnerError):
     catch it treats it as the plain PartnerError it is, and the request rolls back as before."""
 
 
+def max_refusals() -> int:
+    """How many refused photographs end a session (ZID_VERIFY_MAX_REFUSALS, 2 to 50, default 5). A refusal spends no try, so without a limit the refusals could be used to probe what a document says."""
+    try:
+        n = int(os.environ.get("ZID_VERIFY_MAX_REFUSALS", "5"))
+    except ValueError:
+        return 5
+    return min(50, max(2, n))
+
+
+def review_band() -> float:
+    """How far under the line a face score may fall and still go to a person instead of a retake (ZID_VERIFY_REVIEW_BAND, 0 to 0.3, default 0 = off)."""
+    try:
+        return min(0.3, max(0.0, float(os.environ.get("ZID_VERIFY_REVIEW_BAND", "0"))))
+    except ValueError:
+        return 0.0
+
+
 def _refused(e: CaptureError) -> m.PartnerError:
     """A service problem or a refused file: nothing was spent, and the person may try the same step again."""
     return m.PartnerError("CAPTURE_REFUSED" if e.status < 500 else "CAPTURE_UNAVAILABLE", e.detail)
@@ -197,6 +214,37 @@ async def _finish(
     async with in_tenant(conn, str(row["tenant_id"])):
         if result is lv.Result.VERIFIED:
             await partner_capture.revoke_claim(conn, case.case_id, now)
+
+
+async def _send_to_review(
+    conn: AsyncConnection,
+    row: dict[str, Any],
+    case: Any,
+    now: datetime,
+    *,
+    score: float | None,
+    threshold: float | None,
+    name_checked: bool,
+    challenge: str | None,
+) -> dict[str, Any]:
+    """The face fell just short of the line: the session waits for a person at the company (the review queue, with its clock) instead of asking the person to try again. Nothing here says the person is not who they claim."""
+    from zid_platform.modules.verify_api.application import review_service
+
+    s.check_transition(s.Status.PROCESSING, s.Status.MANUAL_REVIEW)
+    await ss.record_decision(
+        conn,
+        row,
+        target=s.Status.MANUAL_REVIEW,
+        outcome=s.Outcome.REVIEW_REQUIRED,
+        checks=lv.checks_for(lv.Result.INCONCLUSIVE, challenge=challenge, score=score, threshold=threshold, name_checked=name_checked, review=True),
+        reasons=["NEAR_MATCH_SENT_FOR_REVIEW"],
+        sandbox=False,
+        policy_version=case.policy_version,
+        now=now,
+    )
+    async with in_tenant(conn, str(row["tenant_id"])):
+        await review_service.open_from_session(conn, {**row, "status": s.Status.MANUAL_REVIEW.value}, now)
+    return {"done": True, "closed": False, "review": True, "return_origin": _back(row)}
 
 
 async def consent(
@@ -446,12 +494,20 @@ async def capture_for(
             if e.status < 500:
                 # What the person sent was refused (a name not on the document, an unreadable picture). The company can look at it with the reason, so it is kept in this same transaction, and the
                 # request is allowed to commit before the person is told (`KeptRefusal`: the route answers with the refusal after the commit).
-                kept = await media.keep_capture(
+                await media.keep_capture(
                     conn, tenant_id=tenant, session_id=row["session_id"], document=image, selfie=selfie,
                     captured_at=taken, now=now, result="REFUSED", reason_code=e.code,
                 )  # fmt: skip
-                if kept:
-                    raise KeptRefusal(refusal.code, refusal.detail) from e
+                await ss.announce_attempt(conn, row, attempt_no=partner_capture.attempts_used(case) + 1, result="REFUSED", reason=e.code)
+                if await db.add_refusal(conn, row["session_id"]) >= max_refusals():
+                    await db.set_status(conn, row["session_id"], s.Status.CANCELED.value, now, completed=True)
+                    await db.end_launch(conn, row["session_id"])
+                    await ss._announce_closed(conn, row, s.Status.CANCELED)
+                    raise KeptRefusal(
+                        "SESSION_STATE_INVALID",
+                        "This verification was ended after too many refused photographs. Ask for a new link.",
+                    ) from e
+                raise KeptRefusal(refusal.code, refusal.detail) from e
             raise refusal from e
         except CaseError as e:
             if e.code not in partner_capture.EXHAUSTED_CODES:
@@ -466,11 +522,21 @@ async def capture_for(
     outcome = lv.outcome_of(
         case.decision.value, case.reasons, attempts_left=left, exhausted=exhausted
     )
+    threshold = partner_capture.face_threshold(rules)
+    attempt_no = partner_capture.attempts_used(case)
+    if outcome.result is not lv.Result.VERIFIED and lv.near_miss(case.reasons, face_score, threshold, review_band()):
+        await ss.announce_attempt(conn, row, attempt_no=attempt_no, result="REVIEW", reason="NEAR_MATCH_SENT_FOR_REVIEW")
+        return await _send_to_review(conn, row, case, now, score=face_score, threshold=threshold, name_checked=name is not None, challenge=_challenge_state(case))
     if outcome.result is lv.Result.RETRY:
         s.check_transition(s.Status.PROCESSING, s.Status.ACTION_REQUIRED)
         await db.set_status(conn, row["session_id"], s.Status.ACTION_REQUIRED.value, now)
         await ss.announce_progress(conn, row, s.Status.ACTION_REQUIRED)
+        await ss.announce_attempt(conn, row, attempt_no=attempt_no, result="RETAKE", reason=outcome.reasons[0])
         return {"done": False, "retry": True, "reason": outcome.reasons[0], "attempts_left": left}
+    await ss.announce_attempt(
+        conn, row, attempt_no=attempt_no, result="ACCEPTED" if outcome.result is lv.Result.VERIFIED else "INCONCLUSIVE",
+        reason=None if outcome.result is lv.Result.VERIFIED else outcome.reasons[0],
+    )  # fmt: skip
     await _finish(
         conn,
         row,
@@ -480,7 +546,7 @@ async def capture_for(
         now,
         challenge=_challenge_state(case),
         score=face_score,
-        threshold=partner_capture.face_threshold(rules),
+        threshold=threshold,
         name_checked=name is not None,
     )
     await db.end_launch(conn, row["session_id"])

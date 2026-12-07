@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import ipaddress
+import os
 import random
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -335,6 +336,23 @@ def next_step(
     if retry_after is not None:
         delay = max(delay, min(retry_after, MAX_RETRY_AFTER))
     return NextStep(DeliveryStatus.RETRY_SCHEDULED, now + delay)
+
+
+def disable_after() -> int:
+    """How many deliveries in a row must end undelivered before an endpoint is switched off (ZID_WEBHOOK_DISABLE_AFTER, 3 to 1000, default 25)."""
+    try:
+        n = int(os.environ.get("ZID_WEBHOOK_DISABLE_AFTER", "25"))
+    except ValueError:
+        return 25
+    return min(1000, max(3, n))
+
+
+def should_disable(latest_final: Sequence[str], *, limit: int) -> bool:
+    """`latest_final` is the endpoint's most recent deliveries that have ended, newest first. An endpoint that has not delivered once in its last `limit` is dead (a closed tunnel, a retired server): keep it from collecting
+    retries for ever, and tell its owner. One delivered message in the run keeps it alive."""
+    if len(latest_final) < limit:
+        return False
+    return all(s in (DeliveryStatus.FAILED.value, DeliveryStatus.EXHAUSTED.value) for s in latest_final[:limit])
 
 
 # ---------------------------------------------------------------- subscribable event types (§17)

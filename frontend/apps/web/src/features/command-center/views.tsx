@@ -522,6 +522,27 @@ export function FailuresView({ w }: Props) {
             <Section title="Sessions per day">
               <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
             </Section>
+            <Section title="Photograph attempts">
+              {f.attempts.length ? (
+                <table className="w-full text-sm">
+                  <caption className="sr-only">Photograph attempts by result</caption>
+                  <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 text-right font-medium">Attempts</th><th scope="col" className="py-1 text-right font-medium">People</th></tr></thead>
+                  <tbody>
+                    {f.attempts.map((a) => (
+                      <tr key={`${a.result}-${a.code ?? ""}`} className="border-t border-border">
+                        <th scope="row" className="py-1.5 text-left font-normal">{a.result_label}</th>
+                        <td className="py-1.5">{a.label ?? "-"}</td>
+                        <td className="py-1.5 text-right tabular">{countText(a.count, a.suppressed)}</td>
+                        <td className="py-1.5 text-right tabular">{countText(a.sessions, a.suppressed)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-ink-muted">No photograph attempts recorded in this window.</p>
+              )}
+            </Section>
+
             <RefusalTable title="People could not finish" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
             <RefusalTable title="Setup problems" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
             <div className="grid gap-5 lg:grid-cols-2">

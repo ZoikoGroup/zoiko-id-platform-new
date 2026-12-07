@@ -137,3 +137,24 @@ def test_a_refused_photograph_leaves_the_person_where_they_can_try_again() -> No
     assert (
         ss.Status.READY not in ss.RETRYABLE
     )  # a session never opened still needs the normal first answer
+
+
+def test_the_refusal_limit_is_bounded(monkeypatch) -> None:
+    from zid_platform.modules.verify_api.application import hosted_live as hl
+
+    monkeypatch.delenv("ZID_VERIFY_MAX_REFUSALS", raising=False)
+    assert hl.max_refusals() == 5
+    for raw, want in (("1", 2), ("500", 50), ("x", 5), ("7", 7)):
+        monkeypatch.setenv("ZID_VERIFY_MAX_REFUSALS", raw)
+        assert hl.max_refusals() == want
+
+
+def test_only_a_measured_face_that_just_missed_goes_to_a_person() -> None:
+    miss = ["FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO"]
+    assert lv.near_miss(miss, 0.33, 0.363, 0.05) is True
+    assert lv.near_miss(miss, 0.30, 0.363, 0.05) is False  # too far under
+    assert lv.near_miss(miss, 0.33, 0.363, 0.0) is False  # off by default
+    assert lv.near_miss(miss, 0.40, 0.363, 0.05) is False  # not under the line
+    assert lv.near_miss(["FACE_NOT_FOUND_OR_UNCLEAR"], 0.33, 0.363, 0.05) is False  # an unclear picture is a retake
+    assert lv.near_miss(miss, None, 0.363, 0.05) is False
+    assert lv.checks_for(lv.Result.INCONCLUSIVE, review=True)[-1]["result"] == "review"

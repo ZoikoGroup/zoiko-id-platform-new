@@ -276,6 +276,32 @@ def test_nothing_refused_is_kept_when_the_deployment_keeps_no_photographs(
         co.close()
 
 
+def test_too_many_refused_photographs_end_the_session(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A refusal spends no try, so it is counted instead: at the limit the session ends and a new link is needed."""
+    similarity(monkeypatch, 0.6)
+    monkeypatch.setenv("ZID_VERIFY_MAX_REFUSALS", "2")
+    co = Company(rt_url)
+    try:
+        bearer = production_app(co, with_capture=True)
+        publish(co)
+        sid = create(co, bearer, expected_name="Anna Mueller").json()["session_id"]
+        p = Partner(co, bearer, sid)
+        p.agree()
+        PAGE["text"] = NOT_HER_DOCUMENT
+        first = p.photos(p.post("/capture-nonce").json()["nonce"])
+        assert first.status_code == 422 and code(first) == "CAPTURE_REFUSED"
+        second = p.photos(p.post("/capture-nonce").json()["nonce"])
+        assert second.status_code != 200 and code(second) == "SESSION_STATE_INVALID"
+        # the end was committed with the refusal
+        got = co.http.get(f"/v1/verify-api/sessions/{sid}", headers=co.h).json()
+        assert got["status"] == "canceled"
+        assert p.post("/capture-nonce").status_code >= 400
+    finally:
+        co.close()
+
+
 def test_answering_the_notice_again_never_reopens_an_ended_session_or_skips_the_first_answer(
     rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

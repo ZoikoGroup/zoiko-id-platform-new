@@ -76,6 +76,21 @@ REASONS = {
     "LIVENESS_FAILED": "The live check was not passed",
     "DOCUMENT_NAME_MISMATCH": "Name does not match the document",
     "DOCUMENT_EXPIRED": "The document has expired",
+    "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO": "Face does not match the document photograph",
+    "FACE_NOT_FOUND_OR_UNCLEAR": "No clear face was found in the photograph",
+    "LIVENESS_NOT_CONFIRMED": "The head-turn instructions were not followed",
+    "DOCUMENT_UNREADABLE": "The document could not be read",
+    "DETAILS_DO_NOT_MATCH_DOCUMENT": "The typed name was not found on the document",
+    "NEAR_MATCH_SENT_FOR_REVIEW": "Face score just under the line: sent to a person",
+    "ATTEMPTS_USED_UP": "All tries were used",
+    "ENGINE_UNAVAILABLE": "The checking service was unavailable",
+}
+ATTEMPT_RESULTS = {
+    "ACCEPTED": "Accepted",
+    "RETAKE": "Asked to retake",
+    "REFUSED": "Refused before checking",
+    "REVIEW": "Sent to a person",
+    "INCONCLUSIVE": "Ended without a result",
 }
 
 
@@ -170,7 +185,25 @@ def build(raw: dict[str, Any], *, k: int) -> dict[str, Any]:
         if r.get("suppressed"):
             for key in ("started", "verified", "not_verified", "unfinished"):
                 r[key] = None
+    attempts = mx.protect_rows(
+        [
+            {
+                "result": a["result"],
+                "result_label": ATTEMPT_RESULTS.get(a["result"], a["result"]),
+                "code": a["reason"] or None,
+                "label": _words(a["reason"]) if a["reason"] else None,
+                "count": int(a["n"]),
+                "sessions": int(a["sessions"]),
+                "denominator": int(a["sessions"]),
+            }
+            for a in raw.get("attempts", [])
+        ],
+        k=k,
+    )
+    for r in attempts:
+        r.pop("denominator", None)
     return {
+        "attempts": attempts,
         "daily": daily,
         "sessions": {
             "total": total if total >= k else None,

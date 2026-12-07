@@ -188,3 +188,35 @@ def test_dns_rebinding_after_registration_fails_the_delivery(rt_url: str) -> Non
         await client.aclose()
 
     asyncio.run(run())
+
+
+def test_an_endpoint_whose_deliveries_all_fail_is_switched_off_and_stops_collecting_retries(
+    rt_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZID_WEBHOOK_DISABLE_AFTER", "3")
+    tenant, admin = str(uuid.uuid4()), str(uuid.uuid4())
+    answers = {"hooks.example.com": ["93.184.216.34"]}
+
+    async def dns(host: str) -> list[str]:
+        return answers.get(host, [])
+
+    async def run() -> None:
+        rx = Receiver([])
+        client = httpx.AsyncClient(transport=httpx.MockTransport(rx.handler))
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            ep = await register(
+                c, tenant_id=tenant, url="https://hooks.example.com/z", event_types=["com.zoiko.id.mandate.revoked.v1"],
+                key_id="k", created_by=admin, resolve=dns,
+            )  # fmt: skip
+            await verify(c, ep, client=client, resolve=dns, sign=KEY.sign)
+            for _ in range(4):
+                await route(c, event(tenant))
+            answers["hooks.example.com"] = ["169.254.169.254"]  # every send now fails for good
+            t0 = datetime.now(UTC) + timedelta(seconds=1)
+            counts = await deliver_due(c, client=client, resolve=dns, sign=KEY.sign, now=t0)
+            assert counts == {"FAILED": 3}  # the fourth was held back once the endpoint was off
+            status = (await c.execute(text("SELECT status FROM events.webhook_endpoint WHERE endpoint_id = :e"), {"e": uuid.UUID(ep["endpoint_id"] if isinstance(ep, dict) else str(ep))})).scalar_one()
+            assert status == "DISABLED"
+        await client.aclose()
+
+    asyncio.run(run())

@@ -303,6 +303,36 @@ def test_a_customer_reads_the_notice_agrees_is_photographed_and_a_match_is_verif
         co.close()
 
 
+def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_a_retake(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZID_VERIFY_REVIEW_BAND", "0.05")
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+
+        similarity(monkeypatch, 0.33)  # 0.033 under the 0.363 line
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        answer = who.attempt().json()
+        assert answer["done"] is True and answer["review"] is True and answer["closed"] is False
+        got = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer).json()
+        assert got["status"] == "manual_review"
+        decision = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
+        assert decision["outcome"] == "review_required"
+        assert decision["reason_codes"] == ["NEAR_MATCH_SENT_FOR_REVIEW"]
+        assert "0.33" not in str(decision)  # the score is never in what the company's server receives
+
+        similarity(monkeypatch, 0.1)  # far under: still a plain retake
+        far = Customer(co, create(co, bearer).json())
+        assert far.notice().status_code == 200
+        assert far.attempt().json()["retry"] is True
+    finally:
+        co.close()
+
+
 def test_a_face_that_does_not_match_is_a_retake_and_then_inconclusive_never_not_verified(
     rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

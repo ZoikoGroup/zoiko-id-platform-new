@@ -16,7 +16,7 @@ OPEN_STATES = ("ready", "opened", "capture_started", "submitted", "action_requir
 
 
 async def read(
-    conn: AsyncConnection, *, lo: datetime, hi: datetime, environment: str
+    conn: AsyncConnection, *, lo: datetime, hi: datetime, environment: str, tz: str = "UTC"
 ) -> dict[str, Any]:
     args = {"lo": lo, "hi": hi, "env": environment}
     errors = (
@@ -80,7 +80,18 @@ async def read(
             {**args, "tz": tz},
         )
     ).mappings().all()  # fmt: skip
+    attempts = (
+        await conn.execute(
+            text(
+                "SELECT attrs->>'result' AS result, coalesce(attrs->>'reason_code', '') AS reason, count(*) AS n, count(DISTINCT session_ref) AS sessions "
+                "FROM metering.va_fact WHERE event_type = 'verification.api.capture_attempt' AND occurred_at >= :lo AND occurred_at < :hi AND environment = lower(:env) "
+                "GROUP BY 1, 2 ORDER BY n DESC"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
     return {
+        "attempts": [dict(r) for r in attempts],
         "daily": [dict(r) for r in daily],
         "errors": [dict(r) for r in errors],
         "states": {r["status"]: int(r["n"]) for r in states},

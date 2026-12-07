@@ -183,6 +183,38 @@ async def announce_progress(conn: AsyncConnection, row: dict[str, Any], status: 
         )
 
 
+ATTEMPT_EVENT = "verification.api.capture_attempt"
+ATTEMPT_AGGREGATE = "verify_api_capture_attempt"
+ATTEMPT_RESULTS = frozenset({"ACCEPTED", "RETAKE", "REFUSED", "REVIEW", "INCONCLUSIVE"})
+
+
+async def announce_attempt(
+    conn: AsyncConnection, row: dict[str, Any], *, attempt_no: int, result: str, reason: str | None = None
+) -> None:
+    """One photograph pair came to a result: accepted, a retake asked for, refused before any decision, sent to a person, or the last try ended without a result. For the company's own analytics ("why they fail"),
+    with opaque ids, the attempt number and a reason code only: never a photograph, a score or a document detail."""
+    if result not in ATTEMPT_RESULTS:
+        raise ValueError(result)
+    tenant = str(row["tenant_id"])
+    async with in_tenant(conn, tenant):
+        await emit(
+            conn,
+            name=ATTEMPT_EVENT,
+            tenant_id=tenant,
+            aggregate_type=ATTEMPT_AGGREGATE,
+            aggregate_id=row["session_id"],
+            aggregate_version=await next_version(conn, ATTEMPT_AGGREGATE, row["session_id"]),
+            data={
+                "session_id": row["session_id"],
+                "application_id": str(row["application_id"]),
+                "sandbox": row["environment"] == "SANDBOX",
+                "attempt_no": attempt_no,
+                "result": result,
+                **({"reason_code": reason} if reason else {}),
+            },
+        )
+
+
 async def _announce_closed(conn: AsyncConnection, row: dict[str, Any], status: s.Status) -> None:
     """A session ended without a decision: canceled, or ran out of time."""
     prior = await db.latest_decision(conn, row["session_id"])

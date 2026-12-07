@@ -53,6 +53,8 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     "verification.api.session_closed": ("status",),
     # how far a person got (CR-182): created, opened, capture_started, submitted, action_required. With these a company session has a funnel like any other.
     "verification.api.session_progress": ("status", "expires_at"),
+    # one photograph pair and what came of it (CR-196): the attempt number, ACCEPTED / RETAKE / REFUSED / REVIEW / INCONCLUSIVE and a reason code; never a score
+    "verification.api.capture_attempt": ("attempt_no", "result", "reason_code"),
     "webhook.delivery.succeeded": WEBHOOK,
     "webhook.delivery.failed": WEBHOOK,
     "webhook.delivery.exhausted": WEBHOOK,

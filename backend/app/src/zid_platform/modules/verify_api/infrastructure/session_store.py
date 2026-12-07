@@ -146,6 +146,17 @@ async def end_launch(conn: AsyncConnection, session_id: str) -> None:
     )
 
 
+async def add_refusal(conn: AsyncConnection, session_id: str) -> int:
+    """One more refused photograph on this session; returns how many it has had."""
+    row = (
+        await conn.execute(
+            text("UPDATE verify.api_session SET refusals = refusals + 1 WHERE session_id = :s RETURNING refusals"),
+            {"s": session_id},
+        )
+    ).first()
+    return int(row[0]) if row else 0
+
+
 async def set_status(
     conn: AsyncConnection,
     session_id: str,

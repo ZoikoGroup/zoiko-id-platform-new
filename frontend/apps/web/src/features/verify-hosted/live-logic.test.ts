@@ -39,8 +39,9 @@ describe("the live check on the hosted page", () => {
   it("goes to a retake with the reason and the tries left, or to the end", () => {
     expect(nextAfter({ done: false, retry: true, reason: "FACE_NOT_FOUND_OR_UNCLEAR", attempts_left: 2 })).toEqual({ kind: "retry", text: RETRY_GUIDANCE.FACE_NOT_FOUND_OR_UNCLEAR, left: 2 });
     expect(nextAfter({ done: false, attempts_left: -1 })).toMatchObject({ kind: "retry", left: 0 });
-    expect(nextAfter({ done: true })).toEqual({ kind: "done", exhausted: false });
-    expect(nextAfter({ done: true, closed: true })).toEqual({ kind: "done", exhausted: true });
+    expect(nextAfter({ done: true })).toEqual({ kind: "done", exhausted: false, review: false });
+    expect(nextAfter({ done: true, closed: true })).toEqual({ kind: "done", exhausted: true, review: false });
+    expect(nextAfter({ done: true, review: true })).toMatchObject({ kind: "done", review: true });
   });
 });
 

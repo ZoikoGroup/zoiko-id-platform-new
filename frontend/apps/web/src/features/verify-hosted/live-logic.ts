@@ -52,6 +52,9 @@ export const DECLINED_TEXT = "You chose not to continue, so nothing was photogra
 /** What the person is told at the end: only that the checking is done and the result was sent. Never the result. */
 export const finishedLive = (requestedBy: string): string => `Thank you. Your photographs were checked and the result was sent to ${requestedBy}. You can close this page.`;
 
+/** The score was close to the line: a person at the company looks at the photographs. The result is not known yet, so the page says only that. */
+export const REVIEW_TEXT = (requestedBy: string): string => `Thank you. Your photographs need a second look by a person at ${requestedBy}. They will tell you the result. You can close this page.`;
+
 export const EXHAUSTED_TEXT = (requestedBy: string): string => `We could not complete the check. ${requestedBy} has been told, and can tell you what to do next. You can close this page.`;
 
 export type Capture = { document: File | null; selfie: File | null };
@@ -63,11 +66,11 @@ export function captureProblem(c: Capture): string | null {
   return null;
 }
 
-export type CaptureAnswer = { done: boolean; retry?: boolean; reason?: string | null; attempts_left?: number; return_origin?: string | null; closed?: boolean };
+export type CaptureAnswer = { done: boolean; retry?: boolean; reason?: string | null; attempts_left?: number; return_origin?: string | null; closed?: boolean; review?: boolean };
 
 /** Where the flow goes after an answer: a retake with the reason and tries left, or the end. */
-export function nextAfter(a: CaptureAnswer): { kind: "retry"; text: string; left: number } | { kind: "done"; exhausted: boolean } {
-  if (a.done) return { kind: "done", exhausted: a.closed === true };
+export function nextAfter(a: CaptureAnswer): { kind: "retry"; text: string; left: number } | { kind: "done"; exhausted: boolean; review: boolean } {
+  if (a.done) return { kind: "done", exhausted: a.closed === true, review: a.review === true };
   return { kind: "retry", text: retryText(a.reason), left: Math.max(0, a.attempts_left ?? 0) };
 }
 

@@ -2329,6 +2329,9 @@
     "verification.domain": {
       "address": "zid.{env}.{region}.verification.domain",
       "messages": {
+        "verification_api_capture_attempt": {
+          "$ref": "#/components/messages/verification_api_capture_attempt"
+        },
         "verification_api_session_closed": {
           "$ref": "#/components/messages/verification_api_session_closed"
         },
@@ -6695,6 +6698,17 @@
         "summary": "A vulnerability report arrived through the public form; the reference, the reporter's own severity and the response target only, never the report text or the contact.",
         "title": "trust.vulnerability.reported",
         "x-zid-source": "ZID-CP-WF12 v2.0; CR-174",
+        "x-zid-status": "proposed"
+      },
+      "verification_api_capture_attempt": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.verification.api.capture_attempt.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "One photograph pair sent through a Verify API application came to a result: accepted, a retake asked for, refused before any decision, sent to a person, or the last try ended without a result (session id, application id, attempt number, result, reason code, sandbox flag). For the company's own analytics; it carries no photograph, score or document detail.",
+        "title": "verification.api.capture_attempt",
+        "x-zid-source": "ZID-EXT-IDV-001 epic E08; CR-196",
         "x-zid-status": "proposed"
       },
       "verification_api_session_closed": {

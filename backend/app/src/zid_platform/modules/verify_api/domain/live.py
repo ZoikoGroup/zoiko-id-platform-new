@@ -37,6 +37,7 @@ PARTNER_REASONS = (
     "DOCUMENT_UNREADABLE",
     "ATTEMPTS_USED_UP",
     "ENGINE_UNAVAILABLE",
+    "NEAR_MATCH_SENT_FOR_REVIEW",  # the face score was just under the line: a person at the company looks at the photographs (never said as a mismatch)
 )
 
 # engine code -> the partner-facing reason it is shown as. Anything not here is not shown at all.
@@ -97,6 +98,16 @@ def outcome_of(
     return LiveOutcome(Result.INCONCLUSIVE, tuple(final))
 
 
+def near_miss(
+    engine_reasons: Iterable[str], score: float | None, threshold: float | None, band: float
+) -> bool:
+    """A face that was measured, and fell short by no more than `band`: a person should look, not a retake. Only a measured mismatch counts. An unclear picture, a missing face or a failed head-turn has no score worth
+    reviewing, and a band of 0 turns the rule off."""
+    if band <= 0 or score is None or threshold is None or score >= threshold:
+        return False
+    return "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO" in partner_reasons(engine_reasons) and threshold - score <= band
+
+
 def assurance_for(*, challenge: bool) -> dict[str, str]:
     return dict(CHALLENGE_ASSURANCE if challenge else LIVE_ASSURANCE)
 
@@ -118,6 +129,7 @@ def checks_for(
     score: float | None = None,
     threshold: float | None = None,
     name_checked: bool = True,
+    review: bool = False,
 ) -> list[dict[str, str]]:
     """The checks that ran, and only those: the name was on the document (every capture that reaches a decision passed it; absent when the company turned the check off), and the face match."""
     return [
@@ -127,7 +139,7 @@ def checks_for(
         ),  # only when the challenge was on: pass, or inconclusive when the last attempt did not follow the instructions
         {
             "method": CHECK_NAME,
-            "result": "pass" if result is Result.VERIFIED else "inconclusive",
+            "result": "pass" if result is Result.VERIFIED else ("review" if review else "inconclusive"),
             **({"score": f"{score:.3f}"} if score is not None else {}),
             **(
                 {"threshold": f"{threshold:.3f}"}

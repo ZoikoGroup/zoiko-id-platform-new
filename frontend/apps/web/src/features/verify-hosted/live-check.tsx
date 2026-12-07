@@ -9,7 +9,7 @@ import { fileToBase64 } from "@/features/account/idv/logic";
 import type { EmbedEvent } from "./embed-events";
 import { askedTurns, withinLimits, type Turn } from "./liveness-logic";
 import { LivenessStep, type Recording } from "./liveness-step";
-import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, refusalText, type CaptureAnswer } from "./live-logic";
+import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, REVIEW_TEXT, refusalText, type CaptureAnswer } from "./live-logic";
 import { safeReturn } from "./logic";
 
 type Call = (body: unknown) => Promise<{ ok: boolean; data?: unknown }>;
@@ -107,7 +107,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
       const a = r.data as CaptureAnswer;
       const next = nextAfter(a);
       if (next.kind === "done") {
-        setStep({ kind: "end", text: next.exhausted ? EXHAUSTED_TEXT(requestedBy) : finishedLive(requestedBy), back: safeReturn(a.return_origin), outcome: next.exhausted ? "exhausted" : "completed" });
+        setStep({ kind: "end", text: next.review ? REVIEW_TEXT(requestedBy) : next.exhausted ? EXHAUSTED_TEXT(requestedBy) : finishedLive(requestedBy), back: safeReturn(a.return_origin), outcome: next.exhausted && !next.review ? "exhausted" : "completed" });
         return;
       }
       // a retake: the files are dropped, the reason is shown with the tries left, and a new one-time value is fetched

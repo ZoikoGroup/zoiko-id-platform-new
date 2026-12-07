@@ -129,7 +129,8 @@ def inspect(body: dict) -> tuple[int, dict]:
 
 def handle(body: dict) -> tuple[int, dict]:
     lang = body.get("lang", "eng")
-    if lang not in LANGUAGES:
+    parts = str(lang).split("+")  # a document in another language may be read with up to three packs together, e.g. "deu+eng"
+    if not isinstance(lang, str) or not 1 <= len(parts) <= 3 or len(set(parts)) != len(parts) or any(p not in LANGUAGES for p in parts):
         return 422, {"error": "LANGUAGE_NOT_SUPPORTED"}
     try:
         raw = base64.b64decode(str(body.get("image_base64", "")), validate=True)

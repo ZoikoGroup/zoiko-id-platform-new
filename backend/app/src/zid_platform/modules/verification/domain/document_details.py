@@ -12,6 +12,7 @@ A match is a consistency check on the document, not proof of anything: the perso
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -25,8 +26,19 @@ _LOOK_ALIKE = str.maketrans(
 )
 
 
+# Letters that carry no combining mark, folded the way passports and machine-readable zones write them.
+_SPECIAL = str.maketrans({"ß": "SS", "Æ": "AE", "æ": "AE", "Œ": "OE", "œ": "OE", "Ø": "O", "ø": "O", "Ł": "L", "ł": "L", "Đ": "D", "đ": "D", "Þ": "TH", "þ": "TH", "ı": "I"})
+
+
+def fold(text: str) -> str:
+    """Upper case with accents taken off (Müller -> MULLER, José -> JOSE, Łukasz -> LUKASZ), so a name typed with or without its accents is compared as the same letters. Letters of other scripts are left as they are:
+    they match nothing here, which is the honest answer until a transliteration rule is decided."""
+    plain = unicodedata.normalize("NFKD", text.translate(_SPECIAL))
+    return "".join(c for c in plain if not unicodedata.combining(c)).upper()
+
+
 def _words(text: str) -> list[str]:
-    return [w for w in re.split(r"[^A-Z]+", text.upper()) if len(w) >= 2]
+    return [w for w in re.split(r"[^A-Z]+", fold(text)) if len(w) >= 2]
 
 
 def _name(text: str, typed: str) -> str:
