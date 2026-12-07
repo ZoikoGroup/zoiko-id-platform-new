@@ -19,7 +19,7 @@
 version: "1"
 rules:
   # ------------------------------------------------------------------ the caller's own account and the published catalogues
-  - {match: "* /authn/*", exempt: OWN_ACCOUNT, why: "own passkeys, recovery codes and recovery cancel"}
+  - {match: "* /authn/*", exempt: OWN_ACCOUNT, why: "own passkeys, password sign-in, recovery codes and recovery cancel"}
   - {match: "* /v1/step-up/*", exempt: OWN_ACCOUNT, why: "the caller proves their own action"}
   - {match: "* /sessions*", exempt: OWN_ACCOUNT, why: "own sessions"}
   - {match: "* /oauth2/*", exempt: OWN_ACCOUNT, why: "own consents and the user-info of the caller's own token"}
@@ -152,6 +152,7 @@ rules:
   - {match: "GET /v1/tenant/custom-roles*", gate: {action: a.list-active-members-and-assigned-roles, mode: R}}
   - {match: "POST /v1/tenant/custom-roles*", gate: {action: a.invite-operator-or-viewer, mode: X}}
   - {match: "GET /v1/insights/*", gate: {action: c.view-organization-security-posture, mode: R}}
+  - {match: "GET /v1/security/posture", gate: {action: c.view-organization-security-posture, mode: R}}  # Security & Audit: measured controls and telemetry coverage
   - {match: "GET /v1/tenant/domains", gate: {action: c.view-organization-security-posture, mode: R}}
   - {match: "POST /v1/tenant/domains*", gate: {action: c.change-trusted-domains-session-restrictions, mode: S}}
   - {match: "* /v1/tenant/owners*", exempt: APPROVAL_ENGINE, why: "owner changes are an approval case with their own two-person rules"}
@@ -175,6 +176,7 @@ rules:
 
   # ------------------------------------------------------------------ verification, credentials and trust
   - {match: "GET /credentials", gate: {action: b.view-verification-state-expiration, mode: R}}
+  - {match: "GET /credentials/inventory*", gate: {action: b.view-verification-state-expiration, mode: R}}  # Credentials & Evidence: opaque refs, state and checks; no subject or claim values
   - {match: "POST /credentials", gate: {action: b.draft-routine-credential-issuance, mode: X}}
   - {match: "POST /credentials/*", gate: {action: b.revoke-ordinary-scoped-credential, mode: X}}
   - {match: "GET /credential-configurations", gate: {action: b.view-verification-state-expiration, mode: R}}
@@ -218,6 +220,7 @@ rules:
   - {match: "POST /federation/*", gate: {action: e.prepare-tenant-sso-external-trust-link, mode: S}}
   - {match: "PATCH /federation/integrations/*", gate: {action: e.prepare-tenant-sso-external-trust-link, mode: S}}
   - {match: "GET /provisioning/sources", gate: {action: e.view-integration-directory-status, mode: R}}
+  - {match: "GET /provisioning/health", gate: {action: e.view-integration-directory-status, mode: R}}
   - {match: "POST /provisioning/sources/*:suspend", gate: {action: e.revoke-compromised-tenant-integration, mode: X}}
   - {match: "POST /provisioning/sources/*:resume", gate: {action: e.prepare-tenant-sso-external-trust-link, mode: S}}
   - {match: "POST /provisioning/sources", gate: {action: e.prepare-tenant-sso-external-trust-link, mode: S}}

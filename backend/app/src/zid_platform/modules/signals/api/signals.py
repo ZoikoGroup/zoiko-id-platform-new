@@ -389,3 +389,19 @@ async def reevaluate(
         except ValueError as e:
             raise http_error("SECURITY_STATE_TERMINAL") from e
     return {"subject_id": str(subject_id), "state": body.state, "revision": revision}
+
+
+@router.get("/v1/security/posture")
+async def security_posture(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """Live privileged-MFA enrollment and SSF telemetry source coverage for Security & Audit."""
+    now = datetime.now(UTC)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="signals.stream.read", resource="ssf_stream:*")
+        posture = await store.security_posture(conn, caller.ctx.tenant_id or "", now=now)
+    # which cell answered, so the page says "Sandbox" and "Synthetic data" only where that is true
+    environment = str(getattr(request.app.state, "environment", "") or "")
+    return {
+        **posture,
+        "environment": environment,
+        "synthetic": environment in ("local", "test"),
+    }

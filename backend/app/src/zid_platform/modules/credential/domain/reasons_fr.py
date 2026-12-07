@@ -62,6 +62,17 @@ TEXT: dict[str, tuple[str, str, str]] = {
         "Rien n'indique que cet organisme puisse émettre ce type d'attestation.",
         "Demandez à l'émetteur une attestation provenant d'une source reconnue.",
     ),
+    # --- l'inventaire des attestations (Attestations et preuves) : une entrée valide dans la liste d'état ne suffit pas à elle seule
+    "SOURCE_UNRESOLVED": (
+        "L'émetteur n'est pas résolu",
+        "L'entrée de la liste d'état indique valide, mais l'émetteur ne correspond à aucun enregistrement de confiance en cours : une signature valide ne suffit pas pour se fier à cette attestation.",
+        "Ajoutez ou renouvelez l'enregistrement de confiance de l'émetteur, ou demandez à l'émetteur une attestation provenant d'une source de confiance.",
+    ),
+    "TYPE_NOT_COVERED_BY_ISSUER_TRUST": (
+        "L'émetteur n'est pas de confiance pour ce type",
+        "L'émetteur a un enregistrement de confiance en cours, mais il ne couvre pas ce type d'attestation.",
+        "Étendez l'enregistrement de confiance de l'émetteur à ce type, ou considérez l'attestation comme non confirmée.",
+    ),
     "CPD_REQUIREMENT_NOT_CONFIGURED": (
         "L'exigence n'est pas configurée",
         "Nous ne pouvons pas dire si ce dossier respecte la règle, car la règle n'a pas été configurée pour cette vérification.",

@@ -2,7 +2,7 @@
 
 import { CHECK_METHODS, type CheckCase, type CheckDocument, type CheckMethod } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, DataTable, DateTime, EmptyState, PageHeader, Select, TextField, type Column, type Tone } from "@zoiko/ui";
-import { BadgeCheck, ShieldCheck } from "lucide-react";
+import { AtSign, BadgeCheck, FilePlus2, ListChecks, MapPin, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -39,7 +39,7 @@ function OpenCase({ onOpened }: { onOpened: (c: CheckCase) => void }) {
   );
   const toggle = (m: CheckMethod) => setMethods((p) => (p.includes(m) ? p.filter((x) => x !== m) : [...p, m]));
   return (
-    <Card title="Open a case" description="For one person, purpose and country. Use your own reference for the person: never an email address, phone number or name.">
+    <Card icon={FilePlus2} title="Open a case" description="For one person, purpose and country. Use your own reference for the person: never an email address, phone number or name.">
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField label="Your reference for the person" value={subject} onChange={setSubject} isRequired description="e.g. cust-0042" />
         <TextField label="Country (ISO)" value={market} onChange={setMarket} isRequired />
@@ -94,7 +94,7 @@ function Contact({ c }: { c: CheckCase }) {
     success: "Confirmed: control of this inbox or number now, not who the person is",
   });
   return (
-    <Card title="Email or phone (A02-A04)" description="A one-time code proves only that the person controls the inbox or number right now.">
+    <Card icon={AtSign} title="Email or phone (A02-A04)" description="A one-time code proves only that the person controls the inbox or number right now.">
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
         <Select label="Type" value={type} onChange={(v) => setType(v === "PHONE" ? "PHONE" : "EMAIL")} options={[{ id: "EMAIL", label: "Email" }, { id: "PHONE", label: "Phone" }]} />
         <TextField label={type === "EMAIL" ? "Email address" : "Phone number"} value={value} onChange={setValue} isRequired />
@@ -171,7 +171,7 @@ function Address({ c }: { c: CheckCase }) {
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const setD = (k: keyof typeof doc) => (v: string) => setDoc((p) => ({ ...p, [k]: v }));
   return (
-    <Card title="Address and proof of address (A05-A08, A10)" description="An address that is entered or found is not proof that anyone lives there. A document is reviewed by one person; only a second person confirms the link to the person.">
+    <Card icon={MapPin} title="Address and proof of address (A05-A08, A10)" description="An address that is entered or found is not proof that anyone lives there. A document is reviewed by one person; only a second person confirms the link to the person.">
       <div className="grid gap-3 sm:grid-cols-4">
         <TextField label="Address line" value={f.line1} onChange={set("line1")} isRequired />
         <TextField label="City" value={f.city} onChange={set("city")} isRequired />
@@ -230,6 +230,7 @@ function CaseDetail({ c }: { c: CheckCase }) {
         </Banner>
       ) : null}
       <Card
+        icon={ShieldCheck}
         title="What is verified and what is not (A09)"
         description="Each result stands alone. There is no overall verified result."
         actions={
@@ -287,10 +288,13 @@ export function ChecksPage() {
         title="Verification Checks"
         description="Email, phone, address and device checks for a person. A check runs only where it is approved for the country and purpose; nothing is switched on by default."
       />
+      <Banner tone="info" title="A check result is evidence, not a verified person">
+        Each result shows what it proves and what it does not. Nothing here says a person is verified, and no check is switched on unless it is approved for the country and purpose.
+      </Banner>
       <div className="space-y-4">
         <PolicyCard />
         <OpenCase onOpened={setSelected} />
-        <Card padded={false} title="Cases">
+        <Card icon={ListChecks} padded={false} title="Cases">
           <QueryView query={q}>
             {(d) => <DataTable caption="Verification cases" columns={cols} rows={d.items} rowKey={(c) => c.case_id} empty={<EmptyState icon={ShieldCheck} title="No cases yet" />} />}
           </QueryView>

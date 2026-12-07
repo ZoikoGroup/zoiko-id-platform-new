@@ -90,6 +90,7 @@ def create_app(
     app.state.tenant_signup_notice_version = settings.tenant_signup_notice_version
     app.state.registration_tenant = settings.registration_tenant_id
     app.state.email_config = None
+    app.state.contact_directory = _contact_directory()  # who an email address belongs to (password sign-in); wired here so authentication does not import communication
     app.state.email_sender = None
     if settings.registration_tenant_id:
         from .modules.communication.ports import EmailConfig, build_sender
@@ -547,6 +548,7 @@ def create_app(
         )
         from .modules.access_readiness.api.readiness import router as access_readiness_router
         from .modules.assurance.api.v2 import router as assurance_v2_router
+        from .modules.authentication.api.password import router as password_router
         from .modules.authentication.api.recovery import router as recovery_router
         from .modules.authentication.api.step_up import router as step_up_router
         from .modules.authentication.api.webauthn import router as webauthn_router
@@ -752,6 +754,7 @@ def create_app(
             oauth_router,
             sessions_router,
             webauthn_router,
+            password_router,
             step_up_router,
             signals_router,
             federation_router,
@@ -919,6 +922,17 @@ def create_app(
 
             app.include_router(operator_password_router)
     return app
+
+
+def _contact_directory() -> object:
+    """The communication module's contact lookups, handed to password sign-in as an object with two methods."""
+    from .modules.communication import ports as communication
+
+    class _Directory:
+        principals_for_address = staticmethod(communication.principals_for_address)
+        principal_address_masked = staticmethod(communication.principal_address_masked)
+
+    return _Directory()
 
 
 def _operator_password_logins(settings: Settings) -> dict[str, dict[str, str]]:

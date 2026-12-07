@@ -25,18 +25,16 @@ import {
   Mail,
   MapPin,
   MonitorSmartphone,
-  RadioTower,
   Receipt,
   Rocket,
   Route,
-  Scale,
+  // Scale,
   ScanFace,
-  ScrollText,
   Settings,
   ShieldCheck,
   ShieldOff,
   TriangleAlert,
-  UserLock,
+  // UserLock,
   Users,
   Wallet,
 } from "lucide-react";
@@ -77,7 +75,7 @@ const NAV: NavGroup[] = [
       { id: "verification", label: "Profiles & Providers", href: "/admin/verification", icon: BadgeCheck },
       { id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
       { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
-      { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
+     // { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
       { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
       { id: "verification-spend", label: "Verification Spend", href: "/admin/verification-spend", icon: Receipt },
     ],
@@ -91,7 +89,7 @@ const NAV: NavGroup[] = [
       { id: "policies", label: "Access Policies", href: "/admin/policies", icon: ShieldCheck },
       { id: "authority", label: "Authority & Approvals", href: "/admin/authority", icon: Gavel },
       { id: "agents", label: "Agents & Mandates", href: "/admin/agents", icon: Bot },
-      { id: "credentials", label: "Credentials & Trust", href: "/admin/credentials", icon: Wallet },
+      { id: "credentials", label: "Credentials & Evidence", href: "/admin/credentials", icon: Wallet },
     ],
   },
   {
@@ -100,9 +98,7 @@ const NAV: NavGroup[] = [
       { id: "developers", label: "Developers", href: "/admin/developers", icon: Code },
       { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
       { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
-      { id: "signals", label: "Security Signals", href: "/admin/signals", icon: RadioTower },
-      { id: "evidence", label: "Evidence & Audit", href: "/admin/evidence", icon: ScrollText },
-      { id: "trust-room", label: "Security Documents", href: "/trust-room", icon: ShieldCheck },
+      { id: "evidence", label: "Security & Audit", href: "/admin/evidence", icon: ShieldCheck },
       { id: "billing", label: "Billing & Plans", href: "/admin/billing", icon: Receipt },
       { id: "contacts", label: "Email Contacts", href: "/admin/contacts", icon: Mail },
     ],
@@ -113,13 +109,13 @@ const NAV: NavGroup[] = [
       { id: "settings", label: "Company Setting", href: "/admin/settings", icon: Settings },
       { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", icon: CircleUserRound },
       { id: "residency", label: "Regions & Residency", href: "/admin/residency", icon: MapPin },
-      { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },
+      // { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },
     ],
   },
   {
     label: "My Account",
     items: [
-      { id: "account", label: "My Account", href: "/account", icon: LayoutDashboard },
+      { id: "account", label: "Profile", href: "/account", icon: LayoutDashboard },
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
@@ -232,6 +228,7 @@ export function ConsoleShell({
           </a>
         ) : null
       }
+      profileHref="/account/profile"
       user={{ name: `Principal ${shortId(subject.sub)}`, email: subject.sub, roles: me.roleLabel ? [me.roleLabel] : subject.acr ? [subject.acr] : undefined }}
       commands={commandsFor(nav)}
       search={async (query, signal) => {

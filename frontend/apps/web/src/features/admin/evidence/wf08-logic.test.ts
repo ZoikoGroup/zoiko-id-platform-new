@@ -1,7 +1,7 @@
 import type { ExportRequest } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { CLAIMS, exportFormProblems, exportNextStep, snapshotHeadline, snapshotReason, trustSummary } from "./wf08-logic";
+import { CLAIMS, environmentLabel, exportFormProblems, exportNextStep, snapshotHeadline, snapshotReason, trustSummary } from "./wf08-logic";
 
 const RID = "0b7d3f2e-1c4a-4e5b-9a8c-123456789abc";
 const form = { tier: "AUDITOR_DOSSIER" as const, receiptId: RID, recipientName: "Big Four LLP", recipientKind: "AUDITOR", contact: "a@b.test", purpose: "Annual audit of access decisions", legalBasis: "AUDIT_ENGAGEMENT", country: "GB", retention: 90 };
@@ -64,5 +64,17 @@ describe("the claims register", () => {
     expect(by("A signed decision proves")).toBe("no");
     expect(by("Post-quantum")).toBe("no");
     expect(by("Qualified")).toBe("no");
+  });
+});
+
+describe("environmentLabel", () => {
+  it("says Sandbox only for a local or test cell", () => {
+    expect(environmentLabel("local", "SINGLE_TENANT")).toBe("Sandbox");
+    expect(environmentLabel("test", undefined)).toBe("Sandbox");
+    expect(environmentLabel("production", "SINGLE_TENANT")).toBe("Production");
+  });
+  it("falls back to the deployment mode, then Unknown", () => {
+    expect(environmentLabel(undefined, "SINGLE_TENANT")).toBe("Single tenant");
+    expect(environmentLabel(undefined, undefined)).toBe("Unknown");
   });
 });

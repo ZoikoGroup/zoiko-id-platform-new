@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checklistHeadline, errorGuidance, formatDuration, describeScopeChanges, scopeChangeState, scopeList, scopeWords, waitingForApproval, sdkAction, sdkProblem, sdkStateWords, suiteHeadline, verdictWords } from "./developer-logic";
+import { checklistHeadline, describeScopeChanges, errorGuidance, formatDuration, nextStepTargetTab, quickstartProgress, requestResultBadge, requestTypeLabel, scopeChangeState, scopeList, scopeWords, sdkAction, sdkProblem, sdkStateWords, suiteHeadline, verdictWords, waitingForApproval } from "./developer-logic";
 
 describe("the first-verification checklist", () => {
   it("is ready only when the partner confirmed a signed webhook", () => {
@@ -83,5 +83,29 @@ describe("scope changes in words", () => {
   });
   it("writes a list of scopes in plain words", () => {
     expect(scopeList(["usage:read", "future:scope"])).toBe("Read usage, future:scope");
+  });
+});
+
+describe("overview matrix and progress helpers", () => {
+  it("maps routes to concise request type labels and HTTP status pills", () => {
+    expect(requestTypeLabel("/v1/verify/sessions", "POST")).toBe("Session");
+    expect(requestTypeLabel("/oauth2/token", "POST")).toBe("Auth");
+    expect(requestTypeLabel("/v1/webhooks/endpoints", "POST")).toBe("Webhook");
+    expect(requestResultBadge(202, null)).toEqual({ tone: "info", label: "202 pending" });
+    expect(requestResultBadge(200, null)).toEqual({ tone: "ok", label: "200 ok" });
+    expect(requestResultBadge(401, "UNAUTHORIZED")).toEqual({ tone: "warn", label: "401 denied" });
+    expect(requestResultBadge(502, null)).toEqual({ tone: "danger", label: "502 failed" });
+  });
+
+  it("computes quickstart completion percentage and maps step indices to tabs", () => {
+    expect(quickstartProgress([{ done: true }, { done: true }, { done: false }, { done: false }, { done: false }])).toEqual({
+      completed: 2,
+      total: 5,
+      pct: 40,
+    });
+    expect(quickstartProgress([])).toEqual({ completed: 0, total: 0, pct: 0 });
+    expect(nextStepTargetTab(0)).toBe("api-sdks");
+    expect(nextStepTargetTab(2)).toBe("sandbox");
+    expect(nextStepTargetTab(4)).toBe("readiness");
   });
 });

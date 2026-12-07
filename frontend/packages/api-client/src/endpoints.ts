@@ -166,6 +166,9 @@ export function createCellApi(t: Transport) {
       authenticators: () => get<M.Items<M.AuthenticatorView>>("/authn/authenticators"),
       revokeAuthenticator: (id: string, proof?: string) =>
         post<{ authenticator_id: string; status: M.AuthenticatorStatus }>(`/authn/authenticators/${seg(id)}:revoke`, undefined, withProof(proof)),
+      passwordStatus: () => get<M.PasswordStatus>("/authn/password"),
+      setPassword: (password: string, proof?: string) => t.request<void>("PUT", "/authn/password", { body: { password }, ...withProof(proof) }),
+      removePassword: (proof?: string) => t.request<void>("DELETE", "/authn/password", { ...withProof(proof) }),
       issueRecoveryCodes: () => post<M.RecoveryCodes>("/authn/recovery-codes"),
       recoveryCodeStatus: () => get<M.RecoveryCodeStatus>("/authn/recovery-codes/status"),
       cancelRecovery: (id: string) => post<{ recovery_id: string; status: "DENIED" }>(`/authn/recovery/${seg(id)}:cancel`),
@@ -301,6 +304,8 @@ export function createCellApi(t: Transport) {
 
     credentials: {
       list: (q: { status?: M.IssuedCredentialStatus; limit?: number } = {}) => get<M.Items<M.IssuedCredential>>("/credentials", q),
+      inventory: (q: M.InventoryQuery = {}) => get<M.CredentialInventory>("/credentials/inventory", q),
+      inspect: (ref: string) => get<M.InventoryDetail>(`/credentials/inventory/${seg(ref)}`),
       configurations: () => get<M.Items<M.CredentialConfigurationItem>>("/credential-configurations"),
       issuerTrust: () => get<M.Items<M.IssuerTrustItem>>("/credential-issuer-trust"),
       /** What the platform trusts, read-only (WF-04). */
@@ -382,6 +387,7 @@ export function createCellApi(t: Transport) {
     },
 
     signals: {
+      posture: () => get<M.SecurityPosture>("/v1/security/posture"),
       securityState: (type: M.SubjectType, id: string) => get<M.SecurityState>(`/security-state/${seg(type)}/${seg(id)}`),
       override: (type: M.SubjectType, id: string, body: OverrideIn) =>
         post<{ subject_id: string; state: M.SecurityStateValue; revision: number }>(`/security-state/${seg(type)}/${seg(id)}:reevaluate`, body),
@@ -687,6 +693,7 @@ export function createCellApi(t: Transport) {
 
     provisioning: {
       sources: () => get<M.Items<M.ProvisioningSourceItem>>("/provisioning/sources"),
+      health: () => get<M.ProvisioningHealth>("/provisioning/health"),
       createSource: (body: SourceIn) => post<M.ProvisioningSourceCreated>("/provisioning/sources", body),
       suspendSource: (id: string) => post<M.ProvisioningSource>(`/provisioning/sources/${seg(id)}:suspend`),
       resumeSource: (id: string, approvalRequestId?: string | null) =>
@@ -1858,6 +1865,8 @@ export function createFlowApi(t: Transport, clientId: string) {
     /** Operator Console email + password (the cell serves it only when operator password logins are configured). */
     operatorPasswordSignIn: (email: string, password: string) =>
       post<M.SignInResult>("/authn/operator/password", { client_id: clientId, email, password }),
+    /** Email + password sign-in (a lower-assurance session: sensitive actions still ask for a passkey). */
+    passwordSignIn: (email: string, password: string) => post<M.SignInResult>("/authn/password/login", { client_id: clientId, email, password }),
     stepUpOptions: () => post<PublicKeyCredentialRequestOptionsJSONLike>("/authn/step-up", { client_id: clientId }),
     registrationOptions: (body: Omit<RegistrationOptionsIn, "client_id">) =>
       post<PublicKeyCredentialCreationOptionsJSONLike>("/authn/webauthn/registration/options", { client_id: clientId, ...body }),

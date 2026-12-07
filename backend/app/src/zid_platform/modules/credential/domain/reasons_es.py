@@ -62,6 +62,17 @@ TEXT: dict[str, tuple[str, str, str]] = {
         "No tenemos constancia de que esta organización pueda emitir este tipo de credencial.",
         "Pida al emisor una credencial de una fuente reconocida.",
     ),
+    # --- el inventario de credenciales (Credenciales y Evidencia): una entrada válida en la lista de estado no basta por sí sola
+    "SOURCE_UNRESOLVED": (
+        "El emisor no se resuelve",
+        "La entrada de la lista de estado indica válida, pero el emisor no coincide con un registro de confianza vigente, así que una firma válida no basta para fiarse de esta credencial.",
+        "Añada o renueve el registro de confianza del emisor, o pida al emisor una credencial de una fuente de confianza.",
+    ),
+    "TYPE_NOT_COVERED_BY_ISSUER_TRUST": (
+        "El emisor no es de confianza para este tipo",
+        "El emisor tiene un registro de confianza vigente, pero no cubre este tipo de credencial.",
+        "Amplíe el registro de confianza del emisor a este tipo, o trate la credencial como no confirmada.",
+    ),
     "CPD_REQUIREMENT_NOT_CONFIGURED": (
         "El requisito no está configurado",
         "No podemos decir si este registro cumple la norma, porque la norma no se ha configurado para esta comprobación.",

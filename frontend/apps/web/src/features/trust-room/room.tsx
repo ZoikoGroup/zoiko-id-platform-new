@@ -70,7 +70,7 @@ function Fetch() {
   );
 }
 
-export function TrustRoomPage() {
+export function TrustRoomSection() {
   const mine = useCellQuery([...KEY, "mine"], (api) => api.trustRoom.mine());
   const now = new Date();
   const cols: Column<TrustRoomMine>[] = [
@@ -82,11 +82,19 @@ export function TrustRoomPage() {
   ];
   return (
     <div className="space-y-6">
-      <PageHeader title="Security documents" description="Request restricted assurance documents, such as audit reports, under a confidentiality agreement." breadcrumbs={[{ label: "Verify API" }, { label: "Security documents" }]} />
       <Banner tone="info" title="Public information needs no request">Our approved public statements and assessments are on the Trust Center page, with no sign-in.</Banner>
       <Ask />
       <QueryView query={mine}>{(d) => <DataTable caption="Your requests" columns={cols} rows={d.items} rowKey={(r) => r.request_id} empty="You have not asked for anything yet." />}</QueryView>
       <Fetch />
+    </div>
+  );
+}
+
+export function TrustRoomPage() {
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Security documents" description="Request restricted assurance documents, such as audit reports, under a confidentiality agreement." breadcrumbs={[{ label: "Verify API" }, { label: "Security documents" }]} />
+      <TrustRoomSection />
     </div>
   );
 }

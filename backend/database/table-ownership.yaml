@@ -624,6 +624,11 @@ tables:
     module: authentication
     tenant_scoped: true
     source: "proposed (ZID-AUTH-001 §3.1 account bootstrap context, §14 recovery-only enrollment)"
+  authn.password_credential:
+    role: cell
+    module: authentication
+    tenant_scoped: true
+    source: "ZID-AUTH-001 §15, §28 (the password fallback: a salted hash, AAL-Z1; the sign-in email is the confirmed security contact)"
   authn.recovery_code:
     role: cell
     module: authentication

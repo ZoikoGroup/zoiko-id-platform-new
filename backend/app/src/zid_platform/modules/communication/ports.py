@@ -21,6 +21,8 @@ from zid_platform.modules.communication.application.contacts import (
     add_role_contact,
     address_hash,
     normalize_address,
+    principal_address_masked,
+    principals_for_address,
     set_principal_contact,
 )
 from zid_platform.modules.communication.application.dispatch import EVENT_ROUTES, coverage
@@ -94,6 +96,8 @@ __all__ = [
     "email_handler",
     "email_topics",
     "normalize_address",
+    "principal_address_masked",
+    "principals_for_address",
     "send_email",
     "sendable",
     "set_principal_contact",

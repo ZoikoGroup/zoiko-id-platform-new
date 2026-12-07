@@ -171,6 +171,12 @@
         "authentication_failed": {
           "$ref": "#/components/messages/authentication_failed"
         },
+        "authentication_password_removed": {
+          "$ref": "#/components/messages/authentication_password_removed"
+        },
+        "authentication_password_set": {
+          "$ref": "#/components/messages/authentication_password_set"
+        },
         "authentication_step_up_required": {
           "$ref": "#/components/messages/authentication_step_up_required"
         },
@@ -2838,6 +2844,28 @@
         "title": "authentication.failed",
         "x-zid-source": "ZID-AUTH-001",
         "x-zid-status": "catalogued"
+      },
+      "authentication_password_removed": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authentication.password.removed.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person removed their password sign-in (principal id only).",
+        "title": "authentication.password.removed",
+        "x-zid-source": "ZID-AUTH-001 \u00a715, \u00a728; password fallback",
+        "x-zid-status": "proposed"
+      },
+      "authentication_password_set": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authentication.password.set.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person set or changed their password sign-in (principal id only, never the password or its hash).",
+        "title": "authentication.password.set",
+        "x-zid-source": "ZID-AUTH-001 \u00a715, \u00a728; password fallback",
+        "x-zid-status": "proposed"
       },
       "authentication_step_up_required": {
         "contentType": "application/cloudevents+json",

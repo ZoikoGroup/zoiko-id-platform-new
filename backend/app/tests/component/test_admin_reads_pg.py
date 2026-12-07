@@ -336,6 +336,7 @@ def test_admin_lists_and_mandate_attenuation(rt_url: str, owner_url: str) -> Non
             "client_id": "scim-client",
             "display_name": "HR",
             "status": "ACTIVE",
+            "last_request_at": None,
         }
 
         # --- principal directory

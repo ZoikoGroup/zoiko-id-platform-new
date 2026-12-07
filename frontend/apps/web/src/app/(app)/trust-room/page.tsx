@@ -1,9 +1,5 @@
-import type { Metadata } from "next";
-
-import { TrustRoomPage } from "@/features/trust-room/room";
-
-export const metadata: Metadata = { title: "Security documents" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <TrustRoomPage />;
+  redirect("/admin/evidence?tab=evidence");
 }

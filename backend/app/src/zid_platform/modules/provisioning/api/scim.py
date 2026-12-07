@@ -398,13 +398,14 @@ class ResumeIn(BaseModel):
     approval_request_id: Annotated[str, Trimmed] | None = None
 
 
-def _source_view(s: Source) -> dict[str, Any]:
+def _source_view(s: Source, last_request_at: datetime | None = None) -> dict[str, Any]:
     """The connector's identity and state; the client's credentials live with the OAuth client."""
     return {
         "source_id": s.source_id,
         "client_id": s.client_id,
         "display_name": s.display_name,
         "status": s.status,
+        "last_request_at": last_request_at.isoformat() if last_request_at else None,
     }
 
 
@@ -414,7 +415,23 @@ async def list_sources(request: Request, caller: CallerDep) -> dict[str, Any]:
         await protected_action(
             conn, caller, action="provisioning.source.read", resource="provisioning_source:*"
         )
-        return {"items": [_source_view(s) for s in await store.list_sources(conn)]}
+        activity = await store.source_last_activity(conn)
+        return {
+            "items": [
+                _source_view(s, activity.get(s.source_id)) for s in await store.list_sources(conn)
+            ]
+        }
+
+
+@router.get("/provisioning/health")
+async def provisioning_health(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """Live SCIM lifecycle health counts computed from provisioned resources, outbox, and sessions."""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(
+            conn, caller, action="provisioning.source.read", resource="provisioning_source:*"
+        )
+        counts = await store.lifecycle_health(conn, caller.ctx.tenant_id or "")
+        return {**counts, "as_of": datetime.now(UTC).isoformat(), "inbound_only": True}
 
 
 def _connection(request: Request, view: dict[str, Any]) -> dict[str, Any]:
