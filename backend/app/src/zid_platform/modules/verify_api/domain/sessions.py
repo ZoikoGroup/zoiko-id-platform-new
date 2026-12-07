@@ -50,6 +50,8 @@ class Status(StrEnum):
 
 
 FINAL = frozenset({Status.COMPLETED, Status.INCONCLUSIVE, Status.EXPIRED, Status.CANCELED})
+# Where a person who was refused a photograph (or asked for another) stands: waiting for the next photographs, notice already answered. Answering the notice again is accepted, not an error.
+RETRYABLE = frozenset({Status.CAPTURE_STARTED, Status.ACTION_REQUIRED})
 
 # created -> ready -> opened -> capture_started -> submitted -> processing -> (manual_review | action_required | completed | inconclusive | expired | canceled)
 TRANSITIONS: dict[Status, frozenset[Status]] = {

@@ -5137,6 +5137,9 @@ export type VerifyApiMedia = {
   captured_at: Iso;
   expires_at: Iso;
   available: boolean;
+  /** SUBMITTED reached a decision; REFUSED was turned back first (for example the name was not on the document). */
+  result?: "SUBMITTED" | "REFUSED";
+  reason_code?: string | null;
 };
 export type VerifyApiMediaList = {
   /** 0 means the deployment keeps no photographs. */

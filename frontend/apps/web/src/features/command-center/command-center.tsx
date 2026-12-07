@@ -10,22 +10,18 @@ import {
   DecisionsView,
   DefinitionsView,
   DeliveryView,
-  EconomicsView,
   FailuresView,
-  FirstAttemptView,
-  IncidentsView,
   OverviewView,
   ProvidersView,
   ReportsView,
-  RiskView,
 } from "./views";
 
-/** The Command Center (ZID-CPS-WF-02): thirteen read-only views over governed aggregates. It decides nothing, charges nothing and opens no
+/** The Command Center (ZID-CPS-WF-02): nine read-only views over governed aggregates. It decides nothing, charges nothing and opens no
  * evidence: cases, billing, webhooks and routing stay on their own pages under their own access. */
 export function CommandCenter({ view }: { view: ViewSlug }) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const [w, setW] = useState<WindowState>(() => defaultWindow(new Date(), tz));
-  const windowed = !["incidents", "definitions", "access"].includes(view);
+  const windowed = !["definitions", "access"].includes(view);
   return (
     <div className="space-y-5">
       <PageHeader title="Command Center" description="Verification operations, conversion and delivery for this organization. Figures come from recorded events; nothing here changes a case." />
@@ -41,13 +37,9 @@ export function CommandCenter({ view }: { view: ViewSlug }) {
       {view === "overview" ? <OverviewView w={w} /> : null}
       {view === "failures" ? <FailuresView w={w} /> : null}
       {view === "conversion" ? <ConversionView w={w} /> : null}
-      {view === "first-attempt" ? <FirstAttemptView w={w} /> : null}
       {view === "decisions" ? <DecisionsView w={w} /> : null}
-      {view === "risk" ? <RiskView w={w} /> : null}
       {view === "providers" ? <ProvidersView w={w} /> : null}
-      {view === "economics" ? <EconomicsView w={w} /> : null}
       {view === "delivery" ? <DeliveryView w={w} /> : null}
-      {view === "incidents" ? <IncidentsView /> : null}
       {view === "reports" ? <ReportsView w={w} /> : null}
       {view === "definitions" ? <DefinitionsView /> : null}
       {view === "access" ? <AccessView /> : null}

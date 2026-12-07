@@ -57,3 +57,14 @@ export function historyLines(decisions: VerifyApiDecision[]): { id: string; text
     text: `Version ${d.decision_version}: ${outcomeLabel(d.outcome).label}${d.supersedes_decision_id ? ` (replaced version ${d.decision_version - 1})` : ""}`,
   }));
 }
+
+const REFUSALS: Record<string, string> = {
+  DETAILS_DO_NOT_MATCH_DOCUMENT: "Refused: the name (or number, or date of birth) typed was not found on the document photograph.",
+  DOCUMENT_NAME_NOT_READ: "Refused: the document photograph could not be read well enough to find the name.",
+};
+
+/** What a kept photograph's refusal means, in words. A photograph that reached a decision has no refusal; an unknown code still says it was refused. */
+export function photoOutcome(m: { result?: string; reason_code?: string | null }): { refused: boolean; text: string } {
+  if (m.result !== "REFUSED") return { refused: false, text: "" };
+  return { refused: true, text: (m.reason_code && REFUSALS[m.reason_code]) || "Refused before a decision was made." };
+}

@@ -1,17 +1,13 @@
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
 
-/** The thirteen governed views of the Command Center (ZID-CPS-WF-02 section 06.1). */
+/** The nine views kept (those with no data behind them were removed) of the Command Center (ZID-CPS-WF-02 section 06.1). */
 export const VIEWS = [
   { slug: "overview", label: "Overview" },
   { slug: "failures", label: "Why they fail" },
   { slug: "conversion", label: "Conversion" },
-  { slug: "first-attempt", label: "First attempt" },
   { slug: "decisions", label: "Decisions & review" },
-  { slug: "risk", label: "Risk signals" },
   { slug: "providers", label: "Providers" },
-  { slug: "economics", label: "Economics" },
   { slug: "delivery", label: "API & webhooks" },
-  { slug: "incidents", label: "Incidents & SLOs" },
   { slug: "reports", label: "Reports & exports" },
   { slug: "definitions", label: "Definitions & quality" },
   { slug: "access", label: "Access & privacy" },
@@ -69,16 +65,6 @@ export function rowLabel(r: VA.Row, key: string): string {
   return v === null || v === undefined ? "Unknown" : String(v).replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 
-export const CAUSE: Record<string, string> = {
-  RETAKE_NEEDED: "Image unreadable (glare, blur or cut off)",
-  TECHNICAL_FAILED: "Provider or service failure",
-  UNSUPPORTED_DOCUMENT: "Unsupported document or method",
-  LIMIT_REACHED: "Attempt limit reached",
-  NFC_UNAVAILABLE: "Chip reading not available on the device",
-  RISK: "Capture origin flagged",
-  UNKNOWN: "Not recorded",
-};
-
 /** A count the reader can trust: withheld is said in words and never shown as zero (section 06 truthfulness). */
 export function countText(n: number | null | undefined, suppressed?: boolean): string {
   if (suppressed) return "Withheld";
@@ -111,4 +97,39 @@ export function failureHeadline(f: Pick<VA.Failures, "sessions" | "refusals" | "
   const parts = [`${total} session${total === 1 ? "" : "s"} started`, `${unfinished} not finished`];
   if (top) parts.push(`most common stop: ${top.what.replace(/\.$/, "").toLowerCase()}`);
   return parts.join(" · ");
+}
+
+export type Day = VA.Failures["daily"][number];
+
+/** The scale of a chart: gridlines at whole numbers (1, 2 or 5 times a power of ten), no more than six of them, and the top the first gridline at or above the data. */
+export function niceScale(n: number): { top: number; step: number } {
+  if (n <= 4) return { top: 4, step: 1 };
+  for (let p = 1; ; p *= 10) {
+    for (const f of [1, 2, 5]) {
+      const step = f * p;
+      if (Math.ceil(n / step) <= 6) return { top: Math.ceil(n / step) * step, step };
+    }
+  }
+}
+
+/** "4 Dec" from a plain date (no clock, so the reader's timezone cannot move it a day). */
+export function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y!, (m ?? 1) - 1, d)));
+}
+
+/** The totals under the legend. Withheld days add nothing, and the reader is told how many there were. */
+export function dayTotals(days: Day[]): { started: number; verified: number; not_verified: number; unfinished: number; withheld: number } {
+  const t = { started: 0, verified: 0, not_verified: 0, unfinished: 0, withheld: 0 };
+  for (const d of days) {
+    if (d.suppressed || d.started === null) {
+      t.withheld += 1;
+      continue;
+    }
+    t.started += d.started;
+    t.verified += d.verified ?? 0;
+    t.not_verified += d.not_verified ?? 0;
+    t.unfinished += d.unfinished ?? 0;
+  }
+  return t;
 }

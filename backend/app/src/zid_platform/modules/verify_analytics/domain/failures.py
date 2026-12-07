@@ -150,7 +150,28 @@ def build(raw: dict[str, Any], *, k: int) -> dict[str, Any]:
         }
         for s in raw.get("stuck", [])
     ]  # fmt: skip
+    daily = mx.protect_rows(
+        [
+            {
+                "day": d["day"].isoformat() if hasattr(d["day"], "isoformat") else str(d["day"]),
+                "started": int(d["started"]),
+                "verified": int(d["verified"]),
+                "not_verified": int(d["not_verified"]),
+                "unfinished": int(d["unfinished"]),
+                "denominator": int(d["started"]),
+            }
+            for d in raw.get("daily", [])
+        ],
+        k=k,
+        size_key="denominator",
+    )
+    for r in daily:
+        r.pop("denominator", None)
+        if r.get("suppressed"):
+            for key in ("started", "verified", "not_verified", "unfinished"):
+                r[key] = None
     return {
+        "daily": daily,
         "sessions": {
             "total": total if total >= k else None,
             "decided": decided if decided >= k else None,

@@ -11,6 +11,7 @@ The composition root supplies how to read the cell's identity engine services; w
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -35,6 +36,16 @@ def services() -> PartnerServices | None:
     return _provider() if _provider is not None else None
 
 
+def self_serve_markets_open() -> bool:
+    """Production opens by itself on this deployment (ZID_VERIFY_SELF_SERVE_GO_LIVE), so the company's owner chooses the countries; see `check_live_eligible`."""
+    return os.environ.get("ZID_VERIFY_SELF_SERVE_GO_LIVE", "").strip().lower() in {
+        "on",
+        "true",
+        "1",
+        "yes",
+    }
+
+
 async def require_enabled(conn: AsyncConnection, clean: dict[str, Any]) -> None:
     """Refuse a production session that cannot be served, with the reason in the partner's own words. Inside the company's scope."""
     grant = await go_live_store.active_grant(conn)
@@ -48,6 +59,7 @@ async def require_enabled(conn: AsyncConnection, clean: dict[str, Any]) -> None:
         workflow_id=clean["workflow_id"],
         grant_markets=list(grant["markets"]),
         grant_methods=list(grant["methods"]),
+        any_market=self_serve_markets_open(),
     )
     sv = services()
     try:

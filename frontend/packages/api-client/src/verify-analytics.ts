@@ -116,6 +116,8 @@ export type FailureRow = {
 };
 
 export type Failures = {
+  /** One row per day in the window; a day under the policy minimum is `suppressed` with null counts. */
+  daily: { day: string; started: number | null; verified: number | null; not_verified: number | null; unfinished: number | null; suppressed?: boolean }[];
   sessions: { total: number | null; decided: number | null; unfinished: number | null };
   outcomes: { outcome: string; count: number | null; suppressed: boolean }[];
   refusals: FailureRow[];

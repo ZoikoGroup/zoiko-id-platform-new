@@ -239,7 +239,7 @@ async def failures(request: Request, caller: CallerDep, w: WindowDep) -> dict[st
     lo, hi = _window(w)
 
     async def go(conn: AsyncConnection, t: str, me: str) -> dict[str, Any]:
-        raw = await failure_facts.read(conn, lo=lo, hi=hi, environment=env)
+        raw = await failure_facts.read(conn, lo=lo, hi=hi, environment=env, tz=w.tz)
         q, fresh, mark = await svc.quality(conn, now=datetime.now(UTC), stale_after=stale)
         return {**fl.build(raw, k=k), "quality": q, "sources": fresh, "watermark_utc": mark,
                 "scope": {"from": lo.isoformat(), "to": hi.isoformat(), "timezone": w.tz, "environment": env}}  # fmt: skip

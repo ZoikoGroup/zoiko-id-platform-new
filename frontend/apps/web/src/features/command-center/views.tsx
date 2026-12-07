@@ -7,17 +7,13 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
 
-import { ago, CAUSE, countText, failureHeadline, shown, splitRefusals, windowParams, type WindowState } from "./logic";
-import { AttemptNote, denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
+import { ago, countText, failureHeadline, splitRefusals, windowParams, type WindowState } from "./logic";
+import { DailyChart } from "./charts";
+import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
 
 type Props = { w: WindowState };
-type CohortDim = "method" | "market" | "device_tier" | "platform" | "os_major" | "browser" | "locale";
-const COHORT: Record<CohortDim, string> = {
-  method: "Capture method", market: "Market", device_tier: "Device type", platform: "Operating system", os_major: "OS version", browser: "Browser",
-  locale: "Language",
-};
-const DEVICE: CohortDim[] = ["device_tier", "platform", "os_major", "browser"];
 const SESSION = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10"];
 
 function useQ(w: WindowState, metric_ids: string[], extra: Partial<VA.QueryIn> = {}) {
@@ -56,6 +52,7 @@ export function OverviewView({ w }: Props) {
               <Tile key={g.metric_id} g={g} dataLabel={o.scope.data_label} />
             ))}
           </Tiles>
+          <DailyPanel w={w} />
           <div className="grid gap-5 lg:grid-cols-2">
             <Section title="Where sessions stand now">
               <Figures caption="Sessions by current state" rows={o.decisions} labelKey="state" labelTitle="State" valueKey="count" unit="count" />
@@ -71,6 +68,16 @@ export function OverviewView({ w }: Props) {
         </div>
       )}
     </Loaded>
+  );
+}
+
+/** Sessions per day by how they ended: the first thing to look at, so it sits right under the headline figures. */
+function DailyPanel({ w }: Props) {
+  const q = useCellQuery(["verify-analytics", "failures", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+  return (
+    <Section title="Sessions per day">
+      <Loaded q={q}>{(f) => <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />}</Loaded>
+    </Section>
   );
 }
 
@@ -110,38 +117,6 @@ export function ConversionView({ w }: Props) {
   );
 }
 
-/** WF-02.03 */
-export function FirstAttemptView({ w }: Props) {
-  const [dim, setDim] = useState<CohortDim>("method");
-  const q = useQ(w, ["M06"], { dimension: dim });
-  return (
-    <Loaded q={q}>
-      {(r) => (
-        <div className="space-y-5">
-          <Freshness quality={r.quality} sources={[]} scope={r.scope} />
-          <AttemptNote />
-          <Tiles>{pick(r, "M06") ? <Tile g={pick(r, "M06")!} dataLabel={r.scope.data_label} hint="Measured Zoiko figure. No target is approved and no vendor benchmark is shown as ours." /> : null}</Tiles>
-          <Section title="First-attempt completion by cohort">
-            <label className="mb-2 block text-sm">
-              Break down by{" "}
-              <select className="rounded border border-border px-2 py-1" value={dim} onChange={(e) => setDim(e.target.value as CohortDim)}>
-                {Object.entries(COHORT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            <Figures caption={`First-attempt completion by ${dim}`} rows={r.breakdowns.M06 ?? []} labelKey={dim} labelTitle={COHORT[dim]} countKey="denominator" />
-            {DEVICE.includes(dim) ? <p className="mt-2 text-xs text-ink-muted">Device classifier {r.device_classifier ?? "-"}, from the first attempt&apos;s browser. A session with no device signal is Unknown.</p> : null}
-          </Section>
-          <Section title="Why first attempts were not accepted">
-            <Figures caption="Recorded result of first attempts that were not accepted" rows={r.first_attempt_causes.map((c) => ({ ...c, cause: CAUSE[String(c.cause)] ?? String(c.cause) }))}
-              labelKey="cause" labelTitle="Cause" valueKey="count" unit="count" />
-            <p className="mt-2 text-xs text-ink-muted">Accessibility mode is not collected, and no disability or other protected trait is inferred.</p>
-          </Section>
-        </div>
-      )}
-    </Loaded>
-  );
-}
-
 /** WF-02.04 */
 export function DecisionsView({ w }: Props) {
   const q = useQ(w, ["M04", "M05", "M07", "M08", "M09"]);
@@ -159,34 +134,6 @@ export function DecisionsView({ w }: Props) {
           </Banner>
         </div>
       )}
-    </Loaded>
-  );
-}
-
-/** WF-02.05 */
-export function RiskView({ w }: Props) {
-  const q = useQ(w, ["M10"]);
-  return (
-    <Loaded q={q}>
-      {(r) => {
-        const g = pick(r, "M10");
-        const series = (g?.series ?? {}) as Record<string, number | null>;
-        return (
-          <div className="space-y-5">
-            <Freshness quality={r.quality} sources={[]} scope={r.scope} />
-            <AttemptNote />
-            <Section title="Signals and findings, kept apart">
-              <Figures caption="Counts in this window" unit="count" valueKey="count" labelKey="series" labelTitle="Series"
-                rows={[
-                  { series: "Capture risk signals (unreviewed)", count: series.risk_signals ?? null, suppressed: series.risk_signals === null },
-                  { series: "Reviewer-confirmed findings", count: series.confirmed_findings ?? null, suppressed: series.confirmed_findings === null },
-                  { series: "Overturned or superseded decisions", count: series.overturned ?? null, suppressed: series.overturned === null },
-                ]} />
-              <p className="mt-2 text-xs text-ink-muted">A signal is not fraud, and nothing here claims fraud was prevented. No cross-company link is shown.</p>
-            </Section>
-          </div>
-        );
-      }}
     </Loaded>
   );
 }
@@ -237,42 +184,6 @@ export function ProvidersView({ w }: Props) {
   );
 }
 
-/** WF-02.07 */
-export function EconomicsView({ w }: Props) {
-  const q = useCellQuery(["verify-analytics", "economics", w], (api) => api.verifyAnalytics.economics(windowParams(w)));
-  return (
-    <Loaded q={q}>
-      {(e) => (
-        <div className="space-y-5">
-          <Tiles>
-            <div className="rounded-lg border border-border p-4">
-              <p className="text-sm font-medium text-ink-muted">Approved subjects</p>
-              <p className="mt-1 text-2xl font-semibold tabular">{e.approved_subjects === null ? "Withheld" : shown(e.approved_subjects, "count")}</p>
-            </div>
-            <div className="rounded-lg border border-border p-4">
-              <p className="text-sm font-medium text-ink-muted">Billable verification units ({e.billable_units.month.slice(0, 7)})</p>
-              <p className="mt-1 text-2xl font-semibold tabular">{e.billable_units.net ?? "No data"}</p>
-              <p className="text-xs text-ink-muted">{e.billable_units.meter} · {e.billable_units.frozen ? "month closed" : "month open"}</p>
-            </div>
-          </Tiles>
-          {e.finance_visible ? (
-            <Section title="Cost and yield">
-              {(e.M13 ?? []).map((g, i) => (
-                <Tile key={i} g={{ ...g, name: `Cost per approved subject${g.currency ? ` (${g.currency})` : ""}` }} hint={g.note} />
-              ))}
-              {e.M14 ? <div className="mt-3"><Tile g={e.M14} hint={e.M14.note} /></div> : null}
-              <p className="mt-2 text-xs text-ink-muted">Supplier cost is never the invoice price. Amounts stay in their own currency until a rate source is approved.</p>
-            </Section>
-          ) : (
-            <Banner tone="info" title="Cost and price need billing access">Quantities are shown. An Owner can give billing access under Billing.</Banner>
-          )}
-          <p className="text-xs text-ink-muted">Invoices, credits and payment are in <Link className="underline" href="/admin/billing">Billing</Link>; supplier spend in <Link className="underline" href="/admin/verification-spend">Verification spend</Link>.</p>
-        </div>
-      )}
-    </Loaded>
-  );
-}
-
 /** WF-02.08 */
 export function DeliveryView({ w }: Props) {
   const q = useQ(w, ["M12"]);
@@ -299,51 +210,6 @@ export function DeliveryView({ w }: Props) {
       </Loaded>
       <p className="text-xs text-ink-muted">Endpoints, the delivery log and replay are in <Link className="underline" href="/admin/developers">Developers</Link>.</p>
     </div>
-  );
-}
-
-/** WF-02.09 */
-export function IncidentsView() {
-  const q = useCellQuery(["verify-analytics", "operations"], (api) => api.verifyAnalytics.operations(7));
-  return (
-    <Loaded q={q}>
-      {(o) => (
-        <div className="space-y-5">
-          <Freshness quality={o.freshness.quality} sources={o.freshness.sources} />
-          <Section title="Incidents">
-            {o.incidents.length ? (
-              <ul className="space-y-3 text-sm">
-                {o.incidents.map((i) => (
-                  <li key={i.incident_id} className="border-t border-border pt-2">
-                    <p className="font-medium">{i.title} · {i.severity} · {i.status.replaceAll("_", " ").toLowerCase()}</p>
-                    <p className="text-xs text-ink-muted">Incident <Code>{i.incident_id.slice(0, 8)}</Code> · declared {new Date(i.declared_at).toLocaleString()}{i.resolved_at ? ` · resolved ${new Date(i.resolved_at).toLocaleString()}` : ""}</p>
-                    {i.updates.map((u) => <p key={u.at} className="mt-1">{u.note}</p>)}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-muted">No incidents recorded. This is not a claim of 100% availability.</p>
-            )}
-          </Section>
-          <Section title="Service level objectives">
-            <table className="w-full text-sm">
-              <caption className="sr-only">Objectives by service</caption>
-              <thead><tr className="text-left text-ink-muted"><th scope="col">Service</th><th scope="col">Owner</th><th scope="col">Objectives</th></tr></thead>
-              <tbody>
-                {o.slos.map((s) => (
-                  <tr key={s.service_id} className="border-t border-border">
-                    <th scope="row" className="py-1.5 text-left font-normal">{s.name}</th>
-                    <td>{s.owner}</td>
-                    <td>{s.slos.map((x) => `${x.sli} ${(x.target * 100).toFixed(2)}%`).join("; ") || "None defined"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-2 text-xs text-ink-muted">Targets are proposed objectives, not measured achievement.</p>
-          </Section>
-        </div>
-      )}
-    </Loaded>
   );
 }
 
@@ -653,6 +519,9 @@ export function FailuresView({ w }: Props) {
                 <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
               </div>
             </Tiles>
+            <Section title="Sessions per day">
+              <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
+            </Section>
             <RefusalTable title="People could not finish" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
             <RefusalTable title="Setup problems" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
             <div className="grid gap-5 lg:grid-cols-2">
@@ -759,11 +628,12 @@ function UnfinishedSession({ s, now }: { s: VA.Failures["unfinished_sessions"][n
         {s.market ? <span className="text-ink-muted">{s.market}</span> : null}
         <span className="text-ink-muted">started {ago(s.started_at, now)}</span>
         {s.refusals ? <Badge tone="danger" size="xs">{s.refusals} photo refusal{s.refusals === 1 ? "" : "s"}</Badge> : null}
-        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide steps" : "Show steps"}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide details" : "Show photographs and steps"}</Button>
       </div>
       {s.why ? <p className="mt-1 text-ink-muted">Last problem: {s.why}</p> : null}
       {open ? (
-        <div className="mt-2 rounded-md bg-sunken p-3">
+        <div className="mt-2 space-y-3 rounded-md bg-sunken p-3">
+          <SessionPhotographs sessionId={s.session_ref} />
           <Loaded q={t}>
             {(d) =>
               d.timeline.length ? (

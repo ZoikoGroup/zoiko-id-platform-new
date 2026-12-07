@@ -55,6 +55,11 @@ def _b64(value: str, what: str) -> bytes:
     return raw
 
 
+class KeptRefusal(m.PartnerError):
+    """A refusal whose refused photographs were kept in the request's own transaction. A route catches it INSIDE its transaction block, leaves the block so the kept photographs commit, then answers with the refusal. Anywhere that does not
+    catch it treats it as the plain PartnerError it is, and the request rolls back as before."""
+
+
 def _refused(e: CaptureError) -> m.PartnerError:
     """A service problem or a refused file: nothing was spent, and the person may try the same step again."""
     return m.PartnerError("CAPTURE_REFUSED" if e.status < 500 else "CAPTURE_UNAVAILABLE", e.detail)
@@ -204,7 +209,14 @@ async def consent(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    return await consent_for(conn, await _live_row(conn, token, now, sv), sv, notice_version=notice_version, consented=consented, now=now)
+    return await consent_for(
+        conn,
+        await _live_row(conn, token, now, sv),
+        sv,
+        notice_version=notice_version,
+        consented=consented,
+        now=now,
+    )
 
 
 async def consent_for(
@@ -217,7 +229,22 @@ async def consent_for(
     now: datetime,
 ) -> dict[str, Any]:
     """The notice answer for a session already loaded (by the person's link, or by the partner's own credentials)."""
-    if s.Status(row["status"]) not in (s.Status.READY, s.Status.OPENED):
+    status = s.Status(row["status"])
+    if status in s.RETRYABLE and consented:
+        # A photograph that was refused (a misspelt name, a poor picture) spends no try and leaves the session waiting for the next photographs. The person is
+        # sent back to the same step, and their page asks for the notice answer again: that is the same answer, so it is accepted, not refused as "already started".
+        tenant = str(row["tenant_id"])
+        async with in_tenant(conn, tenant):
+            case = await partner_capture.find(conn, row["session_id"])
+        rules = _rules(sv, row)
+        if (
+            case is not None
+            and case.consent_at is not None
+            and case.withdrawn_at is None
+            and notice_version == partner_capture.notice_version(rules)
+        ):
+            return {"consented": True, "done": False, "already": True}
+    if status not in (s.Status.READY, s.Status.OPENED):
         raise m.PartnerError(
             "SESSION_STATE_INVALID", "This verification has already started or ended."
         )
@@ -318,9 +345,18 @@ async def capture(
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     return await capture_for(
-        conn, await _live_row(conn, token, now, sv), sv, nonce=nonce, captured_at=captured_at,
-        image_base64=image_base64, selfie_base64=selfie_base64, name=name, number=number,
-        birth_date=birth_date, liveness_frames=liveness_frames, now=now,
+        conn,
+        await _live_row(conn, token, now, sv),
+        sv,
+        nonce=nonce,
+        captured_at=captured_at,
+        image_base64=image_base64,
+        selfie_base64=selfie_base64,
+        name=name,
+        number=number,
+        birth_date=birth_date,
+        liveness_frames=liveness_frames,
+        now=now,
     )
 
 
@@ -375,6 +411,8 @@ async def capture_for(
             raise m.PartnerError(
                 "CAPTURE_REFUSED", "This verification cannot continue. Ask for a new link."
             )
+        # A savepoint before the status change: a refused photograph undoes only this (no try is spent, the session is still waiting for photographs) while the request itself still commits, so the refused photographs can be kept.
+        undo = await conn.begin_nested()
         await db.set_status(conn, row["session_id"], s.Status.SUBMITTED.value, now)
         await ss.announce_progress(conn, row, s.Status.SUBMITTED)
         try:
@@ -401,13 +439,24 @@ async def capture_for(
                 captured_at=taken,
                 now=now,
             )
+            await undo.commit()
         except CaptureError as e:
-            raise _refused(
-                e
-            ) from e  # nothing is kept: the request is rolled back, so no try is spent
+            await undo.rollback()  # nothing is decided and no try is spent
+            refusal = _refused(e)
+            if e.status < 500:
+                # What the person sent was refused (a name not on the document, an unreadable picture). The company can look at it with the reason, so it is kept in this same transaction, and the
+                # request is allowed to commit before the person is told (`KeptRefusal`: the route answers with the refusal after the commit).
+                kept = await media.keep_capture(
+                    conn, tenant_id=tenant, session_id=row["session_id"], document=image, selfie=selfie,
+                    captured_at=taken, now=now, result="REFUSED", reason_code=e.code,
+                )  # fmt: skip
+                if kept:
+                    raise KeptRefusal(refusal.code, refusal.detail) from e
+            raise refusal from e
         except CaseError as e:
             if e.code not in partner_capture.EXHAUSTED_CODES:
                 raise m.PartnerError("CAPTURE_REFUSED", e.detail or e.code) from e
+            await undo.commit()  # as before: the tries ran out, the status change stays
             exhausted = True
             case = await partner_capture.get(conn, case.case_id) or case
     await db.set_status(conn, row["session_id"], s.Status.PROCESSING.value, now)

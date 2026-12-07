@@ -109,3 +109,17 @@ def test_individual_unfinished_sessions_are_listed_only_when_the_total_clears_th
 def test_an_error_before_any_session_exists_is_sized_by_its_requests() -> None:
     out = fl.build(raw(errors=[err("MARKET_NOT_ENABLED", 403, 4, 0)]), k=2)
     assert out["refusals"][0]["count"] == 4 and not out["refusals"][0].get("suppressed")
+
+
+def test_each_day_is_counted_and_a_small_day_is_withheld_with_its_neighbour() -> None:
+    from datetime import date
+
+    days = [
+        {"day": date(2026, 12, 4), "started": 30, "verified": 20, "not_verified": 4, "unfinished": 6},
+        {"day": date(2026, 12, 5), "started": 1, "verified": 0, "not_verified": 0, "unfinished": 1},
+        {"day": date(2026, 12, 6), "started": 9, "verified": 5, "not_verified": 1, "unfinished": 3},
+    ]
+    out = fl.build(raw(daily=days), k=5)["daily"]
+    assert out[0] == {"day": "2026-12-04", "started": 30, "verified": 20, "not_verified": 4, "unfinished": 6}
+    assert out[1]["suppressed"] is True and out[1]["started"] is None
+    assert out[2]["suppressed"] is True and out[2]["verified"] is None  # the next smallest, so the total cannot give the first away

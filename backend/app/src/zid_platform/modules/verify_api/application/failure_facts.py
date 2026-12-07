@@ -67,7 +67,21 @@ async def read(
             {**args, "open": list(OPEN_STATES)},
         )
     ).mappings().all()  # fmt: skip
+    daily = (
+        await conn.execute(
+            text(
+                "SELECT (s.created_at AT TIME ZONE :tz)::date AS day, count(*) AS started, "
+                "count(*) FILTER (WHERE d.outcome = 'verified') AS verified, "
+                "count(*) FILTER (WHERE d.outcome IS NOT NULL AND d.outcome <> 'verified') AS not_verified, "
+                "count(*) FILTER (WHERE d.outcome IS NULL) AS unfinished "
+                "FROM verify.api_session s LEFT JOIN LATERAL (SELECT outcome FROM verify.api_decision x WHERE x.session_id = s.session_id ORDER BY decision_version DESC LIMIT 1) d ON true "
+                "WHERE s.created_at >= :lo AND s.created_at < :hi AND lower(s.environment) = lower(:env) GROUP BY 1 ORDER BY 1"
+            ),
+            {**args, "tz": tz},
+        )
+    ).mappings().all()  # fmt: skip
     return {
+        "daily": [dict(r) for r in daily],
         "errors": [dict(r) for r in errors],
         "states": {r["status"]: int(r["n"]) for r in states},
         "outcomes": {r["outcome"]: int(r["n"]) for r in outcomes},

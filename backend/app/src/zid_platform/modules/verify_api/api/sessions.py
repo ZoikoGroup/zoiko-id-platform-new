@@ -643,20 +643,25 @@ async def capture_photos(
     session_id: str, body: HostedCaptureBody, request: Request, who: VerifyApiDep
 ) -> JSONResponse:
     sv = partner_capture.services_from_state(request.app.state)
+    refused: PartnerError | None = None
     try:
         async with _tx(request, who) as conn:
-            return _no_store(
-                await partner_live.capture(
-                    conn, who, session_id, sv, nonce=body.nonce, captured_at=body.captured_at,
-                    image_base64=body.image_base64, selfie_base64=body.selfie_base64,
-                    name=body.name, number=body.number, birth_date=body.birth_date,
-                    liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
-                    if body.liveness_frames
-                    else None,
+            try:
+                return _no_store(
+                    await partner_live.capture(
+                        conn, who, session_id, sv, nonce=body.nonce, captured_at=body.captured_at,
+                        image_base64=body.image_base64, selfie_base64=body.selfie_base64,
+                        name=body.name, number=body.number, birth_date=body.birth_date,
+                        liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
+                        if body.liveness_frames
+                        else None,
+                    )
                 )
-            )
+            except hosted_live.KeptRefusal as k:
+                refused = k  # leave the block normally, so the refused photographs kept for the company are committed; the partner is told right after
     except PartnerError as e:
         raise _fail(e) from e
+    raise _fail(refused) from refused
 
 
 @router.post("/v1/verify-api/verification-sessions/{session_id}:recheck", status_code=201)
@@ -726,13 +731,19 @@ async def _hosted(request: Request, token: str, fn: Any) -> JSONResponse:
             retry_after_ms=int(wait) * 1000,
             headers={"Retry-After": str(int(wait))},
         )
+    refused: PartnerError | None = None
     try:
         async with request_engine(request).begin() as conn, store.auth_scope(conn):
-            out = await fn(conn)
+            try:
+                out = await fn(conn)
+            except hosted_live.KeptRefusal as k:
+                refused = k  # leave the block normally, so the refused photographs kept for the company are committed; the person is told right after
     except PartnerError as e:
         if e.code == "LAUNCH_INVALID":
             _hosted_limiter.failed(who)
         raise _fail(e) from e
+    if refused is not None:
+        raise _fail(refused) from refused
     return _no_store(out)
 
 

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ago, basis, countText, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
+import { ago, basis, countText, dayLabel, dayTotals, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
 
 describe("Command Center figures (WF-02 truthfulness rules)", () => {
-  it("has the thirteen governed views and falls back to the overview", () => {
-    expect(VIEWS).toHaveLength(13);
-    expect(viewOf("economics")).toBe("economics");
+  it("has the nine governed views and falls back to the overview", () => {
+    expect(VIEWS).toHaveLength(9);
+    expect(viewOf("failures")).toBe("failures");
+    expect(viewOf("economics")).toBe("overview"); // a bookmark to a removed tab lands on the overview
     expect(viewOf("../admin")).toBe("overview");
   });
 
@@ -66,5 +67,30 @@ describe("why verifications fail", () => {
     expect(failureHeadline({ ...base, sessions: { total: null, decided: null, unfinished: null } })).toContain("withheld");
     expect(failureHeadline({ ...base, sessions: { total: 0, decided: 0, unfinished: 0 } })).toBe("No sessions were started in this window.");
     expect(failureHeadline({ ...base, sessions: { total: 19, decided: 2, unfinished: 17 } })).toBe("19 sessions started · 17 not finished · most common stop: capture_refused happened");
+  });
+});
+
+describe("the daily chart", () => {
+  it("puts gridlines on whole numbers, with the top at or above the data", () => {
+    expect(niceScale(0)).toEqual({ top: 4, step: 1 });
+    expect(niceScale(3)).toEqual({ top: 4, step: 1 });
+    expect(niceScale(7)).toEqual({ top: 8, step: 2 });
+    expect(niceScale(19)).toEqual({ top: 20, step: 5 });
+    expect(niceScale(23)).toEqual({ top: 25, step: 5 });
+    expect(niceScale(130)).toEqual({ top: 150, step: 50 });
+  });
+
+  it("names a day from a plain date, whatever the viewer's timezone", () => {
+    expect(dayLabel("2026-12-04")).toBe("4 Dec");
+    expect(dayLabel("2026-01-31")).toBe("31 Jan");
+  });
+
+  it("totals the days shown and counts the withheld ones apart, never as zero", () => {
+    const t = dayTotals([
+      { day: "2026-12-04", started: 10, verified: 6, not_verified: 1, unfinished: 3 },
+      { day: "2026-12-05", started: null, verified: null, not_verified: null, unfinished: null, suppressed: true },
+      { day: "2026-12-06", started: 4, verified: 4, not_verified: 0, unfinished: 0 },
+    ]);
+    expect(t).toEqual({ started: 14, verified: 10, not_verified: 1, unfinished: 3, withheld: 1 });
   });
 });

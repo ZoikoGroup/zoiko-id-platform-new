@@ -148,8 +148,12 @@ def check_live_eligible(
     workflow_id: str,
     grant_markets: Collection[str],
     grant_methods: Collection[str],
+    any_market: bool = False,
 ) -> None:
-    """A production session needs a workflow the live check can serve, a check the company's grant names, and a country the grant names. Refused before the customer is shown anything."""
+    """A production session needs a workflow the live check can serve, a check the company's grant names, and a country the grant names. Refused before the customer is shown anything.
+
+    `any_market`: the deployment opens production by itself (self-serve), so the company's own owner decides where to verify people and the countries typed into the request do not limit them. The platform still
+    refuses a country it has no policy for, in `enabled_rules`; this only stops a list typed once from becoming a wall."""
     if workflow_id != LIVE_WORKFLOW:
         raise PartnerError(
             "PRODUCT_NOT_ENTITLED",
@@ -160,7 +164,7 @@ def check_live_eligible(
             "PRODUCT_NOT_ENTITLED",
             "Your production approval does not include the face match check.",
         )
-    if country.upper() not in {c.upper() for c in grant_markets}:
+    if not any_market and country.upper() not in {c.upper() for c in grant_markets}:
         raise PartnerError(
             "MARKET_NOT_ENABLED", f"Your production approval does not include {country.upper()}."
         )

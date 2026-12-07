@@ -7,6 +7,8 @@ import { ClipboardList } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { DailyChart } from "@/features/command-center/charts";
+import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
 
 import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, scoreLine, STATUS_FILTERS } from "./results-logic";
 import { SessionPhotographs } from "./session-photographs";
@@ -41,6 +43,7 @@ export function ResultsCard() {
   return (
     <Card title="Results" description="Search the verifications your applications started and open one to see how it was decided." padded={false}>
       <div className="space-y-3 p-4">
+        <AtAGlance />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Select label="Application" options={[{ id: "", label: "All applications" }, ...(apps.data?.items ?? []).map((a) => ({ id: a.application_id, label: a.name }))]} value={app} onChange={(v) => (setApp(v), reset())} />
           <Select label="Where" options={ENVIRONMENT_FILTERS} value={environment} onChange={(v) => (setEnvironment(v), reset())} />
@@ -76,6 +79,20 @@ export function ResultsCard() {
       </div>
       {open ? <ResultDialog id={open} onClose={() => setOpen(null)} onOpenOther={setOpen} /> : null}
     </Card>
+  );
+}
+
+/** The last seven days before the list: one sentence saying what happened, and sessions per day by how they ended. It needs analytics access, so for someone without it (or when it cannot load) it is simply not shown. */
+function AtAGlance() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const w = defaultWindow(new Date(), tz);
+  const q = useCellQuery(["verify-api", "results", "glance", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+  if (!q.data) return null;
+  return (
+    <section aria-label="Last seven days" className="space-y-3 rounded-lg border border-border bg-sunken p-4">
+      <p className="text-sm font-medium text-ink">{failureHeadline(q.data)}</p>
+      <DailyChart days={q.data.daily} caption="Verifications started per day, by how they ended" />
+    </section>
   );
 }
 
