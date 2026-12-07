@@ -48,7 +48,7 @@ export function ConsoleGuide() {
       copy={COPY}
       logo={<ZoikoMark />}
       audiences={[]}
-      fallbackLinks={[{ label: "My account", href: "/account" }]}
+      fallbackLinks={[{ label: "Profile", href: "/account" }]}
     />
   );
 }

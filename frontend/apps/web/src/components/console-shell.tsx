@@ -28,13 +28,13 @@ import {
   Receipt,
   Rocket,
   Route,
-  Scale,
+  // Scale,
   ScanFace,
   Settings,
   ShieldCheck,
   ShieldOff,
   TriangleAlert,
-  UserLock,
+  // UserLock,
   Users,
   Wallet,
 } from "lucide-react";
@@ -75,7 +75,7 @@ const NAV: NavGroup[] = [
       { id: "verification", label: "Verification", href: "/admin/verification", icon: BadgeCheck },
       { id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
       { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
-      { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
+     // { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
       { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
       { id: "verification-spend", label: "Verification Spend", href: "/admin/verification-spend", icon: Receipt },
     ],
@@ -109,13 +109,13 @@ const NAV: NavGroup[] = [
       { id: "settings", label: "Company Setting", href: "/admin/settings", icon: Settings },
       { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", icon: CircleUserRound },
       { id: "residency", label: "Regions & Residency", href: "/admin/residency", icon: MapPin },
-      { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },
+      // { id: "operator-access", label: "Operator Access", href: "/admin/operator-access", icon: UserLock },
     ],
   },
   {
     label: "My Account",
     items: [
-      { id: "account", label: "My Account", href: "/account", icon: LayoutDashboard },
+      { id: "account", label: "Profile", href: "/account", icon: LayoutDashboard },
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
@@ -228,6 +228,7 @@ export function ConsoleShell({
           </a>
         ) : null
       }
+      profileHref="/account/profile"
       user={{ name: `Principal ${shortId(subject.sub)}`, email: subject.sub, roles: me.roleLabel ? [me.roleLabel] : subject.acr ? [subject.acr] : undefined }}
       commands={commandsFor(nav)}
       search={async (query, signal) => {

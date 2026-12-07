@@ -266,6 +266,22 @@ async def contacts_for(
     return [dict(r) for r in rows]
 
 
+async def principals_with_address(
+    conn: AsyncConnection, tenant_id: str, address_hash: str
+) -> list[str]:
+    """The principals whose own, current contact is this address (keyed hash). More than one means the address is shared."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT principal_id FROM platform.email_contact WHERE tenant_id = :t AND purpose = 'PRINCIPAL' "
+                "AND address_hash = :h AND principal_id IS NOT NULL AND superseded_at IS NULL"
+            ),
+            {"t": uuid.UUID(tenant_id), "h": address_hash},
+        )
+    ).all()
+    return [str(r.principal_id) for r in rows]
+
+
 async def retire_contact(conn: AsyncConnection, tenant_id: str, contact_id: str) -> bool:
     r = await conn.execute(
         text(

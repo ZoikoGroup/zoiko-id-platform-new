@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonLink, Card, CopyId, KeyValues, MetricCard, PageHeader, RevisionChip, Skeleton, StatusBadge } from "@zoiko/ui";
+import { ButtonLink, Card, KeyValues, MetricCard, RevisionChip, Skeleton, StatusBadge } from "@zoiko/ui";
 import { Fingerprint, LifeBuoy, Link2, MonitorSmartphone, ScanFace, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -17,11 +17,11 @@ function countOf<T>(q: UseQueryResult<{ items: T[] }>, filter?: (t: T) => boolea
   return filter ? q.data.items.filter(filter).length : q.data.items.length;
 }
 
-export function AccountOverview({ welcome = false }: { welcome?: boolean }) {
+/** The account at a glance: a pending invitation, the counts, the security state and the way to verify and recover. The Profile page puts it under its own header. */
+export function AccountHighlights({ welcome = false }: { welcome?: boolean }) {
   const { session } = useRuntime();
   const sub = session?.authenticated ? session.subject.sub : undefined;
 
-  const userinfo = useCellQuery(["me", "userinfo"], (api) => api.me.userinfo());
   const sessions = useCellQuery(["me", "sessions"], (api) => api.me.sessions());
   const passkeys = useCellQuery(["me", "authenticators"], (api) => api.me.authenticators());
   const consents = useCellQuery(["me", "consents"], (api) => api.me.consents());
@@ -31,7 +31,6 @@ export function AccountOverview({ welcome = false }: { welcome?: boolean }) {
 
   return (
     <>
-      <PageHeader title="My account" description="Your identity, sign-in methods and the apps you have connected." />
       <div className="mb-4 empty:hidden">
         <PendingInvitation autoJoin={welcome} />
       </div>
@@ -61,20 +60,6 @@ export function AccountOverview({ welcome = false }: { welcome?: boolean }) {
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card title="Identity" description="As issued by the platform for this session.">
-          <QueryView query={userinfo} loadingRows={2}>
-            {(u) => (
-              <KeyValues
-                items={[
-                  ["Principal ID", <CopyId key="p" value={u.sub} short={false} label="principal" />],
-                  ["Tenant ID", <CopyId key="t" value={u.tenant_id} short={false} label="tenant" />],
-                ]}
-                columns={1}
-              />
-            )}
-          </QueryView>
-        </Card>
-
         <Card title="Security state" description="Continuous evaluation of your account across signals.">
           {state.isError ? (
             <ApiErrorView error={state.error} />
@@ -95,7 +80,6 @@ export function AccountOverview({ welcome = false }: { welcome?: boolean }) {
         </Card>
 
         <Card
-          className="lg:col-span-2"
           title="Verification and recovery"
           description="Raise your identity assurance, and keep a way back in if you lose your passkeys."
         >

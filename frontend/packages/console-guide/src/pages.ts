@@ -24,7 +24,7 @@ export const PAGES: readonly GuidePage[] = [
   { id: "billing", label: "Billing & Plans", href: "/admin/billing", group: "Operations", keywords: "billing invoices payment plan subscription usage" },
   { id: "contacts", label: "Email Contacts", href: "/admin/contacts", group: "Operations", keywords: "email contacts notification addresses" },
   { id: "settings", label: "Company Setting", href: "/admin/settings", group: "Administration", keywords: "company settings configuration preferences" },
-  { id: "account", label: "My Account", href: "/account", group: "My Account", keywords: "my account profile name" },
+  { id: "account", label: "Profile", href: "/account", group: "My Account", keywords: "profile my account name email password" },
   { id: "sessions", label: "Sessions", href: "/account/sessions", group: "My Account", keywords: "sessions devices signed in sign out" },
   { id: "passkeys", label: "Passkeys", href: "/account/passkeys", group: "My Account", keywords: "passkeys passkey authenticator security key sign in" },
   { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", group: "My Account", keywords: "limits my limits" },

@@ -26,7 +26,7 @@ import {
   SOLO_MESSAGE,
   ackKey,
   blockerLines,
-  inboxHref,
+  // inboxHref,
   remediationHref,
   remediationKeyFor,
 } from "./logic";
@@ -53,7 +53,7 @@ export function SetupPage({ orgParam }: { orgParam: string }) {
 
   return (
     <div className="space-y-5">
-      <SetupHeroHeader orgId={orgId} />
+      <SetupHeroHeader />
       <QueryView query={q}>
         {(d) => (
           <Checklist
@@ -69,7 +69,7 @@ export function SetupPage({ orgParam }: { orgParam: string }) {
   );
 }
 
-function SetupHeroHeader({ orgId }: { orgId: string }) {
+function SetupHeroHeader() {
   return (
     <header className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-8">
       <svg
@@ -111,12 +111,12 @@ function SetupHeroHeader({ orgId }: { orgId: string }) {
             </p>
           </div>
         </div>
-        <Link
+        {/* <Link
           href={inboxHref(orgId)}
           className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface/95 px-4 py-2 text-sm font-semibold text-brand-700 shadow-xs transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-500"
         >
           Approvals
-        </Link>
+        </Link> */}
       </div>
     </header>
   );
