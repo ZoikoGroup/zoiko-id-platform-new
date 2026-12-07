@@ -328,6 +328,8 @@ def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_
         seen = co.http.get(f"/v1/verify-api/sessions/{view['session_id']}", headers=co.h).json()
         risk = seen["decisions"][-1]["risk"]
         assert risk["level"] == "MEDIUM" and risk["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE" and risk["rules_version"] == "r1"
+        listing = co.http.get("/v1/verify-api/sessions", headers=co.h).json()
+        assert next(i for i in listing["items"] if i["session_id"] == view["session_id"])["risk_level"] == "MEDIUM"
 
         similarity(monkeypatch, 0.1)  # far under: still a plain retake
         far = Customer(co, create(co, bearer).json())

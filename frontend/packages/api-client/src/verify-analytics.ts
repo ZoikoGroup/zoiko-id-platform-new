@@ -121,6 +121,9 @@ export type Failures = {
   sessions: { total: number | null; decided: number | null; unfinished: number | null };
   outcomes: { outcome: string; count: number | null; suppressed: boolean }[];
   /** Photograph attempts by result and reason (accepted, retake, refused, sent to a person). */
+  /** How many decisions fell in each risk level, and the reasons seen most. A group under the policy minimum is withheld. */
+  risk: { level: string; count: number | null; suppressed?: boolean }[];
+  risk_reasons: { code: string; label: string; count: number | null; suppressed?: boolean }[];
   attempts: { result: string; result_label: string; code: string | null; label: string | null; count: number | null; sessions: number | null; suppressed?: boolean }[];
   refusals: FailureRow[];
   stages: { status: string; label: string; count: number | null; suppressed?: boolean }[];

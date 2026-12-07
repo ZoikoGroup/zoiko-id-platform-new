@@ -141,3 +141,13 @@ def test_attempts_are_counted_by_result_with_words_and_small_groups_are_withheld
     assert next(a for a in out if a["result"] == "RETAKE").get("suppressed") is True  # one person: withheld, and so is its neighbour
     assert refused.get("suppressed") is True and next(a for a in out if a["result"] == "ACCEPTED")["count"] == 20
     assert next(a for a in out if a["result"] == "ACCEPTED")["code"] is None
+
+
+def test_risk_levels_and_their_reasons_are_counted_with_the_small_group_rule() -> None:
+    out = fl.build(
+        raw(risk={"LOW": 30, "MEDIUM": 9, "HIGH": 1}, risk_reasons=[{"code": "MANY_RETAKES", "text": "3 or more tries were needed.", "n": 12}, {"code": "X", "text": "x", "n": 1}]),
+        k=2,
+    )
+    assert {r["level"]: r.get("count") for r in out["risk"] if not r.get("suppressed")}["LOW"] == 30
+    assert next(r for r in out["risk"] if r["level"] == "HIGH").get("suppressed") is True
+    assert out["risk_reasons"][0]["label"] == "3 or more tries were needed."

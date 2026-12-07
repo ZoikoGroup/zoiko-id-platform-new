@@ -90,7 +90,27 @@ async def read(
             args,
         )
     ).mappings().all()  # fmt: skip
+    risk = (
+        await conn.execute(
+            text(
+                "SELECT r.level, count(*) AS n FROM verify.api_session_risk r JOIN verify.api_session s USING (session_id) "
+                "WHERE r.created_at >= :lo AND r.created_at < :hi AND lower(s.environment) = lower(:env) GROUP BY r.level"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
+    risk_reasons = (
+        await conn.execute(
+            text(
+                "SELECT x->>'code' AS code, x->>'text' AS text, count(*) AS n FROM verify.api_session_risk r JOIN verify.api_session s USING (session_id), jsonb_array_elements(r.reasons->'reasons') x "
+                "WHERE r.created_at >= :lo AND r.created_at < :hi AND lower(s.environment) = lower(:env) GROUP BY 1, 2 ORDER BY n DESC LIMIT 8"
+            ),
+            args,
+        )
+    ).mappings().all()  # fmt: skip
     return {
+        "risk": {r["level"]: int(r["n"]) for r in risk},
+        "risk_reasons": [dict(r) for r in risk_reasons],
         "attempts": [dict(r) for r in attempts],
         "daily": [dict(r) for r in daily],
         "errors": [dict(r) for r in errors],

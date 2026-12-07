@@ -37,6 +37,7 @@ export function ResultsCard() {
     { key: "e", header: "Where", render: (s) => <Badge tone={s.mode === "sandbox" ? "info" : "warn"}>{s.mode === "sandbox" ? "Sandbox test" : "Live"}</Badge> },
     { key: "s", header: "State", render: (s) => <Badge tone={sessionState(s.status).tone}>{sessionState(s.status).label}</Badge> },
     { key: "o", header: "Result", render: (s) => (s.outcome ? <Badge tone={outcomeLabel(s.outcome).tone}>{outcomeLabel(s.outcome).label}</Badge> : <span className="text-xs text-ink-muted">Not decided</span>) },
+    { key: "k", header: "Risk", render: (s) => (s.risk_level ? <Badge tone={riskLevel(s.risk_level).tone}>{riskLevel(s.risk_level).label}</Badge> : <span className="text-xs text-ink-muted">-</span>) },
     { key: "f", header: "Started", render: (s) => when(s.created_at) },
     { key: "d", header: "Finished", render: (s) => when(s.completed_at) },
   ];

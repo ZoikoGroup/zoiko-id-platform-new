@@ -56,6 +56,7 @@ async def search(
     page = rows[:limit]
     names = await _names(conn)
     outcomes = await db.latest_outcomes(conn, [str(r["session_id"]) for r in page])
+    levels = await db.latest_risk_levels(conn, [str(r["session_id"]) for r in page])
     return {
         "items": [
             {
@@ -65,6 +66,7 @@ async def search(
                 "outcome": outcomes.get(
                     str(r["session_id"])
                 ),  # the newest decision's outcome, so a list can show "Verified" without opening each one
+                "risk_level": levels.get(str(r["session_id"])),
             }
             for r in page
         ],

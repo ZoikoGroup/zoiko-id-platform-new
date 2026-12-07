@@ -425,6 +425,22 @@ async def latest_outcomes(conn: AsyncConnection, session_ids: list[str]) -> dict
     return {str(r.session_id): str(r.outcome) for r in rows}
 
 
+async def latest_risk_levels(conn: AsyncConnection, session_ids: list[str]) -> dict[str, str]:
+    """The risk level of each session's newest decision, in one query. A session without a summary (decided before it existed, or not decided) has no entry."""
+    if not session_ids:
+        return {}
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT DISTINCT ON (r.session_id) r.session_id, r.level FROM verify.api_session_risk r JOIN verify.api_decision d USING (decision_id) "
+                "WHERE r.session_id = ANY(:ids) ORDER BY r.session_id, d.decision_version DESC"
+            ),
+            {"ids": session_ids},
+        )
+    ).all()
+    return {str(r.session_id): str(r.level) for r in rows}
+
+
 async def list_decisions(conn: AsyncConnection, session_id: str) -> list[dict[str, Any]]:
     """Every decision of a session, oldest first: a later one supersedes an earlier one and the earlier one stays."""
     rows = (

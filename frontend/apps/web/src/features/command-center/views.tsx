@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
+import { riskLevel } from "@/features/admin/developers/results-logic";
 
 import { ago, countText, failureHeadline, splitRefusals, windowParams, type WindowState } from "./logic";
 import { DailyChart } from "./charts";
@@ -521,6 +522,29 @@ export function FailuresView({ w }: Props) {
             </Tiles>
             <Section title="Sessions per day">
               <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
+            </Section>
+            <Section title="Risk levels">
+              {f.risk.length ? (
+                <table className="w-full text-sm">
+                  <caption className="sr-only">Decisions by risk level</caption>
+                  <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Level</th><th scope="col" className="py-1 text-right font-medium">Decisions</th></tr></thead>
+                  <tbody>
+                    {f.risk.map((r) => (
+                      <tr key={r.level} className="border-t border-border"><th scope="row" className="py-1.5 text-left font-normal"><Badge tone={riskLevel(r.level).tone}>{riskLevel(r.level).label}</Badge></th><td className="py-1.5 text-right tabular">{countText(r.count, r.suppressed)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-ink-muted">No risk summaries yet. They are made for each decision from now on.</p>
+              )}
+              {f.risk_reasons.length ? (
+                <ul className="mt-3 space-y-1 text-sm">
+                  {f.risk_reasons.map((r) => (
+                    <li key={r.code} className="flex justify-between gap-3"><span>{r.label}</span><span className="tabular text-ink-muted">{countText(r.count, r.suppressed)}</span></li>
+                  ))}
+                </ul>
+              ) : null}
+              <p className="mt-3 text-xs text-ink-muted">Advice for reviewers: it never changes a result. Device, network and document authenticity are not checked.</p>
             </Section>
             <Section title="Photograph attempts">
               {f.attempts.length ? (

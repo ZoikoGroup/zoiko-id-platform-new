@@ -202,7 +202,22 @@ def build(raw: dict[str, Any], *, k: int) -> dict[str, Any]:
     )
     for r in attempts:
         r.pop("denominator", None)
+    risk_counts = raw.get("risk", {})
+    risk = mx.protect_rows(
+        [{"level": lv, "count": int(n), "denominator": int(n)} for lv, n in sorted(risk_counts.items())],
+        k=k,
+    )
+    for r in risk:
+        r.pop("denominator", None)
+    risk_reasons = mx.protect_rows(
+        [{"code": r["code"], "label": r["text"], "count": int(r["n"]), "denominator": int(r["n"])} for r in raw.get("risk_reasons", [])],
+        k=k,
+    )
+    for r in risk_reasons:
+        r.pop("denominator", None)
     return {
+        "risk": risk,
+        "risk_reasons": risk_reasons,
         "attempts": attempts,
         "daily": daily,
         "sessions": {

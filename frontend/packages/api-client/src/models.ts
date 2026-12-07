@@ -5112,6 +5112,8 @@ export type VerifyApiResultRow = VerifyApiSession & {
   application_name: string;
   /** The newest decision's outcome, or null while there is none. */
   outcome?: "verified" | "not_verified" | "inconclusive" | "review_required" | null;
+  /** The risk level of the newest decision (advice for reviewers), or null when there is none. */
+  risk_level?: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS" | null;
 };
 export type VerifyApiResultPage = { items: VerifyApiResultRow[]; next_cursor: string | null };
 export type VerifyApiDecision = {
