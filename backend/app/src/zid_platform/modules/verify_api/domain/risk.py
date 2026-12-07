@@ -72,6 +72,6 @@ def assess(f: Facts) -> dict[str, Any]:
     return {
         "rules_version": RULES_VERSION,
         "level": level,
-        "reasons": [{"code": r.code, "text": r.text} for r in rules],
+        "reasons": [{"code": r.code, "text": r.text, "weight": r.weight} for r in rules],  # the weight is how strongly the reason counts: 1 minor, 2 moderate, 3 strong
         "not_available": list(NOT_AVAILABLE),
     }

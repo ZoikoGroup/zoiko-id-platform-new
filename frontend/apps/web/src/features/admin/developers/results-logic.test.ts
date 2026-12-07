@@ -1,7 +1,7 @@
 import type { VerifyApiDecision } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { checkLabel, cleanReference, historyLines, outcomeLabel, photoOutcome, riskLevel, STATUS_FILTERS } from "./results-logic";
+import { checkLabel, cleanReference, historyLines, faceGauge, outcomeLabel, photoOutcome, riskLevel, strengthOf, STATUS_FILTERS } from "./results-logic";
 
 const d = (n: number, outcome: VerifyApiDecision["outcome"], sup: string | null): VerifyApiDecision => ({
   decision_id: `dec_${n}`,
@@ -66,5 +66,19 @@ describe("risk summary words", () => {
     expect(riskLevel("HIGH")).toEqual({ label: "High risk", tone: "danger" });
     expect(riskLevel("NOT_ENOUGH_SIGNALS").tone).toBe("neutral");
     expect(riskLevel("NEW").label).toBe("NEW");
+  });
+});
+
+describe("risk graph helpers", () => {
+  it("places the face score against the line and says how far", () => {
+    expect(faceGauge("0.520", "0.363")).toEqual({ score: 0.52, line: 0.363, passed: true, gap: 0.157 });
+    expect(faceGauge("0.330", "0.363")).toMatchObject({ passed: false, gap: 0.033 });
+    expect(faceGauge(undefined, "0.363")).toBeNull();
+    expect(faceGauge("x", "0.363")).toBeNull();
+  });
+  it("names how strongly a signal counts and treats a missing weight as minor", () => {
+    expect(strengthOf(3).label).toBe("Strong");
+    expect(strengthOf(undefined).label).toBe("Minor");
+    expect(strengthOf(9).label).toBe("Minor");
   });
 });

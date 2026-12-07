@@ -10,7 +10,8 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { DailyChart } from "@/features/command-center/charts";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
 
-import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, NOT_CHECKED, outcomeLabel, riskLevel, scoreLine, STATUS_FILTERS } from "./results-logic";
+import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, riskLevel, scoreLine, STATUS_FILTERS } from "./results-logic";
+import { RiskGraph } from "./risk-graph";
 import { SessionPhotographs } from "./session-photographs";
 import { sessionState } from "./test-lab-logic";
 
@@ -160,7 +161,7 @@ function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () =>
                           ))}
                         </ul>
                         {latest.reason_codes.length ? <p className="text-xs text-ink-muted">Reasons: {latest.reason_codes.join(", ")}</p> : null}
-                        {latest.risk ? <RiskSummary risk={latest.risk} /> : null}
+                        {latest.risk ? <RiskGraph risk={latest.risk} checks={latest.checks} /> : null}
                       </div>
                     );
                   })()}
@@ -203,28 +204,5 @@ function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () =>
         )}
       </QueryView>
     </Dialog>
-  );
-}
-
-/** The risk summary of a verification: a level and the reasons behind it. Advice for whoever reviews the case; it never changes the result. */
-function RiskSummary({ risk }: { risk: NonNullable<VerifyApiDecision["risk"]> }) {
-  const lv = riskLevel(risk.level);
-  return (
-    <div className="mt-2 space-y-1 border-t border-border pt-2" aria-label="Risk summary">
-      <p className="flex items-center gap-2 text-sm font-medium text-ink">
-        <Badge tone={lv.tone}>{lv.label}</Badge>
-        <span className="text-xs font-normal text-ink-muted">Advice for reviewers, rules {risk.rules_version}. It does not change the result.</span>
-      </p>
-      {risk.reasons.length ? (
-        <ul className="list-disc space-y-0.5 pl-5 text-xs text-ink">
-          {risk.reasons.map((x) => (
-            <li key={x.code}>{x.text}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-xs text-ink-muted">Nothing unusual was recorded.</p>
-      )}
-      <p className="text-xs text-ink-muted">Not checked: {risk.not_available.map((k) => NOT_CHECKED[k] ?? k.toLowerCase()).join(", ")}.</p>
-    </div>
   );
 }

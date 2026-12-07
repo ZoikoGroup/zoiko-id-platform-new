@@ -5132,7 +5132,7 @@ export type VerifyApiDecision = {
   /** Advice for the company's reviewers, made when the decision was: never a score, never changes the outcome, never sent to the company's server or webhook. */
   risk?: VerifyApiRisk | null;
 };
-export type VerifyApiRisk = { rules_version: string; level: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS"; reasons: { code: string; text: string }[]; not_available: string[] };
+export type VerifyApiRisk = { rules_version: string; level: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS"; reasons: { code: string; text: string; /** 1 minor, 2 moderate, 3 strong; absent on summaries made before weights were kept. */ weight?: number }[]; not_available: string[] };
 /** A photograph kept for a verification: a pointer, never the image. */
 export type VerifyApiMedia = {
   media_id: string;
