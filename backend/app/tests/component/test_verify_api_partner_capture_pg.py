@@ -186,6 +186,27 @@ def test_a_partner_sends_the_photographs_and_a_match_is_the_same_verified_decisi
         co.close()
 
 
+def test_the_same_document_photograph_in_a_second_session_is_not_held_against_the_person(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The verdict rests on the typed name and the face: a document photograph used in an earlier session (a person verifying twice, a test run again) is not a reason to stop."""
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = production_app(co, with_capture=True)
+        publish(co)
+        for _ in range(2):  # the same document file both times
+            sid = create(co, bearer, expected_name="Anna Mueller").json()["session_id"]
+            p = Partner(co, bearer, sid)
+            p.agree()
+            done = p.photos(p.post("/capture-nonce").json()["nonce"])
+            assert done.status_code == 200 and done.json()["done"] is True, done.text
+            decision = co.http.get(f"{p.base}/decision", headers=bearer).json()
+            assert decision["outcome"] == "verified"
+    finally:
+        co.close()
+
+
 def test_a_partner_cannot_reach_another_applications_session(
     rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

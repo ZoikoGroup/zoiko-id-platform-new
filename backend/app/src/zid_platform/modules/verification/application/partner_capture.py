@@ -305,6 +305,7 @@ async def submit(
         declared=None,
         face=face,
         extra=extra,
+        allow_reused_media=True,  # the verdict here rests on the typed name and the face match: a document photograph used before is not held against the person
     )
     return done, problem, cosine
 

@@ -434,12 +434,14 @@ def expired_from_printed(
 async def submit_document(
     conn: AsyncConnection, case_id: str, rules: MarketRules, envelope: ev.Envelope, *, checks: dict[str, str],
     printed: dict[str, str] | None, now: datetime, web: bool = False, declared: dict[str, str] | None = None,
-    face: FaceMatch | None = None, extra: tuple[str, ...] = (),
+    face: FaceMatch | None = None, extra: tuple[str, ...] = (), allow_reused_media: bool = False,
 ) -> Case:  # fmt: skip
     """A document photograph: the capture's envelope is checked (the digest is the one the platform computed from the bytes, never the client's), the image checks become the printed-document signal, and the printed
     machine-readable data, which the platform read itself, is kept as digests for the chip comparison."""
     # A document photograph sent again on the same case is a person trying again (a retake after a not-clear answer), not a replay; one first seen on another case still is.
-    await submit_capture(conn, case_id, rules, envelope, now=now, web=web, retry_same_media=True)
+    await submit_capture(
+        conn, case_id, rules, envelope, now=now, web=web, retry_same_media=True, allow_reused_media=allow_reused_media
+    )
     current = await get(conn, case_id)
     if printed and current is not None and current.route == "CHIP":
         await store_printed(
@@ -519,6 +521,7 @@ async def submit_capture(
     now: datetime,
     web: bool = False,
     retry_same_media: bool = False,
+    allow_reused_media: bool = False,
 ) -> Case:
     """Check the capture's envelope against the nonce this case issued and the digests already seen. A finding is sticky: a later clean capture does not clear it."""
     c = await _require_open(conn, case_id)
@@ -553,7 +556,8 @@ async def submit_capture(
                 {"t": tenant, "h": envelope.media_sha256},
             )
         ).scalar_one_or_none()
-        seen = first is None or str(first) != str(c.case_id) or not retry_same_media
+        # `allow_reused_media`: a route that decides on the typed name and the face alone does not hold a photograph used before against the person
+        seen = not allow_reused_media and (first is None or str(first) != str(c.case_id) or not retry_same_media)
     v = ev.capture_integrity(
         envelope,
         issued,
