@@ -1913,6 +1913,57 @@ export type BuildRevoked = BuildItem & { releases_revoked: number; bindings_susp
 
 export type ToolStatus = "DRAFT" | "ACTIVE" | "SUSPENDED" | "RETIRED";
 export type ToolSideEffect = "NONE" | "REVERSIBLE" | "IRREVERSIBLE" | "EXTERNAL_TRANSACTION";
+/** A vendor bill a person added. An agent holding the invoices.approve tool may approve it, once. */
+export type PayableBill = {
+  bill_id: string;
+  vendor: string;
+  reference: string;
+  amount: string;
+  currency: string;
+  status: "PENDING" | "APPROVED";
+  created_at: string;
+  approved_by: string | null;
+  approved_on_behalf_of: string | null;
+  approved_action_id: string | null;
+  approved_at: string | null;
+};
+
+/** A purchase request an agent recorded with the purchases.create tool. A record, never a payment. */
+export type PurchaseRequest = {
+  request_id: string;
+  vendor: string;
+  description: string;
+  amount: string;
+  currency: string;
+  status: "REQUESTED";
+  requested_by: string;
+  on_behalf_of: string | null;
+  mandate_id: string | null;
+  action_id: string;
+  created_at: string;
+};
+
+/** One run of a platform tool by an agent, started by a person. The signed action is the agent's; the run names the person. */
+export type ToolRun = {
+  run_id: string;
+  agent_id: string;
+  tool_id: string;
+  action_id: string;
+  started_by: string;
+  outcome: "EXECUTED" | "FAILED";
+  created_at: string;
+};
+
+export type ToolRunResult = {
+  allowed: true;
+  run_id: string;
+  started_by: string;
+  tool_id: string;
+  outcome: "EXECUTED" | "FAILED";
+  result: Record<string, unknown>;
+  action: { action_id: string; state: string; conclusion: string; mandate_id: string | null };
+};
+
 export type ToolItem = {
   tool_id: string;
   version: string;
@@ -4819,6 +4870,7 @@ export type KybPolicyProposed = { policy_hash: string; market_key: string; versi
 
 /** An identity proofing case (WF03, CR-110): codes and states only, no document data, image or score. */
 export type IdvDecision = "APPROVED" | "REVIEW_REQUIRED" | "REJECTED" | "INDETERMINATE" | "ABANDONED";
+export type IdvProgress = { saved: boolean; step?: string; doc_type?: string; country?: string; updated_at?: string };
 export type IdvCase = {
   case_id: string;
   market: string;
@@ -5086,12 +5138,15 @@ export type VerifyApiApplication = {
   branding: VerifyApiBranding;
   /** Networks the application's server may call from; empty means no restriction (CR-158). */
   ip_allowlist: string[];
+  /** When false, and the session carries no `expected_name`, the person is not asked for a name and the decision lists no name check (CR-187). */
+  name_check_required: boolean;
+  share_risk_summary: boolean;
   created_at: Iso;
   updated_at: Iso;
 };
 /** Hosted-page settings: only these four, from an approved set. */
 export type VerifyApiBranding = { display_name?: string; theme?: string; support_url?: string; locale?: string };
-export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[] };
+export type VerifyApiSettingsIn = { redirect_origins?: string[]; allowed_workflows?: string[]; default_workflow_id?: string; branding?: VerifyApiBranding; ip_allowlist?: string[]; name_check_required?: boolean; share_risk_summary?: boolean };
 /** What a person may see of a credential: the public client id and the last four characters of the secret, never the secret. */
 export type VerifyApiCredential = {
   credential_id: string;
@@ -5132,6 +5187,8 @@ export type VerifyApiResultRow = VerifyApiSession & {
   application_name: string;
   /** The newest decision's outcome, or null while there is none. */
   outcome?: "verified" | "not_verified" | "inconclusive" | "review_required" | null;
+  /** The risk level of the newest decision (advice for reviewers), or null when there is none. */
+  risk_level?: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS" | null;
 };
 export type VerifyApiResultPage = { items: VerifyApiResultRow[]; next_cursor: string | null };
 export type VerifyApiDecision = {
@@ -5139,13 +5196,17 @@ export type VerifyApiDecision = {
   decision_version: number;
   supersedes_decision_id: string | null;
   outcome: "verified" | "not_verified" | "inconclusive" | "review_required";
-  checks: { method: string; result: string }[];
+  /** `score` and `threshold` (the face similarity and what it needed) come only to the company's signed-in administrators, on the session detail. */
+  checks: { method: string; result: string; score?: string; threshold?: string }[];
   reason_codes: string[];
   policy_version: string;
   completed_at: Iso;
   sandbox: boolean;
   assurance: { scheme: string; level: string } | null;
+  /** Advice for the company's reviewers, made when the decision was: never a score, never changes the outcome, never sent to the company's server or webhook. */
+  risk?: VerifyApiRisk | null;
 };
+export type VerifyApiRisk = { rules_version: string; level: "LOW" | "MEDIUM" | "HIGH" | "NOT_ENOUGH_SIGNALS"; reasons: { code: string; text: string; /** 1 minor, 2 moderate, 3 strong; absent on summaries made before weights were kept. */ weight?: number }[]; not_available: string[] };
 /** A photograph kept for a verification: a pointer, never the image. */
 export type VerifyApiMedia = {
   media_id: string;
@@ -5156,6 +5217,9 @@ export type VerifyApiMedia = {
   captured_at: Iso;
   expires_at: Iso;
   available: boolean;
+  /** SUBMITTED reached a decision; REFUSED was turned back first (for example the name was not on the document). */
+  result?: "SUBMITTED" | "REFUSED";
+  reason_code?: string | null;
 };
 export type VerifyApiMediaList = {
   /** 0 means the deployment keeps no photographs. */
@@ -5189,8 +5253,25 @@ export type VerifyApiGoLiveRequest = {
   decided_at: Iso | null;
 };
 /** An open go-live request as the operator plane reads it. */
+/** The company's logo for the verification page (CR-166). It is scanned and re-encoded on upload and shown to customers only once a Zoiko operator approves it (a sandbox page shows it while it waits). */
+export type VerifyApiLogo = { status: "NONE" | "PENDING" | "APPROVED" | "REJECTED"; shown: boolean; digest?: string; uploaded_at?: string; note?: string | null };
+/** A logo waiting for an operator: the image itself, so the operator looks at what customers would see. `digest` is what an approval is bound to. */
+export type VerifyApiLogoPending = { application_id: string; tenant_id: string; application_name: string; digest: string; uploaded_at: string; image_base64: string };
+export type VerifyApiLogoDecision = { application_id: string; status: "APPROVED" | "REJECTED" };
 export type VerifyApiGoLiveOperatorRequest = VerifyApiGoLiveRequest & { tenant_id: string; reviewer_id: string | null; accepted_by: string; attestations: string[] };
 export type VerifyApiAttestations = { company_verified: boolean; terms_signed: boolean; privacy_reviewed: boolean; billing_ready: boolean; provider_approved: boolean };
+/** Where a company's customers stop and why checks end as they do (counts and reason codes only). */
+export type VerifyApiInsights = {
+  days: number;
+  environment: "sandbox" | "production";
+  stages: { stage: "created" | "opened" | "started" | "decided"; label: string; count: number }[];
+  ended: { verified: number; not_verified: number; inconclusive: number; review_required: number; expired: number; canceled: number; still_open: number };
+  reasons: { code: string; count: number }[];
+  challenge: { passed: number; not_confirmed: number };
+  median_seconds: number | null;
+  share_reaching_answer: number | null;
+  note: string;
+};
 export type VerifyApiUsageCounts = { sessions_started: number; verified: number; not_verified: number; inconclusive: number; review_required: number; canceled: number; expired: number };
 export type VerifyApiUsageRow = VerifyApiUsageCounts & { application_id: string; application_name: string; environment: "sandbox" | "production" };
 /** An indicative cost in one currency: each priced usage fact with the price used, and whether every fact with usage was priced. Money is text, never a float; this is not an invoice. */
@@ -5689,6 +5770,53 @@ export type FraudOverview = {
   coverage: { sessions: number; sessions_with_observation: number; sessions_without: number; note: string };
   definitions: Record<string, string>;
 };
+export type ProviderEntitlement = {
+  entitlement_id: string; provider_id: string; service_code: string; countries: string[]; purposes: string[]; processing_regions: string[]; valid_from: string; valid_until: string | null;
+  assurance: number; status: string; status_reason: string | null; status_changed_at: string;
+};
+export type ProviderEntitlementList = { entitlements: ProviderEntitlement[]; limitations: string[] };
+export type ProviderEntitlementIn = { service_code: string; countries: string[]; purposes: string[]; processing_regions: string[]; valid_from: string; valid_until?: string | null; assurance: number; cost_rank?: number };
+export type ProviderImpact = { provider_id: string; service_code: string; summary: Record<string, number>; scopes: { country: string; purpose: string; processing_region: string; outcome: string; replacement_provider_id: string | null; refusals: string[] }[]; limitations: string[] };
+export type ProviderRouteIn = { country: string; service_code: string; purpose: string; processing_region: string; required_assurance?: number; failing_over_from?: string | null; downgrade_approval_ref?: string | null };
+export type ProviderRouteOut = { provider_id: string | null; refusals: string[]; considered: Record<string, string[]>; approved_downgrade: boolean; limitations: string[] };
+export type PassSchema = { schema_id: string; version: number; market: string; status: string; min_grade: string; allowed_formats: string[]; max_source_age_days: number; claims: { claim: string; required_assertions: string[] }[] };
+export type PassSchemaIn = { schema_id: string; market: string; claims: { claim: string; required_assertions: string[] }[]; min_grade: string; allowed_formats: string[]; max_source_age_days: number };
+export type PassNotice = {
+  eligible: boolean; reasons: string[]; locale: string; code?: string; notice_digest: string | null;
+  notice: { notice_version: string; issuer: string; claims: string[]; schema: { schema_id: string; version: number }; purpose: string; custody: string; optional: string; retention: string; transfer: string; separate_from: string[]; wallet: { format: string; holder: string } } | null;
+  fallback: { route?: string; [k: string]: unknown };
+};
+export type PassEnrollment = { enrollment_id: string; case_id: string; schema_id: string; schema_version: number; format: string; claims: string[]; decision: string; decided_at: string; withdrawn_at: string | null };
+export type FraudQueryParams = { edge_types?: string[]; min_strength?: string; min_sessions?: number; min_not_verified?: number; multi_application?: boolean; window_days?: number; risk_class?: string; require_corroboration?: boolean };
+export type FraudQuery = {
+  query_id: string; key: string; version: number; params: FraudQueryParams; checksum: string; status: string; replay: unknown; replayed_at: string | null; replay_current: boolean;
+  maker: string; approver: string | null; decision_note: string | null; created_at: string; updated_at: string;
+};
+export type FraudBlockEntry = {
+  entry_id: string; lead_id: string; reason_code: string; basis_ref: string; status: string; entry_version: number; expires_at: string | null; review_due: boolean; review_due_at: string | null;
+  maker: string; approver: string | null; challenge_note: string | null; outcome_note: string | null; created_at: string; scope: string; matches_by: string;
+};
+export type FraudBlockCheck = { [k: string]: unknown };
+export type FraudProposeIn = { lead_id: string; proposal_type: string; target_ids: string[]; basis_ref: string; impact_assessment_ref: string; expires_at: string; expected_lead_version?: number };
+export type FraudGraphNode = { id: string; type: string; outcome: string; country: string | null; is_seed: boolean };
+export type FraudGraphEdge = { edge_id: string; type: string; nodes: [string, string]; strength: string; method: string; confidence_class: string; status: string; edge_version: number; weak_only: boolean; evidence_ref: string[]; first_seen: string; last_seen: string; expires_at: string | null };
+export type FraudGraph = { graph_snapshot_id: string; nodes: FraudGraphNode[]; edges: FraudGraphEdge[]; has_more: boolean; masked: boolean; source_gap: boolean };
+export type FraudTimelineItem = { [k: string]: unknown };
+export type FraudQuality = {
+  as_of: string; warning: string | null;
+  sources: { source: string; enabled: boolean; state: string; last_ingested: string | null; observations: Record<string, number> }[];
+  coverage: { sessions: number; with_observation: number; without: number; share_observed: number | null };
+  last_24h: { sessions: number; observations_read: number };
+  quarantined: { source: string; reason: string; count: number }[];
+  retention: { observation_days: number; lead_days: number; expiring_within_30_days: number; note: string };
+};
+export type FraudAnalytics = {
+  as_of: string; window: string; quality: { labelled: number | string; precision: number | string | null; reliable?: boolean; [k: string]: unknown }; inconclusive: number; unreviewed: number;
+  mean_handling_hours: number | null; handled_leads: number; by_rule: { group: string; labelled: number | string; confirmed_share: number | string }[]; by_country: { group: string; labelled: number | string; confirmed_share: number | string }[];
+  fairness_note: string; prevented_loss: null; prevented_loss_note: string;
+};
+export type FraudMetrics = { as_of: string; values: Record<string, number | string | null>; definitions: Record<string, string>; reliable?: boolean; reconciliation: string };
+
 export type TrustRoomCatalogue = { items: { evidence_id: string; scheme: string; kind: string; legal_entity: string; products: string[]; period_end: string; state: string }[]; terms_version: string };
 export type TrustRoomMine = { request_id: string; evidence_id: string; organization: string; purpose: string; status: string; created_at: string; decision_reason: string; grant_expires_at: string | null; downloads_left: number | null; revoked: boolean };
 export type TrustAdvisory = { advisory_id: string; incident_ref: string; versions: { seq: number; kind: string; title: string; body: string; published: boolean; created_at: string }[] };

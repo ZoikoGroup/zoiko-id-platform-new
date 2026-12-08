@@ -13,6 +13,10 @@ const TRIGGERS: SuspensionTrigger[] = ["CERTIFICATION_WITHDRAWN", "PROVIDER_BREA
 
 type Row = { current: SuspensionVersion; versions: SuspensionVersion[] };
 
+// Must equal GLOBAL_POLICY_PROVIDER and GLOBAL_POLICY_SERVICE in backend verification/application/suspensions.py. While a hold on them is in force, no new identity check starts in a country served by the global policy; a country with a policy of its own is not touched.
+const GLOBAL_POLICY_PROVIDER = "zoiko-id";
+const GLOBAL_POLICY_SERVICE = "GLOBAL_IDV_POLICY";
+
 function scopeText(s: SuspensionScope): string {
   return [s.provider, s.service_id, s.scheme, s.country, s.subdivision, s.purpose, s.profession, s.credential_class].filter(Boolean).join(" · ");
 }
@@ -26,6 +30,13 @@ function HoldDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void 
   const set = (k: keyof typeof blank) => (v: string) => {
     setF((p) => ({ ...p, [k]: v }));
     setConfirmed(false);
+  };
+  // the kill switch for the built-in global identity policy: the provider and service the platform looks for, so nobody has to type them
+  const pauseGlobalPolicy = () => {
+    setF((p) => ({ ...p, suspension_id: "pause-global-idv", provider: GLOBAL_POLICY_PROVIDER, service_id: GLOBAL_POLICY_SERVICE, scheme: "", country: "", purpose: "" }));
+    setTrigger("MANUAL");
+    setConfirmed(false);
+    setPreviewed(null);
   };
   const scope = {
     provider: f.provider.trim(),
@@ -72,6 +83,11 @@ function HoldDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void 
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="Hold ID" description="lowercase, e.g. hold-acme-rtr" value={f.suspension_id} onChange={set("suspension_id")} mono isRequired />
+        <div className="sm:col-span-2">
+          <Button variant="secondary" onPress={pauseGlobalPolicy}>
+            Pause the global identity policy
+          </Button>
+        </div>
         <TextField label="Provider" value={f.provider} onChange={set("provider")} mono isRequired />
         <TextField label="Service" description="blank = every service" value={f.service_id} onChange={set("service_id")} mono />
         <TextField label="Scheme" description="blank = every scheme" value={f.scheme} onChange={set("scheme")} mono />

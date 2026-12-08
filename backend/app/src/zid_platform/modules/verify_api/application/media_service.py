@@ -49,6 +49,8 @@ async def keep_capture(
     selfie: bytes,
     captured_at: datetime,
     now: datetime,
+    result: str = "SUBMITTED",
+    reason_code: str | None = None,
 ) -> int:
     """Keep the two photographs of this attempt. Returns how many were kept. Never raises: a photograph that cannot be kept must not undo the verification, so a failure keeps nothing for this attempt."""
     days = keep_days()
@@ -74,6 +76,7 @@ async def keep_capture(
                 await db.add(
                     conn, tenant_id=tenant_id, session_id=session_id, kind=kind, attempt=attempt, vault_object_id=object_id,
                     content_type=content_type, byte_length=len(content), captured_at=captured_at, expires_at=expires,
+                    result=result, reason_code=reason_code,
                 )  # fmt: skip
                 kept += 1
             return kept
@@ -88,6 +91,8 @@ def _view(r: dict[str, Any], now: datetime) -> dict[str, Any]:
         "attempt": r["attempt"],
         "content_type": r["content_type"],
         "byte_length": r["byte_length"],
+        "result": r.get("result", "SUBMITTED"),
+        "reason_code": r.get("reason_code"),
         "captured_at": r["captured_at"].isoformat(),
         "expires_at": r["expires_at"].isoformat(),
         "available": r["expires_at"] > now,

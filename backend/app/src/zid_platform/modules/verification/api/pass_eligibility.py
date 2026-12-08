@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
@@ -70,6 +70,25 @@ async def eligibility(body: EligibilityIn, request: Request, caller: CallerDep) 
         if case is None or case.applicant != (caller.ctx.principal_id or ""):
             raise ZidError("CASE_NOT_FOUND", "No such case.", http_status=404)
         return await app.eligibility(conn, case, body.schema_id, body.format, datetime.now(UTC))
+
+
+@router.get("/v1/pass/claim-schemas")
+async def list_schemas(
+    request: Request,
+    caller: CallerDep,
+    market: Annotated[str | None, Query(pattern=r"^[A-Za-z]{2}$")] = None,
+    status: Annotated[Literal["APPROVED", "PROPOSED"], Query()] = "APPROVED",
+) -> dict[str, Any]:
+    """Approved schemas for a market, so the page can offer the one that applies. Schemas waiting for approval are for those who manage trust only."""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        if status == "PROPOSED":
+            await protected_action(
+                conn, caller, action="credential.trust.manage", resource="pass_claim_schema:list"
+            )
+        items = await app.list_schemas(
+            conn, status=status, market=market.upper() if market else None
+        )
+    return {"items": items}
 
 
 @router.get("/v1/pass/claim-schemas/{schema_id}")

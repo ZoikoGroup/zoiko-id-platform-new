@@ -202,8 +202,11 @@ class VerifyClient:
         locale: str | None = None,
         return_origin: str | None = None,
         metadata: Mapping[str, str] | None = None,
+        expected_name: str | None = None,
     ) -> dict[str, Any]:
-        """Start a verification. `launch_url` is in this answer ONCE: send it to your customer. A created session is not an identity approval."""
+        """Start a verification. `launch_url` is in this answer ONCE: send it to your customer. A created session is not an identity approval.
+
+        `expected_name` (production live checks only) is the person's full name as you hold it: the document must carry it, so the person is not asked to type one. Zoiko iD keeps it only until the person has finished and never returns it."""
         body: dict[str, Any] = {
             "customer_reference": customer_reference,
             "country": country,
@@ -216,6 +219,7 @@ class VerifyClient:
             ("locale", locale),
             ("return_origin", return_origin),
             ("metadata", dict(metadata) if metadata else None),
+            ("expected_name", expected_name),
         ):
             if v is not None:
                 body[k] = v

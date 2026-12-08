@@ -47,15 +47,6 @@ export function stepsFor(route: string): Step[] {
   return route === "CHIP" ? ["START", "NOTICE", "DOCUMENT", "CHIP", "SELFIE", "STATUS"] : ["START", "NOTICE", "DOCUMENT", "STATUS"];
 }
 
-export const STEP_LABEL: Record<Step, string> = {
-  START: "Start",
-  NOTICE: "Notice and consent",
-  DOCUMENT: "Document photo",
-  CHIP: "Passport chip",
-  SELFIE: "Selfie",
-  STATUS: "Where it stands",
-};
-
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 
@@ -78,11 +69,6 @@ export async function fileToBase64(file: File): Promise<string> {
  * people (two independent reviewers) look at the photograph. */
 export type DocKind = "PASSPORT" | "AADHAAR";
 export const DOC_LABEL: Record<DocKind, string> = { PASSPORT: "Passport", AADHAAR: "Aadhaar card" };
-/** The documents the identity page offers, in this order, in every region. To retire one or add another later, change this list (and `DocKind`, `routeFor` and `docKindOf`). */
-export const DOC_OPTIONS: readonly DocKind[] = ["PASSPORT", "AADHAAR"];
-/** An Aadhaar card is an Indian document, so its market is fixed. A passport's market is the country that issued it, typed by the person. */
-export const AADHAAR_MARKET = "IN";
-
 /** Both documents take the face-match route: upload it, take a live photograph, and the platform compares them. (`AUTO_ROUTE` reads a passport's two lines; `WEB_ROUTE` sends a photograph to two
  * reviewers. Both stay available in a market's policy; this page no longer offers them.) */
 export function routeFor(): string {
@@ -128,19 +114,6 @@ export function nextStep(c: Pick<IdvCase, "state" | "route" | "signals" | "decis
   if (c.signals.nfc_read !== "READ_OK") return "CHIP";
   if (c.signals.liveness === "NOT_RUN") return "SELFIE";
   return "STATUS";
-}
-
-/** The address the phone app registers for opening a check (a custom scheme, or the universal link once the app's domain exists). It carries NO secret: only which case. The app signs in as the same person, and the platform refuses
- * anyone else's case (NOT_YOUR_CASE), so a copied or forwarded link opens nothing for another person. */
-export const CHIP_APP_LINK = "zoikoid://identity-check";
-
-export function chipLink(c: Pick<IdvCase, "case_id" | "market">, base: string = CHIP_APP_LINK): string {
-  return `${base}?case=${encodeURIComponent(c.case_id)}&market=${encodeURIComponent(c.market)}`;
-}
-
-/** Whether this browser is on a phone or tablet, from the user agent. Only a hint to choose the wording: "open the app" here, or "send this to your phone". Never a security decision. */
-export function onPhone(userAgent: string): boolean {
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
 }
 
 /** What the hand-off card says, from the case alone. It polls while the person is away in the app, and stops when the chip has been read or the case is closed. */
@@ -206,18 +179,4 @@ export function applicantText(code: string): string {
   if (code.startsWith("REVIEWER_REJECTED:")) return "A reviewer could not accept this document. You can contact support or start again with another document.";
   if (code.startsWith("BIOMETRICS_OFF:")) return "Face checks are not switched on for your country, so this step cannot run.";
   return FOR_APPLICANT[code] ?? "We need a person to look at this case, or more evidence, before we can say more.";
-}
-
-type Outcome = { tone: "ok" | "warn" | "danger" | "info" | "neutral"; text: string };
-
-const OUTCOMES: Record<string, Outcome> = {
-  APPROVED: { tone: "ok", text: "Your identity check is complete." },
-  REVIEW_REQUIRED: { tone: "warn", text: "A person is looking at your case. You do not need to do anything." },
-  REJECTED: { tone: "danger", text: "We could not accept this document. You can contact support or ask for a review." },
-  INDETERMINATE: { tone: "info", text: "We cannot decide yet because some evidence is missing. This is not a finding against you." },
-  ABANDONED: { tone: "neutral", text: "You left this check before it finished." },
-};
-
-export function outcomeOf(decision: string): Outcome {
-  return OUTCOMES[decision] ?? { tone: "info", text: "We need a person to look at this case before we can say more." };
 }

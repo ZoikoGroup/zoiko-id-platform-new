@@ -1,29 +1,42 @@
 "use client";
 
-import { Banner, Button } from "@zoiko/ui";
-import { useState } from "react";
+import { Banner, Button, TextField } from "@zoiko/ui";
+import { useEffect, useState } from "react";
 
 import { CameraStep } from "@/features/account/idv/camera-step";
 import { fileToBase64 } from "@/features/account/idv/logic";
 
-import { attemptsText, captureProblem, DECLINED_TEXT, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, type CaptureAnswer } from "./live-logic";
+import type { EmbedEvent } from "./embed-events";
+import { askedTurns, withinLimits, type Turn } from "./liveness-logic";
+import { LivenessStep, type Recording } from "./liveness-step";
+import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, REVIEW_TEXT, refusalText, type CaptureAnswer } from "./live-logic";
 import { safeReturn } from "./logic";
 
 type Call = (body: unknown) => Promise<{ ok: boolean; data?: unknown }>;
 
 type Step =
   | { kind: "notice" }
+  | { kind: "details" }
   | { kind: "document" }
   | { kind: "selfie" }
   | { kind: "sending" }
-  | { kind: "end"; text: string; back: string | null };
+  | { kind: "end"; text: string; back: string | null; outcome: "completed" | "declined" | "exhausted" };
 
 /** The person's side of a live check: the notice first and a plain choice, then the document, then the face, then a truthful end. Camera screens are the identity page's own. The page never shows a
  * score, a result or an accusation, and never stores a photograph: the two files live in memory until they are sent, and a retake discards them. */
-export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, call }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; call: Call }) {
+export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, liveness = false, nameSource = "person", call, onEvent }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; liveness?: boolean; nameSource?: "person" | "company" | "none"; call: Call; onEvent?: (e: EmbedEvent) => void }) {
   const [step, setStep] = useState<Step>({ kind: "notice" });
+  // tell the company's page (when this is shown inside one) where the person is
+  useEffect(() => {
+    if (step.kind === "end") onEvent?.({ type: "finished", outcome: step.outcome });
+    else onEvent?.({ type: "step", step: step.kind });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one message per change of step
+  }, [step.kind]);
   const [doc, setDoc] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [number, setNumber] = useState("");
   const [nonce, setNonce] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Turn[] | null>(null);
   const [left, setLeft] = useState(attemptsLeft);
   const [retry, setRetry] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,11 +52,12 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         return;
       }
       if (!consented) {
-        setStep({ kind: "end", text: DECLINED_TEXT, back: safeReturn((r.data as { return_origin?: string }).return_origin) });
+        setStep({ kind: "end", text: DECLINED_TEXT, back: safeReturn((r.data as { return_origin?: string }).return_origin), outcome: "declined" });
         return;
       }
       await freshNonce();
-      setStep({ kind: "document" });
+      // the person types a name only when the company did not send it (or turn the check off)
+      setStep({ kind: nameSource === "person" ? "details" : "document" });
     } catch {
       setProblem("That could not be sent right now. Please try again.");
     } finally {
@@ -56,11 +70,13 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
     if (!n.ok) return false;
     const d = n.data as { nonce?: string; attempts_left?: number };
     setNonce(d.nonce ?? null);
+    const turns = askedTurns(n.data);
+    setAsked(turns && withinLimits(turns) ? turns : null);
     if (typeof d.attempts_left === "number") setLeft(d.attempts_left);
     return Boolean(d.nonce);
   }
 
-  async function send(document: File, selfie: File) {
+  async function send(document: File, selfie: File, recording?: Recording["frames"]) {
     const why = captureProblem({ document, selfie });
     if (why || !nonce) {
       setProblem(why ?? "This could not be started. Please begin again.");
@@ -69,10 +85,21 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
     setStep({ kind: "sending" });
     setProblem(null);
     try {
-      const r = await call({ action: "capture", nonce, captured_at: new Date().toISOString(), image_base64: await fileToBase64(document), selfie_base64: await fileToBase64(selfie) });
+      const r = await call({
+        action: "capture",
+        nonce,
+        captured_at: new Date().toISOString(),
+        image_base64: await fileToBase64(document),
+        selfie_base64: await fileToBase64(selfie),
+        ...(nameSource === "person" ? { name: name.trim() } : {}),
+        ...(number.trim() ? { number: number.trim() } : {}),
+        ...(recording ? { liveness_frames: recording } : {}),
+      });
       if (!r.ok) {
-        setProblem("That could not be sent. Please try again. If it keeps happening, the link may have ended.");
-        setStep({ kind: "document" });
+        // the name was not on the document, or the document could not be read: nothing was decided or spent, so the person corrects the name or retakes the photograph
+        const why = refusalText(r.data);
+        setProblem(why ?? "That could not be sent. Please try again. If it keeps happening, the link may have ended.");
+        setStep({ kind: why && nameSource === "person" ? "details" : "document" });
         setDoc(null);
         await freshNonce();
         return;
@@ -80,7 +107,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
       const a = r.data as CaptureAnswer;
       const next = nextAfter(a);
       if (next.kind === "done") {
-        setStep({ kind: "end", text: next.exhausted ? EXHAUSTED_TEXT(requestedBy) : finishedLive(requestedBy), back: safeReturn(a.return_origin) });
+        setStep({ kind: "end", text: next.review ? REVIEW_TEXT(requestedBy) : next.exhausted ? EXHAUSTED_TEXT(requestedBy) : finishedLive(requestedBy), back: safeReturn(a.return_origin), outcome: next.exhausted && !next.review ? "exhausted" : "completed" });
         return;
       }
       // a retake: the files are dropped, the reason is shown with the tries left, and a new one-time value is fetched
@@ -108,6 +135,34 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
             Back to {requestedBy}
           </a>
         ) : null}
+      </section>
+    );
+  }
+  if (step.kind === "details") {
+    const why = detailsProblem(name);
+    return (
+      <section className="space-y-4">
+        <p className="text-sm font-medium text-ink-muted" aria-live="polite">
+          {attemptsText(left)}
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Your details</h1>
+        <p className="text-ink-muted">Type your name exactly as it is written on the document you will photograph. We check it against the document. It is not kept.</p>
+        {problem ? (
+          <p role="alert" className="text-sm text-danger-fg">
+            {problem}
+          </p>
+        ) : null}
+        <TextField label="Full name on the document" isRequired value={name} onChange={setName} />
+        <TextField label="Document number (optional)" mono value={number} onChange={setNumber} />
+        <Button
+          isDisabled={why !== null}
+          onPress={() => {
+            setProblem(null);
+            setStep({ kind: "document" });
+          }}
+        >
+          Continue
+        </Button>
       </section>
     );
   }
@@ -152,6 +207,15 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
               setStep({ kind: "selfie" });
             }}
           />
+        ) : liveness && asked ? (
+          <LivenessStep
+            key="liveness"
+            asked={asked}
+            onBack={() => setStep({ kind: "document" })}
+            onDone={(r) => {
+              if (doc) void send(doc, r.selfie, r.frames);
+            }}
+          />
         ) : (
           <CameraStep
             key="selfie"
@@ -173,7 +237,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
     <section className="space-y-4">
       <h1 className="text-2xl font-bold tracking-tight text-ink">Before we start</h1>
       <ul className="list-disc space-y-2 pl-5 text-ink-muted">
-        {noticeLines(requestedBy, photosKeptDays).map((l) => (
+        {noticeLines(requestedBy, photosKeptDays, liveness).map((l) => (
           <li key={l}>{l}</li>
         ))}
       </ul>

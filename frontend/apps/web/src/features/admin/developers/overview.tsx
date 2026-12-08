@@ -3,9 +3,12 @@
 import { Badge, Banner, Button, Card, DataTable, EmptyState, Stat, type Column } from "@zoiko/ui";
 import type { VerifyApiResultRow } from "@zoiko/api-client";
 import { ShieldCheck } from "lucide-react";
+import Link from "next/link";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
+import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
 
+import { InsightsSection } from "./insights";
 import { attention, isWaiting, percent, successRate } from "./overview-logic";
 import { outcomeLabel } from "./results-logic";
 import { ENDPOINTS_KEY } from "./shared";
@@ -76,6 +79,10 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
         }}
       </QueryView>
 
+      <WhyTheyFail />
+
+      <InsightsSection />
+
       <Card
         title="Latest verifications"
         description="The newest first. This list refreshes by itself."
@@ -103,5 +110,24 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
         </QueryView>
       </Card>
     </div>
+  );
+}
+
+/** A one-line answer to "what is going wrong?" for the last seven days, linking to the full view. It needs analytics access, so for someone without it (or when it cannot load) it simply is not shown. */
+function WhyTheyFail() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const q = useCellQuery(["verify-api", "overview", "failures"], (api) => api.verifyAnalytics.failures(windowParams(defaultWindow(new Date(), tz))), { refetchInterval: REFRESH_MS * 4 });
+  if (!q.data) return null;
+  const f = q.data;
+  const worst = f.refusals.filter((r) => !r.suppressed && r.count).length;
+  return (
+    <Banner tone={f.sessions.total === null || (f.sessions.unfinished ?? 0) === 0 ? "info" : "warn"} title="Why verifications fail (last 7 days)">
+      <p>{failureHeadline(f)}</p>
+      <p className="mt-1">
+        <Link className="underline" href="/verify-api/command-center/failures">
+          {worst ? `See the ${worst} reason${worst === 1 ? "" : "s"} and what to do about them` : "Open the full breakdown"}
+        </Link>
+      </p>
+    </Banner>
   );
 }

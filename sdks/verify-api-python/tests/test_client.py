@@ -143,6 +143,15 @@ def test_a_private_key_client_signs_a_short_single_use_assertion_for_this_endpoi
         verify_signature(jwk, f"{head}.{payload}x".encode(), b64url_decode(sig))
 
 
+def test_the_name_you_hold_for_the_person_is_sent_only_when_given() -> None:
+    fake = Fake()
+    c = secret_client(fake)
+    c.create_session(idempotency_key="k-name-1", customer_reference="c", country="GB", purpose_code="customer_onboarding", expected_name="Anna Mueller")
+    assert fake.calls[-1]["body"]["expected_name"] == "Anna Mueller"
+    c.create_session(idempotency_key="k-name-2", customer_reference="c", country="GB", purpose_code="customer_onboarding")
+    assert "expected_name" not in fake.calls[-1]["body"]
+
+
 def test_creating_a_session_sends_only_what_was_given_with_the_callers_own_idempotency_key() -> None:
     fake = Fake()
     c = secret_client(fake)

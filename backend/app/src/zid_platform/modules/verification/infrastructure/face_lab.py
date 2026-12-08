@@ -64,6 +64,33 @@ async def compare(
     return data
 
 
+async def frames(
+    pictures: list[bytes], *, transport: httpx.AsyncBaseTransport | None = None
+) -> list[dict[str, Any]]:
+    """The sidecar's reading of the challenge-liveness frames: per frame the number of faces, the five landmarks and the similarity to the person's last straight face (CR-185)."""
+    url = configured_url()
+    if url is None:
+        raise FaceLabError("FACE_ENGINE_NOT_CONFIGURED")
+    body = {"frames": [base64.b64encode(p).decode() for p in pictures]}
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+            r = await client.post(f"{url}/frames", json=body)
+    except httpx.HTTPError as e:
+        raise FaceLabError("FACE_ENGINE_UNAVAILABLE") from e
+    try:
+        data = r.json()
+    except ValueError as e:
+        raise FaceLabError("FACE_ENGINE_UNAVAILABLE") from e
+    if not isinstance(data, dict):
+        raise FaceLabError("FACE_ENGINE_UNAVAILABLE")
+    if r.status_code == 422:
+        raise FaceLabError(str(data.get("error") or "IMAGE_REFUSED"), 422)
+    got = data.get("frames")
+    if r.status_code != 200 or not isinstance(got, list) or len(got) != len(pictures):
+        raise FaceLabError("FACE_ENGINE_UNAVAILABLE")
+    return [f for f in got if isinstance(f, dict)]
+
+
 class SidecarFaceEngine:
     """The sidecar as a `BiometricEngine`. Face match only: liveness is not installed, so it raises and the caller treats the check as PENDING, never as a pass."""
 

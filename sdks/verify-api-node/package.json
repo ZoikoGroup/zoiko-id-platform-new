@@ -1,0 +1,13 @@
+{
+  "name": "@zoiko/verify",
+  "version": "0.1.0",
+  "description": "Zoiko iD Verify API client and webhook check for a partner's server. Node 20 or newer, no dependencies.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "engines": { "node": ">=20" },
+  "files": ["src", "README.md"],
+  "scripts": { "test": "node --test test/", "quickstart": "node examples/quickstart/app.js" },
+  "license": "UNLICENSED",
+  "private": true
+}

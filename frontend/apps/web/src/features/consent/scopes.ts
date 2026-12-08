@@ -7,6 +7,7 @@ const SCOPES: Record<string, string> = {
   "verification:read": "See your identity verification results and assurance level",
   "verification:execute": "Start identity verification checks for you",
   "presentation:request": "Ask you to present a digital credential",
+  "issuer:offers.read": "Offer you a Zoiko iD Pass and record your choice",
 };
 
 export function scopeDescription(scope: string): string {

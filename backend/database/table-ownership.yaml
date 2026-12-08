@@ -794,6 +794,21 @@ tables:
     module: machine
     tenant_scoped: true
     source: "ZID-CP-WF07 v2.0 (CR-169): the signed, append-only receipt of each revision of a tool action"
+  agent.payable_bill:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "built-in agent tools: a vendor bill an agent may approve (invoices.approve)"
+  agent.purchase_request:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "built-in agent tools: a purchase request an agent recorded (purchases.create)"
+  agent.tool_run:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "built-in agent tools: which person started an agent on which tool, and the signed action that resulted"
   agent.revocation_event:
     role: cell
     module: machine
@@ -1099,6 +1114,11 @@ tables:
     module: verify_api
     tenant_scoped: true
     source: "ZID-EXT-IDV-001 photographs kept only when the deployment chose to (verify_api_0020)"
+  verify.api_session_risk:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "ZID-EXT-IDV-001 risk summary of a verification, with its rules version (verify_api_0027, CR-197)"
   verify.api_media_access:
     role: cell
     module: verify_api
@@ -1654,6 +1674,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-GAP-001 v2.0 DTV-24 (a person decision on one ownership candidate; append-only; reviewer is never the graph author); CR-103"
+  verify.idv_wizard_progress:
+    role: cell
+    module: verification
+    tenant_scoped: true
+    source: "CR-188 (the screen, document type and country a person reached in the identity wizard; no photograph or personal detail; lapses after 30 days)"
   verify.idv_case:
     role: cell
     module: verification

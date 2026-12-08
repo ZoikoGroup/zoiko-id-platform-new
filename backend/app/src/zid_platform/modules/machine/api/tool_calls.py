@@ -23,13 +23,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ErrorDetail, ZidError
 
-from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.api_auth import Caller, authenticated_caller, cell_writer_epoch, request_engine
 from zid_platform.modules.decision.ports import AccessQuery, evaluate_access
 from zid_platform.modules.evidence.ports import sign_evidence
-from zid_platform.modules.machine.application import authority_history, preflight
+from zid_platform.modules.machine.application import authority_history, builtin_tools, preflight
 from zid_platform.modules.machine.application import tool_gateway as gateway
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.tool_gateway import GRANT_TYP
+from zid_platform.modules.mandate.ports import settle_for_action
 from zid_platform.protected import catalog
 
 router = APIRouter(prefix="/v1/machine", tags=["agent-tool-gateway"])
@@ -229,3 +230,58 @@ async def redeem_tool_grant(
         )
     assert result.call is not None
     return result.call
+
+
+class BuiltinToolExecuteBody(BaseModel):
+    """The agent hands back the grant it was given and the exact arguments it was approved for."""
+
+    model_config = ConfigDict(extra="forbid")
+    grant: str = Field(min_length=20, max_length=8192)
+    arguments: dict[str, Any]
+
+
+@router.post("/tool-calls:execute")
+async def execute_tool_call(
+    body: BuiltinToolExecuteBody, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    """Run one of the platform's own tools (evidence.lookup, invoices.approve, purchases.create) with a grant the gateway issued to this agent.
+
+    The grant is spent once, the chain is re-checked now, the tool runs, and a signed receipt records what happened. A tool whose server is a third party is not run here."""
+    if "workload" not in caller.scope:
+        raise ZidError(
+            "TOOL_CALL_FORBIDDEN",
+            "Only an agent's own workload credential may run a tool.",
+            http_status=403,
+        )
+    settings = getattr(request.app.state, "token_settings", None)
+    if settings is None:
+        raise ZidError("UNAUTHENTICATED", "No token issuer is configured.", http_status=503)
+    tenant = caller.ctx.tenant_id or ""
+    try:
+        async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+
+            async def settle(effect: str, reservation_id: str) -> tuple[str, str | None]:
+                cell, epoch = await cell_writer_epoch(request, conn, tenant)
+                return await settle_for_action(
+                    conn,
+                    tenant_id=tenant,
+                    reservation_id=reservation_id,
+                    effect=effect,
+                    cell_id=cell,
+                    writer_epoch=epoch,
+                    now=datetime.now(UTC),
+                )
+
+            return await builtin_tools.execute(
+                conn, tenant, caller_agent_id=caller.ctx.principal_id or "", grant=body.grant, arguments=body.arguments,
+                verify=lambda token: settings.keyring.verify(token, typ=GRANT_TYP)[1], settle=settle, sign=sign_evidence, issuer=settings.issuer,
+            )  # fmt: skip
+    except MachineError as e:
+        status = (
+            409
+            if e.code == "TOOL_GRANT_USED"
+            else 403
+            if e.code.startswith("TOOL_GRANT_")
+            else _http(e).http_status
+        )
+        raise ZidError(e.code, str(e), http_status=status) from e

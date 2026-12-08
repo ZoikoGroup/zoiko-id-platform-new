@@ -56,6 +56,7 @@ async def search(
     page = rows[:limit]
     names = await _names(conn)
     outcomes = await db.latest_outcomes(conn, [str(r["session_id"]) for r in page])
+    levels = await db.latest_risk_levels(conn, [str(r["session_id"]) for r in page])
     return {
         "items": [
             {
@@ -65,6 +66,7 @@ async def search(
                 "outcome": outcomes.get(
                     str(r["session_id"])
                 ),  # the newest decision's outcome, so a list can show "Verified" without opening each one
+                "risk_level": levels.get(str(r["session_id"])),
             }
             for r in page
         ],
@@ -82,11 +84,17 @@ async def detail(
         raise m.PartnerError("NOT_FOUND", "No such session.")
     row = await svc._expire_if_due(conn, row, now)
     names = await _names(conn)
+    risks = await db.risks_of(
+        conn, session_id
+    )  # advice for the company's own administrators: never in what its server or webhook receives
     return {
         **svc.session_view(row),
         "application_id": str(row["application_id"]),
         "application_name": names.get(str(row["application_id"]), ""),
-        "decisions": [svc.decision_view(d, row) for d in await db.list_decisions(conn, session_id)],
+        "decisions": [
+            {**svc.decision_view(d, row, with_score=True), "risk": risks.get(d["decision_id"])}
+            for d in await db.list_decisions(conn, session_id)
+        ],
         "rechecks": [
             {
                 "session_id": r["session_id"],

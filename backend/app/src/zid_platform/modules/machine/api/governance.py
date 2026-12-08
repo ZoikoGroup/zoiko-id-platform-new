@@ -176,7 +176,11 @@ async def _governance_plan(conn: Any, request: Request) -> None:
     await require_feature(
         conn,
         "advanced.advanced-agent-governance-attestations",
-        enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+        enforcement=getattr(
+            request.app.state,
+            "agent_plan_enforcement",
+            getattr(request.app.state, "commercial_enforcement", "shadow"),
+        ),
     )
 
 

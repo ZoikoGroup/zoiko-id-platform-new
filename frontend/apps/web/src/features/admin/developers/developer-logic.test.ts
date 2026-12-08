@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checklistHeadline, errorGuidance, formatDuration, nextStepTargetTab, quickstartProgress, requestResultBadge, requestTypeLabel, scopeChangeState, scopeWords, sdkAction, sdkProblem, sdkStateWords, suiteHeadline, verdictWords } from "./developer-logic";
+import { checklistHeadline, describeScopeChanges, errorGuidance, formatDuration, nextStepTargetTab, quickstartProgress, requestResultBadge, requestTypeLabel, scopeChangeState, scopeList, scopeWords, sdkAction, sdkProblem, sdkStateWords, suiteHeadline, verdictWords, waitingForApproval } from "./developer-logic";
 
 describe("the first-verification checklist", () => {
   it("is ready only when the partner confirmed a signed webhook", () => {
@@ -59,6 +59,30 @@ describe("health and the test run", () => {
     expect(suiteHeadline({ status: "NOT_RUN" })).toBe("No scored test run yet.");
     expect(suiteHeadline({ status: "PASSED", personas_passed: 11, personas_total: 11 })).toContain("not a certification");
     expect(suiteHeadline({ status: "NOT_CURRENT" })).toContain("more than 90 days");
+  });
+});
+
+describe("scope changes in words", () => {
+  const mk = (version: number, scopes: string[], over: Record<string, unknown> = {}) => ({
+    change_id: `c${version}`, version, kind: "ADD" as const, scopes, needs_approval: true, proposed_by: "a", approved_by: [] as string[],
+    effective_at: "2026-12-07T00:00:00Z", pending: false, reason: "why", ...over,
+  });
+  it("says what a change adds or removes against the version before it", () => {
+    const rows = describeScopeChanges([mk(2, ["x", "y"]), mk(1, ["x"], { needs_approval: false })]);
+    expect(rows[0]?.added).toEqual(["y"]);
+    expect(rows[0]?.removed).toEqual([]);
+    expect(rows[1]?.added).toBeNull(); // nothing earlier to compare with
+  });
+  it("lists only the changes still waiting for a second person", () => {
+    const rows = describeScopeChanges([mk(3, ["x", "y"]), mk(2, ["x", "y"], { approved_by: ["b"] }), mk(1, ["x"], { needs_approval: false })]);
+    expect(waitingForApproval(rows).map((r) => r.change.version)).toEqual([3]);
+    expect(rows[1]?.stateText).toBe("In force");
+  });
+  it("calls a future change staged", () => {
+    expect(describeScopeChanges([mk(2, ["x"], { pending: true, needs_approval: false })])[0]?.state).toBe("STAGED");
+  });
+  it("writes a list of scopes in plain words", () => {
+    expect(scopeList(["usage:read", "future:scope"])).toBe("Read usage, future:scope");
   });
 });
 

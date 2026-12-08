@@ -10,9 +10,11 @@ import { AgentsSection } from "./agents";
 import { BlueprintsSection } from "./blueprints";
 import { BuildsSection } from "./builds";
 import { AuthorityNotice } from "./pickers";
+import { RegistersSection } from "./registers";
+import { ToolRunsSection } from "./tool-runs";
 import { ToolsSection } from "./tools";
 
-type Tab = "agents" | "mandates" | "blueprints" | "builds" | "tools";
+type Tab = "agents" | "mandates" | "blueprints" | "builds" | "tools" | "bills" | "run";
 
 /** Agents and mandates in one place: who the agent is, and what it has been handed. Builds, blueprints and tools stay as the other tabs. */
 export function AgentsPage({ initialTab = "agents" }: { initialTab?: Tab }) {
@@ -57,6 +59,8 @@ export function AgentsPage({ initialTab = "agents" }: { initialTab?: Tab }) {
             { id: "builds", label: "Builds", content: <BuildsSection /> },
             { id: "blueprints", label: "Blueprints", content: <BlueprintsSection /> },
             { id: "tools", label: "Tools", content: <ToolsSection /> },
+            { id: "bills", label: "Bills & purchases", content: <RegistersSection /> },
+            { id: "run", label: "Run a tool", content: <ToolRunsSection /> },
           ]}
         />
       </div>

@@ -63,10 +63,14 @@ x-backend: &backend
     ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION: ${ZID_ACCESS_READINESS_RUNNER_MIN_ATTESTATION:-1} # 1 locally; 2 where an attestor verifies the runner's image
     ZID_VERIFY_KEEP_PHOTOS_DAYS: "14" # the document photograph and selfie of each Verify API attempt are kept ENCRYPTED for 14 days, then deleted, for people at the company to look at under a recorded reason. 0 keeps none. The hosted page's notice says which.
     ZID_VERIFY_SELF_SERVE_GO_LIVE: "on" # production opens BY ITSELF once the person's own identity check, the company check and a PAID plan are complete: no operator, no sandbox test. Off keeps the request an operator approves.
+    ZID_VERIFY_ACTIVE_LIVENESS: "on" # the live check asks the person to turn their head as instructed and the server judges the recording (not independently certified)
+    ZID_VERIFY_LIVENESS_VERTICAL: "off" # "on" lets the challenge also ask for up and down (engineering thresholds, not measured on real captures)
     ZID_VERIFY_SINGLE_APPROVER: "on" # the person who asked for a Verify API go-live, price or production credential may also approve it (one operator and one company user can test end to end)
+    ZID_VERIFY_ANALYTICS_MIN_GROUP: ${ZID_VERIFY_ANALYTICS_MIN_GROUP:-20} # Command Center withholds any group smaller than this (default 20). A rehearsal with a handful of real sessions sets 2 in .env to see its own figures; production keeps 20.
     ZID_API_AGENTS: "on" # API-based agents are OFF in production unless this is set (CR-144); the rehearsal turns them on to test them
     ZID_AGENT_RUN_ROLE: zid_runtime # the worker runs each company's queued agent run AS the runtime role (row-level security applies), not as its own BYPASSRLS role (CR-142)
     ZID_AGENT_GOVERNANCE: enforce
+    ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: the plan check for agent features only. `enforce` makes agents plan-only (Business and above) without switching the rest of the platform's plan checks on
     ZID_DAARA_ENABLED: "true"
     ZID_TENANT_CONSOLE_REDIRECT_URIS: '["http://127.0.0.1:3000/auth/callback"]'
     ZID_API_RATE_LIMIT_PER_MINUTE: "600"

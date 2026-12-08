@@ -51,6 +51,7 @@ export const SCOPE_WORDS: Record<string, string> = {
   "verifications:list": "List sessions",
   "verifications:resume": "Resume a session",
   "verifications:recheck": "Start a recheck of an earlier result",
+  "verifications:capture": "Send the photographs from your own screens",
   "decisions:read": "Read decisions",
   "webhooks:read": "Read webhook endpoints and confirm deliveries",
   "webhooks:write": "Change webhook endpoints",
@@ -76,6 +77,35 @@ export function suiteHeadline(s: Pick<DevSuiteStatus, "status" | "personas_passe
   if (s.status === "PASSED") return `Passed every scenario (${s.personas_passed} of ${s.personas_total}). This is a test result, not a certification.`;
   return "The latest run does not count: it failed, covers an older catalog, missed a scenario or is more than 90 days old.";
 }
+
+/** One scope change in words: what it adds or removes (compared with the version before it) and what it is waiting for. Newest first in, newest first out. */
+export type ScopeChangeRow = {
+  change: DevScopeChange;
+  added: string[] | null; // null when there is no earlier version to compare with
+  removed: string[] | null;
+  state: "WAITING" | "STAGED" | "IN_FORCE";
+  stateText: string;
+};
+export function describeScopeChanges(changes: DevScopeChange[]): ScopeChangeRow[] {
+  return changes.map((c, i) => {
+    const before = changes[i + 1]?.scopes ?? null;
+    const st = scopeChangeState(c, "");
+    const state: ScopeChangeRow["state"] = c.pending ? "STAGED" : st.state.startsWith("Waiting") ? "WAITING" : "IN_FORCE";
+    return {
+      change: c,
+      added: before ? c.scopes.filter((s) => !before.includes(s)) : null,
+      removed: before ? before.filter((s) => !c.scopes.includes(s)) : null,
+      state,
+      stateText: state === "WAITING" ? "Waiting for a second person" : state === "STAGED" ? "Staged, takes effect later" : "In force",
+    };
+  });
+}
+
+/** The changes a person can still act on: waiting for a second approver. */
+export const waitingForApproval = (rows: ScopeChangeRow[]): ScopeChangeRow[] => rows.filter((r) => r.state === "WAITING");
+
+/** A scope list as short plain phrases, for a sentence. */
+export const scopeList = (ids: string[]): string => ids.map(scopeWords).join(", ");
 
 export function requestTypeLabel(route: string, method: string): string {
   const r = route.toLowerCase();

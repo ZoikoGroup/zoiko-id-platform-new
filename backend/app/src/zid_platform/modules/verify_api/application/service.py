@@ -15,9 +15,9 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_crypto import CryptoError, verify_external_jws
 
+from zid_platform.modules.verify_api.application import approval_policy, observe
 from zid_platform.modules.verify_api.application import approvals_service as approvals
 from zid_platform.modules.verify_api.application import certificates as certs
-from zid_platform.modules.verify_api.application import observe
 from zid_platform.modules.verify_api.domain import app_settings, scope_changes
 from zid_platform.modules.verify_api.domain import approvals as approval_rules
 from zid_platform.modules.verify_api.domain import credential_options as opts
@@ -61,6 +61,8 @@ def application_view(a: dict[str, Any]) -> dict[str, Any]:
         "default_workflow_id": a["default_workflow_id"],
         "branding": dict(a["branding"] or {}),
         "ip_allowlist": list(a["ip_allowlist"]),
+        "name_check_required": bool(a["name_check_required"]),
+        "share_risk_summary": bool(a["share_risk_summary"]),
         "created_at": _iso(a["created_at"]),
         "updated_at": _iso(a["updated_at"]),
     }
@@ -190,6 +192,8 @@ async def update_settings(
             "default_workflow_id",
             "branding",
             "ip_allowlist",
+            "name_check_required",
+            "share_risk_summary",
         }
     )
     if unknown:
@@ -222,10 +226,18 @@ async def update_settings(
         if "ip_allowlist" in body
         else list(a["ip_allowlist"])
     )
+    name_check = body.get("name_check_required", bool(a["name_check_required"]))
+    if not isinstance(name_check, bool):
+        raise m.PartnerError("VALIDATION_FAILED", "name_check_required is true or false.")
+    share_risk = body.get("share_risk_summary", bool(a["share_risk_summary"]))
+    if not isinstance(share_risk, bool):
+        raise m.PartnerError("VALIDATION_FAILED", "share_risk_summary is true or false.")
     await store.update_application_settings(
         conn,
         application_id,
         origins=origins,
+        name_check_required=name_check,
+        share_risk_summary=share_risk,
         allowed=allowed,
         default=default,
         branding=branding,
@@ -738,7 +750,10 @@ async def approve_scope_change(
     if not c["requires_approval"]:
         raise m.PartnerError("APPROVAL_STATE_INVALID", "This change does not need an approval.")
     problems = scope_changes.approval_problems(
-        str(c["proposed_by"]), approver, list(c["approvers"])
+        str(c["proposed_by"]),
+        approver,
+        list(c["approvers"]),
+        allow_own=approval_policy.single_approver(),
     )
     if "PROPOSER_CANNOT_APPROVE_OWN_CHANGE" in problems:
         raise m.PartnerError(

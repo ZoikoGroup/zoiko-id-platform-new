@@ -8,6 +8,8 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { QrCode } from "@/features/verify-session/qr";
+
 import { sessionState } from "./test-lab-logic";
 
 const KEY = ["verify-api", "sessions"];
@@ -49,6 +51,10 @@ export function TestLab({ applicationId, active }: { applicationId: string; acti
             {made.launch_url}
           </a>{" "}
           It is shown only now and stops working after 30 minutes or when the test is finished.
+          <div className="mt-3">
+            <QrCode text={made.launch_url} label="QR code for the test verification link" size={160} />
+            <p className="mt-1 text-xs">Scan with a phone to try it as your customer would.</p>
+          </div>
         </Banner>
       ) : null}
       {create.error ? <ApiErrorView error={create.error} title="The test verification was not made" onRetry={() => create.reset()} /> : null}

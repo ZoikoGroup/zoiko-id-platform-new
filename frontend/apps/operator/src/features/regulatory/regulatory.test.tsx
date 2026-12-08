@@ -174,6 +174,33 @@ describe("holds", () => {
       ),
     );
   });
+
+  it("pauses the global identity policy with one click, on the exact provider and service the platform watches, and still needs the preview and acknowledgement", async () => {
+    fake.regulatory.suspensions.mockResolvedValue({ items: [] });
+    fake.regulatory.suspensionImpact.mockResolvedValue({ scope: { provider: "zoiko-id" }, impact: { markets: [], entitlements: [], certifications: [], claims: [] } });
+    fake.regulatory.suspend.mockResolvedValue({});
+    mount(<HoldsPage />);
+    expect(await screen.findByText("Nothing is suspended.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Apply hold" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Pause the global identity policy" }));
+    await userEvent.type(within(dialog).getByLabelText(/Evidence reference/), "INC-1");
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), "threshold under review by the owners");
+    const apply = within(dialog).getByRole("button", { name: "Apply hold" });
+    expect(apply.hasAttribute("disabled") || apply.getAttribute("aria-disabled") === "true").toBe(true);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Preview impact" }));
+    await userEvent.click(await within(dialog).findByText("I have read what this hold stops"));
+    await userEvent.click(apply);
+    await waitFor(() =>
+      expect(fake.regulatory.suspend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          suspension_id: "pause-global-idv",
+          scope: expect.objectContaining({ provider: "zoiko-id", service_id: "GLOBAL_IDV_POLICY" }),
+          trigger: "MANUAL",
+        }),
+      ),
+    );
+  });
 });
 
 describe("regulated claims", () => {

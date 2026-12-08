@@ -50,6 +50,8 @@ class Status(StrEnum):
 
 
 FINAL = frozenset({Status.COMPLETED, Status.INCONCLUSIVE, Status.EXPIRED, Status.CANCELED})
+# Where a person who was refused a photograph (or asked for another) stands: waiting for the next photographs, notice already answered. Answering the notice again is accepted, not an error.
+RETRYABLE = frozenset({Status.CAPTURE_STARTED, Status.ACTION_REQUIRED})
 
 # created -> ready -> opened -> capture_started -> submitted -> processing -> (manual_review | action_required | completed | inconclusive | expired | canceled)
 TRANSITIONS: dict[Status, frozenset[Status]] = {
@@ -259,7 +261,18 @@ def check_session_request(body: dict[str, Any]) -> dict[str, Any]:
         raise PartnerError(
             "VALIDATION_FAILED", "return_origin is one of your application's registered origins."
         )
+    expected = body.get("expected_name")
+    if expected is not None and (
+        not isinstance(expected, str)
+        or not 2 <= len(expected.strip()) <= 100
+        or any(ord(c) < 32 for c in expected)
+    ):
+        raise PartnerError(
+            "VALIDATION_FAILED",
+            "expected_name is the person's full name as you hold it: 2 to 100 characters. Leave it out to let the person type it.",
+        )
     return {
+        **({"expected_name": expected.strip()} if expected is not None else {}),
         "customer_reference": ref,
         "workflow_id": workflow_id,
         "workflow_version": version,

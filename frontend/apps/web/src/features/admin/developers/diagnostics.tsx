@@ -1,11 +1,12 @@
 "use client";
 
-import { Banner, Button, Card, DateTime, Select, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, DateTime, Select, TextField } from "@zoiko/ui";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { scopeChangeState, scopeWords, suiteHeadline, verdictWords } from "./developer-logic";
+import { SCOPES } from "./verify-api-logic";
+import { describeScopeChanges, scopeList, scopeWords, suiteHeadline, verdictWords, waitingForApproval } from "./developer-logic";
 
 function useApps() {
   const apps = useCellQuery(["developers", "applications"], (api) => api.verifyApi.applications());
@@ -123,43 +124,109 @@ export function TraceSection() {
   );
 }
 
-/** What an application may do, as versions. Removals can be staged; widening production needs a second person. */
+/** What an application may do, and how to change it. Three parts, top to bottom: what is waiting for you, what it can do now, and a form to ask for a change. */
 export function ScopeHistorySection() {
   const p = useApps();
   const q = useCellQuery(["developers", "scopes", p.chosen], (api) => api.verifyApi.scopeChanges(p.chosen), { enabled: p.chosen !== "" });
   const [reason, setReason] = useState("");
-  const [drop, setDrop] = useState("");
-  const propose = useCellMutation((api) => api.verifyApi.proposeScopeChange(p.chosen, { scopes: (q.data?.scopes_now ?? []).filter((s) => s !== drop), reason: reason.trim() }), { invalidate: [["developers", "scopes", p.chosen]], success: "Recorded" });
-  const approve = useCellMutation((api, id: string) => api.verifyApi.approveScopeChange(id), { invalidate: [["developers", "scopes", p.chosen]], success: "Approved" });
+  const [mode, setMode] = useState<"add" | "remove">("add");
+  const [pick, setPick] = useState("");
+  const propose = useCellMutation(
+    (api) => {
+      const now = q.data?.scopes_now ?? [];
+      return api.verifyApi.proposeScopeChange(p.chosen, { scopes: mode === "add" ? [...now, pick] : now.filter((s) => s !== pick), reason: reason.trim() });
+    },
+    { invalidate: [["developers", "scopes", p.chosen]], success: "Change requested", onSuccess: () => { setPick(""); setReason(""); } },
+  );
+  const approve = useCellMutation((api, id: string) => api.verifyApi.approveScopeChange(id), { invalidate: [["developers", "scopes", p.chosen]], success: "Approved: it is in force now" });
   return (
-    <Card title="Application scopes" description="What each application may do, kept as versions. Removing a scope takes effect on the next call, even for a token already issued. Widening a production application needs a second person.">
-      <div className="space-y-4">
+    <Card title="Application scopes" description="A scope is one thing an application is allowed to do. Pick an application, see what it can do, and ask for a change. Taking a scope away is immediate. Adding one to a production application needs a second person to approve it.">
+      <div className="space-y-6">
         <AppPicker p={p} />
         {p.chosen ? (
           <QueryView query={q} loadingRows={3}>
-            {(h) => (
-              <div className="space-y-3">
-                <ul className="list-disc pl-5 text-sm">{h.scopes_now.map((s) => <li key={s}>{scopeWords(s)} <span className="font-mono text-xs text-ink-muted">{s}</span></li>)}</ul>
-                <div className="flex flex-wrap items-end gap-3">
-                  <Select label="Remove a scope" value={drop} onChange={setDrop} options={[{ id: "", label: "Choose one" }, ...h.scopes_now.map((s) => ({ id: s, label: scopeWords(s) }))]} />
-                  <TextField label="Why" value={reason} onChange={setReason} />
-                  <Button isDisabled={!drop || reason.trim().length < 3 || h.scopes_now.length < 2} pending={propose.isPending} onPress={() => propose.mutate(undefined)}>Remove it</Button>
-                </div>
-                {propose.error ? <ApiErrorView error={propose.error} /> : null}
-                <ol className="space-y-2 text-sm">
-                  {h.changes.map((c) => {
-                    const st = scopeChangeState(c, null);
-                    return (
-                      <li key={c.change_id} className="rounded border border-line p-2">
-                        Version {c.version}, {c.kind.toLowerCase()}: {c.reason}. {st.state} <DateTime value={c.effective_at} />
-                        {st.canApprove ? <Button size="xs" variant="secondary" onPress={() => approve.mutate(c.change_id)}>Approve</Button> : null}
-                      </li>
-                    );
-                  })}
-                </ol>
-                {approve.error ? <ApiErrorView error={approve.error} /> : null}
-              </div>
-            )}
+            {(h) => {
+              const rows = describeScopeChanges(h.changes);
+              const waiting = waitingForApproval(rows);
+              const production = h.environment.toLowerCase() === "production";
+              const choices = mode === "add" ? SCOPES.filter((s) => !h.scopes_now.includes(s.id)) : SCOPES.filter((s) => h.scopes_now.includes(s.id));
+              const needsSecond = mode === "add" && production;
+              return (
+                <>
+                  {waiting.length ? (
+                    <section aria-label="Waiting for approval" className="space-y-3">
+                      <Banner tone="warn" title={waiting.length === 1 ? "1 change is waiting for approval" : `${waiting.length} changes are waiting for approval`}>
+                        It takes effect only after a person other than the one who asked approves it. If you asked for it yourself, ask a colleague to sign in and press Approve.
+                      </Banner>
+                      {waiting.map((r) => (
+                        <div key={r.change.change_id} className="rounded-lg border border-line p-4">
+                          <p className="font-medium">{r.added?.length ? `Add: ${scopeList(r.added)}` : r.removed?.length ? `Remove: ${scopeList(r.removed)}` : `New set of ${r.change.scopes.length} scopes`}</p>
+                          <p className="mt-1 text-sm text-ink-muted">Reason given: {r.change.reason}</p>
+                          <p className="mt-1 text-xs text-ink-muted">Asked by <span className="font-mono">{r.change.proposed_by.slice(0, 8)}</span> on <DateTime value={r.change.effective_at} />. Version {r.change.version}.</p>
+                          <div className="mt-3">
+                            <Button size="sm" pending={approve.isPending} onPress={() => approve.mutate(r.change.change_id)}>Approve this change</Button>
+                          </div>
+                        </div>
+                      ))}
+                      {approve.error ? <ApiErrorView error={approve.error} /> : null}
+                    </section>
+                  ) : null}
+
+                  <section aria-label="What it can do now" className="space-y-2">
+                    <h3 className="text-sm font-semibold text-ink">What this application can do now ({h.scopes_now.length})</h3>
+                    <ul className="grid gap-1 text-sm sm:grid-cols-2">
+                      {h.scopes_now.map((s) => (
+                        <li key={s} className="flex items-baseline justify-between gap-3 rounded border border-line px-3 py-1.5">
+                          <span>{scopeWords(s)}</span>
+                          <span className="font-mono text-xs text-ink-muted">{s}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+
+                  <section aria-label="Ask for a change" className="space-y-3 rounded-lg border border-line p-4">
+                    <h3 className="text-sm font-semibold text-ink">Ask for a change</h3>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <Select label="What do you want to do?" value={mode} onChange={(v) => { setMode(v === "remove" ? "remove" : "add"); setPick(""); }} options={[{ id: "add", label: "Add a scope" }, { id: "remove", label: "Take a scope away" }]} />
+                      <Select label={mode === "add" ? "Scope to add" : "Scope to take away"} value={pick} onChange={setPick} options={[{ id: "", label: "Choose one" }, ...choices.map((s) => ({ id: s.id, label: s.label }))]} />
+                    </div>
+                    {pick ? <p className="text-sm text-ink-muted">{SCOPES.find((s) => s.id === pick)?.help}</p> : null}
+                    <TextField label="Why" description="At least 3 characters. It is kept with the change." value={reason} onChange={setReason} />
+                    <p className="text-sm text-ink-muted">{needsSecond ? "This is a production application, so the change will wait for a second person to approve it." : mode === "remove" ? "Taking a scope away takes effect on the next call, even for a token already issued." : "This change needs no second approval."}</p>
+                    <Button isDisabled={!pick || reason.trim().length < 3 || (mode === "remove" && h.scopes_now.length < 2)} pending={propose.isPending} onPress={() => propose.mutate(undefined)}>
+                      {mode === "add" ? (needsSecond ? "Ask to add it" : "Add it") : "Take it away"}
+                    </Button>
+                    {!pick || reason.trim().length < 3 ? <p className="text-xs text-ink-muted">The button turns on when you have chosen a scope and written a reason.</p> : null}
+                    {propose.error ? <ApiErrorView error={propose.error} /> : null}
+                  </section>
+
+                  <section aria-label="History" className="space-y-2">
+                    <h3 className="text-sm font-semibold text-ink">History</h3>
+                    {rows.length ? (
+                      <ol className="space-y-2 text-sm">
+                        {rows.map((r) => (
+                          <li key={r.change.change_id} className="rounded border border-line p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium">Version {r.change.version}</span>
+                              <Badge tone={r.state === "IN_FORCE" ? "ok" : r.state === "WAITING" ? "warn" : "info"} size="xs">{r.stateText}</Badge>
+                              <span className="text-xs text-ink-muted"><DateTime value={r.change.effective_at} /></span>
+                            </div>
+                            <p className="mt-1">
+                              {r.added?.length ? `Added: ${scopeList(r.added)}. ` : ""}
+                              {r.removed?.length ? `Removed: ${scopeList(r.removed)}. ` : ""}
+                              {r.added === null ? `Set to ${r.change.scopes.length} scopes. ` : ""}
+                              <span className="text-ink-muted">Reason: {r.change.reason}</span>
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="text-sm text-ink-muted">No changes yet. The scopes above are what the application was created with.</p>
+                    )}
+                  </section>
+                </>
+              );
+            }}
           </QueryView>
         ) : null}
       </div>

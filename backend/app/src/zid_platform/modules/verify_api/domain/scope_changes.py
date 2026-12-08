@@ -82,10 +82,11 @@ def plan(
 
 
 def approval_problems(
-    proposed_by: str, approver: str, already_approved_by: Sequence[str]
+    proposed_by: str, approver: str, already_approved_by: Sequence[str], *, allow_own: bool = False
 ) -> list[str]:
+    """`allow_own` is the deployment's single-approver decision (ZID_VERIFY_SINGLE_APPROVER): the person who asked may also approve. Everything else stays."""
     out: list[str] = []
-    if approver == proposed_by:
+    if approver == proposed_by and not allow_own:
         out.append("PROPOSER_CANNOT_APPROVE_OWN_CHANGE")
     if approver in already_approved_by:
         out.append("ALREADY_APPROVED_BY_THIS_PERSON")

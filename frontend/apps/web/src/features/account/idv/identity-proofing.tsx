@@ -11,6 +11,7 @@ import { safeNext } from "@/lib/continue";
 
 import { DocumentCapture } from "./document-capture";
 import { Failed } from "./failed";
+import { PassEnrollmentCard } from "./pass-enrollment";
 import { IdentityWizard } from "./identity-wizard";
 import { LiveCapture } from "./live-capture";
 import {
@@ -201,6 +202,28 @@ function FaceLine({ d }: { d: { face_similarity?: number | null; face_threshold?
 }
 
 /** The newest check: its answer, and what is still to do. One card, however many earlier attempts exist. */
+/** The person can take back their consent to the face comparison. It is a second press, so it is never done by accident, and the cell says what follows. */
+function WithdrawConsent({ c }: { c: IdvCase }) {
+  const [sure, setSure] = useState(false);
+  const withdraw = useCellMutation<void, unknown>((api) => api.idv.withdraw(c.case_id), { invalidate: [MY_IDV_KEY], success: "Your consent is withdrawn", onSuccess: () => setSure(false) });
+  return (
+    <div className="border-t border-border pt-3">
+      {sure ? (
+        <div className="space-y-2">
+          <p>Withdrawing your consent stops us using your photographs for this check. You may need to start a new check afterwards.</p>
+          <div className="flex gap-2">
+            <Button variant="secondary" pending={withdraw.isPending} onPress={() => withdraw.mutate()}>Yes, withdraw my consent</Button>
+            <Button variant="secondary" onPress={() => setSure(false)}>Keep it</Button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="text-sm font-semibold text-brand-700 hover:underline" onClick={() => setSure(true)}>Withdraw my consent</button>
+      )}
+      {withdraw.error ? <Failed error={withdraw.error} /> : null}
+    </div>
+  );
+}
+
 function Check({ c }: { c: IdvCase }) {
   const state = simpleState(c);
   const exhausted = state === "RETAKE" && isFace(c.route) && (c.attempts?.CAPTURE ?? 0) >= FACE_ATTEMPTS;
@@ -210,6 +233,8 @@ function Check({ c }: { c: IdvCase }) {
       <div className="space-y-4 text-sm">
         <Answer c={c} />
         {exhausted ? null : state === "SEND" || state === "RETAKE" ? <Capture c={c} /> : null}
+        {state === "VERIFIED" ? <PassEnrollmentCard c={c} /> : null}
+        {c.decision !== "ABANDONED" ? <WithdrawConsent c={c} /> : null}
         {state !== "VERIFIED" ? (
           <div>
             <Button variant="secondary" pending={again.isPending} onPress={() => again.mutate(undefined)}>

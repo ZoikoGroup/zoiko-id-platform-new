@@ -170,6 +170,7 @@ class Settings(ServiceSettings):
         "verification:read",
         "verification:execute",
         "presentation:request",
+        "issuer:offers.read",  # CR-189: the person reads and answers the Pass enrollment notice
     )
     # ZID_TENANT_SIGNUP_ENABLED: public company sign-up (POST /v1/signup); needs the console
     # redirect URIs above. Off by default.
@@ -232,6 +233,19 @@ class Settings(ServiceSettings):
     # ZID_COMMERCIAL_ENFORCEMENT (CR-024): off | shadow | enforce. `shadow` (default) reports what the plan
     # would refuse without blocking; turn on `enforce` only once a price book is approved.
     commercial_enforcement: Literal["off", "shadow", "enforce"] = "shadow"
+    # ZID_AGENT_PLAN_ENFORCEMENT: inherit (default) | off | shadow | enforce. The plan check for AGENT features only (agent identities, mandates, governance, tool calls, the access readiness
+    # agent, bills and purchases). `inherit` follows ZID_COMMERCIAL_ENFORCEMENT. Set `enforce` to make agents plan-only without switching the rest of the platform's plan checks on.
+    agent_plan_enforcement: Literal["inherit", "off", "shadow", "enforce"] = "inherit"
+
+    @property
+    def agent_plan_mode(self) -> Literal["off", "shadow", "enforce"]:
+        """The plan-check mode agent features use: their own switch when set, else the platform-wide one."""
+        return (
+            self.commercial_enforcement
+            if self.agent_plan_enforcement == "inherit"
+            else self.agent_plan_enforcement
+        )
+
     # ZID_ACTIVATION_PAYMENT (CR-062): REQUIRED (default) holds an activated order until the company has paid the first month's platform fee on Stripe;
     # OFF switches the plan on activation, as before. REQUIRED with no payment provider configured refuses the activation rather than switch without payment.
     activation_payment: Literal["REQUIRED", "OFF"] = "REQUIRED"
