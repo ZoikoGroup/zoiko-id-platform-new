@@ -210,7 +210,13 @@ async def _save_risk(
         )
     )
     async with in_tenant(conn, str(row["tenant_id"])):
-        await db.save_risk(conn, session_id=row["session_id"], decision_id=made["decision_id"], tenant_id=str(row["tenant_id"]), risk=risk)
+        await db.save_risk(
+            conn,
+            session_id=row["session_id"],
+            decision_id=made["decision_id"],
+            tenant_id=str(row["tenant_id"]),
+            risk=risk,
+        )
 
 
 async def _finish(
@@ -266,7 +272,14 @@ async def _send_to_review(
         row,
         target=s.Status.MANUAL_REVIEW,
         outcome=s.Outcome.REVIEW_REQUIRED,
-        checks=lv.checks_for(lv.Result.INCONCLUSIVE, challenge=challenge, score=score, threshold=threshold, name_checked=name_checked, review=True),
+        checks=lv.checks_for(
+            lv.Result.INCONCLUSIVE,
+            challenge=challenge,
+            score=score,
+            threshold=threshold,
+            name_checked=name_checked,
+            review=True,
+        ),
         reasons=["NEAR_MATCH_SENT_FOR_REVIEW"],
         sandbox=False,
         policy_version=case.policy_version,
@@ -274,7 +287,9 @@ async def _send_to_review(
     )
     await _save_risk(conn, row, made, case, score=score, threshold=threshold, near_miss=True)
     async with in_tenant(conn, str(row["tenant_id"])):
-        await review_service.open_from_session(conn, {**row, "status": s.Status.MANUAL_REVIEW.value}, now)
+        await review_service.open_from_session(
+            conn, {**row, "status": s.Status.MANUAL_REVIEW.value}, now
+        )
     return {"done": True, "closed": False, "review": True, "return_origin": _back(row)}
 
 
@@ -529,9 +544,17 @@ async def capture_for(
                     conn, tenant_id=tenant, session_id=row["session_id"], document=image, selfie=selfie,
                     captured_at=taken, now=now, result="REFUSED", reason_code=e.code,
                 )  # fmt: skip
-                await ss.announce_attempt(conn, row, attempt_no=partner_capture.attempts_used(case) + 1, result="REFUSED", reason=e.code)
+                await ss.announce_attempt(
+                    conn,
+                    row,
+                    attempt_no=partner_capture.attempts_used(case) + 1,
+                    result="REFUSED",
+                    reason=e.code,
+                )
                 if await db.add_refusal(conn, row["session_id"]) >= max_refusals():
-                    await db.set_status(conn, row["session_id"], s.Status.CANCELED.value, now, completed=True)
+                    await db.set_status(
+                        conn, row["session_id"], s.Status.CANCELED.value, now, completed=True
+                    )
                     await db.end_launch(conn, row["session_id"])
                     await ss._announce_closed(conn, row, s.Status.CANCELED)
                     raise KeptRefusal(
@@ -555,14 +578,29 @@ async def capture_for(
     )
     threshold = partner_capture.face_threshold(rules)
     attempt_no = partner_capture.attempts_used(case)
-    if outcome.result is not lv.Result.VERIFIED and lv.near_miss(case.reasons, face_score, threshold, review_band()):
-        await ss.announce_attempt(conn, row, attempt_no=attempt_no, result="REVIEW", reason="NEAR_MATCH_SENT_FOR_REVIEW")
-        return await _send_to_review(conn, row, case, now, score=face_score, threshold=threshold, name_checked=name is not None, challenge=_challenge_state(case))
+    if outcome.result is not lv.Result.VERIFIED and lv.near_miss(
+        case.reasons, face_score, threshold, review_band()
+    ):
+        await ss.announce_attempt(
+            conn, row, attempt_no=attempt_no, result="REVIEW", reason="NEAR_MATCH_SENT_FOR_REVIEW"
+        )
+        return await _send_to_review(
+            conn,
+            row,
+            case,
+            now,
+            score=face_score,
+            threshold=threshold,
+            name_checked=name is not None,
+            challenge=_challenge_state(case),
+        )
     if outcome.result is lv.Result.RETRY:
         s.check_transition(s.Status.PROCESSING, s.Status.ACTION_REQUIRED)
         await db.set_status(conn, row["session_id"], s.Status.ACTION_REQUIRED.value, now)
         await ss.announce_progress(conn, row, s.Status.ACTION_REQUIRED)
-        await ss.announce_attempt(conn, row, attempt_no=attempt_no, result="RETAKE", reason=outcome.reasons[0])
+        await ss.announce_attempt(
+            conn, row, attempt_no=attempt_no, result="RETAKE", reason=outcome.reasons[0]
+        )
         return {"done": False, "retry": True, "reason": outcome.reasons[0], "attempts_left": left}
     await ss.announce_attempt(
         conn, row, attempt_no=attempt_no, result="ACCEPTED" if outcome.result is lv.Result.VERIFIED else "INCONCLUSIVE",

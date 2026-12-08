@@ -351,7 +351,7 @@ def test_verify_api_sessions_that_announce_their_progress_have_a_funnel() -> Non
             "session_ref": "zvs_1",
             "occurred_at": t0 + timedelta(minutes=4),
             "attrs": {"status": "completed", "outcome": "verified", "decision_version": 1},
-        },  # fmt: skip
+        },
         step("zvs_2", "created", 0, expires_at=expires),
         step("zvs_2", "opened", 1),
         step("zvs_2", "capture_started", 2),

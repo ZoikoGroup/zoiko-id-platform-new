@@ -558,7 +558,7 @@ def test_the_real_register_is_consistent_and_every_snapshot_is_exactly_what_was_
             r.version
         )  # a snapshot edited after release changes its digest and fails here
         assert av.secret_problems(text or "") == []
-    assert [r.version for r in releases if r.state == "CURRENT"] == ["1.0"]
+    assert [r.version for r in releases if r.state == "CURRENT"] == ["1.1"]
 
 
 def test_the_current_snapshot_equals_what_the_code_publishes_so_an_unrecorded_change_fails_the_build() -> (
@@ -1117,4 +1117,6 @@ def test_the_sandbox_refuses_what_looks_like_a_real_persons_details_and_accepts_
 def test_single_approver_mode_lets_the_proposer_approve_their_own_scope_change() -> None:
     assert sc.approval_problems("a", "a", [], allow_own=True) == []
     # only the person-versus-person check relaxes: approving twice is still refused
-    assert sc.approval_problems("a", "a", ["a"], allow_own=True) == ["ALREADY_APPROVED_BY_THIS_PERSON"]
+    assert sc.approval_problems("a", "a", ["a"], allow_own=True) == [
+        "ALREADY_APPROVED_BY_THIS_PERSON"
+    ]

@@ -750,7 +750,10 @@ async def approve_scope_change(
     if not c["requires_approval"]:
         raise m.PartnerError("APPROVAL_STATE_INVALID", "This change does not need an approval.")
     problems = scope_changes.approval_problems(
-        str(c["proposed_by"]), approver, list(c["approvers"]), allow_own=approval_policy.single_approver()
+        str(c["proposed_by"]),
+        approver,
+        list(c["approvers"]),
+        allow_own=approval_policy.single_approver(),
     )
     if "PROPOSER_CANNOT_APPROVE_OWN_CHANGE" in problems:
         raise m.PartnerError(

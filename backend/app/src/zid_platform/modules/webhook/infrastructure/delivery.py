@@ -255,7 +255,9 @@ async def _switch_off_if_dead(conn: AsyncConnection, r: Any, now: datetime) -> b
     if not should_disable([x.status for x in recent], limit=limit):
         return False
     done = await conn.execute(
-        text("UPDATE events.webhook_endpoint SET status = 'DISABLED', updated_at = now() WHERE endpoint_id = :e AND status = 'ACTIVE'"),
+        text(
+            "UPDATE events.webhook_endpoint SET status = 'DISABLED', updated_at = now() WHERE endpoint_id = :e AND status = 'ACTIVE'"
+        ),
         {"e": r.endpoint_id},
     )
     if done.rowcount != 1:
@@ -293,7 +295,9 @@ async def deliver_due(
     ).all()
     counts: dict[str, int] = {}
     inflight: dict[uuid.UUID, int] = {}
-    off: set[uuid.UUID] = set()  # endpoints switched off during this pass: their other deliveries wait
+    off: set[uuid.UUID] = (
+        set()
+    )  # endpoints switched off during this pass: their other deliveries wait
     for r in rows:
         if r.endpoint_id in off:
             continue
@@ -356,7 +360,10 @@ async def deliver_due(
                 {"e": r.endpoint_id},
             )
             off.add(r.endpoint_id)
-        elif step.status in (DeliveryStatus.FAILED, DeliveryStatus.EXHAUSTED) and await _switch_off_if_dead(conn, r, now):
+        elif step.status in (
+            DeliveryStatus.FAILED,
+            DeliveryStatus.EXHAUSTED,
+        ) and await _switch_off_if_dead(conn, r, now):
             off.add(r.endpoint_id)
         counts[step.status.value] = counts.get(step.status.value, 0) + 1
     return counts

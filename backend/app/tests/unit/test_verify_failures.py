@@ -115,37 +115,75 @@ def test_each_day_is_counted_and_a_small_day_is_withheld_with_its_neighbour() ->
     from datetime import date
 
     days = [
-        {"day": date(2026, 12, 4), "started": 30, "verified": 20, "not_verified": 4, "unfinished": 6},
+        {
+            "day": date(2026, 12, 4),
+            "started": 30,
+            "verified": 20,
+            "not_verified": 4,
+            "unfinished": 6,
+        },
         {"day": date(2026, 12, 5), "started": 1, "verified": 0, "not_verified": 0, "unfinished": 1},
         {"day": date(2026, 12, 6), "started": 9, "verified": 5, "not_verified": 1, "unfinished": 3},
     ]
     out = fl.build(raw(daily=days), k=5)["daily"]
-    assert out[0] == {"day": "2026-12-04", "started": 30, "verified": 20, "not_verified": 4, "unfinished": 6}
+    assert out[0] == {
+        "day": "2026-12-04",
+        "started": 30,
+        "verified": 20,
+        "not_verified": 4,
+        "unfinished": 6,
+    }
     assert out[1]["suppressed"] is True and out[1]["started"] is None
-    assert out[2]["suppressed"] is True and out[2]["verified"] is None  # the next smallest, so the total cannot give the first away
+    assert (
+        out[2]["suppressed"] is True and out[2]["verified"] is None
+    )  # the next smallest, so the total cannot give the first away
 
 
 def test_attempts_are_counted_by_result_with_words_and_small_groups_are_withheld() -> None:
     out = fl.build(
         raw(
             attempts=[
-                {"result": "REFUSED", "reason": "DETAILS_DO_NOT_MATCH_DOCUMENT", "n": 9, "sessions": 6},
-                {"result": "RETAKE", "reason": "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO", "n": 4, "sessions": 1},
+                {
+                    "result": "REFUSED",
+                    "reason": "DETAILS_DO_NOT_MATCH_DOCUMENT",
+                    "n": 9,
+                    "sessions": 6,
+                },
+                {
+                    "result": "RETAKE",
+                    "reason": "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO",
+                    "n": 4,
+                    "sessions": 1,
+                },
                 {"result": "ACCEPTED", "reason": "", "n": 20, "sessions": 20},
             ]
         ),
         k=2,
     )["attempts"]
     refused = next(a for a in out if a["result"] == "REFUSED")
-    assert refused["result_label"] == "Refused before checking" and refused["label"] == "The typed name was not found on the document"
-    assert next(a for a in out if a["result"] == "RETAKE").get("suppressed") is True  # one person: withheld, and so is its neighbour
-    assert refused.get("suppressed") is True and next(a for a in out if a["result"] == "ACCEPTED")["count"] == 20
+    assert (
+        refused["result_label"] == "Refused before checking"
+        and refused["label"] == "The typed name was not found on the document"
+    )
+    assert (
+        next(a for a in out if a["result"] == "RETAKE").get("suppressed") is True
+    )  # one person: withheld, and so is its neighbour
+    assert (
+        refused.get("suppressed") is True
+        and next(a for a in out if a["result"] == "ACCEPTED")["count"] == 20
+    )
     assert next(a for a in out if a["result"] == "ACCEPTED")["code"] is None
 
 
 def test_risk_levels_and_their_reasons_are_counted_with_the_small_group_rule() -> None:
     out = fl.build(
-        raw(risk={"LOW": 30, "MEDIUM": 9, "HIGH": 1}, risk_reasons=[{"code": "MANY_RETAKES", "text": "3 or more tries were needed.", "n": 12}, {"code": "X", "text": "x", "n": 1}]),
+        raw(
+            risk={"LOW": 30, "MEDIUM": 9, "HIGH": 1},
+            risk_reasons=[
+                {"code": "MANY_RETAKES", "text": "3 or more tries were needed.", "n": 12},
+                {"code": "X", "text": "x", "n": 1},
+            ],
+        ),
         k=2,
     )
     assert {r["level"]: r.get("count") for r in out["risk"] if not r.get("suppressed")}["LOW"] == 30

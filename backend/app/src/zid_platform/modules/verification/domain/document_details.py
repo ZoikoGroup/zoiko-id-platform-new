@@ -15,6 +15,7 @@ import re
 import unicodedata
 from datetime import date
 from difflib import SequenceMatcher
+from itertools import pairwise
 
 MATCH = "MATCH"
 MISMATCH = "MISMATCH"
@@ -27,7 +28,24 @@ _LOOK_ALIKE = str.maketrans(
 
 
 # Letters that carry no combining mark, folded the way passports and machine-readable zones write them.
-_SPECIAL = str.maketrans({"ß": "SS", "Æ": "AE", "æ": "AE", "Œ": "OE", "œ": "OE", "Ø": "O", "ø": "O", "Ł": "L", "ł": "L", "Đ": "D", "đ": "D", "Þ": "TH", "þ": "TH", "ı": "I"})
+_SPECIAL = str.maketrans(
+    {
+        "ß": "SS",
+        "Æ": "AE",
+        "æ": "AE",
+        "Œ": "OE",
+        "œ": "OE",
+        "Ø": "O",
+        "ø": "O",
+        "Ł": "L",
+        "ł": "L",
+        "Đ": "D",
+        "đ": "D",
+        "Þ": "TH",
+        "þ": "TH",
+        "ı": "I",
+    }
+)
 
 
 def fold(text: str) -> str:
@@ -51,14 +69,16 @@ def _name(text: str, typed: str) -> str:
     # The same name is often printed with its parts split or joined differently ("ANILKUMAR" or "ANIL KUMAR"), so a word
     # also counts when it matches two neighbouring words of the reading run together, and two neighbouring typed words
     # run together can match one word of the reading.
-    joined_seen = seen + [a + b for a, b in zip(seen, seen[1:])]
+    joined_seen = seen + [a + b for a, b in pairwise(seen)]
 
     def close(a: str, b: str) -> bool:
         return SequenceMatcher(None, a, b).ratio() >= 0.8
 
     covered = [any(close(w, s) for s in joined_seen) for w in wanted]
     for i in range(len(wanted) - 1):
-        if not (covered[i] and covered[i + 1]) and any(close(wanted[i] + wanted[i + 1], s) for s in seen):
+        if not (covered[i] and covered[i + 1]) and any(
+            close(wanted[i] + wanted[i + 1], s) for s in seen
+        ):
             covered[i] = covered[i + 1] = True
     found = sum(covered)
     if found == len(wanted) or (len(wanted) >= 3 and found >= len(wanted) - 1):

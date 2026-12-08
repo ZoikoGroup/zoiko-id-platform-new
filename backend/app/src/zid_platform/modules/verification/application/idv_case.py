@@ -440,7 +440,14 @@ async def submit_document(
     machine-readable data, which the platform read itself, is kept as digests for the chip comparison."""
     # A document photograph sent again on the same case is a person trying again (a retake after a not-clear answer), not a replay; one first seen on another case still is.
     await submit_capture(
-        conn, case_id, rules, envelope, now=now, web=web, retry_same_media=True, allow_reused_media=allow_reused_media
+        conn,
+        case_id,
+        rules,
+        envelope,
+        now=now,
+        web=web,
+        retry_same_media=True,
+        allow_reused_media=allow_reused_media,
     )
     current = await get(conn, case_id)
     if printed and current is not None and current.route == "CHIP":
@@ -557,7 +564,9 @@ async def submit_capture(
             )
         ).scalar_one_or_none()
         # `allow_reused_media`: a route that decides on the typed name and the face alone does not hold a photograph used before against the person
-        seen = not allow_reused_media and (first is None or str(first) != str(c.case_id) or not retry_same_media)
+        seen = not allow_reused_media and (
+            first is None or str(first) != str(c.case_id) or not retry_same_media
+        )
     v = ev.capture_integrity(
         envelope,
         issued,

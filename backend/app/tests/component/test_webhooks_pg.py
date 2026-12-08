@@ -215,7 +215,12 @@ def test_an_endpoint_whose_deliveries_all_fail_is_switched_off_and_stops_collect
             t0 = datetime.now(UTC) + timedelta(seconds=1)
             counts = await deliver_due(c, client=client, resolve=dns, sign=KEY.sign, now=t0)
             assert counts == {"FAILED": 3}  # the fourth was held back once the endpoint was off
-            status = (await c.execute(text("SELECT status FROM events.webhook_endpoint WHERE endpoint_id = :e"), {"e": uuid.UUID(ep["endpoint_id"] if isinstance(ep, dict) else str(ep))})).scalar_one()
+            status = (
+                await c.execute(
+                    text("SELECT status FROM events.webhook_endpoint WHERE endpoint_id = :e"),
+                    {"e": uuid.UUID(ep["endpoint_id"] if isinstance(ep, dict) else str(ep))},
+                )
+            ).scalar_one()
             assert status == "DISABLED"
         await client.aclose()
 

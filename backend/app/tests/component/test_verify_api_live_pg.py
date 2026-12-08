@@ -318,24 +318,50 @@ def test_a_face_just_under_the_line_goes_to_a_person_and_one_far_under_is_still_
         assert who.notice().status_code == 200
         answer = who.attempt().json()
         assert answer["done"] is True and answer["review"] is True and answer["closed"] is False
-        got = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer).json()
+        got = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer
+        ).json()
         assert got["status"] == "manual_review"
-        decision = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
         assert decision["outcome"] == "review_required"
         assert decision["reason_codes"] == ["NEAR_MATCH_SENT_FOR_REVIEW"]
-        assert "0.33" not in str(decision)  # the score is never in what the company's server receives
-        assert "risk" not in decision  # the risk summary is for the company's own administrators, in the console
+        assert "0.33" not in str(
+            decision
+        )  # the score is never in what the company's server receives
+        assert (
+            "risk" not in decision
+        )  # the risk summary is for the company's own administrators, in the console
         seen = co.http.get(f"/v1/verify-api/sessions/{view['session_id']}", headers=co.h).json()
         risk = seen["decisions"][-1]["risk"]
-        assert risk["level"] == "MEDIUM" and risk["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE" and risk["rules_version"] == "r1"
+        assert (
+            risk["level"] == "MEDIUM"
+            and risk["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE"
+            and risk["rules_version"] == "r1"
+        )
         listing = co.http.get("/v1/verify-api/sessions", headers=co.h).json()
-        assert next(i for i in listing["items"] if i["session_id"] == view["session_id"])["risk_level"] == "MEDIUM"
+        assert (
+            next(i for i in listing["items"] if i["session_id"] == view["session_id"])["risk_level"]
+            == "MEDIUM"
+        )
 
         # a company that turns it on receives the level and reasons with the decision it fetches, still no score
-        changed = co.http.put(f"/v1/verify-api/applications/{seen['application_id']}/settings", headers=co.h, json={"share_risk_summary": True})
-        assert changed.status_code == 200 and changed.json()["share_risk_summary"] is True, changed.text
-        shared = co.http.get(f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer).json()
-        assert shared["risk"]["level"] == "MEDIUM" and shared["risk"]["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE"
+        changed = co.http.put(
+            f"/v1/verify-api/applications/{seen['application_id']}/settings",
+            headers=co.h,
+            json={"share_risk_summary": True},
+        )
+        assert changed.status_code == 200 and changed.json()["share_risk_summary"] is True, (
+            changed.text
+        )
+        shared = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert (
+            shared["risk"]["level"] == "MEDIUM"
+            and shared["risk"]["reasons"][0]["code"] == "FACE_JUST_UNDER_THE_LINE"
+        )
         assert "0.33" not in str(shared)
 
         similarity(monkeypatch, 0.1)  # far under: still a plain retake

@@ -105,7 +105,10 @@ def near_miss(
     reviewing, and a band of 0 turns the rule off."""
     if band <= 0 or score is None or threshold is None or score >= threshold:
         return False
-    return "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO" in partner_reasons(engine_reasons) and threshold - score <= band
+    return (
+        "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO" in partner_reasons(engine_reasons)
+        and threshold - score <= band
+    )
 
 
 def assurance_for(*, challenge: bool) -> dict[str, str]:
@@ -139,7 +142,9 @@ def checks_for(
         ),  # only when the challenge was on: pass, or inconclusive when the last attempt did not follow the instructions
         {
             "method": CHECK_NAME,
-            "result": "pass" if result is Result.VERIFIED else ("review" if review else "inconclusive"),
+            "result": "pass"
+            if result is Result.VERIFIED
+            else ("review" if review else "inconclusive"),
             **({"score": f"{score:.3f}"} if score is not None else {}),
             **(
                 {"threshold": f"{threshold:.3f}"}

@@ -189,7 +189,12 @@ ATTEMPT_RESULTS = frozenset({"ACCEPTED", "RETAKE", "REFUSED", "REVIEW", "INCONCL
 
 
 async def announce_attempt(
-    conn: AsyncConnection, row: dict[str, Any], *, attempt_no: int, result: str, reason: str | None = None
+    conn: AsyncConnection,
+    row: dict[str, Any],
+    *,
+    attempt_no: int,
+    result: str,
+    reason: str | None = None,
 ) -> None:
     """One photograph pair came to a result: accepted, a retake asked for, refused before any decision, sent to a person, or the last try ended without a result. For the company's own analytics ("why they fail"),
     with opaque ids, the attempt number and a reason code only: never a photograph, a score or a document detail."""
@@ -500,7 +505,11 @@ async def get_decision(
     if await db.shares_risk(conn, str(row["application_id"])):
         found = (await db.risks_of(conn, session_id)).get(d["decision_id"])
         if found:  # the level and the reasons, never a score; only for a company that turned it on
-            view["risk"] = {"level": found["level"], "reasons": found["reasons"], "rules_version": found["rules_version"]}
+            view["risk"] = {
+                "level": found["level"],
+                "reasons": found["reasons"],
+                "rules_version": found["rules_version"],
+            }
     return view
 
 

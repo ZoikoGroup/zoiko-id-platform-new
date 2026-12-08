@@ -10,7 +10,7 @@ releases:
   - version: "1.0"
     major: 1
     released: "2026-11-25"
-    state: CURRENT
+    state: SUPPORTED
     breaking: false
     snapshot: contracts/openapi/partner/verify-api-1.0.json
     digest: "sha-256:e41b63a23e611a4b5f5ac32587bb7ec5e940ed85ccc98e0c96a1c0f7f97240c3"
@@ -18,4 +18,18 @@ releases:
     announced: null
     changelog:
       - "First catalogued release: token exchange, whoami, workflows, products, verification sessions, decisions and webhooks as published today."
+    migration: null
+  - version: "1.1"
+    major: 1
+    released: "2026-12-08"
+    state: CURRENT
+    breaking: false
+    snapshot: contracts/openapi/partner/verify-api-1.1.json
+    digest: "sha-256:45bf09baa1336df50136aa9ecedd72a58271f6f267880472ddc2ac5d644a89f0"
+    supported_until: null
+    announced: null
+    changelog:
+      - "Hosted capture on a session: capture requirements, a one-time capture nonce, capture consent and the capture upload itself."
+      - "Sessions accept an optional expected_name to compare against the name read from the document."
+      - "The status filter on the session list accepts values up to 40 characters (was 24)."
     migration: null

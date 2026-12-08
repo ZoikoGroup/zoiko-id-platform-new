@@ -342,7 +342,10 @@ def should_disable(latest_final: Sequence[str], *, limit: int) -> bool:
     retries for ever, and tell its owner. One delivered message in the run keeps it alive."""
     if len(latest_final) < limit:
         return False
-    return all(s in (DeliveryStatus.FAILED.value, DeliveryStatus.EXHAUSTED.value) for s in latest_final[:limit])
+    return all(
+        s in (DeliveryStatus.FAILED.value, DeliveryStatus.EXHAUSTED.value)
+        for s in latest_final[:limit]
+    )
 
 
 # ---------------------------------------------------------------- subscribable event types (§17)

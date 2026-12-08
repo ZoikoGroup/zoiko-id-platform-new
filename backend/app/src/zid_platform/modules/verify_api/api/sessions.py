@@ -602,7 +602,9 @@ class PartnerConsentBody(BaseModel):
 
 
 @router.get("/v1/verify-api/verification-sessions/{session_id}/capture-requirements")
-async def capture_requirements(session_id: str, request: Request, who: VerifyApiDep) -> JSONResponse:
+async def capture_requirements(
+    session_id: str, request: Request, who: VerifyApiDep
+) -> JSONResponse:
     sv = partner_capture.services_from_state(request.app.state)
     try:
         async with _tx(request, who) as conn:
@@ -620,8 +622,13 @@ async def capture_consent(
         async with _tx(request, who) as conn:
             return _no_store(
                 await partner_live.consent(
-                    conn, who, session_id, sv, notice_version=body.notice_version,
-                    consented=body.consented, notice_shown=body.notice_shown,
+                    conn,
+                    who,
+                    session_id,
+                    sv,
+                    notice_version=body.notice_version,
+                    consented=body.consented,
+                    notice_shown=body.notice_shown,
                 )
             )
     except PartnerError as e:
@@ -649,9 +656,17 @@ async def capture_photos(
             try:
                 return _no_store(
                     await partner_live.capture(
-                        conn, who, session_id, sv, nonce=body.nonce, captured_at=body.captured_at,
-                        image_base64=body.image_base64, selfie_base64=body.selfie_base64,
-                        name=body.name, number=body.number, birth_date=body.birth_date,
+                        conn,
+                        who,
+                        session_id,
+                        sv,
+                        nonce=body.nonce,
+                        captured_at=body.captured_at,
+                        image_base64=body.image_base64,
+                        selfie_base64=body.selfie_base64,
+                        name=body.name,
+                        number=body.number,
+                        birth_date=body.birth_date,
                         liveness_frames=[(f.t_ms, f.image_base64) for f in body.liveness_frames]
                         if body.liveness_frames
                         else None,

@@ -159,8 +159,13 @@ def test_an_endpoint_that_never_delivers_in_its_last_deliveries_is_switched_off(
     dead = ["EXHAUSTED"] * 5
     assert should_disable(dead, limit=5) is True
     assert should_disable(dead[:4], limit=5) is False  # not enough history yet
-    assert should_disable(["FAILED", "DELIVERED", "EXHAUSTED", "EXHAUSTED", "EXHAUSTED"], limit=5) is False  # one delivered keeps it alive
-    assert should_disable(["EXHAUSTED"] * 5 + ["DELIVERED"], limit=5) is True  # older history is not looked at
+    assert (
+        should_disable(["FAILED", "DELIVERED", "EXHAUSTED", "EXHAUSTED", "EXHAUSTED"], limit=5)
+        is False
+    )  # one delivered keeps it alive
+    assert (
+        should_disable(["EXHAUSTED"] * 5 + ["DELIVERED"], limit=5) is True
+    )  # older history is not looked at
 
 
 def test_the_switch_off_limit_is_bounded(monkeypatch) -> None:
