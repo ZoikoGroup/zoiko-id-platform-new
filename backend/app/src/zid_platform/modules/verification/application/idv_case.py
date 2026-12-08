@@ -157,13 +157,26 @@ async def get(conn: AsyncConnection, case_id: str) -> Case | None:
     return _case(row) if row else None
 
 
-async def list_cases(conn: AsyncConnection, *, limit: int = 50) -> list[Case]:
-    rows = (
-        await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.idv_case ORDER BY created_at DESC LIMIT :n"),
-            {"n": limit},
-        )
-    ).all()
+async def list_cases(
+    conn: AsyncConnection, *, limit: int = 50, applicant: str | None = None
+) -> list[Case]:
+    """The company's cases, newest first; with `applicant`, only that person's own."""
+    if applicant is None:
+        rows = (
+            await conn.execute(
+                text(f"SELECT {_COLS} FROM verify.idv_case ORDER BY created_at DESC LIMIT :n"),
+                {"n": limit},
+            )
+        ).all()
+    else:
+        rows = (
+            await conn.execute(
+                text(
+                    f"SELECT {_COLS} FROM verify.idv_case WHERE applicant = :a ORDER BY created_at DESC LIMIT :n"
+                ),
+                {"a": uuid.UUID(applicant), "n": limit},
+            )
+        ).all()
     return [_case(r) for r in rows]
 
 

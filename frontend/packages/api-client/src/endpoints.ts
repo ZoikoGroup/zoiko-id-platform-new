@@ -1145,7 +1145,8 @@ export function createCellApi(t: Transport) {
       progress: () => get<M.IdvProgress>("/v1/idv/progress"),
       saveProgress: (b: { step: string; doc_type: string; country: string }) => t.request<M.IdvProgress>("PUT", "/v1/idv/progress", { body: b }),
       clearProgress: () => t.request<void>("DELETE", "/v1/idv/progress"),
-      cases: () => get<{ items: M.IdvCase[] }>("/v1/idv/cases"),
+      /** The company's identity checks; `mine` keeps only the signed-in person's own (an account page). Someone who is not an owner or administrator only ever gets their own. */
+      cases: (mine = false) => get<{ items: M.IdvCase[] }>("/v1/idv/cases", mine ? { mine: "true" } : undefined),
       review: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/reviews`),
       open: (market: string, route = "CHIP") => post<M.IdvCase>("/v1/idv/cases", { market, route }),
       nonce: (id: string) => post<{ case_id: string; nonce: string; issued_at: string }>(`/v1/idv/cases/${seg(id)}/nonce`),

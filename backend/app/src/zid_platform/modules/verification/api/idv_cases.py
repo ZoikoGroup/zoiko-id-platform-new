@@ -43,6 +43,7 @@ from zid_platform.modules.evidence.ports import (
     trust_config,
     verify_chip,
 )
+from zid_platform.modules.tenant.ports import Role, RoleStatus, live_roles
 from zid_platform.modules.verification.application import idv_case as svc
 from zid_platform.modules.verification.application import idv_claims, idv_media, suspensions
 from zid_platform.modules.verification.application.idv_document import read_document
@@ -297,11 +298,28 @@ async def open_case(body: OpenIn, request: Request, caller: CallerDep) -> dict[s
     return view(c, _notice(request, c.market))
 
 
+async def _company_admin(conn: Any, caller: Caller) -> bool:
+    """An owner or administrator of the company may see every person's case; anyone else sees only their own."""
+    me = str(caller.ctx.principal_id or "")
+    if not me:
+        return False
+    return any(
+        a.role in (Role.OWNER, Role.ADMIN)
+        and a.status in (RoleStatus.ACTIVE, RoleStatus.PENDING_VERIFICATION)
+        for a in await live_roles(conn, me)
+    )
+
+
 @router.get("/v1/idv/cases")
-async def list_cases(request: Request, caller: CallerDep) -> dict[str, Any]:
+async def list_cases(request: Request, caller: CallerDep, mine: bool = False) -> dict[str, Any]:
+    """The company's identity checks. `mine=true` returns only the signed-in person's own (their account pages). A person who is not an
+    owner or administrator always gets only their own: one person's identity check is never shown to a colleague as if it were theirs."""
     _scope(caller, "verification:read")
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        items = await svc.list_cases(conn)
+        own_only = mine or not await _company_admin(conn, caller)
+        items = await svc.list_cases(
+            conn, applicant=str(caller.ctx.principal_id) if own_only else None
+        )
     return {"items": [view(c, _notice(request, c.market)) for c in items]}
 
 
@@ -310,7 +328,10 @@ async def read_case(case_id: uuid.UUID, request: Request, caller: CallerDep) -> 
     _scope(caller, "verification:read")
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         c = await svc.get(conn, str(case_id))
-        if c is None:
+        if c is None or (
+            c.applicant != str(caller.ctx.principal_id) and not await _company_admin(conn, caller)
+        ):
+            # another person's case reads as absent, not forbidden, so its existence is not disclosed; reviewers use /review
             raise ZidError("CASE_NOT_FOUND", "No such case.", http_status=404)
         hist = await svc.history(conn, str(case_id))
     return {

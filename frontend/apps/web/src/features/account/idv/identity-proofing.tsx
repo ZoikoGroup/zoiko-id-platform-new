@@ -249,7 +249,7 @@ function Check({ c }: { c: IdvCase }) {
 }
 
 export function IdentityProofingPage() {
-  const q = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases(), { refetchInterval: 5000 });
+  const q = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases(true), { refetchInterval: 5000 });
   // `?next=` is where a step that sent the person here (a company claim) wants them back once a check is approved.
   const next = safeNext(useSearchParams().get("next"));
   const items = q.data?.items ?? [];
@@ -267,6 +267,11 @@ export function IdentityProofingPage() {
       ) : null}
       {q.isPending && q.fetchStatus !== "idle" ? <LoadingRows rows={3} /> : null}
       {q.isError ? <Failed error={q.error} /> : null}
+      {q.data && !approved && !next ? (
+        <Banner tone="info" title="Your own check, not your company's">
+          This check is for you personally: a colleague&apos;s check does not count for you. You need it before you claim a company as its owner, ask for production access to the Verify API, receive a credential, or act under an authority that asks for a verified identity. If none of these applies to you, you can leave it for now.
+        </Banner>
+      ) : null}
       {q.data ? latest ? <Check c={latest} /> : <IdentityWizard /> : null}
     </div>
   );
