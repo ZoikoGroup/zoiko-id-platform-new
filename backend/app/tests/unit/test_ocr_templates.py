@@ -220,3 +220,22 @@ def test_only_an_http_address_with_a_host_is_accepted_as_the_service(monkeypatch
     assert ocr_client.configured_url() == "http://ocr:8090"
     monkeypatch.delenv("ZID_OCR_URL")
     assert ocr_client.configured_url() is None
+
+
+def test_the_page_reading_languages_come_from_the_deployment_and_fall_back_to_english(
+    monkeypatch,
+) -> None:
+    from zid_platform.modules.verification.infrastructure.image_inspect import ocr_lang
+
+    monkeypatch.delenv("ZID_OCR_LANGS", raising=False)
+    assert ocr_lang() == "eng"
+    for raw, want in (
+        ("deu+eng", "deu+eng"),
+        (" ENG+FRA+SPA ", "eng+fra+spa"),
+        ("eng+eng", "eng"),
+        ("jpn", "eng"),
+        ("eng+fra+spa+deu", "eng"),
+        ("", "eng"),
+    ):
+        monkeypatch.setenv("ZID_OCR_LANGS", raw)
+        assert ocr_lang() == want, raw

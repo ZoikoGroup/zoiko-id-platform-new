@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { attemptsText, captureProblem, DECLINED_TEXT, EXHAUSTED_TEXT, finishedLive, isLive, nextAfter, noticeLines, RETRY_GUIDANCE, retryText } from "./live-logic";
+import { attemptsText, captureProblem, DECLINED_TEXT, detailsProblem, EXHAUSTED_TEXT, finishedLive, nextAfter, noticeLines, refusalText, RETRY_GUIDANCE, retryText } from "./live-logic";
 
 const file = (name: string) => new File(["x"], name);
 
 describe("the live check on the hosted page", () => {
-  it("knows a live view from a sandbox one", () => {
-    expect(isLive({ live: true })).toBe(true);
-    expect(isLive({ live: false })).toBe(false);
-    expect(isLive({})).toBe(false);
-  });
-
   it("gives a retake reason in plain words and never shows an unknown code", () => {
     for (const r of Object.keys(RETRY_GUIDANCE)) expect(retryText(r)).toBe(RETRY_GUIDANCE[r]);
     expect(retryText("SOMETHING_NEW_AND_INTERNAL")).toBe("That did not work. Please take both photographs again.");
@@ -45,7 +39,24 @@ describe("the live check on the hosted page", () => {
   it("goes to a retake with the reason and the tries left, or to the end", () => {
     expect(nextAfter({ done: false, retry: true, reason: "FACE_NOT_FOUND_OR_UNCLEAR", attempts_left: 2 })).toEqual({ kind: "retry", text: RETRY_GUIDANCE.FACE_NOT_FOUND_OR_UNCLEAR, left: 2 });
     expect(nextAfter({ done: false, attempts_left: -1 })).toMatchObject({ kind: "retry", left: 0 });
-    expect(nextAfter({ done: true })).toEqual({ kind: "done", exhausted: false });
-    expect(nextAfter({ done: true, closed: true })).toEqual({ kind: "done", exhausted: true });
+    expect(nextAfter({ done: true })).toEqual({ kind: "done", exhausted: false, review: false });
+    expect(nextAfter({ done: true, closed: true })).toEqual({ kind: "done", exhausted: true, review: false });
+    expect(nextAfter({ done: true, review: true })).toMatchObject({ kind: "done", review: true });
+  });
+});
+
+describe("the name typed before the photographs", () => {
+  it("needs a name, written out, and is not picky about anything else", () => {
+    expect(detailsProblem("")).not.toBeNull();
+    expect(detailsProblem(" A ")).not.toBeNull();
+    expect(detailsProblem("Anna Mueller")).toBeNull();
+    expect(detailsProblem("x".repeat(121))).not.toBeNull();
+  });
+
+  it("shows the server's plain sentence when the name was not on the document, and nothing else", () => {
+    expect(refusalText({ error: { code: "CAPTURE_REFUSED", message: "These details are not on the document photograph: name." } })).toContain("name");
+    expect(refusalText({ error: { code: "VALIDATION_FAILED", message: "no" } })).toBeNull();
+    expect(refusalText(null)).toBeNull();
+    expect(refusalText({ error: { code: "CAPTURE_REFUSED", message: "x".repeat(500) } })).toBeNull();
   });
 });

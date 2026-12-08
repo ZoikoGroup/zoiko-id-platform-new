@@ -45,19 +45,6 @@ export function marketFor(country: string): string {
 
 type Photo = { type: string; size: number } | null;
 
-/** Why the documents cannot go on, or null. An identity document and a live selfie are both needed; the person agrees to the comparison. */
-export function documentsProblem(input: { docType: string; document: Photo; selfie: Photo; agreed: boolean }): string | null {
-  if (!input.docType) return "Choose the identity document you will photograph.";
-  if (!input.document) return "Add a photograph of the document.";
-  const doc = imageProblem(input.document);
-  if (doc) return doc;
-  if (!input.selfie) return "Add a live photograph of your face.";
-  const face = imageProblem(input.selfie);
-  if (face) return face;
-  if (!input.agreed) return "Agree to the comparison of your live photograph with the photograph on your document.";
-  return null;
-}
-
 /** The screen a person is sent back to when something is missing: the first one that is not ready, or null when everything is. The agreement is given on the review screen
  * itself, so it is not a reason to go back. */
 export function firstIncomplete(input: { details: WizardDetails; docType: string; document: Photo; selfie: Photo; agreed?: boolean }): WizardStep | null {
@@ -66,4 +53,34 @@ export function firstIncomplete(input: { details: WizardDetails; docType: string
   if (!input.document || imageProblem(input.document)) return "DOCUMENT_PHOTO";
   if (!input.selfie || imageProblem(input.selfie)) return "SELFIE";
   return null;
+}
+
+export type SavedProgress = { saved: boolean; step?: string; doc_type?: string; country?: string };
+
+/** Where a returning person starts. Only the screen, the document type and the country were saved: details and photographs never are, so anyone who got past the guide
+ * resumes at the details screen with their document and country already chosen. Null when nothing useful was saved. */
+export function resumeFrom(p: SavedProgress | undefined): { step: WizardStep; docType: string; country: string } | null {
+  if (!p?.saved || !p.step) return null;
+  const at = (WIZARD_STEPS as readonly string[]).indexOf(p.step);
+  if (at <= 0) return null;
+  const step: WizardStep = at <= WIZARD_STEPS.indexOf("HOW") ? (p.step as WizardStep) : "DETAILS";
+  return { step, docType: p.doc_type ?? "", country: p.country ?? "" };
+}
+
+export const WIZARD_PATH = "/account/identity-proofing";
+
+/** The link a phone opens to carry on. It is the same sign-in page for the same account, with no token and nothing personal in it: the phone signs in and the saved screen is offered.
+ * An address that only this computer can reach (localhost) cannot work on a phone, so the person is told instead of shown a code that fails. */
+export function phoneLink(origin: string): { link: string | null; problem: string | null } {
+  let u: URL;
+  try {
+    u = new URL(origin);
+  } catch {
+    return { link: null, problem: "This page's address could not be read." };
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { link: null, problem: "This page's address could not be read." };
+  if (/^(localhost|127\.|\[?::1\]?$|0\.0\.0\.0)/i.test(u.hostname)) {
+    return { link: null, problem: "This computer is using an address a phone cannot reach. Open this page on the real site address, or type the address into your phone and sign in." };
+  }
+  return { link: `${u.origin}${WIZARD_PATH}`, problem: null };
 }

@@ -7,6 +7,7 @@ import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components"
 import { useCellQuery } from "@/lib/cell";
 
 import { EvidenceSection } from "./evidence";
+import { PassSchemasSection } from "./pass-schemas";
 import { CredentialInventory } from "./inventory";
 import { INVENTORY_KEY, PAGE_SIZE } from "./inventory-logic";
 import { PresentationPanel } from "./presentation";
@@ -48,6 +49,7 @@ export function CredentialsAdminPage() {
             { id: "credentials", label: "Credentials" },
             { id: "evidence", label: "Evidence" },
             { id: "sharing", label: "Sharing & status" },
+            { id: "pass", label: "Pass schemas" },
           ].map((t) => (
             <Tab
               key={t.id}
@@ -90,6 +92,10 @@ export function CredentialsAdminPage() {
 
         <TabPanel id="sharing" className="outline-none">
           <SharingStatusSection />
+        </TabPanel>
+
+        <TabPanel id="pass" className="outline-none">
+          <PassSchemasSection />
         </TabPanel>
       </AriaTabs>
     </div>

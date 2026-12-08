@@ -397,7 +397,11 @@ async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> 
     """The plan check for the agent registry. Agent identities, sub-agents and recording the activation checks are one feature (Business and above), because a plan that can register an
     agent must be able to switch it on. Creating an identity also counts against the plan's included number of agent identities. The advanced governance feature (Scale and above) is
     a different thing: it covers the governance screens, in governance.py."""
-    mode = getattr(request.app.state, "commercial_enforcement", "shadow")
+    mode = getattr(
+        request.app.state,
+        "agent_plan_enforcement",
+        getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
     await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
     if new_identity:
         await require_entitlement(

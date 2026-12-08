@@ -468,6 +468,8 @@ export function createCellApi(t: Transport) {
       sessionMedia: (id: string) => get<M.VerifyApiMediaList>(`/v1/verify-api/sessions/${seg(id)}/media`),
       /** One photograph, after the person says why. The reason is recorded before the image is returned. */
       openMedia: (id: string, mediaId: string, reason: string) => post<M.VerifyApiMediaOpened>(`/v1/verify-api/sessions/${seg(id)}/media/${seg(mediaId)}:open`, { reason }),
+      /** Where customers stop and why checks end as they do, for the last 7, 30 or 90 days. */
+      insights: (query?: { days?: number; environment?: "SANDBOX" | "PRODUCTION"; application_id?: string }) => get<M.VerifyApiInsights>("/v1/verify-api/insights", query),
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
       plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
@@ -475,6 +477,11 @@ export function createCellApi(t: Transport) {
       buyPlan: (tier: string, body: M.VerifyPlanPurchaseIn) => post<M.VerifyPlanPurchased>(`/v1/verify-api/plan/${seg(tier)}:purchase`, body),
       /** Ask the cell to check the payment with Stripe once; the plan switches on only if Stripe confirms exactly the minimum. */
       confirmPlan: (body: { subscription_id?: string; session_id?: string }) => post<M.VerifyPlanConfirmed>("/v1/verify-api/plan:confirm", body),
+      /** The status of the application's logo. The image itself is at `/v1/verify-api/applications/{id}/logo/image`. */
+      logo: (id: string) => get<M.VerifyApiLogo>(`/v1/verify-api/applications/${seg(id)}/logo`),
+      /** Upload a JPEG or PNG (base64, up to 2 MB). It is scanned and re-encoded, then waits for an operator. */
+      uploadLogo: (id: string, imageBase64: string) => t.request<M.VerifyApiLogo>("PUT", `/v1/verify-api/applications/${seg(id)}/logo`, { body: { image_base64: imageBase64 } }),
+      removeLogo: (id: string) => t.request<M.VerifyApiLogo>("DELETE", `/v1/verify-api/applications/${seg(id)}/logo`),
       goLive: () => get<M.VerifyApiGoLive>("/v1/verify-api/go-live"),
       askToGoLive: (body: M.VerifyApiGoLiveIn) => post<M.VerifyApiGoLiveRequest>("/v1/verify-api/go-live-requests", body),
       withdrawGoLive: (id: string) => post<M.VerifyApiGoLiveRequest>(`/v1/verify-api/go-live-requests/${seg(id)}:withdraw`),
@@ -489,6 +496,28 @@ export function createCellApi(t: Transport) {
       fraudNote: (id: string, body: string) => post<unknown>(`/v1/verify-api/fraud/leads/${seg(id)}/notes`, { kind: "NOTE", body }),
       fraudActions: (leadId?: string) => get<M.Items<M.FraudAction>>("/v1/verify-api/fraud/actions", leadId ? { lead_id: leadId } : {}),
       fraudActionDecide: (id: string, op: "approve" | "reject" | "revoke", body: { manifest_checksum?: string; note?: string }) => post<M.FraudAction>(`/v1/verify-api/fraud/actions/${seg(id)}:${op}`, op === "approve" ? body : { note: body.note ?? "" }),
+      /** What each provider may be used for (ZID-INT-002 08). Registers scope only: no contract, credential or adapter. */
+      providerEntitlements: (provider?: string) => get<M.ProviderEntitlementList>("/v2/providers/entitlements", provider ? { provider_id: provider } : {}),
+      providerEntitlementRecord: (provider: string, b: M.ProviderEntitlementIn) => post<M.ProviderEntitlement>(`/v2/providers/${seg(provider)}/entitlements`, b),
+      providerEntitlementChange: (provider: string, service: string, op: "suspend" | "revoke", reason: string) => post<M.ProviderEntitlement>(`/v2/providers/${seg(provider)}/entitlements/${seg(service)}/${op}`, { reason }),
+      providerImpact: (provider: string, service: string) => get<M.ProviderImpact>(`/v2/providers/${seg(provider)}/entitlements/${seg(service)}/impact`),
+      providerRouteDryRun: (b: M.ProviderRouteIn) => post<M.ProviderRouteOut>("/v2/providers/route", b),
+      fraudPropose: (b: M.FraudProposeIn, idempotencyKey: string) => post<M.FraudAction>("/v1/verify-api/fraud/actions:propose", b, { idempotencyKey }),
+      fraudGraph: (seed: string, depth = 2, limit = 200) => get<M.FraudGraph>(`/v1/verify-api/fraud/graphs/${seg(seed)}`, { depth, limit }),
+      fraudGraphAsOf: (seed: string, at: string, depth = 2, limit = 200) => get<M.FraudGraph>(`/v1/verify-api/fraud/graphs/${seg(seed)}/as-of`, { at, depth, limit }),
+      fraudEdgeChallenge: (edgeId: string, action: string, reason: string, version?: number) => post<unknown>(`/v1/verify-api/fraud/edges/${seg(edgeId)}:challenge`, { action, reason, expected_version: version }),
+      fraudTimeline: (leadId: string) => get<M.Items<M.FraudTimelineItem>>(`/v1/verify-api/fraud/leads/${seg(leadId)}/timeline`),
+      fraudQueries: (status?: string) => get<M.Items<M.FraudQuery>>("/v1/verify-api/fraud/queries", status ? { status } : {}),
+      fraudQueryCreate: (key: string, params: M.FraudQueryParams) => post<M.FraudQuery>("/v1/verify-api/fraud/queries", { key, params }),
+      fraudQueryAct: (id: string, op: "replay" | "submit" | "approve" | "reject" | "retire", note?: string) => post<M.FraudQuery>(`/v1/verify-api/fraud/queries/${seg(id)}:${op}`, op === "approve" || op === "reject" || op === "retire" ? { note: note ?? "" } : {}),
+      fraudBlocklist: (status?: string) => get<M.Items<M.FraudBlockEntry>>("/v1/verify-api/fraud/blocklist", status ? { status } : {}),
+      fraudBlockPropose: (leadId: string, reason: string, basis: string) => post<M.FraudBlockEntry>("/v1/verify-api/fraud/blocklist", { lead_id: leadId, reason_code: reason, basis_ref: basis }),
+      fraudBlockCheck: (reference: string) => post<M.FraudBlockCheck>("/v1/verify-api/fraud/blocklist:check", { customer_reference: reference }),
+      fraudBlockAct: (id: string, op: "approve" | "reject" | "challenge" | "resolve" | "remove", body: { note: string; expected_version?: number; uphold?: boolean }) =>
+        post<M.FraudBlockEntry>(`/v1/verify-api/fraud/blocklist/${seg(id)}:${op}`, op === "approve" || op === "reject" ? { note: body.note } : body),
+      fraudQuality: () => get<M.FraudQuality>("/v1/verify-api/fraud/quality"),
+      fraudAnalytics: () => get<M.FraudAnalytics>("/v1/verify-api/fraud/analytics"),
+      fraudMetrics: () => get<M.FraudMetrics>("/v1/verify-api/fraud/metrics"),
       /** Case review and four-eyes control (CR-167). Every change names the case version the person read. */
       reviewCases: (q: { status?: string; queue?: string } = {}) => get<M.ReviewList>("/v1/verify-api/review-cases", q),
       reviewCase: (id: string) => get<M.ReviewCaseDetail>(`/v1/verify-api/review-cases/${seg(id)}`),
@@ -950,6 +979,7 @@ export function createCellApi(t: Transport) {
       definitions: () => get<{ metrics: VA.Definition[] }>("/v1/verify-analytics/definitions"),
       quality: () => get<{ quality: VA.Quality; watermark_utc: string | null; sources: VA.Freshness[]; stale_after_minutes: number }>("/v1/verify-analytics/quality"),
       operations: (days = 7) => get<VA.Operations>("/v1/verify-analytics/operations", { days }),
+      failures: (w: VA.Window) => get<VA.Failures>("/v1/verify-analytics/failures", w),
       economics: (w: VA.Window) => get<VA.Economics>("/v1/verify-analytics/economics", w),
       coverage: () => get<VA.Coverage>("/v1/verify-analytics/coverage"),
       timeline: (ref: string) => get<VA.Timeline>(`/v1/verify-analytics/sessions/${seg(ref)}/timeline`),
@@ -1098,10 +1128,24 @@ export function createCellApi(t: Transport) {
       decide: (id: string, body: M.OwnDecisionIn) => post<M.OwnDecision>(`/v2/ownership-graphs/${seg(id)}/confirmations`, body),
     },
 
+    /** Zoiko iD Pass (ZID-CP-WF11): the claim schemas and the person's own enrollment choice (CR-189). */
+    pass: {
+      schemas: (market?: string, status: "APPROVED" | "PROPOSED" = "APPROVED") => get<M.Items<M.PassSchema>>("/v1/pass/claim-schemas", { market, status }),
+      proposeSchema: (b: M.PassSchemaIn) => post<M.PassSchema>("/v1/pass/claim-schemas", b),
+      approveSchema: (id: string, version: number) => post<M.PassSchema>(`/v1/pass/claim-schemas/${seg(id)}/versions/${version}/approve`),
+      notice: (caseId: string, schemaId: string, format = "SD_JWT_VC") => post<M.PassNotice>("/v1/pass/enrollment-notice", { case_id: caseId, schema_id: schemaId, format }),
+      decide: (caseId: string, schemaId: string, decision: "ACCEPT" | "DECLINE", digest: string, format = "SD_JWT_VC") =>
+        post<M.PassEnrollment>("/v1/pass/enrollments", { case_id: caseId, schema_id: schemaId, format, decision, notice_digest: digest, ...(decision === "ACCEPT" ? { enroll_wallet: true } : {}) }),
+      withdraw: (id: string) => post<M.PassEnrollment>(`/v1/pass/enrollments/${seg(id)}:withdraw`),
+    },
+
     /** Identity proofing cases: the decision, its reasons and the six signal states (WF03, CR-110). Read, and a reviewer's signature. */
     idv: {
+      /** Where the person got to in the wizard: the screen, document type and country only (CR-188). */
+      progress: () => get<M.IdvProgress>("/v1/idv/progress"),
+      saveProgress: (b: { step: string; doc_type: string; country: string }) => t.request<M.IdvProgress>("PUT", "/v1/idv/progress", { body: b }),
+      clearProgress: () => t.request<void>("DELETE", "/v1/idv/progress"),
       cases: () => get<{ items: M.IdvCase[] }>("/v1/idv/cases"),
-      case: (id: string) => get<M.IdvCaseDetail>(`/v1/idv/cases/${seg(id)}`),
       review: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/reviews`),
       open: (market: string, route = "CHIP") => post<M.IdvCase>("/v1/idv/cases", { market, route }),
       nonce: (id: string) => post<{ case_id: string; nonce: string; issued_at: string }>(`/v1/idv/cases/${seg(id)}/nonce`),
@@ -1276,6 +1320,12 @@ export function createCellApi(t: Transport) {
       approveBuild: (id: string) => post<M.BuildItem>(`/v1/machine/builds/${seg(id)}:approve`),
       revokeBuild: (id: string, reason_code: string) => post<M.BuildRevoked>(`/v1/machine/builds/${seg(id)}:revoke`, { reason_code }),
       tools: () => get<M.Items<M.ToolItem>>("/v1/machine/tools"),
+      bills: () => get<{ bills: M.PayableBill[] }>("/v1/machine/bills"),
+      addBill: (body: { vendor: string; reference: string; amount: string; currency: string }) => post<M.PayableBill>("/v1/machine/bills", body),
+      purchaseRequests: () => get<{ purchase_requests: M.PurchaseRequest[] }>("/v1/machine/purchase-requests"),
+      toolRuns: () => get<{ runs: M.ToolRun[] }>("/v1/machine/tool-runs"),
+      startToolRun: (agentId: string, body: { tool_id: string; arguments: Record<string, unknown>; mandate_id?: string; represented_principal_id?: string }) =>
+        post<M.ToolRunResult>(`/v1/machine/agents/${seg(agentId)}/tool-runs`, body),
       registerTool: (body: M.ToolCreate) => post<M.ToolItem>("/v1/machine/tools", body),
       activateTool: (id: string) => post<M.ToolItem>(`/v1/machine/tools/${seg(id)}:activate`),
       suspendTool: (id: string, reason_code: string) => post<M.ToolItem>(`/v1/machine/tools/${seg(id)}:suspend`, { reason_code }),
@@ -1457,6 +1507,10 @@ export function createOperatorApi(t: Transport) {
         post<{ request_id: string; status: string; tenant_id: string }>(`/v1/commercial/service-requests/${seg(id)}:move`, { status, note: note?.trim() || null }),
       /** Verify API partners asking to open production (CR-153): open requests, oldest first. */
       goLiveRequests: () => get<M.Items<M.VerifyApiGoLiveOperatorRequest>>("/operator/verify-api/go-live-requests"),
+      verifyLogos: () => get<M.Items<M.VerifyApiLogoPending>>("/operator/verify-api/logos"),
+      /** Approve or reject the logo whose image you looked at: the digest binds the decision to those exact bytes. A rejection needs a reason the company can read. */
+      decideVerifyLogo: (applicationId: string, digest: string, approve: boolean, note?: string) =>
+        post<M.VerifyApiLogoDecision>(`/operator/verify-api/logos/${seg(applicationId)}:${approve ? "approve" : "reject"}`, { digest, note: note?.trim() || null }),
       goLiveReview: (id: string) => post<M.VerifyApiGoLiveOperatorRequest>(`/operator/verify-api/go-live-requests/${seg(id)}:review`, {}),
       goLiveApprove: (id: string, confirmed: M.VerifyApiAttestations, note?: string) =>
         post<M.VerifyApiGoLiveOperatorRequest>(`/operator/verify-api/go-live-requests/${seg(id)}:approve`, { ...confirmed, note: note?.trim() || null }),

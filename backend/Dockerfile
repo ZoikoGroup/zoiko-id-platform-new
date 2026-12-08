@@ -15,7 +15,7 @@ FROM ${UV_IMAGE} AS uv
 FROM ${PYTHON_IMAGE} AS builder
 COPY --from=uv /uv /usr/local/bin/uv
 # Build the venv at its final runtime path so script shebangs stay valid after COPY.
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
+ENV UV_COMPILE_BYTECODE=1 UV_COMPILE_BYTECODE_TIMEOUT=900 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /src
 COPY . .
 RUN uv sync --frozen --no-dev --no-editable --package zoiko-id-platform
@@ -34,7 +34,7 @@ RUN uv run --frozen pytest -q libs app assistant/tests/unit assistant/tests/secu
 # Its own dependency closure (no identity libraries), own user, own port (8210). Content and SQL ship beside the venv.
 FROM ${PYTHON_IMAGE} AS assistant-builder
 COPY --from=uv /uv /usr/local/bin/uv
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
+ENV UV_COMPILE_BYTECODE=1 UV_COMPILE_BYTECODE_TIMEOUT=900 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /src
 COPY . .
 RUN uv sync --frozen --no-dev --no-editable --package zoiko-id-public-assistant

@@ -42,6 +42,11 @@ describe("the hosted capture page", () => {
     const user = userEvent.setup();
     const { container } = view();
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /your details/i })).toBeTruthy());
+    expect(await violations(container)).toEqual([]); // the details step: the name is asked for before any photograph
+    expect((screen.getByRole("button", { name: /continue/i }) as HTMLButtonElement).disabled).toBe(true); // no name, no way on
+    await user.type(screen.getByLabelText(/full name on the document/i), "Anna Mueller");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => expect(screen.getByText(/step 1 of 2/i)).toBeTruthy());
     expect(await violations(container)).toEqual([]);
     for (const b of screen.getAllByRole("button")) expect((b.textContent ?? "").trim() || b.getAttribute("aria-label")).toBeTruthy();
@@ -69,6 +74,6 @@ describe("the hosted capture page", () => {
     await user.tab();
     expect((document.activeElement as HTMLElement).textContent).toMatch(/continue/i);
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(screen.getByText(/step 1 of 2/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /your details/i })).toBeTruthy());
   });
 });

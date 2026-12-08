@@ -4,6 +4,7 @@ POST /match    {"probe_base64": "...", "reference_base64": "..."}
                -> 200 {"cosine": 0.71, "score": 0.71, "probe": {"faces": 1, "detection": 0.93, "face_ratio": 0.18}, "reference": {...},
                        "engine": "opencv-yunet-2023mar+sface-2021dec", "recommended_cosine_threshold": 0.363}
                -> 422 {"error": "NO_FACE_PROBE" | "NO_FACE_REFERENCE" | "MULTIPLE_FACES_PROBE" | "MULTIPLE_FACES_REFERENCE" | "IMAGE_UNREADABLE" | ...}
+POST /frames   {"frames": ["...", ...]}  -> 200 {"frames": [{"faces": 1, "landmarks": [[x, y] x5], "similarity": 0.8}, ...]}   (challenge liveness, CR-185: landmarks and same-face similarity only)
 POST /liveness {"image_base64": "..."}  -> 503 {"error": "LIVENESS_ENGINE_NOT_INSTALLED"}   (there is no open-source liveness model in this lab image: a face match alone
                can be shown another person's photograph, which is why the platform refuses to approve anyone on a match without a liveness result)
 GET  /healthz  -> {"ok": true, "engine": "..."}
@@ -137,6 +138,41 @@ def match(models: Faces, body: dict) -> tuple[int, dict]:
     }
 
 
+MAX_FRAMES = 40
+
+
+def frames(models: Faces, body: dict) -> tuple[int, dict]:
+    """The challenge-liveness frames (CR-185): for each picture, how many faces, the five landmarks of the one face, and how much that face looks like the person's last straight one. Nothing is
+    decided here: the platform reads the head turns from the landmarks. A face compared with itself is not a measure of anything, so the last frame with one face is the reference for the others."""
+    raw = body.get("frames")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_FRAMES:
+        return 422, {"error": "FRAME_COUNT"}
+    found_in: list[tuple[np.ndarray, np.ndarray]] = []
+    try:
+        for b64 in raw:
+            img = models.decode(b64)
+            found_in.append((img, models.faces(img)))
+    except ValueError as e:
+        return 422, {"error": str(e)}
+    reference = None
+    for img, found in reversed(found_in):
+        if len(found) == 1:
+            reference = models.feature(img, found[0])
+            break
+    out = []
+    for img, found in found_in:
+        if len(found) != 1:
+            out.append({"faces": int(len(found)), "landmarks": None, "similarity": None})
+            continue
+        face = found[0]
+        marks = [[round(float(face[4 + 2 * i]), 2), round(float(face[5 + 2 * i]), 2)] for i in range(5)]
+        sim = None
+        if reference is not None:
+            sim = round(float(models.recogniser.match(models.feature(img, face), reference, cv2.FaceRecognizerSF_FR_COSINE)), 4)
+        out.append({"faces": 1, "landmarks": marks, "similarity": sim})
+    return 200, {"frames": out, "engine": ENGINE}
+
+
 class Handler(BaseHTTPRequestHandler):
     models: Faces
 
@@ -159,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "NOT_FOUND"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/match", "/liveness"):
+        if self.path not in ("/match", "/liveness", "/frames"):
             self._send(404, {"error": "NOT_FOUND"})
             return
         length = int(self.headers.get("Content-Length") or 0)
@@ -178,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(503, {"error": "LIVENESS_ENGINE_NOT_INSTALLED"})
             return
         try:
-            code, payload = match(self.models, body)
+            code, payload = frames(self.models, body) if self.path == "/frames" else match(self.models, body)
         except Exception:  # noqa: BLE001 - nothing inside the model is allowed to become a score
             code, payload = 500, {"error": "ENGINE_FAILED"}
         self._send(code, payload)

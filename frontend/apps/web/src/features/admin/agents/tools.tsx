@@ -10,7 +10,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { useRuntime } from "@/lib/runtime";
 
 import { RISK_OPTIONS } from "../authority/shared";
-import { ACTION_OPTIONS, CUSTOM_PRESET, NEEDS, TOOL_PRESETS, forcesMandate } from "./agents-logic";
+import { ACTION_OPTIONS, NEEDS, TOOL_PRESETS, forcesMandate } from "./agents-logic";
 import { AuthorityNotice, ServerSelect } from "./pickers";
 import { TOOLS_KEY, UUID_RE } from "./shared";
 
@@ -250,14 +250,14 @@ function RegisterToolDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
         <AuthorityNotice needs={NEEDS.tool} what="register a tool" />
         <Select
           label="What should this tool do?"
-          placeholder="Choose the usual kind, or set it up yourself…"
+          placeholder="Choose a tool…"
           value={preset || null}
           onChange={choosePreset}
-          options={[...TOOL_PRESETS.map((p) => ({ id: p.id, label: p.label, description: p.description })), { id: CUSTOM_PRESET, label: "Something else", description: "Fill in every field yourself." }]}
+          options={TOOL_PRESETS.map((p) => ({ id: p.id, label: p.label, description: p.description }))}
           description="Fills in the name, action, risk and approvals below. You can change any of them."
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Tool name" isRequired mono value={id} onChange={setId} placeholder="payments.release" />
+          <TextField label="Tool name" isRequired mono value={id} onChange={setId} placeholder="invoices.approve" />
           <TextField label="Version" mono value={version} onChange={setVersion} />
         </div>
         <ServerSelect value={server} onChange={setServer} description="The registered service or application (for example an MCP server) that hosts the tool." />

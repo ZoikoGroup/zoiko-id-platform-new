@@ -61,6 +61,18 @@ export function AppSettings({ app }: { app: VerifyApiApplication }) {
           ))}
         </div>
       </fieldset>
+      <Checkbox isSelected={draft.nameCheck} onChange={(on) => set({ nameCheck: on })} isDisabled={retired}>
+        <span className="font-medium">Check the name on the document</span>{" "}
+        <span className="text-xs text-ink-muted">
+          The customer types their name and it must be on the document photograph. If you send the customer&apos;s name when you create the session (expected_name), that name is used instead and nobody types. Turn this off to skip the name check when you send no name. The decision then lists no name check.
+        </span>
+      </Checkbox>
+      <Checkbox isSelected={draft.shareRisk} onChange={(on) => set({ shareRisk: on })} isDisabled={retired}>
+        <span className="font-medium">Send the risk summary with each decision</span>{" "}
+        <span className="text-xs text-ink-muted">
+          Your server then receives a risk level (low, medium, high) and the reasons when it fetches a decision. It is advice for your reviewers: it never changes a result, there is no score, and device, network and document authenticity are not checked. Off by default; the console always shows it.
+        </span>
+      </Checkbox>
       <TextField
         label="Addresses customers may be sent back to"
         description="One address per line, for example https://app.example.com. A request can only name one of these."

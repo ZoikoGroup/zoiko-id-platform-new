@@ -1375,6 +1375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/hosted/{token}/frame-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hosted Frame Origins
+         * @description Which pages may show this verification inside their own page. Only the addresses the company registered; the web page uses it to allow framing by exactly those.
+         */
+        get: operations["hosted_frame_origins_v1_verify_api_hosted__token__frame_origins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/hosted/{token}/logo": {
         parameters: {
             query?: never;
@@ -1440,6 +1460,26 @@ export interface paths {
         put?: never;
         /** Hosted Simulate */
         post: operations["hosted_simulate_v1_verify_api_hosted__token__simulate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Insights
+         * @description Where the company's customers stop and why their checks end the way they do: counts and reason codes for its own sessions, never a person.
+         */
+        get: operations["insights_v1_verify_api_insights_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2184,6 +2224,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/verification-sessions/{session_id}/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Capture Photos */
+        post: operations["capture_photos_v1_verify_api_verification_sessions__session_id__capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/verification-sessions/{session_id}/capture-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Capture Consent */
+        post: operations["capture_consent_v1_verify_api_verification_sessions__session_id__capture_consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/verification-sessions/{session_id}/capture-nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Capture Nonce */
+        post: operations["capture_nonce_v1_verify_api_verification_sessions__session_id__capture_nonce_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/verification-sessions/{session_id}/capture-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capture Requirements */
+        get: operations["capture_requirements_v1_verify_api_verification_sessions__session_id__capture_requirements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/verification-sessions/{session_id}/decision": {
         parameters: {
             query?: never;
@@ -2593,12 +2701,20 @@ export interface components {
         };
         /** HostedCaptureBody */
         HostedCaptureBody: {
+            /** Birth Date */
+            birth_date?: string | null;
             /** Captured At */
             captured_at: string;
             /** Image Base64 */
             image_base64: string;
+            /** Liveness Frames */
+            liveness_frames?: components["schemas"]["LivenessFrame"][] | null;
+            /** Name */
+            name?: string | null;
             /** Nonce */
             nonce: string;
+            /** Number */
+            number?: string | null;
             /** Selfie Base64 */
             selfie_base64: string;
         };
@@ -2609,6 +2725,13 @@ export interface components {
             /** Notice Version */
             notice_version: string;
         };
+        /** LivenessFrame */
+        LivenessFrame: {
+            /** Image Base64 */
+            image_base64: string;
+            /** T Ms */
+            t_ms: number;
+        };
         /** LogoUploadBody */
         LogoUploadBody: {
             /** Image Base64 */
@@ -2618,6 +2741,15 @@ export interface components {
         MediaOpenBody: {
             /** Reason */
             reason: string;
+        };
+        /** PartnerConsentBody */
+        PartnerConsentBody: {
+            /** Consented */
+            consented: boolean;
+            /** Notice Shown */
+            notice_shown: boolean;
+            /** Notice Version */
+            notice_version: string;
         };
         /** PeoplePlanConfirmBody */
         PeoplePlanConfirmBody: {
@@ -2750,6 +2882,8 @@ export interface components {
             country: string;
             /** Customer Reference */
             customer_reference: string;
+            /** Expected Name */
+            expected_name?: string | null;
             /** Locale */
             locale?: string | null;
             /** Metadata */
@@ -2782,8 +2916,12 @@ export interface components {
             default_workflow_id?: string | null;
             /** Ip Allowlist */
             ip_allowlist?: string[] | null;
+            /** Name Check Required */
+            name_check_required?: boolean | null;
             /** Redirect Origins */
             redirect_origins?: string[] | null;
+            /** Share Risk Summary */
+            share_risk_summary?: boolean | null;
         };
         /**
          * TestSessionBody
@@ -5628,6 +5766,37 @@ export interface operations {
             };
         };
     };
+    hosted_frame_origins_v1_verify_api_hosted__token__frame_origins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     hosted_logo_v1_verify_api_hosted__token__logo_get: {
         parameters: {
             query?: never;
@@ -5743,6 +5912,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    insights_v1_verify_api_insights_get: {
+        parameters: {
+            query?: {
+                days?: number | null;
+                environment?: string | null;
+                application_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -7142,6 +7346,138 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_photos_v1_verify_api_verification_sessions__session_id__capture_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedCaptureBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_consent_v1_verify_api_verification_sessions__session_id__capture_consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerConsentBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_nonce_v1_verify_api_verification_sessions__session_id__capture_nonce_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_requirements_v1_verify_api_verification_sessions__session_id__capture_requirements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

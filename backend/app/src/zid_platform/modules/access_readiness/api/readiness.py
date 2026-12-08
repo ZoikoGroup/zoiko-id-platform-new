@@ -128,7 +128,11 @@ def runtime(request: Request) -> Runtime:
         usage_policy=getattr(state, "access_readiness_usage_policy", None),
         schedules_enabled=bool(getattr(state, "access_readiness_schedules", False)),
         read_grants=read_grants.authority_from_ring(keyrings.set) if keyrings is not None else None,
-        plan_enforcement=str(getattr(state, "commercial_enforcement", "shadow")),
+        plan_enforcement=str(
+            getattr(
+                state, "agent_plan_enforcement", getattr(state, "commercial_enforcement", "shadow")
+            )
+        ),
         runner_mode=str(getattr(state, "access_readiness_runner", "inprocess")),
         runner_min_attestation=int(getattr(state, "access_readiness_runner_min_attestation", 1)),
         runner_lease_seconds=int(getattr(state, "access_readiness_runner_lease_seconds", 300)),
@@ -192,7 +196,11 @@ async def _readiness_plan(conn: Any, request: Request) -> None:
     await require_feature(
         conn,
         "advanced.agent-workload-identities",
-        enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+        enforcement=getattr(
+            request.app.state,
+            "agent_plan_enforcement",
+            getattr(request.app.state, "commercial_enforcement", "shadow"),
+        ),
     )
 
 

@@ -7,13 +7,22 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /repo
 COPY package.json package-lock.json turbo.json tsconfig.base.json ./
-COPY packages ./packages
-COPY apps ./apps
+# Only the package manifests go in before the install, so changing source code does not throw away the (slow) npm ci layer. Add a line here when a workspace is added.
+COPY apps/operator/package.json ./apps/operator/
+COPY apps/web/package.json ./apps/web/
+COPY packages/api-client/package.json ./packages/api-client/
+COPY packages/assistant-widget/package.json ./packages/assistant-widget/
+COPY packages/auth-bff/package.json ./packages/auth-bff/
+COPY packages/config/package.json ./packages/config/
+COPY packages/console-guide/package.json ./packages/console-guide/
+COPY packages/ui/package.json ./packages/ui/
 RUN npm ci --ignore-scripts
 
 FROM deps AS build
 ARG APP=web
 ENV NEXT_TELEMETRY_DISABLED=1
+COPY packages ./packages
+COPY apps ./apps
 RUN mkdir -p apps/${APP}/public && npm run build -w @zoiko/${APP}
 
 FROM ${NODE_IMAGE} AS runtime

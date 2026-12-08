@@ -6,6 +6,8 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { photoOutcome } from "./results-logic";
+
 const when = (iso: string | null | undefined): string => (iso ? new Date(iso).toLocaleString("en-GB") : "-");
 const KIND: Record<string, string> = { DOCUMENT: "Document photograph", SELFIE: "Selfie" };
 
@@ -45,7 +47,9 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
                         Attempt {m.attempt} · {KIND[m.kind] ?? m.kind}
                       </span>
                       <Badge tone={m.available ? "ok" : "neutral"}>{m.available ? "Kept" : "Deleted"}</Badge>
+                      {photoOutcome(m).refused ? <Badge tone="warn">Refused</Badge> : null}
                       <span className="text-xs text-ink-muted">taken {when(m.captured_at)} · deleted {when(m.expires_at)}</span>
+                      {photoOutcome(m).refused ? <span className="basis-full pl-40 text-xs text-warn-fg">{photoOutcome(m).text}</span> : null}
                       <Button size="xs" variant="secondary" isDisabled={!m.available || !reasonOk || open.isPending} onPress={() => open.mutate(m)}>
                         View
                       </Button>

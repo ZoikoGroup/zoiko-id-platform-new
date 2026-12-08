@@ -9,6 +9,7 @@ platform itself, and a live photograph is compared with the photograph on the do
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 from zid_platform.modules.evidence.ports import scan_content
@@ -16,6 +17,7 @@ from zid_platform.modules.verification.application.idv_document import (
     DocumentReading,
     read_document,
 )
+from zid_platform.modules.verification.domain import liveness_challenge as lc
 from zid_platform.modules.verification.domain.idv_decision import FaceMatch, face_signal
 from zid_platform.modules.verification.infrastructure import face_lab
 from zid_platform.modules.verification.infrastructure.image_inspect import (
@@ -78,6 +80,73 @@ async def clean_and_read(
             status=503,
             retryable=True,
         ) from e
+
+
+async def check_liveness(
+    frames: Sequence[tuple[int, bytes]],
+    asked: Sequence[str],
+    *,
+    face_ack: str | None,
+    consent: bool,
+    scanner: Any,
+) -> lc.Outcome:
+    """The head-turn challenge (CR-185): the frames the person's camera recorded while they followed the instructions, judged against the order the server asked for.
+
+    It needs the same owner acknowledgement and the person's agreement as the face comparison. A service that cannot answer refuses the step (nothing is spent); a frame set that was read
+    and did not do what was asked is an `Outcome` with the reasons, and the caller turns that into a retake. Nothing is kept."""
+    if face_ack != FACE_ROUTE_ACK:
+        raise CaptureError(
+            "FACE_ROUTE_NOT_ENABLED",
+            "Verification with a face match is not enabled in this deployment.",
+            status=403,
+        )
+    if not consent:
+        raise CaptureError(
+            "FACE_CONSENT_REQUIRED", "Agree to the comparison of your photographs first."
+        )
+    if not lc.MIN_FRAMES <= len(frames) <= lc.MAX_FRAMES:
+        return lc.Outcome(False, ("LIVENESS_TOO_FEW_FRAMES",))
+    for _, raw in frames:
+        verdict = await scan_content(scanner, raw)
+        if verdict.state == "INFECTED":
+            raise CaptureError("IMAGE_REFUSED", "That file could not be accepted.")
+        if verdict.state != "CLEAN":
+            raise CaptureError(
+                "SCAN_UNAVAILABLE",
+                "The file could not be checked right now. Try again soon.",
+                status=503,
+                retryable=True,
+            )
+    try:
+        got = await face_lab.frames([raw for _, raw in frames])
+    except face_lab.FaceLabError as e:
+        if e.http_status == 422:
+            raise CaptureError(
+                "LIVENESS_FRAMES_UNREADABLE",
+                "The recording could not be read. Try again.",
+                status=422,
+            ) from e
+        raise CaptureError(
+            "FACE_ENGINE_UNAVAILABLE",
+            "The face comparison is not available right now. Try again soon.",
+            status=503,
+            retryable=True,
+        ) from e
+    reads: list[lc.FrameRead] = []
+    for (t_ms, _), g in zip(frames, got, strict=True):
+        marks = g.get("landmarks")
+        sim = g.get("similarity")
+        reads.append(
+            lc.FrameRead(
+                t_ms=t_ms,
+                faces=int(g.get("faces") or 0),
+                landmarks=tuple((float(x), float(y)) for x, y in marks)
+                if isinstance(marks, list) and len(marks) == 5
+                else None,
+                similarity=float(sim) if isinstance(sim, int | float) else None,
+            )
+        )
+    return lc.evaluate(asked, reads)
 
 
 async def face_against_document(

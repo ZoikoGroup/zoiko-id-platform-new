@@ -15,9 +15,11 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.verify_api.infrastructure import single_approver
+
 _APP = (
     "application_id, tenant_id, name, environment, status, scopes, redirect_origins, created_by, created_at, updated_at, "
-    "allowed_workflows, default_workflow_id, branding, ip_allowlist"
+    "allowed_workflows, default_workflow_id, branding, ip_allowlist, name_check_required, share_risk_summary"
 )
 _CRED = "credential_id, application_id, tenant_id, client_id, secret_hint, status, created_by, created_at, expires_at, last_used_at, revoked_at, replaced_by, auth_method, public_jwk, cert_sha256"
 
@@ -121,12 +123,14 @@ async def update_application_settings(
     default: str | None,
     branding: dict[str, str],
     ip_allowlist: list[str],
+    name_check_required: bool,
+    share_risk_summary: bool,
     now: datetime,
 ) -> None:
     await conn.execute(
         text(
             "UPDATE verify.api_application SET redirect_origins = :o, allowed_workflows = :w, default_workflow_id = :d, "
-            "branding = CAST(:b AS jsonb), ip_allowlist = :ip, updated_at = :n WHERE application_id = :i"
+            "branding = CAST(:b AS jsonb), ip_allowlist = :ip, name_check_required = :nc, share_risk_summary = :sr, updated_at = :n WHERE application_id = :i"
         ),
         {
             "i": uuid.UUID(application_id),
@@ -135,6 +139,8 @@ async def update_application_settings(
             "d": default,
             "b": json.dumps(branding),
             "ip": ip_allowlist,
+            "nc": name_check_required,
+            "sr": share_risk_summary,
             "n": now,
         },
     )
@@ -417,7 +423,7 @@ async def insert_confirmation(
 
 _IN_FORCE = (
     "SELECT c.resulting_scopes FROM verify.api_scope_change c WHERE c.application_id = :a AND c.effective_at <= :now "
-    "AND (NOT c.requires_approval OR EXISTS (SELECT 1 FROM verify.api_scope_approval p WHERE p.change_id = c.change_id AND p.approver <> c.proposed_by)) "
+    "AND (NOT c.requires_approval OR EXISTS (SELECT 1 FROM verify.api_scope_approval p WHERE p.change_id = c.change_id AND (p.approver <> c.proposed_by OR CAST(:single AS boolean)))) "
     "ORDER BY c.version DESC LIMIT 1"
 )
 
@@ -427,7 +433,10 @@ async def scopes_in_force(
 ) -> list[str] | None:
     """The scopes of the newest change that is effective and, where it needed a second person, approved. None when the application has never had a change (its own scopes apply)."""
     row = (
-        await conn.execute(text(_IN_FORCE), {"a": uuid.UUID(application_id), "now": now})
+        await conn.execute(
+            text(_IN_FORCE),
+            {"a": uuid.UUID(application_id), "now": now, "single": single_approver.enabled()},
+        )
     ).first()
     return list(row.resulting_scopes) if row else None
 

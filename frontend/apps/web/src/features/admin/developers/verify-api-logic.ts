@@ -11,6 +11,7 @@ export const SCOPES: ScopeInfo[] = [
   { id: "verifications:list", label: "List verifications", help: "Search and page through your verifications." },
   { id: "decisions:read", label: "Read the result", help: "Get the outcome of a finished verification. Never includes the photographs." },
   { id: "verifications:resume", label: "Resume a verification", help: "Give a customer a fresh link to finish a verification they left." },
+  { id: "verifications:capture", label: "Take the photographs in your own screens", help: "Send the document and live photographs from your own server. A production scope: the sandbox has no photograph step, and adding it to a production application needs a second person." },
   { id: "verifications:recheck", label: "Ask for a recheck", help: "Ask for a new check of someone already verified." },
   { id: "products:read", label: "See available checks", help: "List the checks you can use in each country." },
   { id: "workflows:read", label: "See your workflows", help: "List the approved verification flows you can pick from." },
@@ -21,7 +22,7 @@ export const SCOPES: ScopeInfo[] = [
 ];
 
 /** What a new sandbox application gets when you do not choose: everything needed to run the whole sandbox journey, but not the call that asks for production. */
-export const DEFAULT_SCOPES: string[] = SCOPES.filter((s) => s.id !== "applications:submit").map((s) => s.id);
+export const DEFAULT_SCOPES: string[] = SCOPES.filter((s) => s.id !== "applications:submit" && s.id !== "verifications:capture").map((s) => s.id);
 
 export const scopeLabel = (id: string): string => SCOPES.find((s) => s.id === id)?.label ?? id;
 

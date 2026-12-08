@@ -1,8 +1,9 @@
 "use client";
 
 import { Banner, Button } from "@zoiko/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { emitterFor } from "./embed-events";
 import { LiveCheck } from "./live-check";
 import { BAD_LINK, finishedText, OUTCOME, purposeText, safeReturn, safeSupport, themeClass, type HostedView } from "./logic";
 
@@ -14,7 +15,17 @@ type Step =
 
 /** The test page a person reaches from a company's sandbox link (CR-151). Real capture arrives with the real engine; until then the page says plainly that this is a test and lets the
  * tester choose what the check should answer. It never shows the company's own reference for the person. */
-export function HostedVerification({ token }: { token: string | null }) {
+/** The company's logo above the page, when it has one that is approved. If the image cannot be loaded for any reason the page simply shows the company's name in the text, as it always does. */
+function CompanyLogo({ token, name }: { token: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img src={`/api/verify-hosted/${token}/logo`} alt={`${name} logo`} className="h-10 w-auto max-w-[180px] object-contain" onError={() => setFailed(true)} />
+  );
+}
+
+export function HostedVerification({ token, embedOrigin = null }: { token: string | null; embedOrigin?: string | null }) {
+  const emit = useMemo(() => emitterFor(embedOrigin), [embedOrigin]);
   const [step, setStep] = useState<Step>(token ? { kind: "loading" } : { kind: "bad" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -27,9 +38,9 @@ export function HostedVerification({ token }: { token: string | null }) {
         cache: "no-store",
         body: JSON.stringify(body),
       });
-      if (!res.ok) return { ok: false };
-      const json = (await res.json()) as { data?: unknown };
-      return { ok: true, data: json.data ?? json };
+      const json = (await res.json().catch(() => null)) as { data?: unknown } | null;
+      if (!res.ok) return { ok: false, data: json };
+      return { ok: true, data: json?.data ?? json };
     },
     [token],
   );
@@ -49,6 +60,13 @@ export function HostedVerification({ token }: { token: string | null }) {
       live = false;
     };
   }, [token, call]);
+
+  // the company's page (when this is shown inside one) learns that the page opened, or that the link cannot be used
+  useEffect(() => {
+    if (step.kind === "ready") emit({ type: "ready" });
+    else if (step.kind === "bad") emit({ type: "error", reason: "link_invalid" });
+    else if (step.kind === "done") emit({ type: "finished", outcome: "completed" });
+  }, [step.kind, emit]);
 
   async function choose(outcome: string) {
     setBusy(true);
@@ -102,7 +120,8 @@ export function HostedVerification({ token }: { token: string | null }) {
     return (
       <section className="space-y-5">
         <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
-        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} call={call} />
+        {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
+        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} nameSource={v.name === "company" || v.name === "none" ? v.name : "person"} call={call} onEvent={emit} />
         {safeSupport(v.support_url) ? (
           <p className="text-sm text-ink-muted">
             Need help?{" "}
@@ -117,6 +136,7 @@ export function HostedVerification({ token }: { token: string | null }) {
   return (
     <section className="space-y-5">
       <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
+        {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
       <div className="space-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Verify your identity</h1>
         <p className="text-ink-muted">

@@ -38,12 +38,16 @@ const API_PATH_PREFIXES = [
   "/verification-engine-readiness",
   "/verification-method-certification",
   "/v2/age-checks",
+  // What each provider may be used for, the impact of withdrawing one and a routing dry run (ZID-INT-002 08). The cell decides each call by protected action.
+  "/v2/providers",
   // A company's verification grade, entitlements and representatives' mandates (WF02, CR-109). The cell decides each call by action.
   "/v1/kyb/",
   // Authority credentials: issue from an approved mandate, and verify a presented one (ZID-CP-WF06 07.09, 07.10). The cell decides each call.
   "/v1/authority/",
   // Identity proofing cases (WF03, CR-110). The cell decides each call by scope and action.
   "/v1/idv/",
+  // Zoiko iD Pass: the person's enrollment notice and choice, and the claim schemas (CR-189). The cell decides each call by scope and protected action.
+  "/v1/pass/",
   // The Command Center (ZID-CPS-WF-02): aggregates under the analytics permission bundles, cost and price under billing access. The cell decides each call.
   "/v1/verify-analytics/",
   // Screening requests for a tenant (WF06 S01 to S03, CR-113). The cell requires an OWNER or ADMIN and a signed market policy; the operator routes are not reachable from here.
@@ -166,6 +170,9 @@ const API_PATH_PREFIXES = [
   "/v1/verify-api/claims$",
   "/v1/verify-api/credential-policy$",
   "/v1/verify-api/scope-changes",
+  // The Overview tab's insights and the plan and payment tab (plan, purchase, confirm). The cell decides each call by permission and protected action.
+  "/v1/verify-api/insights",
+  "/v1/verify-api/plan",
 ];
 
 /** Browser-facing cell flows relayed on this origin (cell session cookie + Origin check). */
@@ -214,7 +221,7 @@ export function server(): { bff: Bff; env: RuntimeEnv } {
     callbackPath: "/auth/callback",
     redirectUri: env.redirectUri,
     // Verification and presentation endpoints check these scopes; the first-party client holds them.
-    scopes: ["openid", "verification:read", "verification:execute", "presentation:request"],
+    scopes: ["openid", "verification:read", "verification:execute", "presentation:request", "issuer:offers.read"],
     secureCookies: secure,
     // ZID_DEVICE_COOKIE=off switches the first-party device cookie (and the x-zid-device header) off.
     deviceCookie: process.env.ZID_DEVICE_COOKIE?.trim().toLowerCase() !== "off",

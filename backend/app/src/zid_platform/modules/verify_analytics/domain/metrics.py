@@ -118,6 +118,18 @@ def journeys(facts: Iterable[dict[str, Any]]) -> list[Journey]:
                     "at": at,
                 }
             )
+        elif t == "verification.api.session_progress":
+            j.origin = "verify_api"
+            step = a.get("status")
+            if step == "created":
+                j.created_at = j.created_at or at
+                j.expires_at = j.expires_at or _dt(a.get("expires_at"))
+            elif step == "opened":
+                j.presented_at = j.presented_at or at
+            elif step == "capture_started":
+                j.started_at = j.started_at or at
+            elif step == "submitted":
+                j.submitted_at = j.submitted_at or at
         elif t == "verification.api.session_closed":
             j.origin = "verify_api"
             if a.get("status") == "canceled":

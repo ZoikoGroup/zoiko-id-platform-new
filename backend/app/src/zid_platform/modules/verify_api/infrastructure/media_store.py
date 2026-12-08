@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = "media_id, session_id, kind, attempt, vault_object_id, content_type, byte_length, captured_at, expires_at, created_at"
+_COLS = "media_id, session_id, kind, attempt, vault_object_id, content_type, byte_length, captured_at, expires_at, created_at, result, reason_code"
 
 
 async def next_attempt(conn: AsyncConnection, session_id: str) -> int:
@@ -35,12 +35,14 @@ async def add(
     byte_length: int,
     captured_at: datetime,
     expires_at: datetime,
+    result: str = "SUBMITTED",
+    reason_code: str | None = None,
 ) -> str:
     media_id = f"med_{uuid.uuid4().hex}"
     await conn.execute(
         text(
-            "INSERT INTO verify.api_session_media (media_id, session_id, tenant_id, kind, attempt, vault_object_id, content_type, byte_length, captured_at, expires_at) "
-            "VALUES (:m, :s, :t, :k, :a, :v, :c, :b, :cap, :exp)"
+            "INSERT INTO verify.api_session_media (media_id, session_id, tenant_id, kind, attempt, vault_object_id, content_type, byte_length, captured_at, expires_at, result, reason_code) "
+            "VALUES (:m, :s, :t, :k, :a, :v, :c, :b, :cap, :exp, :res, :why)"
         ),
         {
             "m": media_id,
@@ -53,6 +55,8 @@ async def add(
             "b": byte_length,
             "cap": captured_at,
             "exp": expires_at,
+            "res": result,
+            "why": reason_code,
         },
     )
     return media_id

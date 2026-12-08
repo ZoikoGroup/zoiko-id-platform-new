@@ -7,6 +7,7 @@ import { Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff } from "lucide-react"
 import { useState } from "react";
 
 import { AppSettings } from "./app-settings";
+import { LogoCard } from "./logo-card";
 import { CasesCard } from "./cases";
 import { FraudCard } from "./fraud";
 import { ReviewCard } from "./review";
@@ -342,6 +343,8 @@ function ApplicationDetail({ id, onClose }: { id: string; onClose: () => void })
               ) : null}
 
               <AppSettings key={a.updated_at} app={a} />
+
+              <LogoCard key={`logo-${a.application_id}`} app={a} />
 
               <TestLab applicationId={id} active={a.status === "ACTIVE"} />
 

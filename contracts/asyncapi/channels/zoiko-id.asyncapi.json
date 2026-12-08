@@ -2335,11 +2335,17 @@
     "verification.domain": {
       "address": "zid.{env}.{region}.verification.domain",
       "messages": {
+        "verification_api_capture_attempt": {
+          "$ref": "#/components/messages/verification_api_capture_attempt"
+        },
         "verification_api_session_closed": {
           "$ref": "#/components/messages/verification_api_session_closed"
         },
         "verification_api_session_decided": {
           "$ref": "#/components/messages/verification_api_session_decided"
+        },
+        "verification_api_session_progress": {
+          "$ref": "#/components/messages/verification_api_session_progress"
         },
         "verification_assertion_created": {
           "$ref": "#/components/messages/verification_assertion_created"
@@ -6722,6 +6728,17 @@
         "x-zid-source": "ZID-CP-WF12 v2.0; CR-174",
         "x-zid-status": "proposed"
       },
+      "verification_api_capture_attempt": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.verification.api.capture_attempt.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "One photograph pair sent through a Verify API application came to a result: accepted, a retake asked for, refused before any decision, sent to a person, or the last try ended without a result (session id, application id, attempt number, result, reason code, sandbox flag). For the company's own analytics; it carries no photograph, score or document detail.",
+        "title": "verification.api.capture_attempt",
+        "x-zid-source": "ZID-EXT-IDV-001 epic E08; CR-196",
+        "x-zid-status": "proposed"
+      },
       "verification_api_session_closed": {
         "contentType": "application/cloudevents+json",
         "name": "com.zoiko.id.verification.api.session_closed.v1",
@@ -6742,6 +6759,17 @@
         "summary": "A verification session started through a company's Verify API application got a decision (session id, application id, the company's own customer reference, status, outcome, decision id and version, the decision it supersedes, reason codes, policy version, whether it was a sandbox simulation); no document data, photograph, score or person.",
         "title": "verification.api.session_decided",
         "x-zid-source": "ZID-EXT-IDV-001 epic E08; CR-152",
+        "x-zid-status": "proposed"
+      },
+      "verification_api_session_progress": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.verification.api.session_progress.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person moved forward in a verification started through a Verify API application: opened, capture started, submitted, or asked to retake (session id, application id, customer reference, status, sandbox flag). It carries no decision.",
+        "title": "verification.api.session_progress",
+        "x-zid-source": "ZID-EXT-IDV-001 epic E08; CR-182",
         "x-zid-status": "proposed"
       },
       "verification_assertion_created": {

@@ -89,10 +89,25 @@ async def read_mrz_text(image: bytes, *, transport: httpx.AsyncBaseTransport | N
     return str(regions[0].get("text", ""))
 
 
+_OCR_PACKS = {"eng", "fra", "spa", "deu", "ara"}  # what the sidecar image carries
+
+
+def ocr_lang() -> str:
+    """The language packs used to read a document page (ZID_OCR_LANGS, e.g. "eng+deu+fra"; default "eng"). Up to three installed packs; anything else falls back to English rather than failing a person's check."""
+    parts = os.environ.get("ZID_OCR_LANGS", "eng").strip().lower().split("+")
+    if (
+        not 1 <= len(parts) <= 3
+        or len(set(parts)) != len(parts)
+        or any(p not in _OCR_PACKS for p in parts)
+    ):
+        return "eng"
+    return "+".join(parts)
+
+
 async def read_page_text(image: bytes, *, transport: httpx.AsyncBaseTransport | None = None) -> str:
     """All the text the sidecar can read from the whole picture, in memory for one comparison and never kept."""
     data = await _post(
-        "/ocr", {"image_base64": base64.b64encode(image).decode(), "lang": "eng"}, transport
+        "/ocr", {"image_base64": base64.b64encode(image).decode(), "lang": ocr_lang()}, transport
     )
     regions = data.get("regions")
     if not isinstance(regions, list) or not regions or not isinstance(regions[0], dict):

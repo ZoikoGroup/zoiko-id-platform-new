@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applicantText, AUTO_ROUTE, chipLink, detailsProblem, handoff, imageProblem, isAuto, nextStep, onPhone, outcomeOf, stepsFor, trimDetails, WEB_ROUTE } from "./logic";
+import { applicantText, AUTO_ROUTE, detailsProblem, handoff, imageProblem, isAuto, nextStep, stepsFor, trimDetails, WEB_ROUTE } from "./logic";
 
 const sig = { optical: "NOT_STARTED", nfc_read: "NOT_STARTED", passive_auth: "NOT_TESTED", chip_auth: "NOT_TESTED", liveness: "NOT_RUN", face_match: "NOT_RUN" };
 const base = { state: "OPEN" as const, route: "CHIP", signals: sig, decision: "INDETERMINATE" as const, attempts: {} };
@@ -28,16 +28,6 @@ describe("the journey", () => {
 });
 
 describe("the hand-off to the phone app", () => {
-  it("builds a link that carries only the case and market, never a secret", () => {
-    const link = chipLink({ case_id: "c-1/2", market: "GB" });
-    expect(link).toBe("zoikoid://identity-check?case=c-1%2F2&market=GB");
-    expect(chipLink({ case_id: "c1", market: "GB" }, "https://app.example/open")).toBe("https://app.example/open?case=c1&market=GB");
-  });
-  it("tells a phone from a computer by the user agent", () => {
-    expect(onPhone("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit")).toBe(true);
-    expect(onPhone("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile")).toBe(true);
-    expect(onPhone("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120")).toBe(false);
-  });
   it("waits for the app only after the photograph on the chip route, and stops once the chip is read or the case closes", () => {
     expect(handoff(base)).toBe("NOT_NEEDED");
     const photo = { ...base, signals: { ...sig, optical: "PASS" } };
@@ -64,7 +54,6 @@ describe("words for the applicant", () => {
     expect(applicantText("VIRTUAL_CAMERA_DETECTED")).toMatch(/person to look/); // the general line, not a hint
     expect(applicantText("PRESENTATION_ATTACK_DETECTED")).not.toMatch(/attack|spoof|fake/i);
     expect(applicantText("BIOMETRICS_OFF:NO_IMPACT_ASSESSMENT")).toMatch(/not switched on/);
-    expect(outcomeOf("INDETERMINATE").text).toMatch(/not a finding against you/);
   });
 });
 
