@@ -73,9 +73,9 @@ function SectionTitle({ n, title, hint }: { n: number; title: string; hint?: str
   );
 }
 
-/** The providers most companies already use, with where to find each thing this form asks for. Choosing one sets the protocol,
- * suggests a name and tells the person (and their IT team) exactly what to collect. */
-type ProviderKey = "ENTRA" | "OKTA" | "GOOGLE" | "OIDC" | "SAML";
+/** The identity provider protocols supported here, with where to find each thing this form asks for. Choosing one sets the
+ * protocol and tells the person (and their IT team) what to collect. */
+type ProviderKey = "OIDC" | "SAML";
 const PROVIDERS: Record<
   ProviderKey,
   {
@@ -86,53 +86,10 @@ const PROVIDERS: Record<
     issuer: string;
     discovery?: (issuer: string) => string;
     steps: string[];
-    /** How Zoiko iD proves itself when the provider cannot check a signed key (Google can only check a shared secret). */
-    clientAuth?: ClientAuth;
   }
 > = {
-  ENTRA: {
-    label: "Microsoft Entra ID",
-    description: "Formerly Azure Active Directory.",
-    protocol: "OIDC",
-    name: "Microsoft Entra ID",
-    issuer: "https://login.microsoftonline.com/YOUR-DIRECTORY-ID/v2.0",
-    discovery: (i) => `${i.replace(/\/$/, "")}/.well-known/openid-configuration`,
-    steps: [
-      "In the Entra admin center open App registrations, then New registration.",
-      "Add the redirect address shown below as a Web redirect URI.",
-      "Copy the Application (client) ID and your Directory (tenant) ID. The directory id goes into the issuer address.",
-    ],
-  },
-  OKTA: {
-    label: "Okta",
-    description: "Your company's Okta sign-in.",
-    protocol: "OIDC",
-    name: "Okta",
-    issuer: "https://YOUR-COMPANY.okta.com",
-    discovery: (i) => `${i.replace(/\/$/, "")}/.well-known/openid-configuration`,
-    steps: [
-      "In the Okta admin console open Applications, then Create App Integration, then OIDC with Web Application.",
-      "Add the redirect address shown below as a Sign-in redirect URI.",
-      "Copy the Client ID. The issuer is your Okta address, for example https://yourcompany.okta.com.",
-    ],
-  },
-  GOOGLE: {
-    label: "Google Workspace",
-    description: "Sign in with company Google accounts.",
-    protocol: "OIDC",
-    name: "Google Workspace",
-    issuer: "https://accounts.google.com",
-    discovery: () => "https://accounts.google.com/.well-known/openid-configuration",
-    steps: [
-      "In Google Cloud Console open APIs & Services, then Credentials, then Create OAuth client ID (Web application).",
-      "Add the redirect address shown below as an Authorized redirect URI.",
-      "Copy the Client ID and the Client secret. The issuer is https://accounts.google.com.",
-      "Google checks a shared secret, not a signed key: under Advanced settings choose \"A shared secret\" and give the name the secret is stored under.",
-    ],
-    clientAuth: "client_secret_basic",
-  },
   OIDC: {
-    label: "Another OpenID Connect provider",
+    label: "OpenID Connect provider",
     description: "Any provider that supports OpenID Connect.",
     protocol: "OIDC",
     name: "",
@@ -165,9 +122,9 @@ export function CreateIntegrationDialog({ onClose }: { onClose: () => void }) {
   const anchors = useCellQuery(ANCHORS_KEY, (api) => api.federation.trustAnchors());
 
   const connection = useCellQuery(["onboarding", "connection"], (api) => api.onboarding.connection());
-  const [provider, setProvider] = useState<ProviderKey>("ENTRA");
+  const [provider, setProvider] = useState<ProviderKey>("OIDC");
   const [protocol, setProtocol] = useState<Protocol>("OIDC");
-  const [displayName, setDisplayName] = useState(PROVIDERS.ENTRA.name);
+  const [displayName, setDisplayName] = useState("");
   const [issuer, setIssuer] = useState("");
   const [expires, setExpires] = useState(() => localDateTimeFromNow(180));
   const [linkPolicy, setLinkPolicy] = useState<"EXISTING_ONLY" | "JIT">("EXISTING_ONLY");
@@ -346,11 +303,7 @@ export function CreateIntegrationDialog({ onClose }: { onClose: () => void }) {
           const key = v as ProviderKey;
           setProvider(key);
           setProtocol(PROVIDERS[key].protocol);
-          setClientAuth(PROVIDERS[key].clientAuth ?? "client_secret_basic");
           setFound(null);
-          // a provider with one fixed address (Google) needs no typing; the others need the company's own
-          if (!/YOUR|example/i.test(PROVIDERS[key].issuer)) setIssuer(PROVIDERS[key].issuer);
-          setDisplayName((cur) => (!cur || Object.values(PROVIDERS).some((x) => x.name === cur) ? PROVIDERS[key].name : cur));
         }}
         options={(Object.keys(PROVIDERS) as ProviderKey[]).map((k) => ({ id: k, label: PROVIDERS[k].label, description: PROVIDERS[k].description }))}
       />
@@ -376,7 +329,7 @@ export function CreateIntegrationDialog({ onClose }: { onClose: () => void }) {
 
       <SectionTitle n={2} title="What you need from your provider" hint="Fill these in, press Find the rest for me, then give your client secret." />
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Name people will see" isRequired value={displayName} onChange={setDisplayName} description="For example “Sign in with Okta”." />
+        <TextField label="Name people will see" isRequired value={displayName} onChange={setDisplayName} description="For example “Company SSO”." />
         {protocol === "OIDC" ? (
           <TextField
             label="The provider's address (issuer)"
@@ -443,7 +396,7 @@ export function CreateIntegrationDialog({ onClose }: { onClose: () => void }) {
             value={clientAuth}
             onChange={(v) => setClientAuth(v as ClientAuth)}
             options={[
-              { id: "client_secret_basic", label: "A client secret", description: "What Auth0, Okta and most providers give you. Type it below; it is sealed and never shown again." },
+              { id: "client_secret_basic", label: "A client secret", description: "What most providers give you. Type it below; it is sealed and never shown again." },
               { id: "private_key_jwt", label: "A signed key", description: "Only if your provider is set up to check a signed key. No secret is kept." },
             ]}
           />

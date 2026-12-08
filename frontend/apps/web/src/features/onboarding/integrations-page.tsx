@@ -6,8 +6,6 @@ import type {
   ConnectorCapability,
   ConnectorType,
   LoginRoute,
-  MappingRelease,
-  MappingRule,
   RouteKind,
 } from "@zoiko/api-client";
 import {
@@ -20,7 +18,6 @@ import {
   DataTable,
   Dialog,
   EmptyState,
-  KeyValues,
   PageHeader,
   RelativeTime,
   Select,
@@ -29,7 +26,7 @@ import {
   TextField,
   type Column,
 } from "@zoiko/ui";
-import { Cable, Globe, KeyRound, Plus, Route, ShieldAlert, Workflow } from "lucide-react";
+import { Cable, Globe, KeyRound, Plus, Route } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -322,206 +319,6 @@ function ConnectorsSection() {
   );
 }
 
-/* --------------------------------------------------------------------------- mapping releases */
-
-const EXAMPLE_RULES: MappingRule[] = [
-  { source: "claims.department", target: "profile.department", transform: [{ op: "trim" }, { op: "lower" }], missing: "IGNORE", multi: "FIRST" },
-  { source: "groups", target: "relation.member_of", transform: [{ op: "prefix_strip", prefix: "acme-" }], missing: "IGNORE", multi: "ALL" },
-];
-const EXAMPLE_RECORDS = [{ id: "sample-1", claims: { department: " Finance " }, groups: ["acme-payments"] }];
-
-function parseJson<T>(text: string): { value?: T; error?: string } {
-  try {
-    return { value: JSON.parse(text) as T };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Not valid JSON." };
-  }
-}
-
-function ReleaseDetail({ release }: { release: MappingRelease }) {
-  const [records, setRecords] = useState(JSON.stringify(EXAMPLE_RECORDS, null, 2));
-  const sim = useCellMutation((api, recs: Record<string, unknown>[]) => api.integration.simulate(release.release_id, recs), {
-    invalidate: [["integration", "releases", release.connector_id]],
-    success: "Simulated",
-  });
-  const activate = useCellMutation((api, id: string) => api.integration.activateRelease(release.release_id, id), {
-    invalidate: [["integration", "releases", release.connector_id]],
-    success: "Mapping release activated",
-  });
-  const parsed = parseJson<Record<string, unknown>[]>(records);
-  const report = sim.data?.simulation_report ?? release.simulation_report;
-  const clean = report && !report.conflicts && !report.errors;
-  return (
-    <div className="space-y-4">
-      <KeyValues
-        columns={3}
-        items={[
-          ["Version", `v${release.version}`],
-          ["Status", <StatusBadge key="s" state={release.status} kind="Release" size="xs" />],
-          ["Content hash", <Code key="h">{release.content_hash.slice(0, 16)}…</Code>],
-        ]}
-      />
-      <details>
-        <summary className="cursor-pointer text-sm font-medium text-ink">Rules ({release.rules.length})</summary>
-        <pre className="mt-2 max-h-64 overflow-auto rounded-control bg-canvas p-3 text-xs">{JSON.stringify(release.rules, null, 2)}</pre>
-      </details>
-      {release.status !== "ACTIVE" && release.status !== "RETIRED" ? (
-        <>
-          <TextField
-            label="Sample records to simulate (JSON array)"
-            multiline
-            rows={6}
-            mono
-            value={records}
-            onChange={setRecords}
-            errorMessage={parsed.error}
-            description="Shaped like what the connector sends: claims, SCIM attributes, groups. Nothing is written."
-          />
-          <Button variant="secondary" pending={sim.isPending} isDisabled={!parsed.value} onPress={() => parsed.value && sim.mutate(parsed.value)}>
-            Simulate
-          </Button>
-          {sim.error ? <ApiErrorView error={sim.error} title="Simulation failed" /> : null}
-        </>
-      ) : null}
-      {report ? (
-        <Card title="Simulation">
-          <KeyValues
-            columns={4}
-            items={[
-              ["Records", report.records],
-              ["Mapped", report.mapped],
-              ["Conflicts", report.conflicts],
-              ["Errors", report.errors],
-            ]}
-          />
-          {report.unknown_sources.length ? (
-            <p className="mt-3 text-xs text-ink-muted">
-              Unknown sources (drift): <Code>{report.unknown_sources.join(", ")}</Code>
-            </p>
-          ) : null}
-        </Card>
-      ) : null}
-      {release.status !== "ACTIVE" && release.status !== "RETIRED" ? (
-        clean ? (
-          <ApprovalStep
-            action="integration.mapping.manage"
-            resource={`mapping_release:${release.release_id}`}
-            change={`ACTIVATE:${release.content_hash}`}
-            label="Activate release"
-            onRun={(id) => activate.mutate(id)}
-            pending={activate.isPending}
-            error={activate.error}
-          />
-        ) : (
-          <p className="text-sm text-ink-muted">Activation opens once a simulation has no conflicts and no errors.</p>
-        )
-      ) : null}
-    </div>
-  );
-}
-
-function MappingSection() {
-  const connectors = useCellQuery(CONNECTORS_KEY, (api) => api.integration.connectors());
-  const [connector, setConnector] = useState("");
-  const chosen = connector || connectors.data?.items[0]?.connector_id || "";
-  const releases = useCellQuery(["integration", "releases", chosen], (api) => api.integration.releases(chosen), { enabled: !!chosen });
-  const [rules, setRules] = useState(JSON.stringify(EXAMPLE_RULES, null, 2));
-  const [open, setOpen] = useState<string | null>(null);
-  const [drafting, setDrafting] = useState(false);
-  const parsed = parseJson<MappingRule[]>(rules);
-  const create = useCellMutation((api, r: MappingRule[]) => api.integration.createRelease(chosen, r), {
-    invalidate: [["integration", "releases", chosen]],
-    success: (r) => `Release v${r.version} created`,
-    onSuccess: (r) => {
-      setDrafting(false);
-      setOpen(r.release_id);
-    },
-  });
-  if (connectors.data && !connectors.data.items.length) {
-    return (
-      <EmptyState title="Register a connector first" icon={Workflow}>
-        Mapping releases translate a connector&apos;s claims, attributes and groups into profile facts and relationships.
-      </EmptyState>
-    );
-  }
-  const current = releases.data?.items.find((r) => r.release_id === open);
-  return (
-    <div className="space-y-4">
-      <Banner tone="info" icon={ShieldAlert}>
-        Mappings produce profile attributes, group relationships and role <em>candidates</em> only. A group never becomes signing authority through a
-        mapping. Releases are immutable: change one by creating the next version; roll back by activating an earlier one.
-      </Banner>
-      <div className="flex flex-wrap items-end gap-3">
-        <Select
-          label="Connector"
-          value={chosen}
-          onChange={setConnector}
-          options={(connectors.data?.items ?? []).map((c) => ({ id: c.connector_id, label: c.display_name }))}
-          className="min-w-0 flex-1 basis-56"
-        />
-        <Button icon={<Plus aria-hidden className="size-4" />} isDisabled={!chosen} onPress={() => setDrafting(true)}>
-          New release
-        </Button>
-      </div>
-      <QueryView query={releases}>
-        {(r) =>
-          r.items.length ? (
-            <ul className="divide-y divide-border rounded-card border border-border">
-              {r.items.map((x) => (
-                <li key={x.release_id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <span className="font-medium text-ink">v{x.version}</span>
-                    <StatusBadge state={x.status} kind="Release" size="xs" />
-                    <span className="text-xs text-ink-muted">{x.rules.length} rules</span>
-                  </div>
-                  <Button size="sm" variant="secondary" onPress={() => setOpen(x.release_id)}>
-                    Open
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-muted">No releases for this connector yet.</p>
-          )
-        }
-      </QueryView>
-      {drafting ? (
-        <Dialog
-          isOpen
-          onOpenChange={(o) => !o && !create.isPending && setDrafting(false)}
-          title="New mapping release"
-          size="lg"
-          footer={
-            <>
-              <Button variant="secondary" onPress={() => setDrafting(false)}>
-                Cancel
-              </Button>
-              <Button pending={create.isPending} isDisabled={!parsed.value} onPress={() => parsed.value && create.mutate(parsed.value)}>
-                Create release
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-ink-muted">
-              Each rule maps a <Code>source</Code> (<Code>claims.*</Code>, <Code>scim.*</Code> or <Code>groups</Code>) to a <Code>target</Code> (
-              <Code>profile.*</Code>, <Code>relation.member_of</Code> or <Code>role_candidate</Code>) through fixed transforms: trim, lower, upper,
-              map, prefix_strip, split, allow.
-            </p>
-            <TextField label="Rules (JSON array)" multiline rows={14} mono value={rules} onChange={setRules} errorMessage={parsed.error} />
-            {create.error ? <ApiErrorView error={create.error} title="The release was not created" /> : null}
-          </div>
-        </Dialog>
-      ) : null}
-      {current ? (
-        <Dialog isOpen onOpenChange={(o) => !o && setOpen(null)} title={`Mapping release v${current.version}`} size="lg" footer={<Button onPress={() => setOpen(null)}>Close</Button>}>
-          <ReleaseDetail release={current} />
-        </Dialog>
-      ) : null}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------------------ login routing */
 
 function RoutingSection() {
@@ -610,14 +407,14 @@ function RoutingSection() {
 }
 
 /** Integrations (UX-001 §15; OVERLAY-001 §11, §14-15, §24): connectors and their health, write-only
- * credentials, immutable mapping releases with simulation, and multi-IdP login routing. */
+ * credentials, and multi-IdP login routing. */
 export function IntegrationsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Globe}
         title="Integrations"
-        description="The systems your company already runs and how Zoiko iD uses them: connectors, attribute mappings and sign-in routing."
+        description="The systems your company already runs and how Zoiko iD uses them: connectors and sign-in routing."
         actions={
           <ButtonLink href="/admin/applications" variant="secondary">
             Applications
@@ -628,7 +425,6 @@ export function IntegrationsPage() {
         label="Integrations"
         tabs={[
           { id: "connectors", label: "Connectors", content: <ConnectorsSection /> },
-          { id: "mappings", label: "Mappings", content: <MappingSection /> },
           { id: "routing", label: "Sign-in routing", content: <RoutingSection /> },
         ]}
       />

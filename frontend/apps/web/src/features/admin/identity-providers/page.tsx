@@ -11,7 +11,7 @@ export function IdentityProvidersPage() {
     <>
       <PageHeader
         title="Identity providers"
-        description="Let people sign in with the account your company already uses, such as Microsoft, Okta or Google. Pick your provider and follow the steps."
+        description="Let people sign in with your company's OpenID Connect or SAML 2.0 identity provider. Pick a protocol and follow the steps."
       />
       <Banner tone="info" icon={Fingerprint} className="mb-6">
         Changes here affect how everyone signs in, so we ask you to confirm with your passkey before saving each one.

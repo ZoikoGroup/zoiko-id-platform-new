@@ -131,10 +131,19 @@ describe("CreateIntegrationDialog, an OpenID Connect provider (CR-138)", () => {
     expect(screen.getByLabelText("Client ID").getAttribute("autocomplete")).toBe("off");
   });
 
+  it("offers only OpenID Connect and SAML 2.0 providers", () => {
+    render(<CreateIntegrationDialog onClose={() => undefined} />);
+    expect(screen.getByRole("button", { name: "OpenID Connect provider" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "A SAML 2.0 provider" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Microsoft Entra ID" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Okta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Google Workspace" })).toBeNull();
+  });
+
   it("sends the secret as client_secret (sealed by the platform), never as a stored name", async () => {
     render(<CreateIntegrationDialog onClose={() => undefined} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Another OpenID Connect provider" }));
+    await user.click(screen.getByRole("button", { name: "OpenID Connect provider" }));
     await user.type(screen.getByLabelText("Name people will see"), "Auth0");
     await user.type(screen.getByLabelText("The provider's address (issuer)"), "https://dev-x.us.auth0.com/");
     await user.type(screen.getByLabelText("Client ID"), "client-abc-12345");

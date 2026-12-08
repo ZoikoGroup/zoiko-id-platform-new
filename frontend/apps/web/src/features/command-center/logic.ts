@@ -1,16 +1,12 @@
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
 
-/** The nine views kept (those with no data behind them were removed) of the Command Center (ZID-CPS-WF-02 section 06.1). */
+/** The five views kept (those with no data behind them were removed) of the Command Center (ZID-CPS-WF-02 section 06.1). */
 export const VIEWS = [
   { slug: "overview", label: "Overview" },
   { slug: "failures", label: "Why they fail" },
-  { slug: "conversion", label: "Conversion" },
-  { slug: "decisions", label: "Decisions & review" },
   { slug: "providers", label: "Providers" },
   { slug: "delivery", label: "API & webhooks" },
   { slug: "reports", label: "Reports & exports" },
-  { slug: "definitions", label: "Definitions & quality" },
-  { slug: "access", label: "Access & privacy" },
 ] as const;
 
 export type ViewSlug = (typeof VIEWS)[number]["slug"];
