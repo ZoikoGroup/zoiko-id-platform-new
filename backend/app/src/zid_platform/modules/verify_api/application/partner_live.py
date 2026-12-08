@@ -32,19 +32,28 @@ async def _row(
     ss._own_environment(caller, row)
     row = await ss._expire_if_due(conn, row, now)
     if s.Status(row["status"]) in s.FINAL or row["application_status"] != "ACTIVE":
-        raise m.PartnerError("SESSION_STATE_INVALID", "This verification has ended. Start a new one.")
+        raise m.PartnerError(
+            "SESSION_STATE_INVALID", "This verification has ended. Start a new one."
+        )
     return await hl.ensure_live(conn, row, now, sv)
 
 
 async def requirements(
-    conn: AsyncConnection, caller: Any, session_id: str, sv: PartnerServices, now: datetime | None = None
+    conn: AsyncConnection,
+    caller: Any,
+    session_id: str,
+    sv: PartnerServices,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """What the partner's screens need: the notice to show, its version, the tries left and which steps the person will be asked for."""
     now = now or datetime.now(UTC)
     row = await _row(conn, caller, session_id, sv, now)
     extra = await hl.extras(conn, row, sv)
     if not extra.get("available"):
-        raise m.PartnerError("MARKET_NOT_ENABLED", "This verification cannot be carried out for this country right now.")
+        raise m.PartnerError(
+            "MARKET_NOT_ENABLED",
+            "This verification cannot be carried out for this country right now.",
+        )
     branding = dict(row.get("branding") or {})
     who = branding.get("display_name") or row["application_name"]
     return {
@@ -54,7 +63,9 @@ async def requirements(
         "notice": notice_lines(who, int(extra["photos_kept_days"]), bool(extra["liveness"])),
         "attempts_left": extra["attempts_left"],
         "liveness": extra["liveness"],
-        "name": extra["name"],  # `company`: the name sent with the session is used; `person`: send `name` with the capture; `none`
+        "name": extra[
+            "name"
+        ],  # `company`: the name sent with the session is used; `person`: send `name` with the capture; `none`
     }
 
 
@@ -76,11 +87,17 @@ async def consent(
             "VALIDATION_FAILED",
             "Show the person the notice returned by the requirements call, in full, before asking them to agree.",
         )
-    return await hl.consent_for(conn, row, sv, notice_version=notice_version, consented=consented, now=now)
+    return await hl.consent_for(
+        conn, row, sv, notice_version=notice_version, consented=consented, now=now
+    )
 
 
 async def nonce(
-    conn: AsyncConnection, caller: Any, session_id: str, sv: PartnerServices, now: datetime | None = None
+    conn: AsyncConnection,
+    caller: Any,
+    session_id: str,
+    sv: PartnerServices,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     return await hl.nonce_for(conn, await _row(conn, caller, session_id, sv, now), sv, now)
@@ -105,7 +122,16 @@ async def capture(
     now = now or datetime.now(UTC)
     row = await _row(conn, caller, session_id, sv, now)
     return await hl.capture_for(
-        conn, row, sv, nonce=nonce, captured_at=captured_at, image_base64=image_base64,
-        selfie_base64=selfie_base64, name=name, number=number, birth_date=birth_date,
-        liveness_frames=liveness_frames, now=now,
+        conn,
+        row,
+        sv,
+        nonce=nonce,
+        captured_at=captured_at,
+        image_base64=image_base64,
+        selfie_base64=selfie_base64,
+        name=name,
+        number=number,
+        birth_date=birth_date,
+        liveness_frames=liveness_frames,
+        now=now,
     )

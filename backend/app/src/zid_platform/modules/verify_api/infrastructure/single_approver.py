@@ -14,7 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 def enabled() -> bool:
     """The deployment's choice (ZID_VERIFY_SINGLE_APPROVER), read on each call so a restart is enough to change it."""
-    return os.environ.get("ZID_VERIFY_SINGLE_APPROVER", "").strip().lower() in {"on", "true", "1", "yes"}
+    return os.environ.get("ZID_VERIFY_SINGLE_APPROVER", "").strip().lower() in {
+        "on",
+        "true",
+        "1",
+        "yes",
+    }
 
 
 async def apply(conn: AsyncConnection, on: bool) -> None:

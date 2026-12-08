@@ -715,10 +715,10 @@ def create_app(
         from .modules.verification.api.countries import router as countries_router
         from .modules.verification.api.device_checks import router as device_checks_router
         from .modules.verification.api.idv_cases import router as idv_cases_router
+        from .modules.verification.api.idv_progress import router as idv_progress_router
         from .modules.verification.api.offerings import router as offerings_router
         from .modules.verification.api.pass_eligibility import router as pass_eligibility_router
         from .modules.verification.api.pass_enrollment import router as pass_enrollment_router
-        from .modules.verification.api.idv_progress import router as idv_progress_router
         from .modules.verification.api.routing import router as verification_routing_router
         from .modules.verification.api.tiers import router as verification_tiers_router
         from .modules.verification.api.v2_age import router as v2_age_router

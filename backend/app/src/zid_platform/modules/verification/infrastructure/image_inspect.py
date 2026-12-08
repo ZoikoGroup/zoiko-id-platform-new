@@ -95,7 +95,11 @@ _OCR_PACKS = {"eng", "fra", "spa", "deu", "ara"}  # what the sidecar image carri
 def ocr_lang() -> str:
     """The language packs used to read a document page (ZID_OCR_LANGS, e.g. "eng+deu+fra"; default "eng"). Up to three installed packs; anything else falls back to English rather than failing a person's check."""
     parts = os.environ.get("ZID_OCR_LANGS", "eng").strip().lower().split("+")
-    if not 1 <= len(parts) <= 3 or len(set(parts)) != len(parts) or any(p not in _OCR_PACKS for p in parts):
+    if (
+        not 1 <= len(parts) <= 3
+        or len(set(parts)) != len(parts)
+        or any(p not in _OCR_PACKS for p in parts)
+    ):
         return "eng"
     return "+".join(parts)
 

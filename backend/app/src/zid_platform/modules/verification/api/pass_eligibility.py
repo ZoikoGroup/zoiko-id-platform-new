@@ -82,8 +82,12 @@ async def list_schemas(
     """Approved schemas for a market, so the page can offer the one that applies. Schemas waiting for approval are for those who manage trust only."""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         if status == "PROPOSED":
-            await protected_action(conn, caller, action="credential.trust.manage", resource="pass_claim_schema:list")
-        items = await app.list_schemas(conn, status=status, market=market.upper() if market else None)
+            await protected_action(
+                conn, caller, action="credential.trust.manage", resource="pass_claim_schema:list"
+            )
+        items = await app.list_schemas(
+            conn, status=status, market=market.upper() if market else None
+        )
     return {"items": items}
 
 

@@ -86,7 +86,9 @@ async def approved_schema(conn: AsyncConnection, schema_id: str) -> pe.ClaimSche
     return _schema(row) if row else None
 
 
-async def list_schemas(conn: AsyncConnection, *, status: str, market: str | None) -> list[dict[str, Any]]:
+async def list_schemas(
+    conn: AsyncConnection, *, status: str, market: str | None
+) -> list[dict[str, Any]]:
     """The approved (or waiting-for-approval) claim schemas, newest version first. Claim names only: no personal data."""
     rows = (await conn.execute(
         text(f"SELECT {_COLS} FROM verify.pass_claim_schema WHERE status = :s AND (CAST(:m AS text) IS NULL OR upper(market) = CAST(:m AS text)) ORDER BY schema_id, version DESC LIMIT 200"),

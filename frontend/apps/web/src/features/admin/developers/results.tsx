@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import type { VerifyApiDecision, VerifyApiResultRow, VerifyApiSession } from "@zoiko/api-client";
+import type { VerifyApiResultRow, VerifyApiSession } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, DataTable, Dialog, EmptyState, Select, TextField, type Column } from "@zoiko/ui";
 import { ClipboardList } from "lucide-react";
 import { useState } from "react";

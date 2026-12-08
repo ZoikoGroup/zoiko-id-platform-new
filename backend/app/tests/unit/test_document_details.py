@@ -55,8 +55,12 @@ def test_an_untyped_detail_is_absent():
 
 def test_a_name_printed_split_or_joined_differently_still_matches():
     split = AADHAAR.replace("ANILKUMAR", "ANIL KUMAR")
-    assert d.compare(split, name="Anilkumar Nakuluri", number=None, birth_date=None) == {"name": "MATCH"}
-    assert d.compare(AADHAAR, name="Anil Kumar Nakuluri", number=None, birth_date=None) == {"name": "MATCH"}
+    assert d.compare(split, name="Anilkumar Nakuluri", number=None, birth_date=None) == {
+        "name": "MATCH"
+    }
+    assert d.compare(AADHAAR, name="Anil Kumar Nakuluri", number=None, birth_date=None) == {
+        "name": "MATCH"
+    }
 
 
 def test_joining_words_never_makes_a_different_name_match():

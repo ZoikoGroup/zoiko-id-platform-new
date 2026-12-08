@@ -84,7 +84,9 @@ async def detail(
         raise m.PartnerError("NOT_FOUND", "No such session.")
     row = await svc._expire_if_due(conn, row, now)
     names = await _names(conn)
-    risks = await db.risks_of(conn, session_id)  # advice for the company's own administrators: never in what its server or webhook receives
+    risks = await db.risks_of(
+        conn, session_id
+    )  # advice for the company's own administrators: never in what its server or webhook receives
     return {
         **svc.session_view(row),
         "application_id": str(row["application_id"]),

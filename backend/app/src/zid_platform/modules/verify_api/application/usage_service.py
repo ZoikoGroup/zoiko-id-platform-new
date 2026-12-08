@@ -72,9 +72,10 @@ async def insights(
     now = now or datetime.now(UTC)
     since = now - timedelta(days=days)
     row = (
-        await conn.execute(
-            text(
-                """
+        (
+            await conn.execute(
+                text(
+                    """
                 WITH s AS (
                   SELECT * FROM verify.api_session
                   WHERE environment = :env AND created_at >= :since AND (CAST(:app AS text) IS NULL OR application_id::text = :app)
@@ -100,10 +101,13 @@ async def insights(
                   (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM (s.completed_at - s.opened_at)))
                      FROM s WHERE s.completed_at IS NOT NULL AND s.opened_at IS NOT NULL) AS median_seconds
                 """
-            ),
-            {"env": environment, "since": since, "app": application_id},
+                ),
+                {"env": environment, "since": since, "app": application_id},
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     reasons = (
         await conn.execute(
             text(
@@ -122,7 +126,7 @@ async def insights(
             {"env": environment, "since": since, "app": application_id},
         )
     ).all()
-    counts = {k: int(row[k] or 0) for k in row.keys() if k != "median_seconds"}
+    counts = {k: int(row[k] or 0) for k in row if k != "median_seconds"}
     created = counts["created"]
     return {
         "days": days,
@@ -138,8 +142,13 @@ async def insights(
             "still_open": counts["still_open"],
         },
         "reasons": [{"code": str(c), "count": int(n)} for c, n in reasons],
-        "challenge": {"passed": counts["challenge_passed"], "not_confirmed": counts["challenge_not_confirmed"]},
-        "median_seconds": round(float(row["median_seconds"])) if row["median_seconds"] is not None else None,
+        "challenge": {
+            "passed": counts["challenge_passed"],
+            "not_confirmed": counts["challenge_not_confirmed"],
+        },
+        "median_seconds": round(float(row["median_seconds"]))
+        if row["median_seconds"] is not None
+        else None,
         "share_reaching_answer": round(counts["decided"] / created, 4) if created else None,
         "note": "Counts of your own sessions in this period. A customer who retook and then passed appears once, with the final answer.",
     }

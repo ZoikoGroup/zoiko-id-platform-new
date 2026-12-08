@@ -49,7 +49,7 @@ def test_the_developer_mcp_answers_documentation_questions_without_a_sign_in_and
                 "content"
             ][0]["text"]
         )  # type: ignore[index]
-        assert vers["releases"][0]["version"] == "1.0"
+        assert vers["releases"][0]["version"] == "1.1"
         sdks = json.loads(
             rpc(w, "tools/call", {"name": "list_sdks", "arguments": {}})["result"]["content"][0][
                 "text"

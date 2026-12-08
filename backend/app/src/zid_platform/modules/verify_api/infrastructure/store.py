@@ -433,7 +433,10 @@ async def scopes_in_force(
 ) -> list[str] | None:
     """The scopes of the newest change that is effective and, where it needed a second person, approved. None when the application has never had a change (its own scopes apply)."""
     row = (
-        await conn.execute(text(_IN_FORCE), {"a": uuid.UUID(application_id), "now": now, "single": single_approver.enabled()})
+        await conn.execute(
+            text(_IN_FORCE),
+            {"a": uuid.UUID(application_id), "now": now, "single": single_approver.enabled()},
+        )
     ).first()
     return list(row.resulting_scopes) if row else None
 

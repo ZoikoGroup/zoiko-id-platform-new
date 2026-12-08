@@ -158,6 +158,8 @@ def test_only_a_measured_face_that_just_missed_goes_to_a_person() -> None:
     assert lv.near_miss(miss, 0.30, 0.363, 0.05) is False  # too far under
     assert lv.near_miss(miss, 0.33, 0.363, 0.0) is False  # off by default
     assert lv.near_miss(miss, 0.40, 0.363, 0.05) is False  # not under the line
-    assert lv.near_miss(["FACE_NOT_FOUND_OR_UNCLEAR"], 0.33, 0.363, 0.05) is False  # an unclear picture is a retake
+    assert (
+        lv.near_miss(["FACE_NOT_FOUND_OR_UNCLEAR"], 0.33, 0.363, 0.05) is False
+    )  # an unclear picture is a retake
     assert lv.near_miss(miss, None, 0.363, 0.05) is False
     assert lv.checks_for(lv.Result.INCONCLUSIVE, review=True)[-1]["result"] == "review"
