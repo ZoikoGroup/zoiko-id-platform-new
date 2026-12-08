@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ago, basis, countText, dayLabel, dayTotals, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
 
 describe("Command Center figures (WF-02 truthfulness rules)", () => {
-  it("has the nine governed views and falls back to the overview", () => {
-    expect(VIEWS).toHaveLength(9);
+  it("has the five governed views and falls back to the overview", () => {
+    expect(VIEWS).toHaveLength(5);
     expect(viewOf("failures")).toBe("failures");
+    expect(viewOf("conversion")).toBe("overview");
+    expect(viewOf("decisions")).toBe("overview");
+    expect(viewOf("definitions")).toBe("overview");
+    expect(viewOf("access")).toBe("overview");
     expect(viewOf("economics")).toBe("overview"); // a bookmark to a removed tab lands on the overview
     expect(viewOf("../admin")).toBe("overview");
   });

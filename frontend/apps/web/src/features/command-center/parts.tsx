@@ -48,7 +48,7 @@ export function Figures({
   unit?: string;
   countKey?: string;
 }) {
-  if (!rows.length) return <p className="text-sm text-ink-muted">{caption}: no recorded events in this window. Widen the dates, clear the Market box, or check Definitions for which events feed this figure.</p>;
+  if (!rows.length) return <p className="text-sm text-ink-muted">{caption}: no recorded events in this window. Widen the dates or clear the Market box.</p>;
   const max = Math.max(1, ...rows.map((r) => (typeof r[valueKey] === "number" ? (r[valueKey] as number) : 0)));
   return (
     <table className="w-full text-sm">
@@ -117,7 +117,7 @@ export function Withheld({ error }: { error: unknown }) {
   return (
     <Banner tone="info" title="Withheld for your access">
       {code === "ANALYTICS_PERMISSION_REQUIRED"
-        ? "This view needs an analytics access bundle. An Owner can give it under Command Center, Access & privacy."
+        ? "This view needs an analytics access bundle from an Owner."
         : "Your account cannot do this here."}
     </Banner>
   );
