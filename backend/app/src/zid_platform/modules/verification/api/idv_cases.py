@@ -298,10 +298,11 @@ async def open_case(body: OpenIn, request: Request, caller: CallerDep) -> dict[s
 
 
 @router.get("/v1/idv/cases")
-async def list_cases(request: Request, caller: CallerDep) -> dict[str, Any]:
+async def list_cases(request: Request, caller: CallerDep, mine: bool = False) -> dict[str, Any]:
+    """`mine=true`: only the caller's own checks. A person's identity page asks for that, so another member's check (and its used-up attempts) is never shown as theirs."""
     _scope(caller, "verification:read")
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        items = await svc.list_cases(conn)
+        items = await svc.list_cases(conn, applicant=str(caller.ctx.principal_id) if mine else None)
     return {"items": [view(c, _notice(request, c.market)) for c in items]}
 
 

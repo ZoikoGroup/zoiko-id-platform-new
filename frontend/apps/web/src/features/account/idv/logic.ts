@@ -174,9 +174,9 @@ const FOR_APPLICANT: Record<string, string> = {
 };
 
 /** Plain words for the applicant. Reasons that would only help someone gaming the check are not explained; they get the general line. */
-export function applicantText(code: string): string {
+export function applicantText(code: string, fallback = true): string {
   if (code.startsWith("RECAPTURE_REQUESTED:")) return "A reviewer asked for a clearer photograph. Take a new one and send it again. This does not count as a failed attempt.";
   if (code.startsWith("REVIEWER_REJECTED:")) return "A reviewer could not accept this document. You can contact support or start again with another document.";
   if (code.startsWith("BIOMETRICS_OFF:")) return "Face checks are not switched on for your country, so this step cannot run.";
-  return FOR_APPLICANT[code] ?? "We need a person to look at this case, or more evidence, before we can say more.";
+  return FOR_APPLICANT[code] ?? (fallback ? "We need a person to look at this case, or more evidence, before we can say more." : "");
 }

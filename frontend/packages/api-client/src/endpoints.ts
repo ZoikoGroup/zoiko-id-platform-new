@@ -1145,7 +1145,7 @@ export function createCellApi(t: Transport) {
       progress: () => get<M.IdvProgress>("/v1/idv/progress"),
       saveProgress: (b: { step: string; doc_type: string; country: string }) => t.request<M.IdvProgress>("PUT", "/v1/idv/progress", { body: b }),
       clearProgress: () => t.request<void>("DELETE", "/v1/idv/progress"),
-      cases: () => get<{ items: M.IdvCase[] }>("/v1/idv/cases"),
+      cases: (opts?: { mine?: boolean }) => get<{ items: M.IdvCase[] }>(opts?.mine ? "/v1/idv/cases?mine=true" : "/v1/idv/cases"),
       review: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/reviews`),
       open: (market: string, route = "CHIP") => post<M.IdvCase>("/v1/idv/cases", { market, route }),
       nonce: (id: string) => post<{ case_id: string; nonce: string; issued_at: string }>(`/v1/idv/cases/${seg(id)}/nonce`),

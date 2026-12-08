@@ -157,11 +157,18 @@ async def get(conn: AsyncConnection, case_id: str) -> Case | None:
     return _case(row) if row else None
 
 
-async def list_cases(conn: AsyncConnection, *, limit: int = 50) -> list[Case]:
+async def list_cases(
+    conn: AsyncConnection, *, limit: int = 50, applicant: str | None = None
+) -> list[Case]:
+    """The workspace's checks, newest first; with `applicant`, only that person's own (what a person's own identity page shows)."""
+    where = "WHERE applicant = :a " if applicant else ""
+    params: dict[str, Any] = {"n": limit}
+    if applicant:
+        params["a"] = uuid.UUID(applicant)
     rows = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM verify.idv_case ORDER BY created_at DESC LIMIT :n"),
-            {"n": limit},
+            text(f"SELECT {_COLS} FROM verify.idv_case {where}ORDER BY created_at DESC LIMIT :n"),
+            params,
         )
     ).all()
     return [_case(r) for r in rows]
@@ -628,7 +635,9 @@ async def submit_optical(
         rules,
         trigger="optical",
         now=now,
-        extra_reasons=(("FACE_CONSENT_GIVEN",) if face is not None else ()) + extra,
+        extra_reasons=(("FACE_CONSENT_GIVEN",) if face is not None else ())
+        + (_why if state is not Optical.PASS else ())
+        + extra,  # the exact failed or inconclusive image checks, so the applicant sees which one
     )
 
 

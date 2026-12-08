@@ -26,9 +26,11 @@ PRODUCED = (
 
 @dataclass(frozen=True, slots=True)
 class Thresholds:
-    min_short_side: int = 720
+    min_short_side: int = (
+        480  # a card photographed close up and cropped is often under 720 px on its short side
+    )
     min_sharpness: float = 60.0  # variance of an edge-filtered grey image
-    max_glare: float = 0.02  # fraction of near-white pixels
+    max_glare: float = 0.40  # fraction of near-white pixels: a document with a white background (an Aadhaar card, a printed page) is mostly near-white, so only a washed-out photograph fails
     max_dark: float = 0.5  # fraction of near-black pixels
     ela_clean: float = (
         0.01  # fraction of re-compression hot pixels at or below which nothing is flagged

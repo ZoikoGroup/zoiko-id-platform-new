@@ -73,7 +73,10 @@ export async function post(req: Request, path: string, fields: string[], opts: {
 /** After the link is redeemed, point this browser at the account's console client so the passkey it creates next belongs to that
  * account. Choosing a workspace grants nothing: the person must still authenticate there with their own passkey. */
 export function accountCookies(payload: Record<string, unknown>): string[] {
-  return typeof payload.console_client_id === "string" ? workspaceCookies(payload.console_client_id, "") : [];
+  if (typeof payload.console_client_id !== "string") return [];
+  // A name is saved too: with a blank one the sign-in page stopped saying which workspace it was signing in to, which hid the way back to another workspace.
+  const name = typeof payload.display_name === "string" && payload.display_name ? payload.display_name : "Personal workspace";
+  return workspaceCookies(payload.console_client_id, name);
 }
 
 /** The request id, the single-use enrollment ticket and the masked address are held in short-lived HttpOnly cookies set here, never in

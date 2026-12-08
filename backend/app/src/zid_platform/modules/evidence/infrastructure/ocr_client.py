@@ -22,7 +22,7 @@ from zid_platform.modules.evidence.domain.templates import Template, parse
 CONFIG = Path(
     os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config"
 )
-TIMEOUT = httpx.Timeout(45.0, connect=5.0)
+TIMEOUT = httpx.Timeout(300.0, connect=5.0)
 
 
 class OcrError(RuntimeError):
