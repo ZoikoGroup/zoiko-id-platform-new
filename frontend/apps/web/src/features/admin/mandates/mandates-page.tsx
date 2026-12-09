@@ -2,12 +2,12 @@
 
 import type { Mandate, MandateStatus } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, CopyId, DataTable, DateTime, EmptyState, ListEmpty, StatusBadge, humanize, type Column } from "@zoiko/ui";
-import { Plus, Scale } from "lucide-react";
+import { CircleCheck, Hourglass, Layers, PauseCircle, Plus, Scale } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 
-import { RegistryFooter, RegistryToolbar, Stat, StatRow } from "../agents/registry-parts";
+import { Avatar, RegistryFooter, RegistryToolbar, Stat, StatRow } from "../agents/registry-parts";
 import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY } from "../agents/shared";
 import { ScopeList, UUID_RE, useMe } from "../authority/shared";
 import { CreateMandateDialog, type MandatePrefill } from "./create-mandate";
@@ -37,6 +37,8 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
   const everything = useCellQuery([...MANDATES_KEY, "list", "all"], (api) => api.mandates.list({}));
   const total = everything.data?.items ?? [];
   const count = (s: MandateStatus) => total.filter((m) => m.status === s).length;
+  // Each chip says how many mandates it holds, whatever the table is filtered to.
+  const chips = STATUS_OPTIONS.map((o) => ({ ...o, count: o.id ? count(o.id as MandateStatus) : total.length }));
 
   // Creating a mandate hands out company money, so it needs a grant of its own (`mandate.create`) that administration
   // does not include. Offer the button only to someone who holds one; the cell refuses everyone else.
@@ -82,11 +84,18 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
       header: "Executor",
       render: (m) => {
         const name = nameOf(m.executor_principal_id);
-        return name ? <span className="text-sm font-medium text-ink">{name}</span> : <CopyId value={m.executor_principal_id} label="executor" />;
+        return name ? (
+          <span className="inline-flex items-center gap-2.5">
+            <Avatar name={name} size="sm" />
+            <span className="text-sm font-medium text-ink">{name}</span>
+          </span>
+        ) : (
+          <CopyId value={m.executor_principal_id} label="executor" />
+        );
       },
     },
     { key: "actions", header: "Actions", render: (m) => <ScopeList values={m.allowed_actions.slice(0, 3)} /> },
-    { key: "budget", header: "Budget", render: (m) => <span className="tabular font-mono text-xs">{budgetSummary(m)}</span> },
+    { key: "budget", header: "Budget", render: (m) => <span className="tabular inline-flex rounded-md bg-sunken px-2 py-0.5 font-mono text-xs text-ink">{budgetSummary(m)}</span> },
     { key: "status", header: "Status", render: (m) => <StatusBadge state={m.status} kind="Mandate" size="xs" />, sortValue: (m) => m.status },
     {
       key: "problems",
@@ -209,9 +218,10 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
         }
       >
         <StatRow>
-          <Stat value={count("ACTIVE")} label="Active" />
-          <Stat value={count("PENDING_APPROVAL")} label="Pending approval" />
-          <Stat value={count("PAUSED")} label="Paused" />
+          <Stat value={total.length} label="Total mandates" icon={Layers} tone="info" />
+          <Stat value={count("ACTIVE")} label="Active" icon={CircleCheck} tone="ok" of={total.length} />
+          <Stat value={count("PENDING_APPROVAL")} label="Pending approval" icon={Hourglass} tone="warn" of={total.length} />
+          <Stat value={count("PAUSED")} label="Paused" icon={PauseCircle} tone="neutral" of={total.length} />
         </StatRow>
         <p className="px-3 pb-3 text-xs text-ink-subtle sm:px-4">
           Owners and administrators can switch on, pause or revoke any mandate; the person who runs or created one can pause it, and its creator can revoke it.
@@ -224,7 +234,7 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
           filterLabel="Filter by status"
           filter={status}
           onFilter={setStatus}
-          options={STATUS_OPTIONS}
+          options={chips}
         />
         {executor.trim() && !executorId ? <p className="px-3 pb-2 text-xs text-ink-subtle sm:px-4">Enter a full principal UUID to filter by executor.</p> : null}
         <QueryView query={mandates}>

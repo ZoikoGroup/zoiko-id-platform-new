@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentItem, BlueprintRelease, BuildItem, ToolItem } from "@zoiko/api-client";
-import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, RadioCards, Select, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, Select, TextField } from "@zoiko/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -48,11 +48,6 @@ import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY } from "./shared";
 
 const ALL_KEYS = [AGENTS_KEY, BUILDS_KEY, BLUEPRINTS_KEY, TOOLS_KEY, WL_KEY];
 
-const KINDS: { id: AgentKind; label: string; description: string }[] = [
-  { id: "api", label: "Signs in with a key (API)", description: "A script, service or AI assistant that calls the platform's API. No container needed." },
-  { id: "image", label: "Runs as a container image", description: "Deployed as a container (for example on Kubernetes). The platform checks the running image is the approved one." },
-];
-
 const BADGE: Record<StepState, { tone: "ok" | "warn" | "neutral"; text: string }> = {
   done: { tone: "ok", text: "Done" },
   you: { tone: "warn", text: "Your turn" },
@@ -78,7 +73,8 @@ type Ctx = {
 /** Step 1: a name and the tools, chosen from the company's active tools. Kept in the page address. */
 function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => void }) {
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<AgentKind>("api");
+  // A new agent signs in with a key. (A container-image agent is no longer offered here.)
+  const kind: AgentKind = "api";
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const active = pickableTools(tools);
   // Switching to a key-signed agent drops a ticked tool it could never use, so the plan never holds one.
@@ -103,7 +99,10 @@ function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => v
       }}
     >
       <TextField label="Agent name" isRequired value={name} onChange={setName} placeholder="Invoice reader" description="What your team will call it. Its software and its release are named after it." />
-      <RadioCards label="How does it run?" columns={2} value={kind} onChange={(v) => setKind(v === "image" ? "image" : "api")} options={KINDS} />
+      <div className="rounded-lg border border-border bg-surface-sunken p-3">
+        <p className="text-sm font-medium text-ink">Signs in with a key (API)</p>
+        <p className="mt-0.5 text-xs text-ink-muted">A script, service or AI assistant that calls the platform&apos;s API. No container needed.</p>
+      </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-ink">What may it use?</legend>
         {kind === "api" ? (
