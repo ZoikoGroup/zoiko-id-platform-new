@@ -158,11 +158,6 @@ REVIEWED_SITES: dict[tuple[str, str, str], str] = {
     # an UPDATE whose column names come only from the caller's fields after a check against a fixed allow-list (ValueError on an unknown one).
     (
         "machine/infrastructure/payables_store.py",
-        "list_bills",
-        "clause",
-    ): "WHERE built only from the literal conditions `b.status = :st` and `b.supplier_id = :sup`; the values are bind parameters",
-    (
-        "machine/infrastructure/payables_store.py",
         "bank_changes",
         "clause",
     ): "WHERE built only from the literal conditions `supplier_id = :s` and `status = 'REQUESTED'`; the supplier is a bind parameter",
