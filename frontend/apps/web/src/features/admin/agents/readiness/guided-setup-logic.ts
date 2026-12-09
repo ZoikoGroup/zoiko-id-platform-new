@@ -71,14 +71,38 @@ export function toolProblem(tools: ToolItem[], spec: (typeof DAARA_TOOLS)[number
   return t.status === "ACTIVE" ? "ok" : "draft";
 }
 
-/** The software the agent runs: the build its release is cut from, else the newest build that is not revoked (an approved one first). API clients only. */
-export function chosenBuild(builds: BuildItem[], releases: BlueprintRelease[]): BuildItem | null {
-  const clients = builds.filter((b) => b.kind === "API_CLIENT" && b.review_status !== "REVOKED");
-  const release = releases.find((r) => r.blueprint_id === DAARA_BLUEPRINT && r.review_status !== "REVOKED");
-  const named = release ? clients.find((b) => b.artifact_digest === release.artifact_digest) : undefined;
-  if (named) return named;
+/** The name the guide registers the access readiness agent's own key under, so it finds it again. */
+export const DAARA_KEY_NAME = "Access readiness key";
+
+/**
+ * The key the access readiness agent signs in with. Never one another live agent runs: one key signs in as one agent, and the platform
+ * refuses to connect a key another live agent already holds (API_CLIENT_IN_USE). So: the key its own release is cut from, else its own named key,
+ * else the newest key no other agent runs (an approved one first). API clients only.
+ */
+export function chosenBuild(builds: BuildItem[], releases: BlueprintRelease[], agents: AgentItem[] = []): BuildItem | null {
+  const live = releases.filter((r) => r.review_status !== "REVOKED");
+  const othersRun = new Set(
+    live.filter((r) => r.blueprint_id !== DAARA_BLUEPRINT && agents.some((a) => LIVE(a) && a.blueprint_id === r.blueprint_id && a.blueprint_version === r.version)).map((r) => r.artifact_digest),
+  );
+  const clients = builds.filter((b) => b.kind === "API_CLIENT" && b.review_status !== "REVOKED" && !othersRun.has(b.artifact_digest));
   const byNewest = [...clients].sort((a, b) => b.registered_at.localeCompare(a.registered_at));
-  return byNewest.find((b) => b.review_status === "APPROVED") ?? byNewest[0] ?? null;
+  const fromRelease = byNewest.find((b) => live.some((r) => r.blueprint_id === DAARA_BLUEPRINT && r.artifact_digest === b.artifact_digest));
+  if (fromRelease) return fromRelease;
+  const own = byNewest.filter((b) => b.name === DAARA_KEY_NAME);
+  const pool = own.length ? own : byNewest;
+  return pool.find((b) => b.review_status === "APPROVED") ?? pool[0] ?? null;
+}
+
+/** The access readiness release cut from exactly that key: a `daara` release that runs another agent's key is never used. */
+export function daaraRelease(releases: BlueprintRelease[], build: BuildItem | null): BlueprintRelease | undefined {
+  if (!build) return undefined;
+  return releases.find((r) => r.blueprint_id === DAARA_BLUEPRINT && r.review_status !== "REVOKED" && r.artifact_digest === build.artifact_digest);
+}
+
+/** The access readiness agent made from exactly that release. */
+export function daaraAgent(agents: AgentItem[], release: BlueprintRelease | undefined): AgentItem | undefined {
+  if (!release) return undefined;
+  return agents.find((a) => a.blueprint_id === DAARA_BLUEPRINT && a.blueprint_version === release.version && LIVE(a));
 }
 
 /** The first version number free for the `daara` release: 1.0.0, then 1.0.1 and so on (a release never changes, so a fix is a new version). */
@@ -94,9 +118,9 @@ export function inChain(agent: AgentItem | undefined, me: string): boolean {
 }
 
 export function planSteps(i: Inputs): Step[] {
-  const build = chosenBuild(i.builds, i.releases);
-  const release = i.releases.find((r) => r.blueprint_id === DAARA_BLUEPRINT && r.review_status !== "REVOKED" && (!build || r.artifact_digest === build.artifact_digest));
-  const agent = i.agents.find((a) => a.blueprint_id === DAARA_BLUEPRINT && LIVE(a));
+  const build = chosenBuild(i.builds, i.releases, i.agents);
+  const release = daaraRelease(i.releases, build);
+  const agent = daaraAgent(i.agents, release);
   const setup = agent ? i.setups.find((s) => s.agent_id === agent.agent_principal_id) : undefined;
   const attested = new Set(Object.keys(i.detail?.readiness?.attestations ?? {}) as AgentGate[]);
   const gatesDone = GATES.every((g) => attested.has(g));

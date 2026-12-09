@@ -297,6 +297,41 @@ def test_an_api_agent_reaches_active_with_no_image_and_is_capped_at_the_gateway(
     )
 
 
+def test_one_api_client_serves_one_agent_so_a_second_agent_on_the_same_release_cannot_bind_it(
+    rt_url: str, owner_url: str
+) -> None:
+    """A client signs in as one agent (the newest binding). Binding it to a second live agent would silently take the first one's calls."""
+    r = Registry(rt_url, owner_url)
+    first = r.api_agent("First reader", ["docs.read"])
+    second = r.run(
+        lambda c: agents_service.register_agent(
+            c,
+            r.t,
+            agent_name="Second reader",
+            blueprint_id=first["blueprint"],  # the same release, so the same client
+            blueprint_version="1",
+            operator_principal_id=r.w.operator,
+            sponsor_principal_id=r.w.sponsor,
+            owning_organization_id=r.w.org,
+            model_provider="",
+            allowed_tools=["docs.read"],
+            max_subagent_depth=0,
+            home_cell="uk-1",
+            actor=r.w.human,
+        )
+    ).agent_principal_id
+    with pytest.raises(MachineError) as shared:
+        r.run(lambda c: svc.bind_api_client(c, r.t, second, actor=r.w.human))
+    assert shared.value.code == "API_CLIENT_IN_USE" and "First reader" in str(shared.value)
+    # once the first agent lets go of the client, the second may take it
+    r.run(
+        lambda c: svc.revoke_api_binding(
+            c, r.t, first["agent_id"], reason="OPERATOR_DECISION", actor=r.w.human
+        )
+    )
+    assert r.run(lambda c: svc.bind_api_client(c, r.t, second, actor=r.w.human))["bound"] is True
+
+
 def test_revoking_the_client_build_suspends_its_binding_and_its_agent(
     rt_url: str, owner_url: str
 ) -> None:

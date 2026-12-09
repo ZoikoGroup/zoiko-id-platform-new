@@ -7,12 +7,12 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { money } from "../payables/payables-logic";
+import { KEYS as PAYABLES } from "../payables/shared";
 import { AGENTS_KEY } from "./shared";
-import { RUNNABLE_TOOLS, agentsFor, emptyRun, runBody, runProblems, type RunForm, type RunnableTool } from "./tool-run-logic";
+import { NEEDS_MANDATE, RUNNABLE_TOOLS, agentsFor, emptyRun, mandatesFor, runBody, runProblems, type RunForm, type RunnableTool } from "./tool-run-logic";
 
 const RUNS_KEY = ["admin", "agents", "tool-runs"];
-const BILLS_KEY = ["admin", "agents", "bills"];
-const REQUESTS_KEY = ["admin", "agents", "purchase-requests"];
 
 const columns: Column<ToolRun>[] = [
   { key: "when", header: "When", pinned: true, render: (r) => new Date(r.created_at).toLocaleString(), sortValue: (r) => r.created_at },
@@ -26,7 +26,8 @@ const columns: Column<ToolRun>[] = [
 /** Start an agent on one of the platform's own tools. The agent acts under its own identity and every gateway check applies; the run names the person who asked. */
 export function ToolRunsSection() {
   const agents = useCellQuery([...AGENTS_KEY, ""], (api) => api.agents.list(undefined));
-  const bills = useCellQuery(BILLS_KEY, (api) => api.agents.bills());
+  const bills = useCellQuery(PAYABLES.bills, (api) => api.payables.bills({ status: "PENDING" }));
+  const mandates = useCellQuery(["mandates", "list", "active"], (api) => api.mandates.list({ status: "ACTIVE", limit: 200 }));
   const runs = useCellQuery(RUNS_KEY, (api) => api.agents.toolRuns());
   const [form, setForm] = useState<RunForm>(emptyRun());
   const [agentId, setAgentId] = useState("");
@@ -35,13 +36,15 @@ export function ToolRunsSection() {
   const set = (patch: Partial<RunForm>) => setForm((f) => ({ ...f, ...patch }));
 
   const start = useCellMutation((api, v: { agent: string; body: ReturnType<typeof runBody> }) => api.agents.startToolRun(v.agent, v.body), {
-    invalidate: [RUNS_KEY, BILLS_KEY, REQUESTS_KEY],
+    invalidate: [RUNS_KEY, ["admin", "payables"]],
     success: (r) => (r.outcome === "EXECUTED" ? "The agent did it" : "The agent could not do it"),
     onSuccess: (r) => setLast(r),
   });
 
   const eligible = agentsFor(agents.data?.items ?? [], form.tool);
   const waiting = (bills.data?.bills ?? []).filter((b) => b.status === "PENDING");
+  const usable = agentId ? mandatesFor(mandates.data?.items ?? [], agentId, form.tool) : [];
+  const needsMandate = NEEDS_MANDATE.includes(form.tool);
 
   function submit() {
     const found = [...runProblems(form), ...(agentId ? [] : ["Choose the agent."])];
@@ -71,7 +74,10 @@ export function ToolRunsSection() {
             label="Agent"
             isRequired
             value={agentId || null}
-            onChange={setAgentId}
+            onChange={(v) => {
+              setAgentId(v);
+              set({ mandateId: "", representedId: "" });
+            }}
             placeholder={eligible.length === 0 ? "No active agent holds this tool" : "Choose the agent…"}
             options={eligible.map((a) => ({ id: a.agent_principal_id, label: a.agent_name, description: a.agent_principal_id }))}
           />
@@ -87,9 +93,16 @@ export function ToolRunsSection() {
               isRequired
               value={form.billId || null}
               onChange={(v) => set({ billId: v })}
-              placeholder={waiting.length === 0 ? "No bill is waiting. Add one on the Bills & purchases tab." : "Choose a bill…"}
-              options={waiting.map((b) => ({ id: b.bill_id, label: `${b.vendor} · ${b.reference}`, description: `${b.amount} ${b.currency}` }))}
+              placeholder={waiting.length === 0 ? "No new bill. Add one on Bills & Payments." : "Choose a bill…"}
+              options={waiting.map((b) => ({ id: b.bill_id, label: `${b.supplier_name ?? b.vendor} · ${b.reference}`, description: money(b.amount, b.currency) }))}
             />
+          ) : null}
+          {form.tool === "payments.prepare" ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <TextField label="Currency" mono value={form.payCurrency} onChange={(v) => set({ payCurrency: v.toUpperCase() })} description="Empty: the currency of the oldest approved bill." />
+              <TextField label="Bills due by" type="date" value={form.dueBy} onChange={(v) => set({ dueBy: v })} />
+              <TextField label="Pay on" type="date" value={form.payOn} onChange={(v) => set({ payOn: v })} />
+            </div>
           ) : null}
           {form.tool === "purchases.create" ? (
             <>
@@ -99,11 +112,25 @@ export function ToolRunsSection() {
                 <TextField label="Amount" isRequired mono value={form.amount} onChange={(v) => set({ amount: v })} placeholder="12000.00" />
                 <TextField label="Currency" isRequired mono value={form.currency} onChange={(v) => set({ currency: v })} />
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Mandate" isRequired mono value={form.mandateId} onChange={(v) => set({ mandateId: v })} description="The mandate the agent executes. It must list this tool and have the capacity." />
-                <TextField label="Acting for" isRequired mono value={form.representedId} onChange={(v) => set({ representedId: v })} description="The person the mandate was given by." />
-              </div>
             </>
+          ) : null}
+          {needsMandate || form.tool === "payments.prepare" ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Select
+                label={needsMandate ? "Mandate" : "Mandate (optional)"}
+                isRequired={needsMandate}
+                value={form.mandateId || null}
+                onChange={(id) => set({ mandateId: id, representedId: usable.find((m) => m.mandate_id === id)?.represented_principal_id ?? "" })}
+                placeholder={!agentId ? "Choose the agent first" : usable.length === 0 ? "This agent has no active mandate for this tool" : "Choose the mandate…"}
+                options={usable.map((m) => ({
+                  id: m.mandate_id,
+                  label: m.value_limit ? `Up to ${money(m.value_limit, m.currency ?? "")}${m.per_transaction_value_limit ? `, ${money(m.per_transaction_value_limit, m.currency ?? "")} each` : ""}` : "No value limit",
+                  description: `${m.mandate_id} · until ${new Date(m.valid_to).toLocaleDateString()}`,
+                }))}
+                description={form.tool === "invoices.approve" ? "It must cover the bill's whole amount in the bill's currency; otherwise the bill goes to people." : "It must list this tool and have the capacity."}
+              />
+              <TextField label="Acting for" isRequired={needsMandate} mono isReadOnly value={form.representedId} description="The person who gave the mandate, filled in from it." />
+            </div>
           ) : null}
           {problems.length > 0 ? (
             <Banner tone="danger" title="Check the form">
@@ -113,7 +140,12 @@ export function ToolRunsSection() {
           {start.error ? <ApiErrorView error={start.error} /> : null}
           {last ? (
             <Banner tone={last.outcome === "EXECUTED" ? "ok" : "warn"} title={last.outcome === "EXECUTED" ? "The agent did it" : "The agent could not do it"}>
-              {last.outcome === "EXECUTED" ? "A signed receipt was recorded." : `Reason: ${String(last.result.error ?? "see the receipt")}. A signed receipt was recorded.`} Receipt{" "}
+              {last.outcome === "EXECUTED"
+                ? "A signed receipt was recorded."
+                : last.result.sent_to_people
+                  ? "It sent the bill to people with its findings; see the bill on Bills & Payments. A signed receipt was recorded."
+                  : `Reason: ${String(last.result.error ?? "see the receipt")}. A signed receipt was recorded.`}{" "}
+              Receipt{" "}
               <CopyId value={last.action.action_id} label="tool action" />
             </Banner>
           ) : null}

@@ -18,6 +18,7 @@ import type { components as Priv } from "./generated/privacy";
 import type { components as Res } from "./generated/residency";
 import type { components as Wl } from "./generated/workload-identity";
 import type * as M from "./models";
+import type * as AP from "./payables";
 import type * as C from "./checks";
 import type * as KP from "./kyb-plus";
 import type * as VA from "./verify-analytics";
@@ -1271,6 +1272,46 @@ export function createCellApi(t: Transport) {
       handoffProposal: (id: string) => post<M.ReadinessProposal>(`/v1/access-readiness/review-proposals/${seg(id)}:handoff`),
     },
 
+    /** Accounts payable (CR-190): people's side of bills, suppliers, purchase orders and payment batches. An agent acts only through the platform's tools. */
+    payables: {
+      policy: () => get<AP.Policy>("/v1/machine/payables/policy"),
+      savePolicy: (body: AP.PolicyIn) => t.request<AP.Policy>("PUT", "/v1/machine/payables/policy", { body }),
+      savePayer: (body: AP.BankIn) => t.request<AP.Policy>("PUT", "/v1/machine/payables/policy/payer", { body }),
+      bills: (q: { status?: string; supplier_id?: string } = {}) => get<{ bills: AP.Bill[] }>("/v1/machine/payables/bills", q),
+      bill: (id: string) => get<AP.BillDetail>(`/v1/machine/payables/bills/${seg(id)}`),
+      addBill: (body: AP.BillIn) => post<AP.Bill>("/v1/machine/payables/bills", body),
+      editBill: (id: string, body: AP.BillIn & { expected_version: number }) => t.request<AP.Bill>("PUT", `/v1/machine/payables/bills/${seg(id)}`, { body }),
+      approveBill: (id: string, expected_version: number) => post<AP.Bill>(`/v1/machine/payables/bills/${seg(id)}/approve`, { expected_version }),
+      runBillAgent: (bill_ids?: string[]) => post<AP.BillAgentResult>("/v1/machine/payables/bills/run-agent", bill_ids ? { bill_ids } : {}),
+      billAction: (id: string, action: AP.BillAction, body: { reason?: string; expected_version?: number } = {}) =>
+        post<AP.Bill>(`/v1/machine/payables/bills/${seg(id)}/${seg(action)}`, body),
+      upload: (body: { file_name: string; content_base64: string; page_image_base64?: string | null }) => post<AP.UploadedBill>("/v1/machine/payables/files", body),
+      document: (id: string) => t.request<Blob>("GET", `/v1/machine/payables/files/${seg(id)}`, { responseType: "blob" }),
+      suppliers: () => get<{ suppliers: AP.Supplier[] }>("/v1/machine/payables/suppliers"),
+      supplier: (id: string) => get<AP.SupplierDetail>(`/v1/machine/payables/suppliers/${seg(id)}`),
+      addSupplier: (body: AP.SupplierIn) => post<AP.Supplier>("/v1/machine/payables/suppliers", body),
+      editSupplier: (id: string, body: AP.SupplierIn & { expected_version: number }) =>
+        t.request<AP.Supplier>("PUT", `/v1/machine/payables/suppliers/${seg(id)}`, { body }),
+      supplierAction: (id: string, action: "block" | "unblock" | "verify" | "unverify", body: { reason?: string; verification_ref?: string; expected_version?: number } = {}) =>
+        post<AP.Supplier>(`/v1/machine/payables/suppliers/${seg(id)}/${seg(action)}`, body),
+      requestBankChange: (id: string, body: { bank: AP.BankIn; reason: string }) => post<AP.BankChangeRequested>(`/v1/machine/payables/suppliers/${seg(id)}/bank`, body),
+      bankChanges: (openOnly = true) => get<{ bank_changes: AP.BankChange[] }>("/v1/machine/payables/bank-changes", { open_only: openOnly ? "true" : "false" }),
+      decideBankChange: (id: string, decision: "confirm" | "reject" | "cancel", reason?: string) =>
+        post<{ change_id: string; status: AP.BankChange["status"]; supplier_id: string }>(`/v1/machine/payables/bank-changes/${seg(id)}/${seg(decision)}`, { reason }),
+      orders: (status?: string) => get<{ orders: AP.Order[] }>("/v1/machine/payables/orders", { status }),
+      order: (id: string) => get<AP.OrderDetail>(`/v1/machine/payables/orders/${seg(id)}`),
+      addOrder: (body: AP.OrderIn) => post<AP.Order>("/v1/machine/payables/orders", body),
+      orderAction: (id: string, action: AP.OrderAction, body: { reason?: string; amount?: string; po_number?: string; expected_version?: number } = {}) =>
+        post<AP.Order>(`/v1/machine/payables/orders/${seg(id)}/${seg(action)}`, body),
+      batches: () => get<{ batches: AP.Batch[] }>("/v1/machine/payables/batches"),
+      batch: (id: string) => get<AP.BatchDetail>(`/v1/machine/payables/batches/${seg(id)}`),
+      prepareBatch: (body: AP.BatchIn) => post<AP.BatchDetail>("/v1/machine/payables/batches", body),
+      releaseBatch: (id: string, expected_version: number) => post<AP.BatchDetail>(`/v1/machine/payables/batches/${seg(id)}/release`, { expected_version }),
+      exportBatch: (id: string, format: "PAIN001" | "CSV") =>
+        t.request<Blob>("POST", `/v1/machine/payables/batches/${seg(id)}/export`, { body: { format }, responseType: "blob" }),
+      batchAction: (id: string, action: "paid" | "cancel", body: { bank_reference?: string; reason?: string; expected_version?: number } = {}) =>
+        post<AP.BatchDetail>(`/v1/machine/payables/batches/${seg(id)}/${seg(action)}`, body),
+    },
     agents: {
       list: (status?: M.AgentStatus) => get<M.Items<M.AgentItem>>("/v1/machine/agents", { status }),
       get: (id: string) => get<M.AgentDetail>(`/v1/machine/agents/${seg(id)}`),

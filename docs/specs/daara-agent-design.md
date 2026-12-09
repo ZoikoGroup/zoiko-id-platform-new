@@ -185,6 +185,8 @@ Setup, approval, run, policy decision (append-only), evidence envelope (append-o
 | Person C (only if B also published the release) | The independent review and activation, because B would then be in the chain |
 | Reviewer | Decides proposals |
 
+Two people are enough. Either Person A publishes the release, so Person B stays outside the chain, or, where the company has only an Owner and an Admin and both are in the chain, the small-team waiver (CR-180, `ZID_AGENT_SMALL_TEAM_REVIEW`, off by default) lets that Owner or Admin record the review and activation. The review is then noted as not independent and audited, and the ordinary rule returns as soon as an Owner or Admin outside the agent's chain exists.
+
 Console: Agents (Register API client, Register agent), Access readiness and its step-by-step page (`/admin/agents/readiness/start`), the setup wizard (purpose, scope, runtime, test, publish), the run page, the review queue and proposal, and Governance (overview, permissions, approvals, limits, signers, monitoring, review).
 
 ## 18. Not built, and open decisions

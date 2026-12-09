@@ -164,7 +164,20 @@ export function BuildsSection() {
  */
 const OTHER_IMAGE = "__other__";
 
-export function RegisterBuildDialog({ isOpen, onClose, lookupEnabled, repositories = [] }: { isOpen: boolean; onClose: () => void; lookupEnabled: boolean; repositories?: string[] }) {
+export function RegisterBuildDialog({
+  isOpen,
+  onClose,
+  lookupEnabled,
+  repositories = [],
+  fixedName,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  lookupEnabled: boolean;
+  repositories?: string[];
+  /** Set by the guided Create agent page: the build is registered under this name, so the page can find it again. Not editable. */
+  fixedName?: string;
+}) {
   const { api, protect } = useRuntime();
   const qc = useQueryClient();
   const toast = useToast();
@@ -267,7 +280,7 @@ export function RegisterBuildDialog({ isOpen, onClose, lookupEnabled, repositori
       }
       await protect(() =>
         api.agents.registerBuild({
-          name: name.trim() || p?.name || "Build",
+          name: fixedName ?? (name.trim() || p?.name || "Build"),
           artifact_digest: artifact,
           source_ref: from || null,
           provenance_ref: provenance.trim() || null,
@@ -369,7 +382,11 @@ export function RegisterBuildDialog({ isOpen, onClose, lookupEnabled, repositori
             Look up digest
           </Button>
         ) : null}
-        <TextField label="Name" value={name} onChange={(v) => { setName(v); setNameTouched(true); }} description="Filled in from the image so people recognise it in a list. Change it if you like." />
+        {fixedName ? (
+          <TextField label="Name" value={fixedName} isReadOnly description="Named after the agent, so the guide finds it again." />
+        ) : (
+          <TextField label="Name" value={name} onChange={(v) => { setName(v); setNameTouched(true); }} description="Filled in from the image so people recognise it in a list. Change it if you like." />
+        )}
         {lookup.error ? <ApiErrorView error={lookup.error} title="The digest could not be looked up" /> : null}
         {needsDigest ? (
           <>

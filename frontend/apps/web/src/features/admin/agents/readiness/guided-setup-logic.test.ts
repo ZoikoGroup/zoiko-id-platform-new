@@ -2,7 +2,7 @@
 import type { AgentDetail, AgentItem, ApiBinding, BlueprintRelease, BuildItem, ReadinessSetup, ToolItem } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { DAARA_BLUEPRINT, DAARA_TOOLS, GATES, type Inputs, chosenBuild, inChain, nextDaaraVersion, nextStep, planSteps, progress, stepToShow, toolProblem } from "./guided-setup-logic";
+import { DAARA_BLUEPRINT, DAARA_KEY_NAME, DAARA_TOOLS, GATES, type Inputs, chosenBuild, inChain, nextDaaraVersion, nextStep, planSteps, progress, stepToShow, toolProblem } from "./guided-setup-logic";
 
 const ME = "me";
 const OTHER = "other";
@@ -110,6 +110,22 @@ describe("choosing the software", () => {
     expect(chosenBuild([image, revoked, draftNewer, approvedOlder], [])?.build_id).toBe("a");
     expect(chosenBuild([approvedOlder, draftNewer], [release({ artifact_digest: draftNewer.artifact_digest })])?.build_id).toBe("d");
     expect(chosenBuild([image, revoked], [])).toBeNull();
+  });
+
+  it("never takes another agent's key, and ignores a daara release and agent cut from one (the key would sign in as two agents)", () => {
+    const theirs = build({ build_id: "t", name: "agent_status key", registered_at: "2026-11-21T09:00:00Z", artifact_digest: `sha256:${"e".repeat(64)}` });
+    const theirRelease = release({ blueprint_id: "agent-status", artifact_digest: theirs.artifact_digest });
+    const wrongDaara = release({ version: "1.0.0", artifact_digest: theirs.artifact_digest });
+    const theirAgent = agent({ agent_principal_id: "ag-t", agent_name: "agent_status", blueprint_id: "agent-status", status: "ACTIVE" });
+    expect(chosenBuild([theirs], [theirRelease, wrongDaara], [theirAgent])).toBeNull();
+    const i = inputs({ tools: bothTools(), builds: [theirs], releases: [theirRelease, wrongDaara], agents: [theirAgent, agent({ status: "PENDING_APPROVAL" })] });
+    expect(stepToShow(planSteps(i))?.id).toBe("client");
+    const own = build({ build_id: "o", name: DAARA_KEY_NAME, registered_at: "2026-11-21T10:00:00Z" });
+    expect(chosenBuild([theirs, own], [theirRelease, wrongDaara], [theirAgent])?.build_id).toBe("o");
+    // The new release (1.0.1) on its own key is used; the agent stuck on 1.0.0 is not.
+    const ownRelease = release({ version: "1.0.1" });
+    const j = inputs({ tools: bothTools(), builds: [theirs, own], releases: [theirRelease, wrongDaara, ownRelease], agents: [theirAgent, agent({ status: "PENDING_APPROVAL" })] });
+    expect(stepToShow(planSteps(j))?.id).toBe("agent");
   });
 });
 

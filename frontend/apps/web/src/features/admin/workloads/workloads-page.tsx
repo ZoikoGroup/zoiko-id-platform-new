@@ -11,7 +11,7 @@ import { NEEDS, isApiClientBuild, slug, spiffeIdFor } from "../agents/agents-log
 import { AuthorityNotice } from "../agents/pickers";
 import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY } from "../agents/shared";
 
-const WL_KEY = ["admin", "workloads"];
+export const WL_KEY = ["admin", "workloads"];
 
 export function WorkloadsPage() {
   const trust = useCellQuery([...WL_KEY, "trust"], (api) => api.workloads.trustDomain());
@@ -148,21 +148,21 @@ function environmentOptions(items: WorkloadBindingView[]): Option[] {
   return out;
 }
 
-const ENVIRONMENTS: Option[] = [
+export const ENVIRONMENTS: Option[] = [
   { id: "prod", label: "Production", description: "prod" },
   { id: "staging", label: "Staging", description: "staging" },
   { id: "dev", label: "Development", description: "dev" },
   { id: "test", label: "Test", description: "test" },
 ];
 
-const ATTESTATION: Option[] = [
+export const ATTESTATION: Option[] = [
   { id: "0", label: "ATTEST-0 · none", description: "No proof of what is running." },
   { id: "1", label: "ATTEST-1 · environment", description: "The runtime environment is the expected one." },
   { id: "2", label: "ATTEST-2 · artifact (recommended)", description: "The running image matches the approved digest. Needed to get a token." },
   { id: "3", label: "ATTEST-3 · hardware", description: "Hardware or TEE evidence. Not available yet." },
 ];
 
-const VALID_FOR: Option[] = [
+export const VALID_FOR: Option[] = [
   { id: "30", label: "30 days" },
   { id: "90", label: "90 days" },
   { id: "365", label: "1 year" },

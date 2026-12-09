@@ -129,3 +129,48 @@ async def open_sealed(
     if not isinstance(data, dict):
         raise SealError("SEALED_INVALID")
     return data
+
+
+async def seal_blob(
+    tenant_id: str, purpose: str, binding: Mapping[str, str], content: bytes
+) -> tuple[bytes, bytes, str, int]:
+    """A stored file (a bill a company uploaded) under a fresh data key wrapped by the tenant's key, bound to its purpose and binding.
+    No lifetime: it lives as long as the row that holds it. Returns (nonce + ciphertext, wrapped key, key id, key version). Fails closed."""
+    rt = current_runtime()
+    dek = bytearray(secrets.token_bytes(32))
+    try:
+        wrapped, exact = await rt.provider.wrap_data_key(
+            rt.kek_for(tenant_id), dek, _context(tenant_id, purpose, binding)
+        )
+        nonce = secrets.token_bytes(12)
+        blob = nonce + AESGCM(bytes(dek)).encrypt(nonce, content, _aad(tenant_id, purpose, binding))
+    finally:
+        zeroize(dek)
+    return blob, wrapped, exact.key_id, exact.version or 1
+
+
+async def open_blob(
+    tenant_id: str,
+    purpose: str,
+    binding: Mapping[str, str],
+    blob: bytes,
+    wrapped: bytes,
+    key_id: str,
+    key_version: int,
+) -> bytes:
+    """The file sealed by `seal_blob` for exactly this tenant, purpose and binding; anything else is SEALED_INVALID."""
+    rt = current_runtime()
+    try:
+        dek = await rt.provider.unwrap_data_key(
+            KeyRef(rt.subject_kek.purpose, key_id, key_version),
+            wrapped,
+            _context(tenant_id, purpose, binding),
+        )
+    except Exception as e:
+        raise SealError("SEALED_INVALID") from e
+    try:
+        return AESGCM(bytes(dek)).decrypt(blob[:12], blob[12:], _aad(tenant_id, purpose, binding))
+    except (InvalidTag, ValueError) as e:
+        raise SealError("SEALED_INVALID") from e
+    finally:
+        zeroize(dek)

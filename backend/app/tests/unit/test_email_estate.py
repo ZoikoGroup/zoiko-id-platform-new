@@ -73,10 +73,10 @@ def merge_for(t: cat.Template) -> dict[str, object]:
 
 
 def test_the_catalogue_is_the_whole_copybook() -> None:
-    assert len(CATALOGUE) == 161
-    assert [t.id for t in CATALOGUE] == [f"ZID-EM-{i:03d}" for i in range(1, 162)]
+    assert len(CATALOGUE) == 165
+    assert [t.id for t in CATALOGUE] == [f"ZID-EM-{i:03d}" for i in range(1, 166)]
     assert {k: sum(1 for t in CATALOGUE if t.message_class is k) for k in MessageClass} == {
-        MessageClass.SECURITY: 77,
+        MessageClass.SECURITY: 81,
         MessageClass.SERVICE: 62,
         MessageClass.PRIVACY: 9,
         MessageClass.INCIDENT: 12,

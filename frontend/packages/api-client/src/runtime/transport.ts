@@ -7,6 +7,8 @@ export type RequestOptions = {
   body?: unknown;
   /** A file sent as it is (an upload), with the type the sender gives it. Not combined with `body`. */
   raw?: { data: Blob; contentType: string };
+  /** "blob": the answer is a file (a bank file, an uploaded bill), returned as it came with its type. Errors are still JSON. */
+  responseType?: "json" | "blob";
   /** Required by the cell on grant creation and mandate reservations. */
   idempotencyKey?: string;
   headers?: Record<string, string>;
@@ -45,7 +47,8 @@ export function createTransport(config: TransportConfig): Transport {
       const qs = new URLSearchParams();
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
       const url = `${config.baseUrl}${path}${qs.size ? `?${qs.toString()}` : ""}`;
-      const headers: Record<string, string> = { accept: "application/json", "x-correlation-id": newCorrelationId(), ...opts.headers };
+      const accept = opts.responseType === "blob" ? "*/*" : "application/json";
+      const headers: Record<string, string> = { accept, "x-correlation-id": newCorrelationId(), ...opts.headers };
       if (opts.raw) headers["content-type"] = opts.raw.contentType;
       else if (opts.body !== undefined) headers["content-type"] = "application/json";
       if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
@@ -73,6 +76,7 @@ export function createTransport(config: TransportConfig): Transport {
       }
       if (!res.ok) throw await ApiError.from(res);
       if (res.status === 204) return undefined as T;
+      if (opts.responseType === "blob") return (await res.blob()) as T;
       const text = await res.text();
       return (text ? JSON.parse(text) : undefined) as T;
     },

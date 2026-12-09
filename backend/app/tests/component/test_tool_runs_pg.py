@@ -59,6 +59,10 @@ ACTIONS = [
     "purchase.create",
     "machine.agent.read",
     "machine.agent.manage",
+    "payables.read",
+    "payables.bill.create",
+    "payables.supplier.manage",
+    "payables.policy.manage",
 ]
 
 
@@ -141,17 +145,19 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                     sponsor_principal_id=sponsor,
                 ),
             )
-            await make_admin(c, tenant, [person], ACTIONS, ["agent:*"])
+            await make_admin(
+                c, tenant, [person], ACTIONS, ["agent:*", "invoice:*", "supplier:*", "payables:*"]
+            )
             await create_mandate(
                 c,
                 MandateRecord(
                     mandate_id=mid, tenant_id=t, authority_grant_id=uuid.uuid4(), represented_principal_id=uuid.UUID(person), executor_principal_id=uuid.UUID(agent), purpose_id=uuid.uuid4(),
-                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create",), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
+                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create", "invoice.approve"), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
                     valid_from=now - timedelta(hours=1), valid_to=now + timedelta(days=1), created_by_principal_id=uuid.UUID(person),
                 ),
                 terms=MandateTerms(
-                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create"}),
-                    resource_scope=frozenset({"agent:*"}), tools=frozenset({"purchases.create"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
+                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create", "invoice.approve"}),
+                    resource_scope=frozenset({"purchase:*", "invoice:*"}), tools=frozenset({"purchases.create", "invoices.approve"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
                     valid_to=now + timedelta(days=1), delegation_allowed=False, max_delegation_depth=0, status=MandateStatus.ACTIVE,
                 ),
             )  # fmt: skip
@@ -193,7 +199,9 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
         return sid
 
     asyncio.run(seed())
-    sid = asyncio.run(session_for(person, 2))
+    sid = asyncio.run(
+        session_for(person, 2)
+    )  # fresh, so it counts as Z3 for the payables policy (R3)
     agent_sid = asyncio.run(session_for(agent, 2))
     app = create_app(
         Settings(
@@ -227,25 +235,143 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
         )
 
     with TestClient(app, base_url=ISS) as http:
-        bill = http.post(
-            "/v1/machine/bills",
+
+        def add_bill(reference: str, amount: str, currency: str, **extra: Any) -> str:
+            made = http.post(
+                "/v1/machine/payables/bills",
+                headers=headers,
+                json={
+                    "vendor": "Acme Supplies",
+                    "reference": reference,
+                    "amount": amount,
+                    "currency": currency,
+                    **extra,
+                },
+            )
+            assert made.status_code == 201, made.text
+            return str(made.json()["bill_id"])
+
+        def run_on(bill_id: str) -> Any:
+            return start(
+                "invoices.approve",
+                {"bill_id": bill_id},
+                mandate_id=str(mid),
+                represented_principal_id=person,
+            )
+
+        # without a mandate the tool does not run
+        loose = add_bill("INV-8", "99.00", "GBP")
+        refused_run = start("invoices.approve", {"bill_id": loose})
+        assert (
+            refused_run.status_code == 409
+            and refused_run.json()["error"]["code"] == "TOOL_RUN_MANDATE_REQUIRED"
+        ), refused_run.text
+
+        # a bill from a supplier nobody verified goes to people, with the reasons; its maker cannot approve it
+        sent = run_on(loose)
+        assert sent.status_code == 200 and sent.json()["outcome"] == "FAILED", sent.text
+        seen = http.get(f"/v1/machine/payables/bills/{loose}", headers=headers).json()
+        assert seen["status"] == "AWAITING_APPROVAL", seen
+        assert {c["code"] for c in seen["checks"]} >= {
+            "SUPPLIER_NOT_LINKED",
+            "CURRENCY_NOT_POLICY",
+        }, seen
+        own = http.post(
+            f"/v1/machine/payables/bills/{loose}/approve",
+            headers=headers,
+            json={"expected_version": seen["version"]},
+        )
+        assert own.status_code == 403 and own.json()["error"]["code"] == "APPROVER_ADDED_BILL", (
+            own.text
+        )
+
+        # a verified supplier, the company's currency, inside the agent's band: the agent approves under its mandate
+        policy = http.put("/v1/machine/payables/policy", headers=headers, json={"currency": "GBP"})
+        assert policy.status_code == 200, policy.text
+        supplier = http.post(
+            "/v1/machine/payables/suppliers",
+            headers=headers,
+            json={"name": "Acme Supplies", "country": "GB"},
+        )
+        assert supplier.status_code == 201, supplier.text
+        sup = supplier.json()
+        verified = http.post(
+            f"/v1/machine/payables/suppliers/{sup['supplier_id']}/verify",
             headers=headers,
             json={
-                "vendor": "Acme Supplies",
-                "reference": "INV-9",
-                "amount": "99.00",
-                "currency": "GBP",
+                "verification_ref": "Companies House 01234567",
+                "expected_version": sup["version"],
             },
-        ).json()
-        approved = start("invoices.approve", {"bill_id": bill["bill_id"]})
+        )
+        assert verified.status_code == 200, verified.text
+        bill = add_bill(
+            "INV-9", "120.00", "GBP", supplier_id=sup["supplier_id"]
+        )  # not 99.00 again: that is a possible duplicate of INV-8
+        approved = run_on(bill)
         assert approved.status_code == 200, approved.text
         body = approved.json()
-        assert body["outcome"] == "EXECUTED" and body["started_by"] == person
+        assert body["outcome"] == "EXECUTED" and body["started_by"] == person, body["result"][
+            "checks"
+        ]
         assert (
             body["action"]["agent_id"] == agent
         )  # the action is the agent's, the run names the person
-        again = start("invoices.approve", {"bill_id": bill["bill_id"]})
+        after = http.get(f"/v1/machine/payables/bills/{bill}", headers=headers).json()
+        assert after["status"] == "APPROVED" and after["approved_by_type"] == "AGENT", after
+        again = run_on(bill)
         assert again.status_code == 200 and again.json()["outcome"] == "FAILED"
+
+        # above the agent's band (1000 by default) it goes to people even with a mandate
+        big = add_bill("INV-10", "5000.00", "GBP", supplier_id=sup["supplier_id"])
+        over = run_on(big)
+        assert over.status_code == 200 and over.json()["outcome"] == "FAILED", over.text
+        assert (
+            http.get(f"/v1/machine/payables/bills/{big}", headers=headers).json()["status"]
+            == "AWAITING_APPROVAL"
+        )
+
+        # the company's bill agent: one start by a person, one run for each waiting bill
+        unset = http.post("/v1/machine/payables/bills/run-agent", headers=headers, json={})
+        assert unset.status_code == 409 and unset.json()["error"]["code"] == "BILL_AGENT_NOT_SET", (
+            unset.text
+        )
+        current = http.get("/v1/machine/payables/policy", headers=headers).json()
+        chosen = http.put(
+            "/v1/machine/payables/policy",
+            headers=headers,
+            json={
+                "version": current["version"],
+                "auto_run": {
+                    "agent_id": agent,
+                    "mandate_id": str(mid),
+                    "represented_principal_id": person,
+                },
+            },
+        )
+        assert chosen.status_code == 200, chosen.text
+        small = add_bill("INV-11", "130.00", "GBP", supplier_id=sup["supplier_id"])
+        large = add_bill("INV-12", "4000.00", "GBP", supplier_id=sup["supplier_id"])
+        batch = http.post("/v1/machine/payables/bills/run-agent", headers=headers, json={})
+        assert batch.status_code == 200, batch.text
+        done = batch.json()
+        by_bill = {r["bill_id"]: r for r in done["runs"]}
+        assert by_bill[small]["outcome"] == "EXECUTED", done
+        assert by_bill[large]["sent_to_people"] is True, done
+        assert done["approved"] == 1 and done["sent_to_people"] == 1 and done["not_run"] == 0, done
+        assert (
+            http.get(f"/v1/machine/payables/bills/{small}", headers=headers).json()["status"]
+            == "APPROVED"
+        )
+        named = http.post(
+            "/v1/machine/payables/bills/run-agent",
+            headers=headers,
+            json={"bill_ids": [small, "not-a-bill"]},
+        )
+        assert named.status_code == 200, named.text
+        assert [r["error"] for r in named.json()["runs"]] == [
+            "BILL_NOT_WAITING",
+            "ARGUMENT_INVALID",
+        ]
 
         looked = start("evidence.lookup", {"target_type": "agent", "target_ref": agent})
         assert looked.status_code == 200 and looked.json()["outcome"] == "EXECUTED", looked.text
@@ -280,7 +406,7 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
 
         runs = http.get("/v1/machine/tool-runs", headers=headers).json()["runs"]
         assert (
-            len(runs) == 4
+            len(runs) == 8
             and {r["agent_id"] for r in runs} == {agent}
             and {r["started_by"] for r in runs} == {person}
         )
