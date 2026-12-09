@@ -284,9 +284,28 @@ async def list_all(
     return {"items": [_view(g) for g in items], "next_cursor": next_cursor}
 
 
+async def _own_or_oversight(
+    conn: Any, caller: CallerDep, grant_id: str, action: str, *, grantor_too: bool
+) -> None:
+    """A person may see a grant they hold (and, where `grantor_too`, one they issued); anyone else needs the company-wide permission."""
+    me = str(caller.ctx.principal_id or "")
+    chain = await load_chain(conn, grant_id)
+    g = chain.get(grant_id)
+    if (
+        g is not None
+        and me
+        and (g.grantee_principal_id == me or (grantor_too and g.grantor_principal_id == me))
+    ):
+        return
+    await protected_action(conn, caller, action=action, resource="authority_grant:*")
+
+
 @router.get("/{grant_id}")
 async def read_grant(grant_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await _own_or_oversight(
+            conn, caller, str(grant_id), "authority.grant.read", grantor_too=True
+        )
         chain = await load_chain(conn, str(grant_id))
     if str(grant_id) not in chain:
         raise http_error("AUTHORITY_GRANT_NOT_FOUND")
@@ -301,6 +320,9 @@ async def read_chain(
     risk_class: Annotated[int, Query(ge=0, le=3)] = 1,
 ) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await _own_or_oversight(
+            conn, caller, str(grant_id), "authority.grant.read", grantor_too=True
+        )
         res = await resolve(
             conn,
             tenant_id=caller.ctx.tenant_id or "",
@@ -319,6 +341,13 @@ async def read_chain(
 @router.post("/{grant_id}:revoke")
 async def revoke(grant_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        # only the person who issued a grant, or someone with the company-wide grant permission, may revoke it
+        me = str(caller.ctx.principal_id or "")
+        found = (await load_chain(conn, str(grant_id))).get(str(grant_id))
+        if found is None or not me or found.grantor_principal_id != me:
+            await protected_action(
+                conn, caller, action="authority.grant", resource="authority_grant:*"
+            )
         try:
             g = await revoke_grant(conn, str(grant_id))
         except AuthorityError as e:

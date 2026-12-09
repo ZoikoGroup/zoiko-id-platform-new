@@ -44,7 +44,7 @@ const STEPS: { title: string; text: string; code?: string }[] = [
   },
   {
     title: "Read the decision",
-    text: "Use the decision in your own flow: approve the customer, ask for another attempt, or send them to your support. The decision says what was checked and the lowest grade it earned.",
+    text: "Use the decision in your own flow: approve the customer, ask for another attempt, or send them to your support. The decision says what was checked and the lowest grade it earned. If you turned on the risk summary in this application's settings, it also carries a risk level and the reasons behind it: advice for your reviewers, never a score, and it never changes the outcome.",
     code: [`curl ${BASE}/v1/verify-api/verification-sessions/<session id>/decision \\`, `  -H "Authorization: Bearer <access_token>"`].join("\n"),
   },
 ];

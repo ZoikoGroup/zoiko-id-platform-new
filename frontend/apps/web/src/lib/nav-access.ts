@@ -7,6 +7,8 @@ export type NavStanding = {
   billingAccess?: boolean;
   /** Holds at least one Command Center key (WF-02 analytics bundles); such a person sees the Command Center, which then shows only what they may read. */
   analyticsAccess?: boolean;
+  /** Holds at least one permission (a grant) for bills, suppliers, purchases or payments; such a person sees Bills & Payments, which then shows only what they may do. */
+  payablesAccess?: boolean;
   /** What the person's roles could do, from the role matrix (`GET /v1/tenant/me/permissions`): matrix action id -> modes (X, S, A, R, T). */
   rights?: Record<string, string[]>;
 };
@@ -30,6 +32,27 @@ export const PAGE_RIGHTS: Record<string, string[]> = {
   team: ["a.list-active-members-and-assigned-roles"],
 };
 
+/** The permissions that make Bills & Payments worth showing to someone who is not an administrator (CR-190). Payables is gated by grants, not by the role matrix. */
+export const PAYABLES_ACTIONS: readonly string[] = [
+  "payables.read",
+  "payables.bill.create",
+  "payables.bill.manage",
+  "payables.supplier.manage",
+  "payables.supplier.bank.change",
+  "payables.policy.manage",
+  "invoice.approve",
+  "purchase.create",
+  "purchase.approve",
+  "purchase.manage",
+  "payment.prepare",
+  "payment.release",
+];
+
+/** True when any of the person's own grants covers a payables action. A grant with `actions: null` covers every action the company allows. */
+export function holdsPayables(grants: ReadonlyArray<{ actions: string[] | null }> | undefined): boolean {
+  return (grants ?? []).some((g) => g.actions === null || g.actions.some((a) => PAYABLES_ACTIONS.includes(a)));
+}
+
 /** True when the roles hold the action in one of the modes (all modes when none is given). */
 export function can(rights: Record<string, string[]> | undefined, action: string, ...modes: string[]): boolean {
   const held = rights?.[action];
@@ -42,9 +65,9 @@ function pageAllowed(id: string, rights: Record<string, string[]> | undefined): 
 
 /** Company administration. A person without an administrator role is not shown these controls (UX-02): the cell still
  * refuses the calls by itself (UX-03), so hiding is courtesy, never the protection. */
-const ADMIN_ITEMS = new Set([
+export const ADMIN_ITEMS = new Set([
   "onboarding", "organization", "setup", "domains", "applications", "integrations", "team", "approvals", "billing", "contacts", "checks", "settings",
-  "idv-home", "command-center", "idv-cases", "verification-spend", "trust-room",
+  "idv-home", "command-center", "idv-cases", "verification-spend", "trust-room", "payables",
   // Administration pages the navigation groups under other headings: still administrators' only.
   "idp", "provisioning", "routing", "workloads", "company-verification", "kyb-plus", "operator-access", "residency",
 ]);
@@ -59,7 +82,7 @@ export function visibleNav(groups: NavGroup[], who: NavStanding): NavGroup[] {
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => (g.label !== "Administration" && !ADMIN_ITEMS.has(i.id) && !(i.id in PAGE_RIGHTS)) || (who.pendingOwner && SETUP_ITEMS.has(i.id)) || (who.billingAccess === true && i.id === "billing") || (who.analyticsAccess === true && i.id === "command-center") || pageAllowed(i.id, who.rights),
+        (i) => (g.label !== "Administration" && !ADMIN_ITEMS.has(i.id) && !(i.id in PAGE_RIGHTS)) || (who.pendingOwner && SETUP_ITEMS.has(i.id)) || (who.billingAccess === true && i.id === "billing") || (who.analyticsAccess === true && i.id === "command-center") || (who.payablesAccess === true && i.id === "payables") || pageAllowed(i.id, who.rights),
       ),
     }))
     .filter((g) => g.items.length > 0);
