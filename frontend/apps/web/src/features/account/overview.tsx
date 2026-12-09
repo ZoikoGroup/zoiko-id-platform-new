@@ -7,6 +7,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { ApiErrorView, QueryView, useCellQuery } from "@/lib/cell";
 import { PendingInvitation } from "@/features/account/invitation";
+import { canVerifyIdentity } from "@/features/account/idv/owner-only";
+import { standing, useTenant } from "@/features/onboarding/shared";
 import { useRuntime } from "@/lib/runtime";
 
 /** Count from a list query; each card shows its own loading/error state so one failing source
@@ -21,6 +23,7 @@ function countOf<T>(q: UseQueryResult<{ items: T[] }>, filter?: (t: T) => boolea
 export function AccountHighlights({ welcome = false }: { welcome?: boolean }) {
   const { session } = useRuntime();
   const sub = session?.authenticated ? session.subject.sub : undefined;
+  const company = useTenant();
 
   const sessions = useCellQuery(["me", "sessions"], (api) => api.me.sessions());
   const passkeys = useCellQuery(["me", "authenticators"], (api) => api.me.authenticators());
@@ -84,9 +87,11 @@ export function AccountHighlights({ welcome = false }: { welcome?: boolean }) {
           description="Raise your identity assurance, and keep a way back in if you lose your passkeys."
         >
           <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/account/verification" icon={<ScanFace aria-hidden className="size-4" />}>
-              Identity verification
-            </ButtonLink>
+            {company.data && canVerifyIdentity(standing(company.data)) ? (
+              <ButtonLink href="/account/verification" icon={<ScanFace aria-hidden className="size-4" />}>
+                Identity verification
+              </ButtonLink>
+            ) : null}
             <ButtonLink href="/account/recovery" icon={<LifeBuoy aria-hidden className="size-4" />}>
               Recovery codes
             </ButtonLink>

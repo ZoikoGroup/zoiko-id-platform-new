@@ -675,7 +675,31 @@ async def record_notice_and_consent(
 async def withdraw_consent(
     conn: AsyncConnection, case_id: str, rules: MarketRules, *, now: datetime
 ) -> Case:
-    c = await _require_open(conn, case_id)
+    c = await get(conn, case_id)
+    if c is None:
+        raise CaseError("CASE_NOT_FOUND")
+    if c.state == "CLOSED":
+        # A finished check can still be withdrawn from: the person's consent is theirs to take back. An approved check is ended (the claim it issued is revoked, so they verify again to be
+        # verified again); a rejected one only records the withdrawal. One already ended, or already withdrawn, has nothing left to withdraw.
+        if c.withdrawn_at is not None or c.decision not in (Decision.APPROVED, Decision.REJECTED):
+            raise CaseError(
+                "CASE_CLOSED", "This case reached a final decision and takes no more evidence."
+            )
+        if c.decision is Decision.REJECTED:
+            return await _commit(
+                conn, c, c.signals, rules, trigger="consent_withdrawn", now=now, withdrawn_at=now
+            )
+        ended = await _commit(
+            conn,
+            c,
+            replace(c.signals, abandoned=True),
+            rules,
+            trigger="consent_withdrawn",
+            now=now,
+            withdrawn_at=now,
+        )
+        await idv_claims.revoke_for_case(conn, c.case_id, "CONSENT_WITHDRAWN", now)
+        return ended
     return await _commit(
         conn, c, c.signals, rules, trigger="consent_withdrawn", now=now, withdrawn_at=now
     )
