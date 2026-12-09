@@ -20,6 +20,10 @@ const ERRORS: Record<string, string> = {
   token_exchange_failed: "Sign-in could not be completed. Please try again.",
   invalid_id_token: "Sign-in could not be verified. Please try again.",
   temporarily_unavailable: "Sign-in is temporarily unavailable.",
+  account_not_linked:
+    "Your company sign-in worked, but this account is not linked to a person in this workspace yet. Ask an administrator to invite you or link your account, or use your passkey or email and password.",
+  account_conflict: "That company identity is already linked to a different account here. Ask an administrator to sort it out.",
+  federation_failed: "Company sign-in could not be completed. Please try again, or use your passkey or email and password.",
   workspace_unknown: "This browser remembered a workspace this server does not have. Choose your workspace again.",
 };
 
