@@ -182,7 +182,8 @@ async def list_bills(
     supplier_id: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    where, params = [], {"n": limit}
+    where: list[str] = []
+    params: dict[str, Any] = {"n": limit}
     if status:
         where.append("b.status = :st")
         params["st"] = status

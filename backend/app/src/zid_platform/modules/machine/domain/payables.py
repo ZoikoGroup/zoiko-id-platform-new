@@ -252,7 +252,12 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
         out = replace(out, currency=currency_of(raw["currency"]))
     for key in ("agent_limit", "two_person_limit"):
         if key in raw:
-            out = replace(out, **{key: amount_of(raw[key], key, allow_zero=True)})
+            amount = amount_of(raw[key], key, allow_zero=True)
+            out = (
+                replace(out, agent_limit=amount)
+                if key == "agent_limit"
+                else replace(out, two_person_limit=amount)
+            )
     if out.two_person_limit < out.agent_limit:
         raise PayablesError(
             "POLICY_INVALID", "the two-person limit cannot be below the agent limit"
@@ -264,7 +269,11 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
                 raise PayablesError(
                     "POLICY_INVALID", f"{key} is a whole number from {low} to {high}"
                 )
-            out = replace(out, **{key: v})
+            out = (
+                replace(out, duplicate_window_days=v)
+                if key == "duplicate_window_days"
+                else replace(out, bank_hold_hours=v)
+            )
     if "match_tolerance_pct" in raw:
         try:
             tol = Decimal(str(raw["match_tolerance_pct"]))
