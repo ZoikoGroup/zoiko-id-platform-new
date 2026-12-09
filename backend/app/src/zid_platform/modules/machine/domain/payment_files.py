@@ -55,9 +55,11 @@ def _escape(v: str) -> str:
 class _El:
     """One element of the file being written."""
 
-    __slots__ = ("tag", "attrs", "text", "kids")
+    __slots__ = ("attrs", "kids", "tag", "text")
 
-    def __init__(self, tag: str, text: str | None = None, attrs: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self, tag: str, text: str | None = None, attrs: Mapping[str, str] | None = None
+    ) -> None:
         self.tag = tag
         self.text = text
         self.attrs = dict(attrs or {})
