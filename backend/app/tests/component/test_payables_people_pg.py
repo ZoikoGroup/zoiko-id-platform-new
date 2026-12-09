@@ -131,7 +131,9 @@ def test_bills_suppliers_orders_and_payments_need_the_right_people(
                 "bic": "NWBKGB2L",
             },
         )
-        assert payer["payer"]["account"].endswith("5432") and "GB82WEST12345698765432" not in str(payer)
+        assert payer["payer"]["account"].endswith("5432") and "GB82WEST12345698765432" not in str(
+            payer
+        )
 
         # a supplier, verified; its bank details wait for a second person and are only ever shown masked
         sup = call(
@@ -149,7 +151,14 @@ def test_bills_suppliers_orders_and_payments_need_the_right_people(
             "POST", f"/suppliers/{sid}/bank", alice, {"bank": BANK, "reason": "first bank details"}
         )
         assert change["status"] == "REQUESTED" and change["new_masked"].endswith("3000")
-        refused("POST", f"/suppliers/{sid}/bank", bob, {"bank": BANK, "reason": "new account"}, "BANK_CHANGE_OPEN", 409)
+        refused(
+            "POST",
+            f"/suppliers/{sid}/bank",
+            bob,
+            {"bank": BANK, "reason": "new account"},
+            "BANK_CHANGE_OPEN",
+            409,
+        )
         refused(
             "POST",
             f"/bank-changes/{change['change_id']}/confirm",
@@ -238,7 +247,11 @@ def test_bills_suppliers_orders_and_payments_need_the_right_people(
         assert call("GET", f"/bills/{big['bill_id']}", alice)["status"] == "SCHEDULED"
 
         # the bank file adds up and names the supplier's real account (the only place it appears unmasked)
-        f = http.post(f"{base}/batches/{batch['batch_id']}/export", headers=h(alice), json={"format": "PAIN001"})
+        f = http.post(
+            f"{base}/batches/{batch['batch_id']}/export",
+            headers=h(alice),
+            json={"format": "PAIN001"},
+        )
         assert f.status_code == 200 and f.headers["content-type"].startswith("application/xml"), (
             f.text
         )
@@ -358,7 +371,9 @@ def test_a_new_bank_account_holds_the_suppliers_bills_and_a_blocked_supplier_blo
             alice,
             {"verification_ref": "Handelsregister HRB 12345"},
         )
-        change = call("POST", f"/suppliers/{sid}/bank", alice, {"bank": BANK, "reason": "first bank details"})
+        change = call(
+            "POST", f"/suppliers/{sid}/bank", alice, {"bank": BANK, "reason": "first bank details"}
+        )
         call("POST", f"/bank-changes/{change['change_id']}/confirm", bob, {})
         bill = call("POST", "/bills", alice, {"vendor": "Northwind GmbH", "reference": "NW-1", "amount": "50.00", "currency": "EUR", "supplier_id": sid},
                     expect=201)  # fmt: skip

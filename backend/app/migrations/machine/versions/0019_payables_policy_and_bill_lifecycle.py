@@ -20,11 +20,19 @@ from zid_platform.migrations import execute_script as _run
 
 revision = "machine_0019"
 down_revision = "machine_0018"
+# Makes `vendor_key` and `reference_key` NOT NULL right after this migration adds and backfills them, widens the status CHECK, and replaces the
+# vendor reference unique constraint with one on the normalised keys. No data is dropped. The previous application version cannot add a bill
+# without the new keys, so the platform image and this migration go out together (the single-cell local and production deployments do).
+CONTRACT_APPROVED = "CR-190"
 branch_labels = None
 depends_on = None
 
 
-NEW_TABLES = ("payables_policy", "payable_bill_event", "payable_bill_approval")  # row-level security for each new table
+NEW_TABLES = (
+    "payables_policy",
+    "payable_bill_event",
+    "payable_bill_approval",
+)  # row-level security for each new table
 _SUFFIXES = frozenset(
     {
         "ltd", "limited", "llc", "llp", "inc", "incorporated", "corp", "corporation", "co", "company", "plc", "pvt", "private", "gmbh", "ag",
@@ -101,9 +109,13 @@ def upgrade() -> None:
         UPDATE agent.payable_bill SET approved_by_type = CASE WHEN status = 'APPROVED' THEN 'AGENT' END;
     """)
     bind = op.get_bind()
-    for bill_id, vendor, reference in bind.execute(sa.text("SELECT bill_id, vendor, reference FROM agent.payable_bill")).all():
+    for bill_id, vendor, reference in bind.execute(
+        sa.text("SELECT bill_id, vendor, reference FROM agent.payable_bill")
+    ).all():
         bind.execute(
-            sa.text("UPDATE agent.payable_bill SET vendor_key = :v, reference_key = :r WHERE bill_id = :b"),
+            sa.text(
+                "UPDATE agent.payable_bill SET vendor_key = :v, reference_key = :r WHERE bill_id = :b"
+            ),
             {"v": _name_key(vendor), "r": _reference_key(reference), "b": bill_id},
         )
     _run("""

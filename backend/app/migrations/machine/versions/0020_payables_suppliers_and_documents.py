@@ -18,7 +18,11 @@ branch_labels = None
 depends_on = None
 
 
-NEW_TABLES = ("supplier", "supplier_bank_change", "payable_document")  # row-level security for each new table
+NEW_TABLES = (
+    "supplier",
+    "supplier_bank_change",
+    "payable_document",
+)  # row-level security for each new table
 
 
 def upgrade() -> None:

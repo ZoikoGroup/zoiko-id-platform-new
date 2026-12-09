@@ -234,6 +234,8 @@ rules:
   - {match: "* /ssf/*", exempt: PROTOCOL, why: "Shared Signals streams carry their own receiver credential"}
   - {match: "POST /signals", exempt: PROTOCOL, why: "an authenticated signal producer"}
   - {match: "GET /v1/machine/*", gate: {action: e.view-integration-directory-status, mode: R}}
+  - {match: "POST /v1/machine/payables/*", exempt: NO_MATRIX_ACTION, why: "Bills & Payments (CR-190): every call runs its own protected action (payables.bill.create, invoice.approve, payables.supplier.bank.change, payment.release and the others) with the caller's live authority, a recent sign-in for the money steps, and separation of duties (the person who added or approved does not release); the matrices have no row, and the owners decide whether to add one"}
+  - {match: "PUT /v1/machine/payables/*", exempt: NO_MATRIX_ACTION, why: "Bills & Payments (CR-190): policy, payer, bill and supplier edits each run their protected action (payables.policy.manage, payables.bill.manage, payables.supplier.manage); the matrices have no row, and the owners decide whether to add one"}
   - {match: "POST /v1/machine/agents", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/machine/agents/*/children", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/machine/agents/*:submit", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}

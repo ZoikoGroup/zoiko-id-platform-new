@@ -129,13 +129,16 @@ def _pepper(request: Request) -> bytes:
 
 async def _run(
     request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True
-) -> Any:
+) -> dict[str, Any]:
     try:
         async with tenant_transaction(request_engine(request), caller.ctx) as conn:
             if write:
                 await _plan(conn, request)
             decision = await protected_action(conn, caller, action=action, resource=resource)
-            return await work(conn, caller.ctx.tenant_id or "", decision.decision_id)
+            result: dict[str, Any] = await work(
+                conn, caller.ctx.tenant_id or "", decision.decision_id
+            )
+            return result
     except PayablesError as e:
         raise _error(e) from e
 
@@ -152,7 +155,7 @@ async def get_policy(request: Request, caller: CallerDep) -> dict[str, Any]:
         write=False,
         action="payables.read",
         resource="payables:policy",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.put("/policy")
@@ -165,7 +168,7 @@ async def set_policy(body: Body, request: Request, caller: CallerDep) -> dict[st
         lambda c, t, d: payables.set_policy(c, t, raw, by=by),
         action="payables.policy.manage",
         resource="payables:policy",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.put("/policy/payer")
@@ -178,7 +181,7 @@ async def set_payer(body: Body, request: Request, caller: CallerDep) -> dict[str
         lambda c, t, d: payables.set_payer(c, t, raw, by=by, seal=_seal),
         action="payables.policy.manage",
         resource="payables:payer",
-    )  # type: ignore[no-any-return]
+    )
 
 
 # ---------------------------------------------------------------- bills
@@ -197,7 +200,7 @@ async def list_bills(
 
     return await _run(
         request, caller, work, write=False, action="payables.read", resource="invoice:*"
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/bills", status_code=201)
@@ -205,7 +208,7 @@ async def add_bill(body: Body, request: Request, caller: CallerDep) -> dict[str,
     by = _person(caller)
     raw = body.model_dump()
     doc = raw.get("document_id")
-    return await _run(  # type: ignore[no-any-return]
+    return await _run(
         request,
         caller,
         lambda c, t, d: payables.add_bill(
@@ -230,7 +233,7 @@ async def get_bill(bill_id: str, request: Request, caller: CallerDep) -> dict[st
         write=False,
         action="payables.read",
         resource=f"invoice:{bill_id}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.put("/bills/{bill_id}")
@@ -245,7 +248,7 @@ async def edit_bill(
         lambda c, t, d: payables.edit_bill(c, t, _id(bill_id), raw, by=by),
         action="payables.bill.create",
         resource=f"invoice:{bill_id}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/bills/{bill_id}/{action}")
@@ -256,7 +259,7 @@ async def bill_action(
     raw = body.model_dump()
     bid = _id(bill_id)
     if action == "approve":
-        return await _run(  # type: ignore[no-any-return]
+        return await _run(
             request,
             caller,
             lambda c, t, d: payables.person_approve(c, t, bid, by=by, decision_id=d, raw=raw),
@@ -270,10 +273,10 @@ async def bill_action(
             lambda c, t, d: payables.recheck(c, t, bid, by=by),
             action="payables.bill.manage",
             resource=f"invoice:{bid}",
-        )  # type: ignore[no-any-return]
+        )
     if action not in ("hold", "release", "reject", "void", "reopen"):
         raise ZidError("NOT_FOUND", "No such bill action.", http_status=404)
-    return await _run(  # type: ignore[no-any-return]
+    return await _run(
         request,
         caller,
         lambda c, t, d: payables.person_close(
@@ -336,7 +339,7 @@ async def upload_bill(body: FileBody, request: Request, caller: CallerDep) -> di
         except OcrError as e:  # never raised past the reader; kept for safety
             raise PayablesError("DOCUMENT_NOT_SCANNED", str(e)) from e
 
-    return await _run(request, caller, work, action="payables.bill.create", resource="invoice:*")  # type: ignore[no-any-return]
+    return await _run(request, caller, work, action="payables.bill.create", resource="invoice:*")
 
 
 @router.get("/files/{document_id}")
@@ -366,7 +369,7 @@ async def list_suppliers(request: Request, caller: CallerDep) -> dict[str, Any]:
 
     return await _run(
         request, caller, work, write=False, action="payables.read", resource="supplier:*"
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/suppliers", status_code=201)
@@ -379,7 +382,7 @@ async def add_supplier(body: Body, request: Request, caller: CallerDep) -> dict[
         lambda c, t, d: payables.add_supplier(c, t, raw, by=by),
         action="payables.supplier.manage",
         resource="supplier:*",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.get("/suppliers/{supplier_id}")
@@ -392,7 +395,7 @@ async def get_supplier(supplier_id: str, request: Request, caller: CallerDep) ->
         write=False,
         action="payables.read",
         resource=f"supplier:{sid}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.put("/suppliers/{supplier_id}")
@@ -406,7 +409,7 @@ async def edit_supplier(
         lambda c, t, d: payables.edit_supplier(c, t, sid, raw, by=by),
         action="payables.supplier.manage",
         resource=f"supplier:{sid}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/suppliers/{supplier_id}/{action}")
@@ -416,7 +419,7 @@ async def supplier_action(
     by, sid, raw = _person(caller), _id(supplier_id), body.model_dump()
     if action == "bank":
         pepper = _pepper(request)
-        return await _run(  # type: ignore[no-any-return]
+        return await _run(
             request,
             caller,
             lambda c, t, d: payables.request_bank_change(
@@ -433,7 +436,7 @@ async def supplier_action(
         lambda c, t, d: payables.supplier_status(c, t, sid, action, raw, by=by),
         action="payables.supplier.manage",
         resource=f"supplier:{sid}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.get("/bank-changes")
@@ -450,7 +453,7 @@ async def list_bank_changes(
 
     return await _run(
         request, caller, work, write=False, action="payables.read", resource="supplier:*"
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/bank-changes/{change_id}/{decision}")
@@ -460,7 +463,7 @@ async def decide_bank_change(
     by, cid, raw = _person(caller), _id(change_id), body.model_dump()
     if decision not in ("confirm", "reject", "cancel"):
         raise ZidError("NOT_FOUND", "No such decision.", http_status=404)
-    return await _run(  # type: ignore[no-any-return]
+    return await _run(
         request,
         caller,
         lambda c, t, d: payables.decide_bank_change(
@@ -483,7 +486,7 @@ async def list_orders(
 
     return await _run(
         request, caller, work, write=False, action="payables.read", resource="purchase:*"
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/orders", status_code=201)
@@ -495,7 +498,7 @@ async def add_order(body: Body, request: Request, caller: CallerDep) -> dict[str
         lambda c, t, d: payables_orders.add_order(c, t, raw, by=by),
         action="purchase.manage",
         resource="purchase:new",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.get("/orders/{request_id}")
@@ -508,7 +511,7 @@ async def get_order(request_id: str, request: Request, caller: CallerDep) -> dic
         write=False,
         action="payables.read",
         resource=f"purchase:{rid}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/orders/{request_id}/{action}")
@@ -523,12 +526,10 @@ async def order_action(
     )
     if action in ("approve", "reject"):
         # approving spend is a separate right from running the order
-        return await _run(  # type: ignore[no-any-return]
+        return await _run(
             request, caller, work, action="purchase.approve", resource=f"purchase:{rid}"
         )
-    return await _run(  # type: ignore[no-any-return]
-        request, caller, work, action="purchase.manage", resource=f"purchase:{rid}"
-    )
+    return await _run(request, caller, work, action="purchase.manage", resource=f"purchase:{rid}")
 
 
 # ---------------------------------------------------------------- payment batches
@@ -541,7 +542,7 @@ async def list_batches(request: Request, caller: CallerDep) -> dict[str, Any]:
 
     return await _run(
         request, caller, work, write=False, action="payables.read", resource="payment:*"
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.post("/batches", status_code=201)
@@ -553,7 +554,7 @@ async def prepare_batch(body: Body, request: Request, caller: CallerDep) -> dict
         lambda c, t, d: payables_payments.prepare(c, t, raw, by=by, by_type="HUMAN"),
         action="payment.prepare",
         resource="payment:batch",
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.get("/batches/{batch_id}")
@@ -566,7 +567,7 @@ async def get_batch(batch_id: str, request: Request, caller: CallerDep) -> dict[
         write=False,
         action="payables.read",
         resource=f"payment:{bid}",
-    )  # type: ignore[no-any-return]
+    )
 
 
 class ExportBody(BaseModel):
@@ -599,7 +600,7 @@ async def batch_action(
 ) -> dict[str, Any]:
     by, bid, raw = _person(caller), _id(batch_id), body.model_dump()
     if action == "release":
-        return await _run(  # type: ignore[no-any-return]
+        return await _run(
             request,
             caller,
             lambda c, t, d: payables_payments.release(c, t, bid, raw, by=by, decision_id=d),
@@ -614,4 +615,4 @@ async def batch_action(
         lambda c, t, d: payables_payments.batch_action(c, t, bid, action, raw, by=by),
         action="payment.release",
         resource=f"payment:{bid}",
-    )  # type: ignore[no-any-return]
+    )

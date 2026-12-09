@@ -5,21 +5,22 @@ The company hands the file to its own bank; the platform never sends money. Two 
 * ISO 20022 `pain.001.001.03` (customer credit transfer initiation), the version most banks accept for bulk payments, SEPA included;
 * a plain CSV for banks whose bulk upload takes a spreadsheet (common for Indian banks: IFSC and account number).
 
-Every value is escaped by the XML library or quoted by the CSV writer; nothing from a bill is pasted into markup by hand.
+The file is only written here, never read, so there is no XML parser and no input to parse. Every value is escaped by `_escape` (and the
+free-text ones first reduced to the characters every bank accepts) or quoted by the CSV writer; nothing from a bill is pasted into markup raw.
 """
 
 from __future__ import annotations
 
 import csv
-import io
 import re
-import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
 NS = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03"
+
+_XML_INVALID = re.compile(r"[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,14 +40,49 @@ def _text(v: str, limit: int) -> str:
     return " ".join(clean.split())[:limit] or "NOTPROVIDED"
 
 
-def _sub(parent: ET.Element, tag: str, value: str | None = None, **attrs: str) -> ET.Element:
-    el = ET.SubElement(parent, tag, attrs)
-    if value is not None:
-        el.text = value
+def _escape(v: str) -> str:
+    """Text safe inside an element or a double-quoted attribute: the five markup characters escaped, characters XML cannot hold removed."""
+    clean = _XML_INVALID.sub("", v)
+    return (
+        clean.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
+class _El:
+    """One element of the file being written."""
+
+    __slots__ = ("tag", "attrs", "text", "kids")
+
+    def __init__(self, tag: str, text: str | None = None, attrs: Mapping[str, str] | None = None) -> None:
+        self.tag = tag
+        self.text = text
+        self.attrs = dict(attrs or {})
+        self.kids: list[_El] = []
+
+    def write(self, out: list[str]) -> None:
+        attrs = "".join(f' {k}="{_escape(v)}"' for k, v in self.attrs.items())
+        if self.text is None and not self.kids:
+            out.append(f"<{self.tag}{attrs}/>")
+            return
+        out.append(f"<{self.tag}{attrs}>")
+        if self.text is not None:
+            out.append(_escape(self.text))
+        for kid in self.kids:
+            kid.write(out)
+        out.append(f"</{self.tag}>")
+
+
+def _sub(parent: _El, tag: str, value: str | None = None, **attrs: str) -> _El:
+    el = _El(tag, value, attrs)
+    parent.kids.append(el)
     return el
 
 
-def _account(parent: ET.Element, tag: str, acct: Mapping[str, str | None]) -> None:
+def _account(parent: _El, tag: str, acct: Mapping[str, str | None]) -> None:
     ident = _sub(_sub(parent, tag), "Id")
     if acct.get("iban"):
         _sub(ident, "IBAN", str(acct["iban"]))
@@ -54,7 +90,7 @@ def _account(parent: ET.Element, tag: str, acct: Mapping[str, str | None]) -> No
         _sub(_sub(ident, "Othr"), "Id", _text(str(acct.get("account_number") or ""), 34))
 
 
-def _agent(parent: ET.Element, tag: str, acct: Mapping[str, str | None]) -> None:
+def _agent(parent: _El, tag: str, acct: Mapping[str, str | None]) -> None:
     fin = _sub(_sub(parent, tag), "FinInstnId")
     if acct.get("bic"):
         _sub(fin, "BIC", str(acct["bic"]))
@@ -72,8 +108,7 @@ def pain001(
     if len({x.currency for x in lines}) != 1:
         raise ValueError("one currency per bank file")
     total = sum((x.amount for x in lines), Decimal("0.00"))
-    ET.register_namespace("", NS)
-    doc = ET.Element(f"{{{NS}}}Document")
+    doc = _El("Document", attrs={"xmlns": NS})
     root = _sub(doc, "CstmrCdtTrfInitn")
     hdr = _sub(root, "GrpHdr")
     msg_id = batch_id.replace("-", "")[:35]
@@ -108,9 +143,9 @@ def pain001(
         _sub(_sub(tx, "Cdtr"), "Nm", _text(x.creditor_name, 70))
         _account(tx, "CdtrAcct", x.account)
         _sub(_sub(tx, "RmtInf"), "Ustrd", _text(x.remittance, 140))
-    out = io.BytesIO()
-    ET.ElementTree(doc).write(out, encoding="utf-8", xml_declaration=True)
-    return out.getvalue()
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>\n']
+    doc.write(parts)
+    return "".join(parts).encode("utf-8")
 
 
 CSV_COLUMNS = (
@@ -128,8 +163,19 @@ CSV_COLUMNS = (
 )
 
 
+class _Collector:
+    """What the CSV writer writes to: it only needs `write`, so no file object is involved."""
+
+    def __init__(self) -> None:
+        self.parts: list[str] = []
+
+    def write(self, s: str) -> int:
+        self.parts.append(s)
+        return len(s)
+
+
 def csv_file(lines: Sequence[FileLine]) -> bytes:
-    buf = io.StringIO()
+    buf = _Collector()
     w = csv.writer(buf, lineterminator="\r\n")
     w.writerow(CSV_COLUMNS)
     for x in lines:
@@ -147,4 +193,4 @@ def csv_file(lines: Sequence[FileLine]) -> bytes:
                 cell(a.get("bic")), cell(a.get("country")), f"{x.amount:.2f}", x.currency, cell(x.remittance), x.bill_id,
             ]
         )  # fmt: skip
-    return buf.getvalue().encode("utf-8")
+    return "".join(buf.parts).encode("utf-8")
