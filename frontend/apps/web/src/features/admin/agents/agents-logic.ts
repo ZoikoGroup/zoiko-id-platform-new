@@ -49,10 +49,22 @@ export const TOOL_PRESETS: ToolPreset[] = [
   {
     id: "invoice-approve",
     label: "Approve invoices",
-    description: "Approves a vendor bill that a person added, once. Nothing is paid. No mandate is forced.",
+    description:
+      "Approves a supplier bill a person added, only when every check passes, inside the company's agent limit and with the mandate holding its amount; otherwise sends it to people. Nothing is paid. Always needs a mandate.",
     toolId: "invoices.approve",
     action: "invoice.approve",
     risk: 2,
+    effect: "REVERSIBLE",
+    mandate: true,
+    human: false,
+  },
+  {
+    id: "payment-prepare",
+    label: "Prepare payment batches",
+    description: "Gathers approved bills in one currency into a payment batch. A person who approved none of them releases it. Nothing is paid by the agent.",
+    toolId: "payments.prepare",
+    action: "payment.prepare",
+    risk: 3,
     effect: "REVERSIBLE",
     mandate: false,
     human: false,

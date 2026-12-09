@@ -16,8 +16,7 @@ from zid_platform.modules.evidence.domain.chip_crosscheck import (
 
 FILE = Path(
     os.environ.get("ZID_CROSSCHECK_POLICY")
-    or Path(__file__).resolve().parents[6]
-    / "config"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
     / "self-run-verification"
     / "chip-crosscheck-gate.yaml"
 )

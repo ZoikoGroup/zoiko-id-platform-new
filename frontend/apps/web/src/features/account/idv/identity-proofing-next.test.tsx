@@ -165,7 +165,9 @@ describe("simple identity page", () => {
     mount();
     expect(await screen.findByText("We could not verify this photograph")).toBeTruthy();
     expect(screen.queryByText("Rejected")).toBeNull();
-    expect(screen.getByRole("button", { name: "Send for verification" })).toBeTruthy(); // the photograph can be sent again on the same check
+    // the answer is on the wizard itself, at the photograph step, not on another form
+    expect(screen.getByText("Photograph your identity document")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send for verification" })).toBeNull();
   });
 
   it("shows one card however many earlier attempts there are, the newest, and ignores ended ones", async () => {
@@ -174,7 +176,7 @@ describe("simple identity page", () => {
         { ...base, case_id: "old1", created_at: "2026-11-19T07:00:00Z", decision: "ABANDONED", state: "CLOSED" },
         { ...base, case_id: "old2", created_at: "2026-11-19T08:00:00Z", route: "WEB_REVIEW", decision: "REVIEW_REQUIRED", signals: sent },
         { ...base, case_id: "old3", created_at: "2026-11-19T08:30:00Z", route: "WEB_AUTO", decision: "INDETERMINATE" },
-        { ...base, case_id: "new", created_at: "2026-11-19T09:00:00Z", attempts: { CAPTURE: 1 } }, // a photograph was already tried, so it is not a stranded check
+        { ...base, case_id: "new", created_at: "2026-11-19T09:00:00Z", decision: "REJECTED", signals: sent, attempts: { CAPTURE: 1 } },
       ],
     });
     mount();
@@ -197,34 +199,38 @@ describe("simple identity page", () => {
     }
   });
 
-  it("asks for the document photograph, a live photograph and the person's agreement, and sends them together", async () => {
-    fake.idv.cases.mockResolvedValue({ items: [{ ...base, route: "WEB_FACE", attempts: { CAPTURE: 1 } }] }); // a check that has had an attempt; one with none is stranded and the wizard starts again
+  it("answers a photograph that could not be verified on the wizard: the reason on top, both photographs taken again, sent into the same check", async () => {
+    fake.idv.cases.mockResolvedValue({ items: [{ ...base, route: "WEB_FACE", signals: sent, reasons: ["FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO"], attempts: { CAPTURE: 1 } }] });
     fake.idv.nonce.mockResolvedValue({ nonce: "n".repeat(16) });
     fake.idv.documentImage.mockResolvedValue({ ...base, route: "WEB_FACE", decision: "APPROVED", state: "CLOSED" });
     const user = userEvent.setup();
     mount();
-    const send = (await screen.findByRole("button", { name: "Send for verification" })) as HTMLButtonElement;
-    expect(screen.getByText(/Step 1/)).toBeTruthy();
-    expect(screen.getByText(/Step 2/)).toBeTruthy();
-    expect(send.disabled).toBe(true); // nothing chosen yet
+    expect(await screen.findByText("We could not verify this photograph")).toBeTruthy();
+    expect(screen.getByText("Attempt 2 of 3")).toBeTruthy();
+    expect(await screen.findByText("Photograph your identity document")).toBeTruthy();
     const jpeg = (name: string) => new File([new Uint8Array(30 * 1024)], name, { type: "image/jpeg" });
     await user.upload(screen.getByLabelText("Document photograph"), jpeg("doc.jpg"));
-    expect(send.disabled).toBe(true); // no live photograph
+    await user.click(await screen.findByRole("button", { name: "Use this photo" }));
+    expect(await screen.findByText("Take a selfie")).toBeTruthy();
+    expect(screen.getByText("We could not verify this photograph")).toBeTruthy(); // the reason stays on screen while the photographs are retaken
     await user.upload(screen.getByLabelText("Live photograph"), jpeg("me.jpg"));
-    expect(send.disabled).toBe(true); // no agreement
+    await user.click(await screen.findByRole("button", { name: "Use this photo" }));
+    expect(await screen.findByText("Review and continue")).toBeTruthy();
+    const submitButton = screen.getByRole("button", { name: "Submit for verification" }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(true); // the agreement is given again
     await user.click(screen.getByRole("checkbox"));
-    await waitFor(() => expect(send.disabled).toBe(false));
-    await user.click(send);
+    await waitFor(() => expect(submitButton.disabled).toBe(false));
+    await user.click(submitButton);
     await waitFor(() => expect(fake.idv.documentImage).toHaveBeenCalledTimes(1));
-    const [id, body] = fake.idv.documentImage.mock.calls[0] as [string, { image_base64: string; selfie_base64?: string; consent?: boolean; declared?: unknown; details?: { name?: string; number?: string; birth_date?: string } }];
+    expect(fake.idv.open).not.toHaveBeenCalled(); // the same check, so it is the next attempt
+    const [id, body] = fake.idv.documentImage.mock.calls[0] as [string, { image_base64: string; selfie_base64?: string; consent?: boolean; declared?: unknown; details?: unknown }];
     expect(id).toBe("c1");
     expect(body.image_base64.length).toBeGreaterThan(0);
     expect(body.selfie_base64?.length).toBeGreaterThan(0);
     expect(body.consent).toBe(true);
-    expect(body.declared).toBeUndefined(); // no machine-readable-line details on this route
-    expect(body.details).toBeUndefined(); // the face is the only thing compared
-    expect(screen.queryByLabelText("Full name")).toBeNull();
-  }, 60_000);
+    expect(body.declared).toBeUndefined();
+    expect(body.details).toBeUndefined(); // nothing was typed on this visit, so nothing is sent
+  }, 90_000);
 
   it("explains a face that was not found or did not match as a retake, never a rejection", async () => {
     fake.idv.cases.mockResolvedValue({ items: [{ ...base, route: "WEB_FACE", signals: sent, reasons: ["FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO"] }] });

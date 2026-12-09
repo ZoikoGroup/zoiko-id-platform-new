@@ -599,6 +599,7 @@ def create_app(
         from .modules.machine.api.idp import router as idp_router
         from .modules.machine.api.mcp import metadata_router as mcp_metadata_router
         from .modules.machine.api.mcp import router as mcp_router
+        from .modules.machine.api.payables import router as payables_router
         from .modules.machine.api.registers import router as registers_router
         from .modules.machine.api.revocation import router as revocation_router
         from .modules.machine.api.tool_actions import router as tool_actions_router
@@ -862,6 +863,7 @@ def create_app(
             tool_calls_router,
             tool_actions_router,
             registers_router,
+            payables_router,
             revocation_router,
             idp_router,
             mcp_router,

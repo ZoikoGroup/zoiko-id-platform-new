@@ -154,6 +154,38 @@ REVIEWED_SITES: dict[tuple[str, str, str], str] = {
         "list_requests",
         "f'SELECT * FROM authz.approval_request WHERE {cond} ORDER BY created_at DESC, approval_request_id DESC' + (' LIMIT :lim' if lim is not None else '')",
     ): "cond is one of three literals; limit is a bind parameter",
+    # CR-190 payables (machine/infrastructure/payables_store.py): a WHERE clause joined from literal conditions with every value bound, and
+    # an UPDATE whose column names come only from the caller's fields after a check against a fixed allow-list (ValueError on an unknown one).
+    (
+        "machine/infrastructure/payables_store.py",
+        "bank_changes",
+        "clause",
+    ): "WHERE built only from the literal conditions `supplier_id = :s` and `status = 'REQUESTED'`; the supplier is a bind parameter",
+    (
+        "machine/infrastructure/payables_store.py",
+        "list_orders",
+        "clause",
+    ): "a literal ` WHERE status = :st` or nothing; the status is a bind parameter",
+    (
+        "machine/infrastructure/payables_store.py",
+        "move_bill",
+        "', '.join(sets)",
+    ): "column names come only from `fields`, checked against the lifecycle allow-list first (ValueError on an unknown name); values are bind parameters",
+    (
+        "machine/infrastructure/payables_store.py",
+        "update_supplier",
+        "', '.join(sets)",
+    ): "column names come only from `fields`, checked against the supplier allow-list first (ValueError on an unknown name); values are bind parameters",
+    (
+        "machine/infrastructure/payables_store.py",
+        "move_order",
+        "', '.join(sets)",
+    ): "column names come only from `fields`, checked against the order allow-list first (ValueError on an unknown name); values are bind parameters",
+    (
+        "machine/infrastructure/payables_store.py",
+        "move_batch",
+        "', '.join(sets)",
+    ): "column names come only from `fields`, checked against the batch allow-list first (ValueError on an unknown name); values are bind parameters",
 }
 
 BANNED_CALLS = {

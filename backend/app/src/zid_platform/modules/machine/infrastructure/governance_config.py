@@ -14,7 +14,9 @@ from zid_platform.modules.machine.domain.governance import QuotaLimits
 
 FILE = Path(
     os.environ.get("ZID_AGENT_GOVERNANCE_CONFIG")
-    or Path(__file__).resolve().parents[6] / "config" / "agent-governance" / "governance.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "agent-governance"
+    / "governance.yaml"
 )
 
 

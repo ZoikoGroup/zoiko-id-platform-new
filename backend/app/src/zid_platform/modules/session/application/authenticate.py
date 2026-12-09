@@ -25,7 +25,12 @@ from zid_platform import api_agents_switch
 from zid_platform.modules.authentication.ports import AAL
 from zid_platform.modules.configuration.ports import session_limits
 from zid_platform.modules.principal.ports import PrincipalStatus, load_principal
-from zid_platform.modules.session.domain.session import SessionPolicy, SessionStatus, check
+from zid_platform.modules.session.domain.session import (
+    SessionError,
+    SessionPolicy,
+    SessionStatus,
+    check,
+)
 from zid_platform.modules.session.domain.tokens import (
     ACCESS_TOKEN_TYP,
     DPOP_MAX_AGE,
@@ -189,9 +194,15 @@ async def authenticate(
                 policy=policy,
             )
             if result.next_status is not None:
-                await session_store.set_status(
-                    conn, session.session_id, result.next_status, reason=result.code or ""
-                )
+                try:
+                    await session_store.set_status(
+                        conn, session.session_id, result.next_status, reason=result.code or ""
+                    )
+                except SessionError as e:
+                    # Two requests on the same session found it expired at once (a page loads several in parallel): the other one already
+                    # moved it. Nothing was written here, and this request is refused below with its own code, never a server error.
+                    if e.code != "CONCURRENT_MODIFICATION":
+                        raise
             if result.ok:
                 await session_store.touch(conn, session.session_id, now)
                 aal, auth_time = AAL(session.aal), session.auth_time

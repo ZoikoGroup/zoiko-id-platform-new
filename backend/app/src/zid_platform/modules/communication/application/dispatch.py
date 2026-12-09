@@ -53,7 +53,7 @@ class Route:
     audience: str  # "role:<PURPOSE>" or "principal:<event data field>"
     build: Builder
     when: Callable[[Mapping[str, Any]], bool] = lambda data: True
-    # a role told instead when a `principal:` audience cannot be reached (no such field in the event, or the person has no usable contact)
+    # a role told instead when the audience cannot be reached (no such field in the event, no usable contact, or no contact for the role)
     fallback: str | None = None
 
 
@@ -234,6 +234,54 @@ def _readiness_needs_review(d: Mapping[str, Any]) -> bool:
 
 def _readiness_failed(d: Mapping[str, Any]) -> bool:
     return d.get("state") == "FAILED"  # a canceled run was the person's own choice and says nothing
+
+
+# Bills & Payments (CR-190): the people who approve are told that something waits for them. A reference and an amount only: never a
+# supplier, a bank detail or who acted; the detail stays behind sign-in.
+def _short(raw: object) -> str | None:
+    text = str(raw or "")
+    return text[:8] if text else None
+
+
+async def _bill_to_people(c: BuildContext) -> Merge | None:
+    bill, agent = _short(c.data.get("bill_id")), _short(c.data.get("agent_id"))
+    amount = _money(c.data.get("amount"), c.data.get("currency"))
+    if bill is None or agent is None or amount is None:
+        return None
+    return {
+        "agent_display_name": f"agent {agent}",
+        "bill_reference": bill,
+        "bill_amount_formatted": amount,
+        "trusted_payables_url": None,
+    }
+
+
+async def _bill_second_approval(c: BuildContext) -> Merge | None:
+    bill = _short(c.data.get("bill_id"))
+    amount = _money(c.data.get("amount"), c.data.get("currency"))
+    if bill is None or amount is None:
+        return None
+    return {"bill_reference": bill, "bill_amount_formatted": amount, "trusted_payables_url": None}
+
+
+async def _bank_change(c: BuildContext) -> Merge | None:
+    change = _short(c.data.get("change_id"))
+    if change is None:
+        return None
+    return {"change_reference": change, "trusted_payables_url": None}
+
+
+async def _batch_prepared(c: BuildContext) -> Merge | None:
+    batch = _short(c.data.get("batch_id"))
+    total = _money(c.data.get("total"), c.data.get("currency"))
+    if batch is None or total is None:
+        return None
+    return {
+        "batch_reference": batch,
+        "bill_count": str(int(c.data.get("bills") or 0)),
+        "batch_total_formatted": total,
+        "trusted_payables_url": None,
+    }
 
 
 async def _credential_issued(c: BuildContext) -> Merge | None:
@@ -443,6 +491,19 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
             fallback="OWNER",
         ),
     ),
+    # Bills & Payments (CR-190): the finance contact is told, the Owner when the company has none
+    "payables.bill.sent_to_people": (
+        Route("ZID-EM-162", "role:BILLING", _bill_to_people, fallback="OWNER"),
+    ),
+    "payables.bill.first_approval": (
+        Route("ZID-EM-163", "role:BILLING", _bill_second_approval, fallback="OWNER"),
+    ),
+    "payables.supplier.bank_change_requested": (
+        Route("ZID-EM-164", "role:BILLING", _bank_change, fallback="OWNER"),
+    ),
+    "payables.batch.prepared": (
+        Route("ZID-EM-165", "role:BILLING", _batch_prepared, fallback="OWNER"),
+    ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),
     "recovery.denied": (Route("ZID-EM-016", "principal:principal_id", _recovery_denied),),
@@ -509,8 +570,8 @@ async def plan(
             recipients = (
                 await contacts.resolve_principal(conn, tenant_id, str(subject)) if subject else []
             )
-            if not recipients and route.fallback:
-                recipients = await contacts.resolve_role(conn, tenant_id, route.fallback)
+        if not recipients and route.fallback:
+            recipients = await contacts.resolve_role(conn, tenant_id, route.fallback)
         if not recipients:
             log.info("email: no contact for template=%s audience=%s", route.template_id, kind)
             continue

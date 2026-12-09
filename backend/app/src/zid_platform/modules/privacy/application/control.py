@@ -34,7 +34,8 @@ from zid_platform.modules.privacy.infrastructure.packs import packs
 
 CONFIG = Path(
     os.environ.get("ZID_PRIVACY_CONFIG")
-    or Path(__file__).resolve().parents[6] / "config" / "privacy"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "privacy"
 )
 REVIEW_DAYS = (
     30  # how long a reviewer has; the due date is shown to the person, never silently extended

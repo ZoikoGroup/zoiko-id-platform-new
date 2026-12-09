@@ -21,6 +21,7 @@ export const PAGES: readonly GuidePage[] = [
   { id: "team", label: "Team & Invitations", href: "/admin/team", group: "Identity & Authority", keywords: "team members invite invitation invitations roles people users add remove" },
   { id: "setup", label: "Organization Setup", href: "/organizations/current/setup", group: "Workspace", keywords: "organization setup structure units" },
   { id: "approvals", label: "Approvals", href: "/organizations/current/approvals", group: "Workspace", keywords: "approvals approve requests pending vote role grant ownership transfer" },
+  { id: "payables", label: "Bills & Payments", href: "/admin/payables", group: "Operations", keywords: "bills vendor supplier invoices accounts payable approve bill pay suppliers bank details purchase order payment batch bank file" },
   { id: "billing", label: "Billing & Plans", href: "/admin/billing", group: "Operations", keywords: "billing invoices payment plan subscription usage" },
   { id: "contacts", label: "Email Contacts", href: "/admin/contacts", group: "Operations", keywords: "email contacts notification addresses" },
   { id: "settings", label: "Company Setting", href: "/admin/settings", group: "Administration", keywords: "company settings configuration preferences" },

@@ -90,11 +90,11 @@ __all__ = [
 
 
 async def reservation_state(conn: AsyncConnection, reservation_id: str) -> dict[str, Any] | None:
-    """The mandate and state of one reservation: what a tool action needs to know about the capacity it holds. Read only."""
+    """The mandate, state, amount and currency of one reservation: what a tool action needs to know about the capacity it holds. Read only."""
     row = (
         await conn.execute(
             text(
-                "SELECT mandate_id, reservation_status::text AS status, expires_at FROM agent.mandate_reservation WHERE reservation_id = :r"
+                "SELECT mandate_id, reservation_status::text AS status, expires_at, requested_value, currency FROM agent.mandate_reservation WHERE reservation_id = :r"
             ),
             {"r": uuid.UUID(reservation_id)},
         )

@@ -1895,6 +1895,8 @@ export type BuildItem = {
   revoke_reason: string | null;
   /** IMAGE for a container build; API_CLIENT for a registered key set with no image (CR-093). */
   kind?: "IMAGE" | "API_CLIENT";
+  /** For an API_CLIENT build: the client id it signs in as, its key fingerprints and the exact addresses it may call. */
+  client_descriptor?: { kind: "API_CLIENT"; client_id: string; thumbprints: string[]; audiences: string[] } | null;
 };
 export type BuildList = Items<BuildItem> & {
   /** Whether a blueprint release must run an approved build in this environment. */

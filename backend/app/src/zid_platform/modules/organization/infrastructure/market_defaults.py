@@ -9,7 +9,9 @@ import yaml
 
 FILE = Path(
     os.environ.get("ZID_KYB_MARKET_DEFAULTS")
-    or Path(__file__).resolve().parents[6] / "config" / "kyb" / "market-defaults.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "kyb"
+    / "market-defaults.yaml"
 )
 
 

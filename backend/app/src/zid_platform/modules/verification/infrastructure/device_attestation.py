@@ -40,7 +40,9 @@ NONCE_OID = x509.ObjectIdentifier("1.2.840.113635.100.8.2")
 AAGUID = {"production": b"appattest" + b"\x00" * 7, "development": b"appattestdevelop"}
 FILE = Path(
     os.environ.get("ZID_IDV_ATTESTATION")
-    or Path(__file__).resolve().parents[6] / "config" / "idv" / "device-attestation.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "idv"
+    / "device-attestation.yaml"
 )
 
 

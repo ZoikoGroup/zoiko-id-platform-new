@@ -23,7 +23,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.machine.application import builtin_tools
+from zid_platform.modules.machine.application import builtin_tools, payables
 from zid_platform.modules.machine.application import tool_gateway as gateway
 from zid_platform.modules.machine.application.tool_actions import Settle, Sign
 from zid_platform.modules.machine.domain import builtin_tools as bt
@@ -51,9 +51,18 @@ async def run_tool(
     if tool is None:
         raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
     digest = args_digest(arguments)
-    value = (str(args["amount"]), args["currency"]) if tool_id == bt.PURCHASES_CREATE else None
+    value: tuple[str, str] | None = None
+    if tool_id == bt.PURCHASES_CREATE:
+        value = (str(args["amount"]), args["currency"])
+    elif tool_id == bt.INVOICES_APPROVE:
+        value = await payables.bill_value(
+            conn, args["bill_id"]
+        )  # the mandate holds the bill's own amount (CR-190)
+        if value is None:
+            raise MachineError("BILL_NOT_FOUND", "no such bill")
     reservation_id: str | None = None
-    if tool.requires_mandate:
+    hold_refused: str | None = None
+    if tool.requires_mandate or tool_id in bt.NEEDS_MANDATE:
         if not mandate_id or not represented_principal_id:
             raise MachineError(
                 "TOOL_RUN_MANDATE_REQUIRED",
@@ -61,12 +70,17 @@ async def run_tool(
             )
         if value is not None:
             try:
-                reservation_id = await reserve_for_executor(
-                    conn, tenant_id, mandate_id, executor_id=agent_id, action=tool.canonical_action, tool=tool_id, value=value, idempotency_key=f"run:{uuid.uuid4().hex}",
-                    transaction_context=f"run:{tool_id}:{digest}", cell_id=cell_id, writer_epoch=writer_epoch, now=now,
-                )  # fmt: skip
+                async with conn.begin_nested():
+                    reservation_id = await reserve_for_executor(
+                        conn, tenant_id, mandate_id, executor_id=agent_id, action=tool.canonical_action, tool=tool_id, value=value, idempotency_key=f"run:{uuid.uuid4().hex}",
+                        transaction_context=f"run:{tool_id}:{digest}", cell_id=cell_id, writer_epoch=writer_epoch, now=now,
+                    )  # fmt: skip
             except ValueError as e:
-                raise MachineError(str(e), "the mandate cannot cover this run") from e
+                if tool_id != bt.INVOICES_APPROVE:
+                    raise MachineError(str(e), "the mandate cannot cover this run") from e
+                hold_refused = str(
+                    e
+                )  # a bill the mandate cannot hold is not refused: the agent sends it to people with this reason
 
     async def decide(q: Any) -> dict[str, Any]:
         codes: list[str] = []
@@ -94,8 +108,11 @@ async def run_tool(
             },
         }
 
+    resource_type, resource_id = bt.resource_for(
+        tool_id, args
+    )  # what a mandate names: invoice:<bill>, purchase:new, payment:batch, evidence:<kind>
     call = gateway.ToolCall(
-        agent_id=agent_id, tool_id=tool_id, resource_type="agent", resource_id=agent_id, arguments_digest=digest, represented_principal_id=represented_principal_id, purpose=purpose,
+        agent_id=agent_id, tool_id=tool_id, resource_type=resource_type, resource_id=resource_id, arguments_digest=digest, represented_principal_id=represented_principal_id, purpose=purpose,
         mandate_id=mandate_id, approval_request_id=None, reservation_id=reservation_id, value=value,
     )  # fmt: skip
     result = await gateway.authorize_tool_call(
@@ -114,6 +131,7 @@ async def run_tool(
     assert result.grant is not None
     done = await builtin_tools.execute(
         conn, tenant_id, caller_agent_id=agent_id, grant=result.grant, arguments=arguments, verify=verify, settle=settle, sign=receipt_sign, issuer=issuer, now=now,
+        hold_refused=hold_refused,
     )  # fmt: skip
     run_id = await register_store.insert_run(
         conn,

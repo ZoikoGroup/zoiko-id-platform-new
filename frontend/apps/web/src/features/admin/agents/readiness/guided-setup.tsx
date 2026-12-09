@@ -11,8 +11,12 @@ import { RegisterApiClientDialog } from "../api-agent";
 import { manifestDigest } from "../agents-logic";
 import { AuthorityNotice, PersonSelect } from "../pickers";
 import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY } from "../shared";
+import { suggestedAudience } from "../create-agent-logic";
 import {
   DAARA_BLUEPRINT,
+  DAARA_KEY_NAME,
+  daaraAgent,
+  daaraRelease,
   DAARA_TOOLS,
   GATES,
   GATE_PLAIN,
@@ -248,7 +252,9 @@ export function GuidedSetupPage() {
   const setups = useCellQuery(READINESS_KEY, (api) => api.accessReadiness.setups());
   const principals = useCellQuery(["admin-picker", "principals"], (api) => api.principals.list({ limit: 200 }));
   const company = useCellQuery(["tenant", "me"], (api) => api.tenant.me());
-  const agent = (agents.data?.items ?? []).find((a) => a.blueprint_id === DAARA_BLUEPRINT && a.status !== "REVOKED" && a.status !== "RETIRED");
+  const build = chosenBuild(builds.data?.items ?? [], releases.data?.items ?? [], agents.data?.items ?? []);
+  const release = daaraRelease(releases.data?.items ?? [], build);
+  const agent = daaraAgent(agents.data?.items ?? [], release);
   const agentId = agent?.agent_principal_id ?? "";
   const detail = useCellQuery([...AGENTS_KEY, "detail", agentId], (api) => api.agents.get(agentId), { enabled: Boolean(agentId) });
   const binding = useCellQuery([...AGENTS_KEY, "api-binding", agentId], (api) => api.agents.apiBinding(agentId), { enabled: Boolean(agentId) });
@@ -273,8 +279,6 @@ export function GuidedSetupPage() {
   );
   const current = stepToShow(steps);
   const { done, total } = progress(steps);
-  const build = chosenBuild(builds.data?.items ?? [], releases.data?.items ?? []);
-  const release = (releases.data?.items ?? []).find((r) => r.blueprint_id === DAARA_BLUEPRINT && r.review_status !== "REVOKED" && (!build || r.artifact_digest === build.artifact_digest));
   const attested = Object.keys(detail.data?.readiness.attestations ?? {});
   const ctx: Ctx = {
     me: me ?? "",
@@ -342,7 +346,12 @@ export function GuidedSetupPage() {
           </>
         )}
       </div>
-      <RegisterApiClientDialog isOpen={registering} onClose={() => setRegistering(false)} />
+      <RegisterApiClientDialog
+        key={suggestedAudience(builds.data?.items ?? [])}
+        isOpen={registering}
+        onClose={() => setRegistering(false)}
+        defaults={{ name: DAARA_KEY_NAME, audiences: suggestedAudience(builds.data?.items ?? []), lockName: true }}
+      />
     </>
   );
 }

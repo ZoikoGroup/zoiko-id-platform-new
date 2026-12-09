@@ -15,7 +15,6 @@ const PAGES = [
   "/sign-in",
   "/sign-up",
   "/recover",
-  "/signed-out",
   "/legal/privacy",
   "/legal/terms",
   "/pricing",

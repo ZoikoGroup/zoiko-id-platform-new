@@ -19,7 +19,7 @@ const ACTION_COPY: Record<Action, { title: string; body: string; cta: string; da
   submit: { title: "Submit for approval?", body: "Moves the agent from draft to pending approval. Nothing runs yet.", cta: "Submit" },
   activate: {
     title: "Activate this agent?",
-    body: "All ten activation gates must hold. The agent can then obtain short-lived workload credentials, but it still acts only through grants and mandates.",
+    body: "Every activation check must hold (nine in all). The agent can then obtain short-lived workload credentials, but it still acts only through grants and mandates.",
     cta: "Activate agent",
   },
   suspend: {
@@ -122,6 +122,16 @@ export function AgentDetailPanel({ agentId, onClose }: { agentId: string; onClos
                 </div>
               </div>
 
+              {canActivate && r.blockers.length === 0 ? (
+                <Banner tone="ok" title="Ready to switch on">
+                  Every check holds. Press <strong>Activate</strong> above. A person who is not this agent&apos;s sponsor, operator or publisher does this, unless your company has no other Owner or Admin.
+                </Banner>
+              ) : canSubmit ? (
+                <Banner tone="info" title="Next: submit for approval">
+                  Press <strong>Submit for approval</strong>, connect its key below, confirm the four checks, then activate. Or follow the guided page (Create agent).
+                </Banner>
+              ) : null}
+
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card title="Accountability" description="Four different roles. They are never collapsed into one owner.">
                   <KeyValues
@@ -143,7 +153,7 @@ export function AgentDetailPanel({ agentId, onClose }: { agentId: string; onClos
                   </p>
                 </Card>
 
-                <Card title="Activation checklist" description="Ten gates must hold before an agent can run. Four are attested by a person; the rest the platform checks.">
+                <Card title="Activation checklist" description="Nine checks must hold before an agent can run. Four are confirmed by a person; the platform checks the other five.">
                   <ul className="space-y-2 text-sm">
                     {PLATFORM_CHECKS.map((c) => (
                       <li key={c.code} className="flex items-start gap-2">

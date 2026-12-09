@@ -761,9 +761,73 @@ def test_the_access_readiness_sponsor_is_emailed_about_proposals_and_stops_and_t
     asyncio.run(go())
 
 
+def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_finance_contact(
+    rt_url: str, owner_url: str
+) -> None:
+    """CR-190: a bill sent to people, a second approval, a bank change and a batch to release each email the finance contact; the
+    mail names a short reference and an amount, never a supplier or an account."""
+    o = onboard(rt_url)
+    sender = FakeSender()
+
+    def event(name: str, data: dict[str, Any]) -> CloudEvent:
+        return CloudEvent(
+            id=uid(), type=f"com.zoiko.id.{name}.v1", source="test", subject="s", time=NOW,
+            tenantid=o.tenant, cellid="uk-1", aggregatetype="x", aggregateid=uid(), aggregateversion=1,
+            data=data, correlationid=uid(),
+        )  # fmt: skip
+
+    bill, batch, change, agent = uid(), uid(), uid(), uid()
+
+    async def go() -> None:
+        async with engine(rt_url) as eng:
+            handle = email_handler(eng, "uk-1", make_cfg(), sender)
+            async with tenant_transaction(eng, ctx(o.tenant)) as c:
+                await contacts.add_role_contact(
+                    c, o.tenant, "OWNER", "owner-role@example.com", actor=o.owner
+                )
+            # no finance contact yet: the Owner is told
+            await handle(event("payables.bill.sent_to_people", {"bill_id": bill, "agent_id": agent, "amount": "1500.00", "currency": "USD",
+                                                                 "checks": ["AMOUNT_ABOVE_AGENT_BAND"]}))  # fmt: skip
+            async with tenant_transaction(eng, ctx(o.tenant)) as c:
+                await contacts.add_role_contact(
+                    c, o.tenant, "BILLING", "finance@example.com", actor=o.owner
+                )
+            await handle(
+                event(
+                    "payables.bill.first_approval",
+                    {"bill_id": bill, "needed": 2, "amount": "25000.00", "currency": "USD"},
+                )
+            )
+            await handle(event("payables.supplier.bank_change_requested", {"change_id": change}))
+            await handle(
+                event(
+                    "payables.batch.prepared",
+                    {"batch_id": batch, "bills": 3, "total": "4200.50", "currency": "USD"},
+                )
+            )
+            await handle(
+                event("payables.bill.first_approval", {"needed": 2})
+            )  # not enough to say anything: nothing sent
+
+        got = [(to, r.template_id) for to, r, _ in sender.sent]
+        assert got == [
+            ("owner-role@example.com", "ZID-EM-162"),
+            ("finance@example.com", "ZID-EM-163"),
+            ("finance@example.com", "ZID-EM-164"),
+            ("finance@example.com", "ZID-EM-165"),
+        ]
+        first = sender.sent[0][1]
+        assert bill[:8] in first.text and "1,500.00" in first.text and agent[:8] in first.text
+        assert change[:8] in sender.sent[2][1].text
+        assert "3 bill(s)" in sender.sent[3][1].text and batch[:8] in sender.sent[3][1].text
+        assert all("/r/trusted_payables_url" in r.text for _, r, _ in sender.sent)
+
+    asyncio.run(go())
+
+
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 161
+    assert len(rows_) == 165
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
@@ -793,6 +857,10 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-132",
         "ZID-EM-154",
         "ZID-EM-161",
+        "ZID-EM-162",
+        "ZID-EM-163",
+        "ZID-EM-164",
+        "ZID-EM-165",
     ]
     assert dispatch.event_name("com.zoiko.id.mandate.revoked.v1") == "mandate.revoked"
     assert make_cfg().allows(CATALOGUE.get("ZID-EM-130"))

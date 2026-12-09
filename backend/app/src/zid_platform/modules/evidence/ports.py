@@ -69,7 +69,13 @@ from zid_platform.modules.evidence.application.runtime import (
     verify_evidence,
 )
 from zid_platform.modules.evidence.application.scanner import scan as scan_content
-from zid_platform.modules.evidence.application.sealed import SealError, open_sealed, seal
+from zid_platform.modules.evidence.application.sealed import (
+    SealError,
+    open_blob,
+    open_sealed,
+    seal,
+    seal_blob,
+)
 from zid_platform.modules.evidence.application.seals import SealCheck, check_signed_xml
 from zid_platform.modules.evidence.application.trust_store import (
     EffectiveTrust,
@@ -94,6 +100,9 @@ from zid_platform.modules.evidence.domain.ledger import EvidenceClass, LedgerErr
 from zid_platform.modules.evidence.domain.mrz import MrzError
 from zid_platform.modules.evidence.domain.mrz import parse as parse_mrz
 from zid_platform.modules.evidence.domain.receipts import AuditFacts, ReceiptFacts, ReplayResult
+from zid_platform.modules.evidence.infrastructure.ocr_client import OcrError
+from zid_platform.modules.evidence.infrastructure.ocr_client import configured_url as ocr_url
+from zid_platform.modules.evidence.infrastructure.ocr_client import read as ocr_read
 from zid_platform.modules.evidence.infrastructure.trust_config import trust_config
 
 
@@ -123,6 +132,7 @@ __all__ = [
     "LedgerError",
     "MrzError",
     "Node",
+    "OcrError",
     "ReceiptFacts",
     "ReplayResult",
     "SealCheck",
@@ -150,6 +160,9 @@ __all__ = [
     "keep_destination",
     "master_list_refresh_pass",
     "material_commitment",
+    "ocr_read",
+    "ocr_url",
+    "open_blob",
     "open_sealed",
     "parse_mrz",
     "principal_handle",
@@ -167,6 +180,7 @@ __all__ = [
     "runtime_from_settings",
     "scan_content",
     "seal",
+    "seal_blob",
     "sequence_pending",
     "sign_evidence",
     "store_object",

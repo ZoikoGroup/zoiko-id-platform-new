@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, Banner, StatusBarItems, StatusBadge, type AlertItem, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
-  BadgeCheck,
+  Banknote,
   BellRing,
   Bot,
   Building2,
@@ -72,8 +72,8 @@ const NAV: NavGroup[] = [
       { id: "command-center", label: "Command Center", href: "/verify-api/command-center", icon: Gauge },
       { id: "idv-cases", label: "Verification Cases", href: "/admin/idv-cases", icon: FileText },
       { id: "organization", label: "Company Verification", href: "/admin/organization", icon: Building2 },
-      { id: "verification", label: "Profiles & Providers", href: "/admin/verification", icon: BadgeCheck },
-      { id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
+      //{ id: "verification", label: "Profiles & Providers", href: "/admin/verification", icon: BadgeCheck },
+      //{ id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
       { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
      // { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
       { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
@@ -99,6 +99,7 @@ const NAV: NavGroup[] = [
       { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
       { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
       { id: "evidence", label: "Security & Audit", href: "/admin/evidence", icon: ShieldCheck },
+      { id: "payables", label: "Bills & Payments", href: "/admin/payables", icon: Banknote },
       { id: "billing", label: "Billing & Plans", href: "/admin/billing", icon: Receipt },
       { id: "contacts", label: "Email Contacts", href: "/admin/contacts", icon: Mail },
     ],

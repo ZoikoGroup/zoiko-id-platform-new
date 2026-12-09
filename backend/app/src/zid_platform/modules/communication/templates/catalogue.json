@@ -2899,6 +2899,78 @@
         "url_field": "secure_console_url"
       },
       "control": "Counts and a run reference only; detail stays behind sign-in."
+    },
+    {
+      "id": "ZID-EM-162",
+      "title": "Bill waiting for approval",
+      "event": "payables.bill.sent_to_people",
+      "to": "Finance approvers",
+      "class_label": "Security / approval",
+      "subject": "A bill is waiting for your approval",
+      "preheader": "An agent looked at a bill and sent it to people.",
+      "paragraphs": [
+        "{{agent_display_name}} looked at bill {{bill_reference}} for {{bill_amount_formatted}} and did not approve it alone. It is waiting for a person.",
+        "Open Bills & Payments in Zoiko iD to see why and to approve, hold or reject it. Whoever added the bill does not approve it, and this email carries no supplier or bank detail."
+      ],
+      "action": {
+        "label": "Review the bill",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Bill reference and amount only; supplier and bank details stay behind sign-in."
+    },
+    {
+      "id": "ZID-EM-163",
+      "title": "Second approval needed",
+      "event": "payables.bill.first_approval",
+      "to": "Finance approvers",
+      "class_label": "Security / approval",
+      "subject": "A bill needs a second approval",
+      "preheader": "One person approved a bill above the two-person limit.",
+      "paragraphs": [
+        "Bill {{bill_reference}} for {{bill_amount_formatted}} has one approval and needs a second, different person before it can be paid.",
+        "If you approved it already, someone else must approve it. Open Bills & Payments in Zoiko iD to review it."
+      ],
+      "action": {
+        "label": "Review the bill",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Bill reference and amount only; the first approver is not named."
+    },
+    {
+      "id": "ZID-EM-164",
+      "title": "Supplier bank change to confirm",
+      "event": "payables.supplier.bank_change_requested",
+      "to": "Finance approvers",
+      "class_label": "Security / approval",
+      "subject": "A supplier bank change needs a second person",
+      "preheader": "New bank details wait for confirmation before any payment.",
+      "paragraphs": [
+        "Someone asked to change the bank details of a supplier (change {{change_reference}}). A second, different person must confirm it, and payments to that supplier then wait out the company's hold.",
+        "If you did not expect this change, do not confirm it: check with the supplier through a contact you already hold, never one given in the request. This email carries no bank detail."
+      ],
+      "action": {
+        "label": "Review the change",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Change reference only; never the account, the supplier's name or the requester."
+    },
+    {
+      "id": "ZID-EM-165",
+      "title": "Payment batch ready to release",
+      "event": "payables.batch.prepared",
+      "to": "Finance approvers",
+      "class_label": "Security / approval",
+      "subject": "A payment batch is ready for release",
+      "preheader": "A batch of approved bills waits for a different person.",
+      "paragraphs": [
+        "Payment batch {{batch_reference}} with {{bill_count}} bill(s) totalling {{batch_total_formatted}} was prepared and is waiting to be released.",
+        "A person who neither prepared the batch nor approved its bills must release it. Open Bills & Payments in Zoiko iD to review it."
+      ],
+      "action": {
+        "label": "Review the batch",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Batch reference, count and total only; no supplier or bank detail."
     }
   ]
 }

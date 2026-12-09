@@ -24,7 +24,7 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, http_error, request_engine
-from zid_platform.modules.authority.application.service import issue_grant
+from zid_platform.modules.authority.application.service import issue_grant, record_grant_issuance
 from zid_platform.modules.authority.domain.algebra import ANY, Authority, ValueLimit, Window
 from zid_platform.modules.authority.domain.grants import (
     AuthorityError,
@@ -233,7 +233,15 @@ async def apply_template(
             max_delegation_depth=t.max_depth,
         )
         try:
-            await issue_grant(conn, grant, risk_level=t.risk_class, now=now)
+            issued = await issue_grant(conn, grant, risk_level=t.risk_class, now=now)
+            await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+                conn,
+                issued,
+                actor_principal_id=grantor,
+                actor_type="HUMAN",
+                risk_level=t.risk_class,
+                now=now,
+            )
         except AuthorityError as e:
             raise http_error(e.code, str(e)) from e
     return {

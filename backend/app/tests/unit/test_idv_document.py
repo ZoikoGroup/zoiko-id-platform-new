@@ -53,7 +53,7 @@ def test_a_poor_capture_fails_quality_and_a_hot_screen_asks_for_a_person_but_is_
             "width": 400,
             "height": 300,
             "sharpness": 5.0,
-            "glare_fraction": 0.2,
+            "glare_fraction": 0.5,
             "ela_hot_fraction": 0.2,
         }
     )
