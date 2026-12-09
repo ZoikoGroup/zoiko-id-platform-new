@@ -2,7 +2,7 @@
 
 import type { AgentItem, AgentStatus } from "@zoiko/api-client";
 import { Badge, Button, Card, CopyId, DataTable, EmptyState, StatusBadge, type Column } from "@zoiko/ui";
-import { Bot, Plus } from "lucide-react";
+import { Bot, CircleCheck, FilePen, Layers, PauseCircle, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
@@ -11,7 +11,7 @@ import { UserText } from "@/lib/user-text";
 import { AgentDetailPanel } from "./agent-detail";
 import { RegisterApiClientDialog } from "./api-agent";
 import { RegisterAgentDialog } from "./register-agent-dialog";
-import { RegistryFooter, RegistryToolbar, Stat, StatRow } from "./registry-parts";
+import { Avatar, RegistryFooter, RegistryToolbar, Stat, StatRow } from "./registry-parts";
 import { AGENTS_KEY } from "./shared";
 
 const STATUS_OPTIONS = [
@@ -36,6 +36,8 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
     (a) => (!status || a.status === status) && (!term || a.agent_name.toLowerCase().includes(term) || a.agent_principal_id.toLowerCase().startsWith(term)),
   );
   const count = (s: AgentStatus) => all.filter((a) => a.status === s).length;
+  // Each chip says how many agents it holds, so an empty state is visible before it is chosen.
+  const chips = STATUS_OPTIONS.map((o) => ({ ...o, count: o.id ? count(o.id as AgentStatus) : all.length }));
 
   const columns: Column<AgentItem>[] = [
     {
@@ -43,11 +45,14 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
       header: "Agent",
       pinned: true,
       render: (a) => (
-        <span className="inline-flex flex-col">
-          <span className="font-semibold">
-            <UserText>{a.agent_name}</UserText>
+        <span className="inline-flex items-center gap-3">
+          <Avatar name={a.agent_name} />
+          <span className="inline-flex flex-col">
+            <span className="font-semibold">
+              <UserText>{a.agent_name}</UserText>
+            </span>
+            <span className="font-mono text-2xs text-ink-subtle">{a.agent_principal_id.slice(0, 8)}…</span>
           </span>
-          <span className="font-mono text-2xs text-ink-subtle">{a.agent_principal_id.slice(0, 8)}…</span>
         </span>
       ),
       sortValue: (a) => a.agent_name,
@@ -63,7 +68,7 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
       ),
     },
     { key: "status", header: "Status", render: (a) => <StatusBadge state={a.status} kind="Agent status" size="xs" />, sortValue: (a) => a.status },
-    { key: "tools", header: "Tools", align: "end", render: (a) => <span className="tabular">{a.allowed_tools.length}</span>, sortValue: (a) => a.allowed_tools.length },
+    { key: "tools", header: "Tools", align: "end", render: (a) => <span className="tabular inline-flex min-w-7 justify-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-ink">{a.allowed_tools.length}</span>, sortValue: (a) => a.allowed_tools.length },
     {
       key: "kind",
       header: "Kind",
@@ -117,9 +122,10 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
           {() => (
             <div>
               <StatRow>
-                <Stat value={count("ACTIVE")} label="Active" />
-                <Stat value={count("SUSPENDED")} label="Suspended" />
-                <Stat value={count("DRAFT")} label="Draft" />
+                <Stat value={all.length} label="Total agents" icon={Layers} tone="info" />
+                <Stat value={count("ACTIVE")} label="Active" icon={CircleCheck} tone="ok" of={all.length} />
+                <Stat value={count("SUSPENDED")} label="Suspended" icon={PauseCircle} tone="warn" of={all.length} />
+                <Stat value={count("DRAFT")} label="Draft" icon={FilePen} tone="neutral" of={all.length} />
               </StatRow>
               <p className="px-3 pb-3 text-xs text-ink-subtle sm:px-4">
                 Each agent has its own identity, credentials, audit trail and kill switch, even when one person sponsors several. An agent with no container image proves itself with a key: register its API client first, then the agent.
@@ -132,7 +138,7 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
                 filterLabel="Filter by status"
                 filter={status}
                 onFilter={setStatus}
-                options={STATUS_OPTIONS}
+                options={chips}
               />
               <DataTable
                 caption="Agents"
