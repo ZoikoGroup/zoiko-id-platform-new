@@ -47,7 +47,7 @@ import { ageOf } from "@/features/alerts/shared";
 import { RegionText } from "@/features/admin/residency/region-text";
 import { standing, useTenant } from "@/features/onboarding/shared";
 import { useCellQuery } from "@/lib/cell";
-import { visibleNav } from "@/lib/nav-access";
+import { holdsPayables, visibleNav } from "@/lib/nav-access";
 import { useRuntime, type Subject } from "@/lib/runtime";
 
 /** Navigation mirrors the cell's real API surface. What a person is shown follows their role (`visibleNav`: a Member
@@ -176,13 +176,16 @@ export function ConsoleShell({
   // A person the Owner gave an analytics bundle is not an administrator but needs the Command Center (WF-02 section 09).
   const analytics = useCellQuery(["verify-analytics", "access", "shell"], (api) => api.verifyAnalytics.access(), { enabled: Boolean(tenant) && !me.isAdmin });
   const analyticsAccess = !me.isAdmin && (analytics.data?.permissions.length ?? 0) > 0;
+  // A person given a permission for bills, suppliers, purchases or payments (a grant, not a role) is not an administrator but needs Bills & Payments (CR-190).
+  const myGrants = useCellQuery(["my-grants"], (api) => api.authority.myGrants(), { enabled: Boolean(tenant) && !me.isAdmin });
+  const payablesAccess = !me.isAdmin && holdsPayables(myGrants.data?.items);
   // While the company loads the full navigation is drawn, so the sidebar does not reflow when the role arrives (a
   // layout shift, UX-30); a person who is not an administrator then loses the administration links, which only ever
   // led to pages the cell refuses them. Once it is known, the navigation follows the role (UX-02).
   // What the person's roles may do (the role matrix). Approvers, Operators and Viewers get the pages their role is for; a plain Member gets none.
   const permissions = useCellQuery(["tenant", "permissions", "shell"], (api) => api.tenant.myPermissions(), { enabled: Boolean(tenant) && !me.isAdmin });
   const roleKnown = !company.isLoading;
-  const nav: NavGroup[] = (roleKnown ? visibleNav(NAV, { isAdmin: me.isAdmin, pendingOwner: me.pendingOwner && !me.personal, billingAccess, analyticsAccess, rights: permissions.data?.rights }) : NAV).map((g) => ({
+  const nav: NavGroup[] = (roleKnown ? visibleNav(NAV, { isAdmin: me.isAdmin, pendingOwner: me.pendingOwner && !me.personal, billingAccess, analyticsAccess, payablesAccess, rights: permissions.data?.rights }) : NAV).map((g) => ({
     ...g,
     items: g.items.map((i) =>
       i.id === "alerts" && openCount > 0 ? { ...i, badge: openCount, badgeTone: criticalOpen.length ? ("danger" as const) : ("warn" as const) } : i,
