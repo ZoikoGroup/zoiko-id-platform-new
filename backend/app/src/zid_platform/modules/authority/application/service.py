@@ -33,11 +33,15 @@ from zid_platform.modules.authority.domain.grants import (
     validate_child_grant,
 )
 from zid_platform.modules.authority.infrastructure.grant_store import (
+    grants_missing_evidence,
     insert_grant,
     load_chain,
+    load_grant,
     load_grants_for_grantee,
+    set_evidence_ref,
     set_grant_status,
 )
+from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.organization.ports import RootReader, RootView, read_root
 
 
@@ -112,6 +116,91 @@ async def authorize_request(
         roots=roots,
         risk_level=risk_level,
     )
+
+
+async def record_grant_issuance(
+    conn: AsyncConnection,
+    grant: Grant,
+    *,
+    actor_principal_id: str | None,
+    actor_type: str,
+    risk_level: int,
+    now: datetime,
+    source_service: str = "authority",
+    reason_code: str | None = None,
+) -> str | None:
+    """Write the append-only audit record of a grant's issuance and point the grant at it (CR-143), exactly as the grant API does.
+
+    That record is the evidence an access review looks for behind every mandate built on the grant (rule R-05). A grant issued anywhere else
+    (the owner's grant when a company is activated, an Administrator's when invited, an owner top-up) must call this too, or every mandate on
+    it reads as missing its evidence. Ids, counts and limits only, never content. Returns the audit id."""
+    a = grant.authority
+    audit_id = await record_audit(
+        conn,
+        grant.tenant_id,
+        AuditFacts(
+            event_type="authority.grant.issued",
+            actor_type=actor_type,
+            action="issue",
+            target_type="authority_grant",
+            target_ref=grant.grant_id,
+            outcome="SUCCESS",
+            evidence_class=EvidenceClass.E3,
+            occurred_at=now,
+            actor_principal_id=actor_principal_id,
+            reason_code=reason_code,
+            source_service=source_service,
+            source_event_id=grant.grant_id,
+            details={
+                "grantee_principal_id": grant.grantee_principal_id,
+                "grant_type": grant.grant_type.value,
+                "parent_grant_id": grant.parent_grant_id,
+                "authority_root_assertion_id": grant.root_id,
+                "actions": None if a.actions is ANY else len(a.actions),  # type: ignore[arg-type]
+                "risk_class": risk_level,
+                "valid_from": a.window.valid_from.isoformat() if a.window.valid_from else None,
+                "valid_to": a.window.valid_to.isoformat() if a.window.valid_to else None,
+                "delegation_allowed": grant.delegation_allowed,
+            },
+        ),
+    )
+    if audit_id:
+        await set_evidence_ref(conn, grant.grant_id, audit_id)
+    return audit_id
+
+
+async def grant_evidence_backfill_pass(conn: AsyncConnection, now: datetime) -> int:
+    """Give every active grant issued before CR-143 reached its path (a company's first owner grant, an invited Administrator's, an owner
+    top-up) the record of its issuance, so mandates built on it stop reading as missing their evidence (access readiness rule R-05).
+
+    The record is written now and says so (reason EVIDENCE_BACKFILL): it does not pretend to be from the day the grant was issued. One grant
+    that fails is logged and never stops the others; once every grant has one, a pass does nothing. Returns how many were recorded."""
+    import logging
+
+    from zid_db import in_tenant
+
+    done = 0
+    for tenant, grant_id in await grants_missing_evidence(conn):
+        try:
+            async with conn.begin_nested(), in_tenant(conn, tenant):
+                grant = await load_grant(conn, grant_id)
+                if grant is None or grant.status is not GrantStatus.ACTIVE:
+                    continue
+                if await record_grant_issuance(
+                    conn,
+                    grant,
+                    actor_principal_id=None,
+                    actor_type="SYSTEM",
+                    risk_level=3,
+                    now=now,
+                    reason_code="EVIDENCE_BACKFILL",
+                ):
+                    done += 1
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "could not record the issuance evidence of grant %s", grant_id
+            )
+    return done
 
 
 async def issue_grant(

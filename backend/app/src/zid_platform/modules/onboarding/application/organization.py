@@ -36,6 +36,7 @@ from zid_platform.modules.authority.ports import (
     Window,
     issue_grant,
     load_grants_for_grantee,
+    record_grant_issuance,
 )
 from zid_platform.modules.onboarding.domain.gates import (
     OWNER_ONLY_ACTIONS,
@@ -206,7 +207,7 @@ async def seed_administrator_grant(
     if not actions:
         return None
     grant_id = str(uuid7())
-    await issue_grant(
+    issued = await issue_grant(
         conn,
         Grant(
             grant_id,
@@ -228,6 +229,14 @@ async def seed_administrator_grant(
             now,
             parent_grant_id=parent.grant_id,
         ),
+        risk_level=3,
+        now=now,
+    )
+    await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+        conn,
+        issued,
+        actor_principal_id=inviter_principal_id,
+        actor_type="HUMAN",
         risk_level=3,
         now=now,
     )
@@ -255,7 +264,7 @@ async def _seed_and_advance(
         conn, tenant_id, example_action="tenant.member.manage", catalog=catalog, now=now
     )
     grant_id = str(uuid7())
-    await issue_grant(
+    issued = await issue_grant(
         conn,
         Grant(
             grant_id,
@@ -277,6 +286,14 @@ async def _seed_and_advance(
             delegation_allowed=True,
             max_delegation_depth=1,
         ),
+        risk_level=risk_level,
+        now=now,
+    )
+    await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+        conn,
+        issued,
+        actor_principal_id=principal_id,
+        actor_type="HUMAN",
         risk_level=risk_level,
         now=now,
     )
@@ -521,7 +538,7 @@ async def owner_grant_top_up_pass(
                 if not missing:
                     continue
                 base = max(standing, key=lambda g: g.issued_at)
-                await issue_grant(
+                issued = await issue_grant(
                     conn,
                     Grant(
                         str(uuid7()), tenant, GrantType.ROLE_ISSUED, principal, principal,
@@ -533,6 +550,14 @@ async def owner_grant_top_up_pass(
                     risk_level=3,
                     now=now,
                 )  # fmt: skip
+                await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+                    conn,
+                    issued,
+                    actor_principal_id=None,
+                    actor_type="SYSTEM",
+                    risk_level=3,
+                    now=now,
+                )
             out[tenant] = out.get(tenant, 0) + 1
         except Exception:
             log.exception("could not top up the owner grants of company %s", tenant)

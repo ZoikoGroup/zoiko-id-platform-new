@@ -6,7 +6,9 @@ from zid_platform.modules.authority.application.cascade import (
 )
 from zid_platform.modules.authority.application.service import (
     authorize_request,
+    grant_evidence_backfill_pass,
     issue_grant,
+    record_grant_issuance,
     resolve,
     revoke_grant,
 )
@@ -49,6 +51,7 @@ __all__ = [
     "Window",
     "authorize_request",
     "evaluate_approval",
+    "grant_evidence_backfill_pass",
     "grant_review_facts",
     "holds_any_action",
     "issue_grant",
@@ -56,6 +59,7 @@ __all__ = [
     "load_grants_for_grantee",
     "on_person_authority_ended",
     "on_root_changed",
+    "record_grant_issuance",
     "resolve",
     "revoke_grant",
 ]

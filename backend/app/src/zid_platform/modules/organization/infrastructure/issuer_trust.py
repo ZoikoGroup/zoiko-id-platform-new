@@ -31,7 +31,9 @@ from zid_platform.modules.organization.domain.extract_authenticity import (
 
 FILE = Path(
     os.environ.get("ZID_KYB_ISSUER_TRUST")
-    or Path(__file__).resolve().parents[6] / "config" / "kyb" / "issuer-trust.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "kyb"
+    / "issuer-trust.yaml"
 )
 _HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")

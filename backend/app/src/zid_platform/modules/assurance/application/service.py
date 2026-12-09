@@ -957,7 +957,10 @@ def draft_proposal() -> dict[str, Any]:
 
     base = Path(
         os.environ.get("ZID_ASSURANCE_CONFIG")
-        or Path(__file__).resolve().parents[6] / "config" / "assurance"
+        or Path(
+            os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config"
+        )
+        / "assurance"
     )
     path = base / "policy-proposal.yaml"
     doc = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}

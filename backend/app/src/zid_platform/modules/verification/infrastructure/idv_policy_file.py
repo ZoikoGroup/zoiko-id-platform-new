@@ -12,7 +12,9 @@ from zid_platform.modules.verification.domain.idv_policy import MarketRules, par
 
 FILE = Path(
     os.environ.get("ZID_IDV_POLICIES")
-    or Path(__file__).resolve().parents[6] / "config" / "idv" / "market-policies.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "idv"
+    / "market-policies.yaml"
 )
 
 
@@ -31,7 +33,9 @@ GLOBAL_POLICY_ACK = "accept-global-idv-policy"
 GLOBAL_MARKET = "GLOBAL"
 GLOBAL_FILE = Path(
     os.environ.get("ZID_IDV_GLOBAL_POLICY")
-    or Path(__file__).resolve().parents[6] / "config" / "idv" / "global-policy.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "idv"
+    / "global-policy.yaml"
 )
 
 

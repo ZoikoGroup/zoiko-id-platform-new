@@ -432,6 +432,12 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
         return await owner_grant_top_up_pass(conn, now, catalog=catalog())
 
+    async def grant_evidence_backfill(conn: AsyncConnection, now: datetime) -> object:
+        """CR-143: every active grant points at the record of its own issuance (the evidence access readiness looks for behind a mandate)."""
+        from zid_platform.modules.authority.ports import grant_evidence_backfill_pass
+
+        return await grant_evidence_backfill_pass(conn, now)
+
     async def approval_reminders(conn: AsyncConnection, now: datetime) -> object:
         """WF-013C: remind, once, about approval requests that are about to expire (an in-app alert)."""
         from zid_platform.modules.tenant.application.reminders import remind_due
@@ -676,6 +682,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("claim_outcomes", claim_outcomes),
         ("claim_autoverify", claim_autoverify),
         ("owner_grant_top_up", owner_grant_top_up),
+        ("grant_evidence_backfill", grant_evidence_backfill),
         ("approval_reminders", approval_reminders),
         ("agent_lifecycle", agent_lifecycle),
         (
