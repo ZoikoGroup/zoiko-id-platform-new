@@ -2,7 +2,7 @@
 
 import type { TenantView } from "@zoiko/api-client";
 import { Banner, Card } from "@zoiko/ui";
-import { BellRing, CheckCircle2, Fingerprint, KeyRound, LifeBuoy, Link2, MonitorSmartphone, ScanFace, ShieldCheck, UserRound } from "lucide-react";
+import { BellRing, CheckCircle2, Fingerprint, KeyRound, LifeBuoy, Link2, MonitorSmartphone, ShieldCheck, UserRound } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { useCellQuery } from "@/lib/cell";
@@ -15,7 +15,6 @@ const LINKS: { href: string; label: string; hint: string; icon: ComponentType<{ 
   { href: "/account/sessions", label: "Sessions", hint: "Where you are signed in", icon: MonitorSmartphone },
   { href: "/account/recovery", label: "Recovery codes", hint: "A way back if you lose a device", icon: LifeBuoy },
   { href: "/account/connected-apps", label: "Connected apps", hint: "Apps you allowed", icon: Link2 },
-  { href: "/account/verification", label: "Identity verification", hint: "Your verification level", icon: ScanFace },
   { href: "/account/privacy", label: "Privacy", hint: "Your choices and requests", icon: ShieldCheck },
 ];
 

@@ -102,7 +102,7 @@ def test_tokens_dpop_and_sessions_over_http(rt_url: str, owner_url: str) -> None
         }
         return sign_jws(key, {**body, **kw}, typ="dpop+jwt", extra_header={"jwk": key.public_jwk()})
 
-    path = f"/v1/authority-grants/{uid()}"  # a protected read; 404 means "authenticated, not found"
+    path = f"/v1/authority-grants/{uid()}"  # a protected read; 403 means "authenticated, not permitted" (an id the caller neither holds nor issued is refused before it is looked up)
     with TestClient(app, base_url=BASE) as http:
         r = http.get(path)
         assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
@@ -110,7 +110,7 @@ def test_tokens_dpop_and_sessions_over_http(rt_url: str, owner_url: str) -> None
 
         tok = token()
         r = http.get(path, headers={"Authorization": f"DPoP {tok}", "DPoP": proof(tok, path)})
-        assert r.status_code == 404, (
+        assert r.status_code == 403, (
             r.text
         )  # authenticated: tenant and principal came from the token
 
@@ -122,7 +122,7 @@ def test_tokens_dpop_and_sessions_over_http(rt_url: str, owner_url: str) -> None
         # replayed proof, proof from another key, proof for another URL or method
         p = proof(tok, path)
         assert (
-            http.get(path, headers={"Authorization": f"DPoP {tok}", "DPoP": p}).status_code == 404
+            http.get(path, headers={"Authorization": f"DPoP {tok}", "DPoP": p}).status_code == 403
         )
         r = http.get(path, headers={"Authorization": f"DPoP {tok}", "DPoP": p})
         assert r.json()["error"]["code"] == "DPOP_PROOF_REPLAYED"
@@ -168,7 +168,7 @@ def test_tokens_dpop_and_sessions_over_http(rt_url: str, owner_url: str) -> None
 
         # an unbound token works as a bearer token, but not under the DPoP scheme
         bearer = token(dpop_jkt=None)
-        assert http.get(path, headers={"Authorization": f"Bearer {bearer}"}).status_code == 404
+        assert http.get(path, headers={"Authorization": f"Bearer {bearer}"}).status_code == 403
         r = http.get(path, headers={"Authorization": f"DPoP {bearer}", "DPoP": proof(bearer, path)})
         assert r.json()["error"]["code"] == "TOKEN_NOT_SENDER_CONSTRAINED"
 
