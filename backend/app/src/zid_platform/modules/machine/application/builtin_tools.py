@@ -1,4 +1,4 @@
-"""Run the platform's own tools after the gateway has authorized them (evidence.lookup, invoices.approve, purchases.create).
+"""Run the platform's own tools after the gateway has authorized them (evidence.lookup, invoices.approve, purchases.create, payments.prepare).
 
 The gateway decides and signs a grant. For a tool whose server is a third party that server redeems the grant and acts. For these three the platform is the
 server: this module redeems the grant AS the tool's registered server, runs the tool, and reports the outcome, so the same one-use grant, the same chain
@@ -16,16 +16,24 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.machine.application import tool_actions
+from zid_platform.modules.machine.application import (
+    payables,
+    payables_orders,
+    payables_payments,
+    tool_actions,
+)
 from zid_platform.modules.machine.application import tool_gateway as gateway
 from zid_platform.modules.machine.domain import builtin_tools as bt
 from zid_platform.modules.machine.domain.agents import MachineError, ToolStatus
+from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.domain.tool_gateway import args_digest
 from zid_platform.modules.machine.infrastructure import action_store, machine_store, register_store
+from zid_platform.modules.mandate.ports import reservation_state
 
 
 async def _run(
-    conn: AsyncConnection, tenant_id: str, tool_id: str, args: Mapping[str, Any], *, agent_id: str, on_behalf_of: str | None, action: Mapping[str, Any], now: datetime
+    conn: AsyncConnection, tenant_id: str, tool_id: str, args: Mapping[str, Any], *, agent_id: str, on_behalf_of: str | None, action: Mapping[str, Any], now: datetime,
+    hold_refused: str | None = None,
 ) -> tuple[str, str, dict[str, Any]]:  # fmt: skip
     """(outcome, downstream reference, result the agent gets back)."""
     if tool_id == bt.EVIDENCE_LOOKUP:
@@ -49,27 +57,37 @@ async def _run(
         ]
         return "EXECUTED", f"records:{len(records)}", {"records": records, "total": len(rows)}
     if tool_id == bt.INVOICES_APPROVE:
-        bill = await register_store.get_bill(conn, args["bill_id"])
-        if bill is None:
-            return "FAILED", "BILL_NOT_FOUND", {"error": "BILL_NOT_FOUND"}
-        if bill["status"] != "PENDING":
-            return (
-                "FAILED",
-                "BILL_NOT_PENDING",
-                {"error": "BILL_NOT_PENDING", "status": bill["status"]},
-            )
-        await register_store.approve_bill(
-            conn,
-            args["bill_id"],
-            agent_id=agent_id,
-            on_behalf_of=on_behalf_of,
-            action_id=str(action["action_id"]),
-            now=now,
+        held = (
+            await reservation_state(conn, str(action["reservation_id"]))
+            if action.get("reservation_id")
+            else None
         )
+        return await payables.agent_decides(
+            conn, tenant_id, args["bill_id"], agent_id=agent_id, on_behalf_of=on_behalf_of, action={**action, "hold_refused": hold_refused}, held=held, now=now,
+        )  # fmt: skip
+    if tool_id == bt.PAYMENTS_PREPARE:
+        try:
+            async with conn.begin_nested():  # a refused batch leaves nothing half-written behind
+                batch = await payables_payments.prepare(
+                    conn,
+                    tenant_id,
+                    args,
+                    by=agent_id,
+                    by_type="AGENT",
+                    action_id=str(action["action_id"]),
+                    now=now,
+                )
+        except PayablesError as e:
+            return "FAILED", e.code, {"error": e.code, "detail": e.detail}
         return (
             "EXECUTED",
-            f"bill:{args['bill_id']}",
-            {"bill_id": args["bill_id"], "status": "APPROVED"},
+            f"batch:{batch['batch_id']}",
+            {
+                "batch_id": batch["batch_id"],
+                "status": batch["status"],
+                "bills": batch["bill_count"],
+                "total": batch["total"],
+            },
         )
     made = await register_store.insert_request(
         conn, tenant_id, vendor=args["vendor"], description=args["description"], amount=args["amount"], currency=args["currency"], agent_id=agent_id,
@@ -77,6 +95,9 @@ async def _run(
     )  # fmt: skip
     if made is None:
         return "FAILED", "REQUEST_ALREADY_RECORDED", {"error": "REQUEST_ALREADY_RECORDED"}
+    await payables_orders.agent_requested(
+        conn, tenant_id, made, agent_id=agent_id, action_id=str(action["action_id"]), now=now
+    )
     return (
         "EXECUTED",
         f"request:{made['request_id']}",
@@ -86,7 +107,7 @@ async def _run(
 
 async def execute(
     conn: AsyncConnection, tenant_id: str, *, caller_agent_id: str, grant: str, arguments: Mapping[str, Any], verify: gateway.Verify, settle: tool_actions.Settle,
-    sign: tool_actions.Sign, issuer: str, now: datetime | None = None,
+    sign: tool_actions.Sign, issuer: str, now: datetime | None = None, hold_refused: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     now = now or datetime.now(UTC)
     try:
@@ -133,6 +154,13 @@ async def execute(
     action = await action_store.get_action(conn, action_id)
     if action is None:
         raise MachineError("TOOL_ACTION_NOT_FOUND", "no action was recorded for this grant")
+    if tool_id != bt.EVIDENCE_LOOKUP:
+        kind, ref = bt.resource_for(tool_id, args)
+        if str(action["resource"]) != f"{kind}:{ref}":
+            # the grant was decided for another resource (a mandate scoped to one bill cannot be spent on another): nothing runs
+            raise MachineError(
+                "TOOL_GRANT_RESOURCE", f"this grant is for {action['resource']}, not {kind}:{ref}"
+            )
     on_behalf_of = (redeemed.call or {}).get("on_behalf_of")
     outcome, ref, result = await _run(
         conn,
@@ -143,6 +171,7 @@ async def execute(
         on_behalf_of=on_behalf_of,
         action=action,
         now=now,
+        hold_refused=hold_refused,
     )
     finished = await tool_actions.finalize(
         conn, tenant_id, server_id=tool.server_principal_id, action_id=action_id, outcome=outcome, downstream_ref=ref, settle=settle, sign=sign, issuer=issuer, now=now,

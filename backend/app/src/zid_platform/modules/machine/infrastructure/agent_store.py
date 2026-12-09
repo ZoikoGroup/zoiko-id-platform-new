@@ -433,6 +433,21 @@ async def revoke_api_binding(conn: AsyncConnection, agent_id: str, reason: str) 
     return row is not None
 
 
+async def other_agents_on_client(conn: AsyncConnection, client_id: str, agent_id: str) -> list[str]:
+    """The names of other agents, not revoked or retired, that hold a live binding of this client. A client signs in as one agent only."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT p.agent_name FROM agent.api_client_binding b JOIN agent.agent_profile p USING (agent_principal_id) "
+                "WHERE b.client_id = :c AND b.agent_principal_id <> :a AND b.status = 'ACTIVE' AND b.valid_to > now() "
+                "AND p.status NOT IN ('REVOKED', 'RETIRED') ORDER BY b.created_at"
+            ),
+            {"c": client_id, "a": uuid.UUID(agent_id)},
+        )
+    ).all()
+    return [str(r.agent_name) for r in rows]
+
+
 async def api_binding_by_client(conn: AsyncConnection, client_id: str) -> dict[str, Any] | None:
     """The newest binding of a client id inside the current tenant (row-level security scopes it)."""
     row = (

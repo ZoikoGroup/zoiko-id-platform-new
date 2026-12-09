@@ -256,6 +256,22 @@ async def load_grant(conn: AsyncConnection, grant_id: str) -> Grant | None:
     return _grant(row) if row else None
 
 
+async def grants_missing_evidence(
+    conn: AsyncConnection, *, limit: int = 200
+) -> list[tuple[str, str]]:
+    """(tenant id, grant id) of active grants that do not yet point at the record of their own issuance, oldest first. Read across companies by the worker."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT tenant_id, authority_grant_id FROM authz.authority_grant "
+                "WHERE status = 'ACTIVE' AND evidence_ref IS NULL ORDER BY issued_at LIMIT :n"
+            ),
+            {"n": limit},
+        )
+    ).all()
+    return [(str(r.tenant_id), str(r.authority_grant_id)) for r in rows]
+
+
 async def set_evidence_ref(conn: AsyncConnection, grant_id: str, audit_id: str) -> None:
     """Point a grant at the audit record of its own issuance, once. That record is the evidence a reviewer (the access readiness agent, rule R-05) looks for
     behind every mandate built on the grant. It never replaces a reference that is already there."""

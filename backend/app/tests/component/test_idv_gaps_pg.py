@@ -314,3 +314,36 @@ def test_rights_requests_find_export_and_retire_these_cases(rt_url: str, owner_u
     gone = at(rt_url, o.tenant, lambda c: pa._export_idv(c, entry_))
     assert gone["photograph"]["retired"] is True and gone["claim"]["status"] == "REVOKED"
     assert text and uuid
+
+
+def test_a_person_sees_only_their_own_identity_check_and_only_an_owner_or_admin_sees_the_company_list(
+    rt_url: str, owner_url: str
+) -> None:
+    """An owner's completed check must not show on a colleague's account page as if it were theirs (each person needs their own)."""
+    o, who = people(rt_url)
+    with app_for(rt_url, o, entry(media_retention_days=7)) as api:
+        owners = new_case(api, who)
+        members = api.post(
+            "/v1/idv/cases", headers=who["first"], json={"market": "GB", "route": "WEB_REVIEW"}
+        ).json()["case_id"]
+
+        def ids(headers: dict[str, str], query: str = "") -> set[str]:
+            return {
+                c["case_id"]
+                for c in api.get(f"/v1/idv/cases{query}", headers=headers).json()["items"]
+            }
+
+        assert {owners, members} <= ids(who["applicant"])  # the owner reviews the company's cases
+        assert ids(who["applicant"], "?mine=true") == {
+            owners
+        }  # their account page shows only their own
+        assert ids(who["first"]) == {
+            members
+        }  # a person without an owner or admin role gets only their own,
+        assert ids(who["first"], "?mine=true") == {members}
+        assert (
+            ids(who["second"]) == set()
+        )  # and someone who has not started sees nothing, not a colleague's result
+        assert api.get(f"/v1/idv/cases/{owners}", headers=who["first"]).status_code == 404
+        assert api.get(f"/v1/idv/cases/{members}", headers=who["first"]).status_code == 200
+        assert api.get(f"/v1/idv/cases/{members}", headers=who["applicant"]).status_code == 200

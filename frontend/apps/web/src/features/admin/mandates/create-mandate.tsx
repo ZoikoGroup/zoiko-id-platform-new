@@ -23,6 +23,8 @@ import {
   useMe,
 } from "../authority/shared";
 import { ACTION_CHOICES, ChoiceList, RESOURCE_CHOICES } from "../authority/choice-list";
+import { AGENTS_KEY, TOOLS_KEY } from "../agents/shared";
+import { beyondAgent, executorScope, grantAllows, prefillFor } from "./executor-scope";
 import { MANDATES_KEY } from "./mandate-status";
 
 /** The purpose is only a label that ties the mandate to why it exists; a fresh one is made for each mandate. */
@@ -35,7 +37,10 @@ const canCarryMandate = (g: AuthorityGrant) => g.actions === null || g.actions.i
 const covers = (pattern: string, resource: string) =>
   pattern === "*" || pattern === resource || (pattern.endsWith(":*") && resource.startsWith(pattern.slice(0, -1)));
 
-export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (m: Mandate) => void }) {
+/** Starting values, from the Mandates page's "Agents and their tools" (an agent, and the tool a mandate is wanted for). */
+export type MandatePrefill = { executor: string; actions: string; tools: string; resources: string };
+
+export function CreateMandateDialog({ onClose, onCreated, prefill }: { onClose: () => void; onCreated: (m: Mandate) => void; prefill?: MandatePrefill }) {
   const me = useMe();
   const [win] = useState(() => defaultWindow(30));
   const [f, setF] = useState({
@@ -56,6 +61,7 @@ export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => voi
     delegate: false,
     depth: "1",
     risk: "3",
+    ...prefill,
   });
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   const [problem, setProblem] = useState<string | null>(null);
@@ -66,9 +72,35 @@ export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => voi
   const usable = (mine.data?.items ?? []).filter(canCarryMandate);
   const grantId = f.grant || (usable.length === 1 ? (usable[0]?.authority_grant_id ?? "") : "");
   const chosen = usable.find((g) => g.authority_grant_id === grantId) ?? null;
+  // When the executor is one of the company's agents, the mandate is built from the agent's own tools: it may hand over exactly what those
+  // tools do and nothing else (anything more is authority the agent can never use, which Access readiness flags as AUTHORITY_BEYOND_EXECUTOR).
+  const agents = useCellQuery(AGENTS_KEY, (api) => api.agents.list());
+  const toolList = useCellQuery(TOOLS_KEY, (api) => api.agents.tools());
+  const scope = executorScope(f.executor, agents.data?.items ?? [], toolList.data?.items ?? []);
   // Offer only what the chosen grant allows, so the mandate can never ask for more than it was given.
-  const actionChoices = ACTION_CHOICES.filter((c) => c.id !== "mandate.create" && (!chosen || chosen.actions === null || chosen.actions.includes(c.id)));
-  const resourceChoices = RESOURCE_CHOICES.filter((c) => !chosen || chosen.resources === null || chosen.resources.some((p) => covers(p, c.id)));
+  const actionChoices = scope
+    ? scope.actions.filter((a) => grantAllows(chosen?.actions, a)).map((a) => ({ id: a, label: `${a} (tool ${scope.toolFor[a]})` }))
+    : ACTION_CHOICES.filter((c) => c.id !== "mandate.create" && (!chosen || chosen.actions === null || chosen.actions.includes(c.id)));
+  const notInGrant = scope ? scope.actions.filter((a) => !grantAllows(chosen?.actions, a)) : [];
+
+  /** Choosing an agent fills the mandate in from its tools; the person can still untick an action. */
+  function chooseExecutor(id: string) {
+    const s = executorScope(id, agents.data?.items ?? [], toolList.data?.items ?? []);
+    setF((old) =>
+      s
+        ? {
+            ...old,
+            executor: id,
+            ...prefillFor(s, undefined, chosen?.actions),
+            ...(s.readOnly ? { currency: "", value: "", perTx: "" } : {}),
+          }
+        : { ...old, executor: id },
+    );
+  }
+  // For an agent, the resources its tools work on (`mandate:*`, `agent:*`, `invoice:*` ...); otherwise the usual spending resources.
+  const resourceChoices = scope
+    ? scope.resources.map((r) => ({ id: r, label: r }))
+    : RESOURCE_CHOICES.filter((c) => !chosen || chosen.resources === null || chosen.resources.some((p) => covers(p, c.id)));
   const keyFor = useIdempotency(newIdempotencyKey);
 
   const create = useCellMutation((api, v: { body: MandateCreate; key: string }) => api.mandates.create(v.body, v.key), {
@@ -84,6 +116,10 @@ export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => voi
     const allowed_actions = listInput(f.actions);
     const resource_scopes = listInput(f.resources);
     if (!allowed_actions.length) return "List at least one action.";
+    if (scope) {
+      const beyond = beyondAgent(allowed_actions, scope);
+      if (beyond.length) return `${scope.agentName} has no tool that can do ${beyond.join(", ")}. Give it only what its tools do, or give it the tool first.`;
+    }
     if (!resource_scopes.length) return "List at least one resource scope.";
     if (allowed_actions.length > 64 || resource_scopes.length > 64) return "At most 64 actions and 64 resource scopes.";
     const from = localToIso(f.from);
@@ -172,7 +208,7 @@ export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => voi
               label="Executor"
               isRequired
               value={f.executor}
-              onChange={set("executor")}
+              onChange={chooseExecutor}
               preferTypes={["AI_AGENT", "SERVICE", "WORKLOAD"]}
               description="Usually an AI agent, service or workload."
             />
@@ -197,11 +233,27 @@ export function CreateMandateDialog({ onClose, onCreated }: { onClose: () => voi
           {UUID_RE.test(grantId) ? <GrantBounds grantId={grantId} onUse={(a, r) => setF((s) => ({ ...s, actions: a.filter((x) => x !== "mandate.create").join("\n"), resources: r.join("\n") }))} /> : null}
         </FieldGroup>
 
+        {scope ? (
+          <Banner tone={scope.actions.length && !notInGrant.length ? "info" : "warn"} icon={Info} title={`Built from ${scope.agentName}'s tools`}>
+            {scope.actions.length ? (
+              <>
+                This agent&apos;s tools can do <strong>{scope.actions.join(", ")}</strong>, so that is all this mandate offers, and the actions and tools
+                below are filled in for you.
+                {scope.readOnly ? " Its tools only read, so no money limit is needed." : " Set a money limit below for what it may spend or approve."}
+              </>
+            ) : (
+              <>This agent has no active tool, so there is nothing a mandate could let it do. Give it a tool first.</>
+            )}
+            {notInGrant.length ? <> Your grant does not cover {notInGrant.join(", ")}, so those cannot be handed over from it.</> : null}
+            {scope.unknownTools.length ? <> Not registered or retired, so left out: {scope.unknownTools.join(", ")}.</> : null}
+          </Banner>
+        ) : null}
+
         <FieldGroup legend="Scope" description="One per line or comma separated. Empty tools or jurisdictions mean no restriction.">
           <div className="grid gap-4 sm:grid-cols-2">
             <ChoiceList
               label="Allowed actions"
-              description="Tick what the executor may do."
+              description={scope ? "Only what the agent's tools can do." : "Tick what the executor may do."}
               choices={actionChoices}
               value={f.actions}
               onChange={set("actions")}

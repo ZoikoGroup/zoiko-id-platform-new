@@ -12,3 +12,4 @@ export { createTransport, newCorrelationId, seg, type RequestOptions, type Trans
 export * from "./checks";
 export type * as VerifyAnalytics from "./verify-analytics";
 export type * as KybPlus from "./kyb-plus";
+export type * as Payables from "./payables";

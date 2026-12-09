@@ -10,7 +10,7 @@ import { useRuntime } from "@/lib/runtime";
 import { PrincipalField, useMe } from "../authority/shared";
 import { MODEL_PROVIDERS, NEEDS } from "./agents-logic";
 import { AuthorityNotice, PersonSelect, ToolChecklist } from "./pickers";
-import { AGENTS_KEY, BLUEPRINTS_KEY, TOOLS_KEY, UUID_RE } from "./shared";
+import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY, UUID_RE } from "./shared";
 import { UserText } from "@/lib/user-text";
 
 export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () => void; onCreated: (id: string) => void }) {
@@ -21,6 +21,8 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
   const blueprints = useCellQuery(BLUEPRINTS_KEY, (a) => a.agents.blueprints(), { enabled: isOpen });
   const tools = useCellQuery(TOOLS_KEY, (a) => a.agents.tools(), { enabled: isOpen });
   const company = useCellQuery(["tenant", "me"], (a) => a.tenant.me(), { enabled: isOpen });
+  const builds = useCellQuery(BUILDS_KEY, (a) => a.agents.builds(), { enabled: isOpen });
+  const agents = useCellQuery([...AGENTS_KEY, ""], (a) => a.agents.list(undefined), { enabled: isOpen });
 
   const [name, setName] = useState("");
   const [blueprint, setBlueprint] = useState("");
@@ -41,7 +43,22 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
   const org = orgPick || companyId;
 
   const approved = (blueprints.data?.items ?? []).filter((b) => b.review_status === "APPROVED");
-  const options = approved.map((b) => ({ id: `${b.blueprint_id}@${b.version}`, label: `${b.blueprint_id} @ ${b.version}` }));
+  // Show which key each release signs in with, and who already uses that key: one key serves one agent, so a release whose key is taken would be refused when connected.
+  const keyOf = (digest: string) => (builds.data?.items ?? []).find((x) => x.artifact_digest === digest)?.client_descriptor?.client_id;
+  const usedBy = (digest: string) =>
+    (agents.data?.items ?? [])
+      .filter((a) => a.status !== "REVOKED" && a.status !== "RETIRED")
+      .filter((a) => approved.some((r) => r.blueprint_id === a.blueprint_id && r.version === a.blueprint_version && r.artifact_digest === digest))
+      .map((a) => a.agent_name);
+  const options = approved.map((b) => {
+    const key = keyOf(b.artifact_digest);
+    const taken = key ? usedBy(b.artifact_digest) : [];
+    return {
+      id: `${b.blueprint_id}@${b.version}`,
+      label: `${b.blueprint_id} @ ${b.version}`,
+      description: key ? (taken.length ? `Key ${key} is already used by ${taken.join(", ")}: choose another release` : `Signs in as ${key}`) : undefined,
+    };
+  });
   // A freshly approved blueprint is the one most people want: offer it without a click when there is exactly one.
   const chosenBlueprint = blueprint || (options.length === 1 ? (options[0]?.id ?? "") : "");
 
@@ -112,7 +129,11 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
           options={options}
           value={chosenBlueprint || null}
           onChange={setBlueprint}
-          description={options.length ? "Only approved releases can be used." : "Draft a blueprint under Blueprints; a second person approves it."}
+          description={
+            options.length
+              ? "Only approved releases can be used. Each agent needs a release with its own key: the guided page (Create agent) makes one for you."
+              : "Draft a blueprint under Blueprints; a second person approves it. Or use Create agent (guided)."
+          }
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <PersonSelect label="Sponsor" isRequired value={sponsor} onChange={setSponsorPick} description="The accountable person." />

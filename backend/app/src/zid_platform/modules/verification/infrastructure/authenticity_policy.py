@@ -15,7 +15,9 @@ from zid_platform.modules.verification.domain.authenticity_evaluation import (
 
 FILE = Path(
     os.environ.get("ZID_AUTHENTICITY_POLICY")
-    or Path(__file__).resolve().parents[6] / "config" / "idv" / "authenticity-gate.yaml"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "idv"
+    / "authenticity-gate.yaml"
 )
 _KEYS = {
     "min_genuine",

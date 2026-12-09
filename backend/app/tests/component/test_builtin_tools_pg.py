@@ -57,6 +57,8 @@ ACTIONS = [
     "purchase.create",
     "machine.agent.read",
     "machine.agent.manage",
+    "payables.read",
+    "payables.bill.create",
 ]
 
 
@@ -140,7 +142,9 @@ def test_the_three_builtin_tools_run_with_a_grant_and_leave_a_receipt(
                         sponsor_principal_id=sponsor,
                     ),
                 )
-            await make_admin(c, tenant, [agent, other, person], ACTIONS, ["agent:*"])
+            await make_admin(
+                c, tenant, [agent, other, person], ACTIONS, ["agent:*", "invoice:*", "purchase:*"]
+            )
         async with engine(owner_url) as eng, eng.begin() as c:
             await c.execute(
                 text("UPDATE agent.agent_profile SET status = 'ACTIVE' WHERE tenant_id = :t"),
@@ -200,10 +204,23 @@ def test_the_three_builtin_tools_run_with_a_grant_and_leave_a_receipt(
         )
         return {"Authorization": f"Bearer {tok}"}
 
-    def grant(http: TestClient, tool_id: str, arguments: dict[str, Any], who: str = agent) -> Any:
+    def grant(
+        http: TestClient,
+        tool_id: str,
+        arguments: dict[str, Any],
+        who: str = agent,
+        resource: tuple[str, str] | None = None,
+    ) -> Any:
+        kind, ref = resource or (
+            ("invoice", str(arguments.get("bill_id")))
+            if tool_id == "invoices.approve"
+            else ("purchase", "new")
+            if tool_id == "purchases.create"
+            else ("agent", "any")
+        )
         return http.post(
             "/v1/machine/tool-calls:authorize", headers=bearer(who),
-            json={"tool_id": tool_id, "resource_type": "agent", "resource_id": "any", "arguments_digest": args_digest(arguments)},
+            json={"tool_id": tool_id, "resource_type": kind, "resource_id": ref, "arguments_digest": args_digest(arguments)},
         )  # fmt: skip
 
     def run(http: TestClient, tool_id: str, arguments: dict[str, Any], who: str = agent) -> Any:
@@ -238,36 +255,33 @@ def test_the_three_builtin_tools_run_with_a_grant_and_leave_a_receipt(
             == 409
         )
 
-        # invoices.approve: EXECUTED once, a receipt, the bill is APPROVED by the agent
+        # invoices.approve without a mandate: the call runs and records honestly that nothing was approved; the bill stays for people
         done, spent = run(http, "invoices.approve", {"bill_id": bill_id})
         assert done.status_code == 200, done.text
         body = done.json()
-        assert (
-            body["outcome"] == "EXECUTED"
-            and body["result"]["status"] == "APPROVED"
-            and body["action"]["state"] == "EXECUTED"
-        )
+        assert body["outcome"] == "FAILED" and body["result"]["error"] == "MANDATE_REQUIRED", body
         bills = http.get("/v1/machine/bills", headers=bearer(person, frozenset({"openid"}))).json()[
             "bills"
         ]
-        assert (
-            bills[0]["status"] == "APPROVED"
-            and bills[0]["approved_by"] == agent
-            and bills[0]["approved_action_id"] == body["action"]["action_id"]
-        )
-        # the same grant cannot run twice; the same bill cannot be approved twice (a new grant reports FAILED, honestly)
+        assert bills[0]["status"] == "PENDING" and bills[0]["approved_by"] is None
+        # the same grant cannot run twice
         again = http.post(
             "/v1/machine/tool-calls:execute",
             headers=bearer(agent),
             json={"grant": spent, "arguments": {"bill_id": bill_id}},
         )
         assert again.status_code == 409 and again.json()["error"]["code"] == "TOOL_GRANT_USED"
-        second, _ = run(http, "invoices.approve", {"bill_id": bill_id})
-        assert (
-            second.status_code == 200
-            and second.json()["outcome"] == "FAILED"
-            and second.json()["result"]["error"] == "BILL_NOT_PENDING"
+        # a grant decided for another resource is not spent on this bill
+        elsewhere = grant(http, "invoices.approve", {"bill_id": bill_id}, resource=("agent", "any"))
+        assert elsewhere.status_code == 200, elsewhere.text
+        moved = http.post(
+            "/v1/machine/tool-calls:execute",
+            headers=bearer(agent),
+            json={"grant": elsewhere.json()["grant"], "arguments": {"bill_id": bill_id}},
         )
+        assert (
+            moved.status_code == 403 and moved.json()["error"]["code"] == "TOOL_GRANT_RESOURCE"
+        ), moved.text
 
         # other arguments than the ones approved, another agent, and malformed arguments are refused
         g = grant(http, "invoices.approve", {"bill_id": bill_id})
@@ -328,6 +342,7 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
     """The shipped preset: external transaction, risk 3, always a mandate. The agent holds capacity first; the tool records the request, never pays, and the capacity is committed."""
     from decimal import Decimal
 
+    from zid_platform.modules.machine.application import payables
     from zid_platform.modules.mandate.domain.ledger import Amounts, Budget, MandateStatus
     from zid_platform.modules.mandate.domain.subagent import MandateTerms
     from zid_platform.modules.mandate.infrastructure.ledger_store import (
@@ -384,6 +399,21 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
                     ToolStatus.DRAFT,
                 ),
             )
+            await save_tool(
+                c,
+                tenant,
+                Tool(
+                    "invoices.approve",
+                    "1",
+                    server,
+                    "invoice.approve",
+                    2,
+                    SideEffect.REVERSIBLE,
+                    True,
+                    False,
+                    ToolStatus.DRAFT,
+                ),
+            )
             await save_agent(
                 c,
                 AgentProfile(
@@ -397,7 +427,7 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
                     sponsor,
                     org,
                     "",
-                    frozenset({"purchases.create"}),
+                    frozenset({"purchases.create", "invoices.approve"}),
                     2,
                     AgentStatus.DRAFT,
                 ),
@@ -413,17 +443,19 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
                     sponsor_principal_id=sponsor,
                 ),
             )
-            await make_admin(c, tenant, [agent, person], ACTIONS, ["agent:*"])
+            await make_admin(
+                c, tenant, [agent, person], ACTIONS, ["agent:*", "invoice:*", "purchase:*"]
+            )
             await create_mandate(
                 c,
                 MandateRecord(
                     mandate_id=mid, tenant_id=t, authority_grant_id=uuid.uuid4(), represented_principal_id=uuid.UUID(person), executor_principal_id=uuid.UUID(agent), purpose_id=uuid.uuid4(),
-                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create",), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
+                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create", "invoice.approve"), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
                     valid_from=now - timedelta(hours=1), valid_to=now + timedelta(days=1), created_by_principal_id=uuid.UUID(person),
                 ),
                 terms=MandateTerms(
-                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create"}),
-                    resource_scope=frozenset({"agent:*"}), tools=frozenset({"purchases.create"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
+                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create", "invoice.approve"}),
+                    resource_scope=frozenset({"purchase:*", "invoice:*"}), tools=frozenset({"purchases.create", "invoices.approve"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
                     valid_to=now + timedelta(days=1), delegation_allowed=False, max_delegation_depth=0, status=MandateStatus.ACTIVE,
                 ),
             )  # fmt: skip
@@ -456,6 +488,37 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
                 now=now,
             )
             held["reservation"] = str(res.reservation_id)
+            # a person's side: the company works in GBP, a verified supplier, a bill inside the agent's band
+            await payables.set_policy(c, tenant, {"currency": "GBP"}, by=person)
+            sup = await payables.add_supplier(
+                c, tenant, {"name": "Acme Supplies", "country": "GB"}, by=person
+            )
+            await payables.supplier_status(
+                c,
+                tenant,
+                sup["supplier_id"],
+                "verify",
+                {"verification_ref": "Companies House 01234567"},
+                by=person,
+            )
+            bill = await payables.add_bill(
+                c,
+                tenant,
+                {
+                    "vendor": "Acme Supplies",
+                    "reference": "INV-77",
+                    "amount": "250.00",
+                    "currency": "GBP",
+                    "supplier_id": sup["supplier_id"],
+                },
+                by=person,
+            )
+            held["bill"] = bill["bill_id"]
+            bill_hold = await reserve_capacity(
+                c, tenant_id=t, mandate_id=mid, idempotency_key="bill-1", transaction_context="ctx-bill-1", amounts=Amounts(Decimal(250), 1, 0),
+                currency="GBP", cell_id=cell, writer_epoch=3, now=now,
+            )  # fmt: skip
+            held["bill_reservation"] = str(bill_hold.reservation_id)
 
     async def balance() -> Any:
         async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
@@ -514,7 +577,7 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
         "currency": "GBP",
     }
     call = {
-        "tool_id": "purchases.create", "resource_type": "agent", "resource_id": "any", "arguments_digest": args_digest(purchase), "mandate_id": str(mid),
+        "tool_id": "purchases.create", "resource_type": "purchase", "resource_id": "new", "arguments_digest": args_digest(purchase), "mandate_id": str(mid),
         "represented_principal_id": person, "reservation_id": held["reservation"], "value": {"amount": "12000.00", "currency": "GBP"},
     }  # fmt: skip
     with TestClient(app, base_url=ISS) as http:
@@ -548,6 +611,32 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
             and str(rows[0].on_behalf_of) == person
         )
 
+        # invoices.approve with the bill's amount held on the mandate: the agent approves it, on the person's behalf
+        approve = {"bill_id": held["bill"]}
+        bill_call = {
+            "tool_id": "invoices.approve", "resource_type": "invoice", "resource_id": held["bill"], "arguments_digest": args_digest(approve),
+            "mandate_id": str(mid), "represented_principal_id": person, "reservation_id": held["bill_reservation"],
+            "value": {"amount": "250.00", "currency": "GBP"},
+        }  # fmt: skip
+        g = http.post("/v1/machine/tool-calls:authorize", headers=headers, json=bill_call)
+        assert g.status_code == 200, g.text
+        ok = http.post(
+            "/v1/machine/tool-calls:execute",
+            headers=headers,
+            json={"grant": g.json()["grant"], "arguments": approve},
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["outcome"] == "EXECUTED" and ok.json()["result"]["status"] == "APPROVED", (
+            ok.json()
+        )
+        bill = asyncio.run(_bill(owner_url, held["bill"]))
+        assert (
+            bill.status == "APPROVED"
+            and str(bill.approved_by) == agent
+            and bill.approved_by_type == "AGENT"
+        )
+        assert str(bill.approved_on_behalf_of) == person
+
 
 async def _requests(owner_url: str, t: uuid.UUID) -> list[Any]:
     async with engine(owner_url) as eng, eng.begin() as c:
@@ -561,3 +650,15 @@ async def _requests(owner_url: str, t: uuid.UUID) -> list[Any]:
                 )
             ).all()
         )
+
+
+async def _bill(owner_url: str, bill_id: str) -> Any:
+    async with engine(owner_url) as eng, eng.begin() as c:
+        return (
+            await c.execute(
+                text(
+                    "SELECT status, approved_by, approved_by_type, approved_on_behalf_of FROM agent.payable_bill WHERE bill_id = :b"
+                ),
+                {"b": uuid.UUID(bill_id)},
+            )
+        ).one()

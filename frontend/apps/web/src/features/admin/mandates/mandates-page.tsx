@@ -1,17 +1,27 @@
 "use client";
 
 import type { Mandate, MandateStatus } from "@zoiko/api-client";
-import { Banner, Button, Card, CopyId, DataTable, DateTime, EmptyState, ListEmpty, StatusBadge, humanize, type Column } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, CopyId, DataTable, DateTime, EmptyState, ListEmpty, StatusBadge, humanize, type Column } from "@zoiko/ui";
 import { Plus, Scale } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 
 import { RegistryFooter, RegistryToolbar, Stat, StatRow } from "../agents/registry-parts";
+import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY } from "../agents/shared";
 import { ScopeList, UUID_RE, useMe } from "../authority/shared";
-import { CreateMandateDialog } from "./create-mandate";
+import { CreateMandateDialog, type MandatePrefill } from "./create-mandate";
+import { executorScope, prefillFor } from "./executor-scope";
 import { MandateDetail } from "./mandate-detail";
 import { MANDATES_KEY, StatusChangeDialog, allowedMoves, budgetSummary, type Move } from "./mandate-status";
+import { mandateProblems, toolRows, type CoverageState, type ToolRow } from "./tool-coverage";
+
+const COVERAGE_BADGE: Record<CoverageState, { tone: "ok" | "warn" | "danger" | "neutral"; text: string }> = {
+  ready: { tone: "ok", text: "Ready" },
+  needs_mandate: { tone: "warn", text: "Needs a mandate" },
+  cannot_run: { tone: "danger", text: "Cannot run" },
+  tool_off: { tone: "neutral", text: "Tool off" },
+};
 
 const STATUSES: MandateStatus[] = ["PENDING_APPROVAL", "ACTIVE", "PAUSED", "EXHAUSTED", "COMPLETED", "EXPIRED", "REVOKED"];
 const STATUS_OPTIONS = [{ id: "", label: "All statuses" }, ...STATUSES.map((s) => ({ id: s, label: humanize(s) }))];
@@ -39,8 +49,26 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
   const cannotCreate = known && !(myGrants.data?.items ?? []).some((g) => g.actions === null || g.actions.includes("mandate.create"));
   const canCreate = !cannotCreate;
 
+  // Every agent and tool it holds, with what a call would meet today: the same rules the platform applies when the agent calls the tool.
+  const agents = useCellQuery(AGENTS_KEY, (api) => api.agents.list());
+  const tools = useCellQuery(TOOLS_KEY, (api) => api.agents.tools());
+  const builds = useCellQuery(BUILDS_KEY, (api) => api.agents.builds());
+  const releases = useCellQuery(BLUEPRINTS_KEY, (api) => api.agents.blueprints());
+  const agentList = agents.data?.items ?? [];
+  const toolList = tools.data?.items ?? [];
+  const buildList = builds.data?.items ?? [];
+  const releaseList = releases.data?.items ?? [];
+  const rowsByTool = toolRows(agentList, toolList, buildList, releaseList, total);
+  const nameOf = (id: string) => agentList.find((a) => a.agent_principal_id === id)?.agent_name;
+
   const [picked, setPicked] = useState<Mandate | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<MandatePrefill | true | false>(false);
+
+  /** A mandate for exactly this agent and tool: its action, the tool, and the resource the tool works on. */
+  function mandateFor(r: ToolRow) {
+    const scope = executorScope(r.agent.agent_principal_id, agentList, toolList);
+    setCreating(scope ? { executor: r.agent.agent_principal_id, ...prefillFor(scope, r.toolId) } : true);
+  }
   const [move, setMove] = useState<{ mandate: Mandate; move: Move } | null>(null);
 
   const rows = mandates.data?.items ?? [];
@@ -49,10 +77,32 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
 
   const columns: Column<Mandate>[] = [
     { key: "id", header: "Mandate", pinned: true, render: (m) => <span className="font-mono text-xs font-semibold" title={m.mandate_id}>{m.mandate_id.slice(0, 8)}…{m.mandate_id.slice(-4)}</span> }, // plain text: the first column is already a row button, and a copy button inside it is invalid HTML,
-    { key: "executor", header: "Executor", render: (m) => <CopyId value={m.executor_principal_id} label="executor" /> },
+    {
+      key: "executor",
+      header: "Executor",
+      render: (m) => {
+        const name = nameOf(m.executor_principal_id);
+        return name ? <span className="text-sm font-medium text-ink">{name}</span> : <CopyId value={m.executor_principal_id} label="executor" />;
+      },
+    },
     { key: "actions", header: "Actions", render: (m) => <ScopeList values={m.allowed_actions.slice(0, 3)} /> },
     { key: "budget", header: "Budget", render: (m) => <span className="tabular font-mono text-xs">{budgetSummary(m)}</span> },
     { key: "status", header: "Status", render: (m) => <StatusBadge state={m.status} kind="Mandate" size="xs" />, sortValue: (m) => m.status },
+    {
+      key: "problems",
+      header: "Will it work?",
+      render: (m) => {
+        if (m.status !== "ACTIVE" && m.status !== "PENDING_APPROVAL" && m.status !== "PAUSED") return <span className="text-xs text-ink-subtle">-</span>;
+        const problems = mandateProblems(m, agentList, toolList, buildList, releaseList);
+        return problems.length ? (
+          <span className="text-xs text-danger-fg">{problems.join("; ")}</span>
+        ) : (
+          <Badge size="xs" tone="ok">
+            Yes
+          </Badge>
+        );
+      },
+    },
     { key: "until", header: "Valid until", render: (m) => <DateTime value={m.valid_to} />, sortValue: (m) => m.valid_to },
     { key: "represented", header: "On behalf of", render: (m) => <CopyId value={m.represented_principal_id} label="represented principal" />, defaultHidden: true },
     { key: "grant", header: "Source grant", render: (m) => <CopyId value={m.authority_grant_id} label="source grant" />, defaultHidden: true },
@@ -84,6 +134,60 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
           Creating a mandate needs a spending grant that includes <strong>Give someone a spending limit</strong>. Ask the owner to issue you one under
           Authority, or ask the person who holds one to create it. You can then activate, pause or revoke it here.
         </Banner>
+      ) : null}
+      {rowsByTool.length ? (
+        <Card
+          padded={false}
+          title="Agents and their tools"
+          description="What each agent can do with each of its tools today, by the same rules the platform applies when it calls one. A mandate lets an agent act for a person or the company, and some tools always need one."
+        >
+          <DataTable
+            caption="Agents and their tools"
+            columns={[
+              { key: "agent", header: "Agent", pinned: true, render: (r: ToolRow) => <span className="text-sm font-medium text-ink">{r.agent.agent_name}</span> },
+              {
+                key: "kind",
+                header: "Runs as",
+                render: (r: ToolRow) => <span className="text-xs text-ink-muted">{r.kind === "api" ? "Key (API)" : r.kind === "image" ? "Container image" : "Unknown"}</span>,
+              },
+              {
+                key: "tool",
+                header: "Tool",
+                render: (r: ToolRow) => (
+                  <span className="font-mono text-xs">
+                    {r.toolId}
+                    {r.tool ? <span className="ml-1 text-ink-subtle">risk {r.tool.default_risk_class}</span> : null}
+                  </span>
+                ),
+              },
+              {
+                key: "state",
+                header: "Today",
+                render: (r: ToolRow) => (
+                  <div className="space-y-0.5">
+                    <Badge size="xs" tone={COVERAGE_BADGE[r.coverage.state].tone}>
+                      {COVERAGE_BADGE[r.coverage.state].text}
+                    </Badge>
+                    <p className="text-xs text-ink-muted">{r.coverage.text}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "act",
+                header: "Action",
+                align: "end",
+                render: (r: ToolRow) =>
+                  canCreate && r.coverage.offerMandate ? (
+                    <Button size="xs" variant={r.coverage.state === "needs_mandate" ? "primary" : "secondary"} onPress={() => mandateFor(r)}>
+                      Create mandate
+                    </Button>
+                  ) : null,
+              },
+            ]}
+            rows={rowsByTool}
+            rowKey={(r: ToolRow) => `${r.agent.agent_principal_id}:${r.toolId}`}
+          />
+        </Card>
       ) : null}
       <Card
         padded={false}
@@ -166,6 +270,7 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
       ) : null}
       {creating ? (
         <CreateMandateDialog
+          prefill={creating === true ? undefined : creating}
           onClose={() => setCreating(false)}
           onCreated={(m) => {
             setCreating(false);

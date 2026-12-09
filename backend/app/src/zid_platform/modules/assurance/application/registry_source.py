@@ -26,7 +26,8 @@ from zid_platform.modules.assurance.infrastructure import store
 
 CONFIG = Path(
     os.environ.get("ZID_ASSURANCE_CONFIG")
-    or Path(__file__).resolve().parents[6] / "config" / "assurance"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "assurance"
 )
 Fetcher = Callable[[Mapping[str, Any]], Awaitable[Sequence[Mapping[str, Any]]]]
 _fetcher: Fetcher | None = None

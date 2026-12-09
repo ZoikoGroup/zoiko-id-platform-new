@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, Banner, StatusBarItems, StatusBadge, type AlertItem, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
+  Banknote,
   BellRing,
   Bot,
   Building2,
@@ -98,6 +99,7 @@ const NAV: NavGroup[] = [
       { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
       { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
       { id: "evidence", label: "Security & Audit", href: "/admin/evidence", icon: ShieldCheck },
+      { id: "payables", label: "Bills & Payments", href: "/admin/payables", icon: Banknote },
       { id: "billing", label: "Billing & Plans", href: "/admin/billing", icon: Receipt },
       { id: "contacts", label: "Email Contacts", href: "/admin/contacts", icon: Mail },
     ],

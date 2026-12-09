@@ -809,6 +809,51 @@ tables:
     module: machine
     tenant_scoped: true
     source: "built-in agent tools: which person started an agent on which tool, and the signed action that resulted"
+  agent.payables_policy:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: the company approval bands, duplicate window, match tolerance, bank change hold and automatic agent run"
+  agent.payable_bill_event:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: the append-only history of each vendor bill (who, person or agent, which signed action, why)"
+  agent.payable_bill_approval:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: a person's approval of a vendor bill (two different people above the two-person band)"
+  agent.supplier:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: the company's suppliers, verification reference, block, and bank details sealed with the tenant key (mask and fingerprint in clear)"
+  agent.supplier_bank_change:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: a requested change to a supplier's bank details, confirmed by a second person"
+  agent.payable_document:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: an uploaded bill (PDF or image), scanned and sealed, with what OCR read"
+  agent.purchase_order_event:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: the append-only history of each purchase order"
+  agent.payment_batch:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: a payment batch prepared from approved bills, released by a different person, exported for the bank"
+  agent.payment_item:
+    role: cell
+    module: machine
+    tenant_scoped: true
+    source: "CR-190 payables: one approved bill in a payment batch, with the supplier account fingerprint when it was prepared"
   agent.revocation_event:
     role: cell
     module: machine

@@ -1162,3 +1162,51 @@ events:
     source: ZID-AUTH-001 §15, §28; password fallback
     lane: domain
     source_status: "proposed"
+  payables.bill.approved:
+    cloudevents_type: com.zoiko.id.payables.bill.approved.v1
+    meaning: "A supplier bill was approved for payment, by people or by an agent within its mandate; bill id, amount, currency and the action id only, never supplier or bank details."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.bill.sent_to_people:
+    cloudevents_type: com.zoiko.id.payables.bill.sent_to_people.v1
+    meaning: "An agent looked at a bill and sent it to people instead of approving it; bill id, the check codes and the action id only."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.bill.first_approval:
+    cloudevents_type: com.zoiko.id.payables.bill.first_approval.v1
+    meaning: "A person approved a bill above the two-person band and a second, different person must approve it; bill id, amount and currency only."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.batch.prepared:
+    cloudevents_type: com.zoiko.id.payables.batch.prepared.v1
+    meaning: "A payment batch was prepared and waits for a different person to release it; batch id, bill count, currency and total only."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.supplier.bank_change_requested:
+    cloudevents_type: com.zoiko.id.payables.supplier.bank_change_requested.v1
+    meaning: "Someone asked to change a supplier's bank details and a second person must confirm; supplier id and change id only, never the account."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.batch.released:
+    cloudevents_type: com.zoiko.id.payables.batch.released.v1
+    meaning: "A payment batch was released for export to the bank by a person who neither prepared it nor approved its bills; batch id, bill count, currency and total only."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.batch.paid:
+    cloudevents_type: com.zoiko.id.payables.batch.paid.v1
+    meaning: "A person recorded that the bank paid a released batch; batch id and bill count only, never the bank reference or account."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"
+  payables.supplier.bank_change_confirmed:
+    cloudevents_type: com.zoiko.id.payables.supplier.bank_change_confirmed.v1
+    meaning: "A second person confirmed new bank details for a supplier; supplier id and change id only. Payments to that supplier wait out the company's hold."
+    source: CR-190
+    lane: domain
+    source_status: "proposed"

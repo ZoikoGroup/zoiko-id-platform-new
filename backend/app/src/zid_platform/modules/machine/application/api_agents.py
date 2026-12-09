@@ -117,6 +117,15 @@ async def bind_api_client(
         raise MachineError(
             "BINDING_EXISTS", "this agent already has an API client binding: revoke it first"
         )
+    # A client signs in as exactly one agent (the newest binding would win silently), so one already serving another live agent is refused.
+    sharing = await agent_store.other_agents_on_client(
+        conn, build["client_descriptor"]["client_id"], agent_id
+    )
+    if sharing:
+        raise MachineError(
+            "API_CLIENT_IN_USE",
+            f"this API client already belongs to {', '.join(sharing)}: register a new API client, then a blueprint release that runs it",
+        )
     binding_id = str(uuid.uuid4())
     await agent_store.insert_api_binding(
         conn, tenant_id, binding_id=binding_id, agent_id=agent_id, build_id=build["build_id"], client_id=build["client_descriptor"]["client_id"],

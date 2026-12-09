@@ -39,6 +39,7 @@ async def refresh(workspace: str, database_url: str, *, apply: bool) -> int:
         Window,
         issue_grant,
         load_grants_for_grantee,
+        record_grant_issuance,
     )
     from zid_platform.modules.onboarding.domain.gates import TENANT_ADMIN_ACTIONS
     from zid_platform.modules.onboarding.ports import seed_administrator_grant
@@ -106,7 +107,7 @@ async def refresh(workspace: str, database_url: str, *, apply: bool) -> int:
                     f"Would issue the owner a grant adding {len(missing)} action(s): {', '.join(missing)}"
                 )
             else:
-                await issue_grant(
+                issued = await issue_grant(
                     conn,
                     Grant(
                         str(uuid7()),
@@ -126,6 +127,14 @@ async def refresh(workspace: str, database_url: str, *, apply: bool) -> int:
                         delegation_allowed=True,
                         max_delegation_depth=1,
                     ),
+                    risk_level=3,
+                    now=now,
+                )
+                await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+                    conn,
+                    issued,
+                    actor_principal_id=None,
+                    actor_type="SYSTEM",
                     risk_level=3,
                     now=now,
                 )

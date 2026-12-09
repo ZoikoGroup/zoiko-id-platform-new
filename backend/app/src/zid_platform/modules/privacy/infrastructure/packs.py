@@ -18,7 +18,8 @@ from zid_platform.modules.privacy.domain.model import COUNSEL, JurisdictionPack,
 
 PACKS_DIR = Path(
     os.environ.get("ZID_JURISDICTION_PACKS")
-    or Path(__file__).resolve().parents[6] / "config" / "jurisdiction-packs"
+    or Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "jurisdiction-packs"
 )
 
 

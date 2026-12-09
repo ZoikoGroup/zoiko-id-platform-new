@@ -53,9 +53,19 @@ function KeyGuide() {
 }
 
 /** Register an API client as a build: its public keys and the audiences it may call. A second person approves it, as with an image. */
-export function RegisterApiClientDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [audiences, setAudiences] = useState("");
+export function RegisterApiClientDialog({
+  isOpen,
+  onClose,
+  defaults,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  /** Filled in when the dialog opens (the guided Create agent page). A locked name is how that page finds this key again. */
+  defaults?: { name: string; audiences: string; lockName?: boolean };
+}) {
+  // Defaults are read once when the dialog is mounted; the guided page remounts it (a `key`) when they change.
+  const [name, setName] = useState(defaults?.name ?? "");
+  const [audiences, setAudiences] = useState(defaults?.audiences ?? "");
   const [jwks, setJwks] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState<ApiClientRegistered | null>(null);
@@ -139,8 +149,23 @@ export function RegisterApiClientDialog({ isOpen, onClose }: { isOpen: boolean; 
               or can be undone. Where the deployment allows every tool, a tool that moves money still needs a mandate and a person&apos;s approval for each call. The exact limit for this
               agent is shown once it is bound. Changing a key is a new registration that needs its own approval.
             </Banner>
-            <TextField label="Client name" isRequired value={name} onChange={setName} placeholder="Invoice reader" />
-            <TextField label="Audiences" isRequired value={audiences} onChange={setAudiences} description="The exact addresses it may call, separated by spaces or commas." mono />
+            <TextField
+              label="Client name"
+              isRequired
+              value={name}
+              onChange={setName}
+              placeholder="Invoice reader"
+              isReadOnly={Boolean(defaults?.lockName)}
+              description={defaults?.lockName ? "Set for you: the guided page finds this key by its name." : undefined}
+            />
+            <TextField
+              label="Audiences"
+              isRequired
+              value={audiences}
+              onChange={setAudiences}
+              description="The exact address it calls, for example http://localhost:8000 on a local stack (no slash at the end). Several are separated by spaces or commas."
+              mono
+            />
             <KeyGuide />
             <TextField
               label="Public key"

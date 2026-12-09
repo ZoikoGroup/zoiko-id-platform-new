@@ -1577,6 +1577,43 @@
         }
       }
     },
+    "payables.domain": {
+      "address": "zid.{env}.{region}.payables.domain",
+      "messages": {
+        "payables_batch_paid": {
+          "$ref": "#/components/messages/payables_batch_paid"
+        },
+        "payables_batch_prepared": {
+          "$ref": "#/components/messages/payables_batch_prepared"
+        },
+        "payables_batch_released": {
+          "$ref": "#/components/messages/payables_batch_released"
+        },
+        "payables_bill_approved": {
+          "$ref": "#/components/messages/payables_bill_approved"
+        },
+        "payables_bill_first_approval": {
+          "$ref": "#/components/messages/payables_bill_first_approval"
+        },
+        "payables_bill_sent_to_people": {
+          "$ref": "#/components/messages/payables_bill_sent_to_people"
+        },
+        "payables_supplier_bank_change_confirmed": {
+          "$ref": "#/components/messages/payables_supplier_bank_change_confirmed"
+        },
+        "payables_supplier_bank_change_requested": {
+          "$ref": "#/components/messages/payables_supplier_bank_change_requested"
+        }
+      },
+      "parameters": {
+        "env": {
+          "description": "deployment environment"
+        },
+        "region": {
+          "description": "home region of the publishing cell"
+        }
+      }
+    },
     "policy.domain": {
       "address": "zid.{env}.{region}.policy.domain",
       "messages": {
@@ -5485,6 +5522,94 @@
         "x-zid-source": "ZID-ROOT-001",
         "x-zid-status": "catalogued"
       },
+      "payables_batch_paid": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.batch.paid.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person recorded that the bank paid a released batch; batch id and bill count only, never the bank reference or account.",
+        "title": "payables.batch.paid",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_batch_prepared": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.batch.prepared.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A payment batch was prepared and waits for a different person to release it; batch id, bill count, currency and total only.",
+        "title": "payables.batch.prepared",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_batch_released": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.batch.released.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A payment batch was released for export to the bank by a person who neither prepared it nor approved its bills; batch id, bill count, currency and total only.",
+        "title": "payables.batch.released",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_bill_approved": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.bill.approved.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A supplier bill was approved for payment, by people or by an agent within its mandate; bill id, amount, currency and the action id only, never supplier or bank details.",
+        "title": "payables.bill.approved",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_bill_first_approval": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.bill.first_approval.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person approved a bill above the two-person band and a second, different person must approve it; bill id, amount and currency only.",
+        "title": "payables.bill.first_approval",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_bill_sent_to_people": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.bill.sent_to_people.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "An agent looked at a bill and sent it to people instead of approving it; bill id, the check codes and the action id only.",
+        "title": "payables.bill.sent_to_people",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_supplier_bank_change_confirmed": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.supplier.bank_change_confirmed.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A second person confirmed new bank details for a supplier; supplier id and change id only. Payments to that supplier wait out the company's hold.",
+        "title": "payables.supplier.bank_change_confirmed",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
+      "payables_supplier_bank_change_requested": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.supplier.bank_change_requested.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "Someone asked to change a supplier's bank details and a second person must confirm; supplier id and change id only, never the account.",
+        "title": "payables.supplier.bank_change_requested",
+        "x-zid-source": "CR-190",
+        "x-zid-status": "proposed"
+      },
       "policy_admission_denied": {
         "contentType": "application/cloudevents+json",
         "name": "com.zoiko.id.policy.admission_denied.v1",
@@ -7981,6 +8106,13 @@
       "action": "send",
       "channel": {
         "$ref": "#/channels/organization.priority"
+      },
+      "summary": "Outbox relay; Kafka key = aggregatetype:aggregateid"
+    },
+    "publish_payables_domain": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/payables.domain"
       },
       "summary": "Outbox relay; Kafka key = aggregatetype:aggregateid"
     },

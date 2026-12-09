@@ -18,7 +18,7 @@ const BADGE: Record<JourneyState, { tone: "ok" | "info" | "neutral"; text: strin
 
 /** The three steps from sign-up to onboarding, with where each stands and one button for the step to do now. It reads what the server decided; it decides nothing. */
 export function VerificationJourney() {
-  const idv = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases());
+  const idv = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases(true));
   // Whether the company is verified: the company check of the latest claim, as the server reports it. Not the workspace stage, and not the KYB grade
   // (a separate, deeper assessment that never says "verified company").
   const company = useCompanyCheck();

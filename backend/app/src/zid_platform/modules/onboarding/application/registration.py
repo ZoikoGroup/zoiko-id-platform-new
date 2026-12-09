@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import os
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -86,7 +87,9 @@ log = logging.getLogger("zid.registration")
 __all__ = ["GENERIC_MESSAGE", "Env", "SendJob"]
 
 _ROUTING_FILE = (
-    Path(__file__).resolve().parents[6] / "config" / "registration" / "country-routing.yaml"
+    Path(os.environ.get("ZID_PLATFORM_CONFIG") or Path(__file__).resolve().parents[6] / "config")
+    / "registration"
+    / "country-routing.yaml"
 )
 PERSONAL_WORKSPACE_NAME = "Personal workspace"
 
