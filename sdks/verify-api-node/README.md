@@ -18,6 +18,12 @@ const session = await client.createSession({
 
 Rules it keeps: the secret never leaves your server (never put it in a web page or a mobile app); the token is cached and renewed; a 401 renews it once and retries once; every create needs an idempotency key; an error keeps the API's own `code`.
 
+## Risk summary and refused photographs
+
+**Risk summary.** If your company turned on "Share risk summary" for this application (Developers, application settings), the decision also carries a `risk` block: `level` (`LOW`, `MEDIUM`, `HIGH` or `NOT_ENOUGH_SIGNALS`), the `reasons` behind it and the `rules_version` that produced it. It is advice for your own reviewers: it is never a score and never changes the outcome. It is absent when the setting is off, so read it only if present and always act on `outcome`, `assurance` and `checks` first.
+
+**Refused photographs.** When a photograph is refused the API answers `CAPTURE_REFUSED` with the reason. A refused photograph does not use up an attempt and the person can take another. After too many refused photographs the session ends and the same error says to ask for a new link: create a new session for them.
+
 ## Webhooks
 
 ```js

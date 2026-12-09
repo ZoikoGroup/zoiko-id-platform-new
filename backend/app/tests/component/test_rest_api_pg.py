@@ -189,7 +189,8 @@ def test_grant_mandate_and_approval_apis(rt_url: str, owner_url: str) -> None:
             and chain["chain_ids"] == [gid]
             and chain["authority_root_assertion_id"] == root
         )
-        assert client.get(f"/v1/authority-grants/{uid()}").status_code == 404
+        # an id the caller neither holds nor issued is refused before it is looked up, so a person cannot probe which ids exist
+        assert client.get(f"/v1/authority-grants/{uid()}").status_code == 403
         assert client.get("/v1/authority-grants/not-a-uuid").status_code == 422
 
         # --- approvals: approver acts under their own, server-resolved grant
@@ -341,7 +342,9 @@ def test_grant_mandate_and_approval_apis(rt_url: str, owner_url: str) -> None:
         assert client.post(f"/v1/authority-grants/{gid}:revoke").json()["status"] == "REVOKED"
         revoked = asyncio.run(audited("authority.grant.revoked"))
         assert len(revoked) == 1 and revoked[0]["body"]["details"]["grantee_principal_id"] == clerk
-        assert client.post(f"/v1/authority-grants/{uid()}:revoke").status_code == 404
+        assert (
+            client.post(f"/v1/authority-grants/{uid()}:revoke").status_code == 403
+        )  # not theirs to revoke, so refused before the lookup
         r = client.post(f"/v1/mandates/{mid}:activate", params={"risk_class": 2})
         assert r.status_code == 403 and r.json()["error"]["code"] != "MANDATE_SOURCE_INVALID"
         act_as(

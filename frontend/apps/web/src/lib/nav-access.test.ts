@@ -2,7 +2,7 @@
 import type { NavGroup } from "@zoiko/ui";
 import { describe, expect, it } from "vitest";
 
-import { can, visibleNav } from "./nav-access";
+import { ADMIN_ITEMS, can, holdsPayables, visibleNav } from "./nav-access";
 
 const icon = (() => null) as unknown as NavGroup["items"][number]["icon"];
 const item = (id: string) => ({ id, label: id, href: `/${id}`, icon });
@@ -114,5 +114,25 @@ describe("UX-02 role default: a Member sees no administration", () => {
     const before = JSON.stringify(NAV.map((g) => g.items.map((i) => i.id)));
     visibleNav(NAV, { isAdmin: false, pendingOwner: false });
     expect(JSON.stringify(NAV.map((g) => g.items.map((i) => i.id)))).toBe(before);
+  });
+});
+
+describe("Bills & Payments follows payables rights", () => {
+  const NAV2: NavGroup[] = [{ label: "Operations", items: ["overview", "payables"].map(item) }];
+  it("hides it from a Member with no payables grant", () => {
+    expect(ids(visibleNav(NAV2, { isAdmin: false, pendingOwner: false }))).not.toContain("payables");
+  });
+  it("shows it to a Member who holds a payables grant", () => {
+    expect(ids(visibleNav(NAV2, { isAdmin: false, pendingOwner: false, payablesAccess: true }))).toContain("payables");
+  });
+  it("shows it to administrators", () => {
+    expect(ids(visibleNav(NAV2, { isAdmin: true, pendingOwner: false }))).toContain("payables");
+    expect(ADMIN_ITEMS.has("payables")).toBe(true);
+  });
+  it("reads grants: payables actions or an unrestricted grant count, others do not", () => {
+    expect(holdsPayables(undefined)).toBe(false);
+    expect(holdsPayables([{ actions: ["payment.release"] }] as never)).toBe(true);
+    expect(holdsPayables([{ actions: null }] as never)).toBe(true);
+    expect(holdsPayables([{ actions: ["mandate.read"] }] as never)).toBe(false);
   });
 });
