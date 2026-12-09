@@ -265,7 +265,7 @@ def test_authorization_code_pkce_dpop_refresh_rotation_and_revocation(
             path,
             headers={"Authorization": f"DPoP {acc}", "DPoP": proof(url=api, method="GET", tok=acc)},
         )
-        assert r.status_code == 404, r.text
+        assert r.status_code == 403, r.text
         r = http.get(path, headers={"Authorization": f"Bearer {acc}"})
         assert r.status_code == 401
 

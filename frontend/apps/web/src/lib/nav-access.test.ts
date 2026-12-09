@@ -9,7 +9,7 @@ const item = (id: string) => ({ id, label: id, href: `/${id}`, icon });
 const NAV: NavGroup[] = [
   { label: "Company", items: ["overview", "alerts", "onboarding", "organization", "setup", "domains", "applications", "integrations", "team", "approvals", "billing", "contacts", "checks", "settings"].map(item) },
   { label: "Verify API", items: ["command-center", "idv-cases", "verification-spend"].map(item) },
-  { label: "My account", items: ["account", "sessions", "passkeys"].map(item) },
+  { label: "My account", items: ["account", "sessions", "passkeys", "my-verification", "my-idv"].map(item) },
   { label: "Administration", items: ["idp", "verification", "credentials", "authority", "mandates", "policies", "evidence"].map(item) },
 ];
 const ids = (g: NavGroup[]) => g.flatMap((x) => x.items.map((i) => i.id));
@@ -87,8 +87,27 @@ describe("UX-02 role default: a Member sees no administration", () => {
     expect(can(undefined, "d.approve-eligible-pending-request")).toBe(false);
   });
 
-  it("shows owners and administrators everything", () => {
-    expect(visibleNav(NAV, { isAdmin: true, pendingOwner: false })).toEqual(NAV);
+  it("shows owners everything", () => {
+    expect(visibleNav(NAV, { isAdmin: true, pendingOwner: false, canVerifyIdentity: true })).toEqual(NAV);
+  });
+
+  it("shows an administrator who is not the owner everything except the identity verification pages", () => {
+    const seen = ids(visibleNav(NAV, { isAdmin: true, pendingOwner: false, canVerifyIdentity: false }));
+    expect(seen).toContain("team");
+    expect(seen).toContain("settings");
+    expect(seen).not.toContain("my-verification");
+    expect(seen).not.toContain("my-idv");
+  });
+
+  it("shows the identity verification pages to the owner and to a registrant being confirmed, and to no one else", () => {
+    const roleCases: (Record<string, string[]> | undefined)[] = [undefined, {}, { "f.view-authorized-audit-and-ledger-entries": ["R"] }];
+    for (const rights of roleCases) {
+      expect(ids(visibleNav(NAV, { isAdmin: false, pendingOwner: false, rights }))).not.toContain("my-idv");
+      expect(ids(visibleNav(NAV, { isAdmin: false, pendingOwner: false, rights }))).not.toContain("my-verification");
+    }
+    const pending = ids(visibleNav(NAV, { isAdmin: false, pendingOwner: true, canVerifyIdentity: true }));
+    expect(pending).toContain("my-idv");
+    expect(pending).toContain("my-verification");
   });
 
   it("does not change the input", () => {

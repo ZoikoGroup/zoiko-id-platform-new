@@ -241,7 +241,7 @@ def test_confidential_clients_mtls_par_fapi_exchange_and_introspection(rt_url: s
         assert at["sub"] == svc and "sid" not in at and at["scope"] == "grants:read"
         assert (
             http.get(path, headers={"Authorization": f"Bearer {cc['access_token']}"}).status_code
-            == 404
+            == 403
         )
 
         same = assertion(conf, conf_key)
@@ -278,7 +278,7 @@ def test_confidential_clients_mtls_par_fapi_exchange_and_introspection(rt_url: s
         _, at = verify_jws(bound, keys=ring.jwks()["keys"], typ="at+jwt")
         assert set(at["cnf"]) == {"x5t#S256"} and at["sub"] == svc2
         auth = {"Authorization": f"Bearer {bound}"}
-        assert http.get(path, headers={**auth, CERT_HEADER: good_cert}).status_code == 404
+        assert http.get(path, headers={**auth, CERT_HEADER: good_cert}).status_code == 403
         r = http.get(path, headers=auth)
         assert r.status_code == 401 and r.json()["error"]["code"] == "MTLS_CERTIFICATE_REQUIRED"
         r = http.get(path, headers={**auth, CERT_HEADER: other_cert})

@@ -11,7 +11,12 @@ export type NavStanding = {
   payablesAccess?: boolean;
   /** What the person's roles could do, from the role matrix (`GET /v1/tenant/me/permissions`): matrix action id -> modes (X, S, A, R, T). */
   rights?: Record<string, string[]>;
+  /** True for the company's owner (and a registrant being confirmed as owner, and a personal workspace's own person). Only they complete identity verification: everyone else was invited, so the two verification pages are not shown to them, administrators included. */
+  canVerifyIdentity?: boolean;
 };
+
+/** The person's own identity verification and passport check. Shown only when `canVerifyIdentity` is true, whatever the role. */
+const IDENTITY_VERIFICATION_ITEMS = new Set(["my-verification", "my-idv"]);
 
 /** The matrix actions that make a page worth showing. A page appears when the person's roles hold any of them (ZID-ENG-DEC-007).
  * Approver: votes, so Approvals. Operator: runs verification and credential work. Viewer: reads evidence. A plain Member holds
@@ -76,7 +81,9 @@ const SETUP_ITEMS = new Set(["onboarding", "organization", "setup"]);
 
 /** The navigation this person should see. A Member sees Overview, Alerts and their own account; a pending owner also
  * sees the two pages that confirm the company; a person the Owner gave billing access sees Billing (the page then shows only the tabs they may use); owners and administrators see everything. */
-export function visibleNav(groups: NavGroup[], who: NavStanding): NavGroup[] {
+export function visibleNav(allGroups: NavGroup[], who: NavStanding): NavGroup[] {
+  const groups =
+    who.canVerifyIdentity === true ? allGroups : allGroups.map((g) => ({ ...g, items: g.items.filter((i) => !IDENTITY_VERIFICATION_ITEMS.has(i.id)) }));
   if (who.isAdmin) return groups;
   return groups
     .map((g) => ({

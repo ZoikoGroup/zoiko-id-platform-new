@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 
 import { IdentityProofingPage } from "@/features/account/idv/identity-proofing";
+import { OwnerOnly } from "@/features/account/idv/owner-only";
 
 export const metadata: Metadata = { title: "Identity check" };
 
 export default function Page() {
-  return <IdentityProofingPage />;
+  return (
+    <OwnerOnly>
+      <IdentityProofingPage />
+    </OwnerOnly>
+  );
 }
