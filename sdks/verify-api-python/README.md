@@ -40,6 +40,12 @@ decision = client.get_decision(session["session_id"])
 
 A created session is **not** an approval. Decide what to do for your customer only from a decision, and only after reading its `assurance` and `checks`: Zoiko iD attests the evidence, and the decision to open an account stays yours.
 
+## Risk summary and refused photographs
+
+**Risk summary.** If your company turned on "Share risk summary" for this application (Developers, application settings), the decision also carries a `risk` block: `level` (`LOW`, `MEDIUM`, `HIGH` or `NOT_ENOUGH_SIGNALS`), the `reasons` behind it and the `rules_version` that produced it. It is advice for your own reviewers: it is never a score and never changes the outcome. It is absent when the setting is off, so read it only if present and always act on `outcome`, `assurance` and `checks` first.
+
+**Refused photographs.** When a photograph is refused the API answers `CAPTURE_REFUSED` with the reason. A refused photograph does not use up an attempt and the person can take another. After too many refused photographs the session ends and the same error says to ask for a new link: create a new session for them.
+
 ## Check a webhook
 
 ```python
