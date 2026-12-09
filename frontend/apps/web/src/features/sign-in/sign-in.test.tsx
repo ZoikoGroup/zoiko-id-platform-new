@@ -35,6 +35,12 @@ describe("sign-in with a saved workspace this server does not know", () => {
     expect(fetchSpy).toHaveBeenCalledWith("/api/workspace", expect.objectContaining({ method: "DELETE" }));
   });
 
+  it("tells a person whose company account is not linked what to do next", () => {
+    render(<SignIn connections={[]} workspace="Acme" error="account_not_linked" />);
+    expect(screen.getByText(/not linked to a person in this workspace/i)).toBeTruthy();
+    expect(screen.getByText(/ask an administrator/i)).toBeTruthy();
+  });
+
   it("explains the forgotten workspace when the page comes back", () => {
     render(<SignIn connections={[]} workspace={null} error="workspace_unknown" />);
     expect(screen.getByText(/remembered a workspace this server does not have/i)).toBeTruthy();
