@@ -314,7 +314,7 @@ function RuntimeInner({
       headers: csrfRef.current ? { "x-zid-csrf": csrfRef.current } : {},
     }).catch(() => undefined);
     queryClient.clear();
-    window.location.assign("/signed-out");
+    window.location.assign("/sign-in");
   }, [queryClient]);
 
   async function performStepUp() {

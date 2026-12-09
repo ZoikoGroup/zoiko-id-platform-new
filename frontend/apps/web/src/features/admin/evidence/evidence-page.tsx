@@ -10,7 +10,6 @@ import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components"
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { PublishSignalSection } from "../signals/publish-signal";
 import { SecurityStateSection } from "../signals/security-state";
 import { StreamsSection } from "../signals/streams";
 import { TrustRoomSection } from "@/features/trust-room/room";
@@ -93,7 +92,6 @@ function IncidentsTab() {
         {resolve.error ? <ApiErrorView error={resolve.error} /> : null}
       </Card>
       <SecurityStateSection />
-      <PublishSignalSection />
       <CasesSection />
     </div>
   );

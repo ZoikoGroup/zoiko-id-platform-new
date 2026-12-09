@@ -38,6 +38,8 @@ describe("sign-in with a saved workspace this server does not know", () => {
   it("explains the forgotten workspace when the page comes back", () => {
     render(<SignIn connections={[]} workspace={null} error="workspace_unknown" />);
     expect(screen.getByText(/remembered a workspace this server does not have/i)).toBeTruthy();
+    // and the form to choose it again is already open, not hidden behind another button
+    expect(screen.getByLabelText(/email address or workspace name/i)).toBeTruthy();
   });
 });
 

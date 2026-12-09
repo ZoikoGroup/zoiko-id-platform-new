@@ -641,7 +641,9 @@ async def submit_optical(
         rules,
         trigger="optical",
         now=now,
-        extra_reasons=(("FACE_CONSENT_GIVEN",) if face is not None else ()) + extra,
+        extra_reasons=(("FACE_CONSENT_GIVEN",) if face is not None else ())
+        + (_why if state is not Optical.PASS else ())
+        + extra,  # the exact failed or inconclusive image checks, so the applicant sees which one
     )
 
 

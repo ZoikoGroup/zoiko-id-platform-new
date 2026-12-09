@@ -4,6 +4,14 @@ import { Button, TextField } from "@zoiko/ui";
 import { Building2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+/** Reload the sign-in page without the old error in its address (for example ?error=workspace_unknown), so a message about the previous workspace does not stay on screen
+ * after another one has been chosen. Everything else in the address (returnTo) is kept. */
+function reloadClean() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("error");
+  window.location.assign(url.toString());
+}
+
 /** Which company you are signing in to. Switching reloads the page so the sign-in uses that
  * company's console client; it chooses where you authenticate, it grants nothing. */
 export function WorkspacePicker({ current, startOpen }: { current: string | null; startOpen?: boolean }) {
@@ -25,7 +33,7 @@ export function WorkspacePicker({ current, startOpen }: { current: string | null
       body: JSON.stringify(name.includes("@") ? { email: name.trim() } : { workspace: name.trim().toLowerCase() }),
     }).catch(() => null);
     if (res?.ok) {
-      window.location.reload();
+      reloadClean();
       return;
     }
     const body = (await res?.json().catch(() => ({}))) as { error?: { message?: string } } | undefined;
@@ -35,7 +43,7 @@ export function WorkspacePicker({ current, startOpen }: { current: string | null
 
   async function reset() {
     await fetch("/api/workspace", { method: "DELETE", credentials: "same-origin" }).catch(() => null);
-    window.location.reload();
+    reloadClean();
   }
 
   if (!editing) {

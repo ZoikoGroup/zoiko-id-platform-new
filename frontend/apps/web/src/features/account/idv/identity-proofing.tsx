@@ -9,13 +9,13 @@ import { AutoContinue } from "@/components/auto-continue";
 import { useCellMutation, useCellQuery } from "@/lib/cell";
 import { safeNext } from "@/lib/continue";
 
+import { Answer } from "./answer";
 import { DocumentCapture } from "./document-capture";
 import { Failed } from "./failed";
 import { PassEnrollmentCard } from "./pass-enrollment";
 import { IdentityWizard } from "./identity-wizard";
 import { LiveCapture } from "./live-capture";
 import {
-  applicantText,
   detailsProblem,
   DOC_LABEL,
   docKindOf,
@@ -51,53 +51,6 @@ function DetailsForm({ value, onChange }: { value: Declared; onChange: (d: Decla
       </div>
     </fieldset>
   );
-}
-
-/** The answer, always one of: verified, rejected, waiting for the two reviewers, or a photograph that has to be taken again. */
-function Answer({ c }: { c: IdvCase }) {
-  const state = simpleState(c);
-  const reasons = [...new Set(c.reasons.map(applicantText))];
-  if (state === "RETAKE" && isFace(c.route) && (c.attempts?.CAPTURE ?? 0) >= FACE_ATTEMPTS) {
-    return (
-      <Banner tone="danger" title="All attempts used">
-        <div className="space-y-2">
-          <p>The faces did not match closely enough in {FACE_ATTEMPTS} attempts, so this check has ended. This is not a finding about who you are. Try again later with a clearer, face-on photograph in good light, or contact support.</p>
-          {reasons.length ? <ul className="list-disc pl-5">{reasons.map((t) => <li key={t}>{t}</li>)}</ul> : null}
-        </div>
-      </Banner>
-    );
-  }
-  const what = isFace(c.route) ? "identity check" : DOC_LABEL[docKindOf(c)].toLowerCase();
-  if (state === "VERIFIED") return <Banner tone="ok" title="Verified">Your {what} has passed.</Banner>;
-  if (state === "REJECTED") {
-    return (
-      <Banner tone="danger" title="Rejected">
-        <div className="space-y-2">
-          <p>Your {what} did not pass.</p>
-          {reasons.length ? <ul className="list-disc pl-5">{reasons.map((t) => <li key={t}>{t}</li>)}</ul> : null}
-        </div>
-      </Banner>
-    );
-  }
-  if (state === "RESTART") {
-    return (
-      <Banner tone="warn" title="Please start a new check">
-        <p>This check was stopped and cannot continue, so photographs sent to it now will not change the answer. This is not a finding against you. Choose "Choose a different document" below and start again.</p>
-      </Banner>
-    );
-  }
-  if (state === "WAITING") return <Banner tone="info" title="Sent for review">Your photograph is with two reviewers who work independently of each other. This page updates by itself when they have decided.</Banner>;
-  if (state === "RETAKE") {
-    return (
-      <Banner tone="warn" title="We could not verify this photograph">
-        <div className="space-y-2">
-          <p>{isFace(c.route) ? "This is not a finding against you: a face could not be found clearly, or it did not match the photograph on the document. Take both photographs again below." : "This is not a finding against you: the photograph or the details could not be read reliably. Take it again below."}</p>
-          {reasons.length ? <ul className="list-disc pl-5">{reasons.map((t) => <li key={t}>{t}</li>)}</ul> : null}
-        </div>
-      </Banner>
-    );
-  }
-  return null;
 }
 
 /** Step 2: photograph (or choose) the document and send it. */
@@ -257,6 +210,8 @@ export function IdentityProofingPage() {
   // A check opened on a route this page no longer offers (the passport-lines route, the reviewed route, the phone-app chip route) stays on record, and an approved one still counts, but an
   // unfinished one is not shown: it would put an old form in front of the person instead of the choice of document.
   const latest = approved ?? latestCheck(items.filter((c) => isFace(c.route) && !isStranded(c)));
+  const state = latest ? simpleState(latest) : null;
+  const retake = latest && !approved && isFace(latest.route) && (state === "RETAKE" || state === "SEND") && (latest.attempts?.CAPTURE ?? 0) < FACE_ATTEMPTS ? latest : null;
   return (
     <div className="space-y-6">
       <PageHeader title="Verify your identity" description="Photograph an identity document and yourself. We compare the two and tell you the result." />
@@ -272,7 +227,17 @@ export function IdentityProofingPage() {
           This check is for you personally: a colleague&apos;s check does not count for you. You need it before you claim a company as its owner, ask for production access to the Verify API, receive a credential, or act under an authority that asks for a verified identity. If none of these applies to you, you can leave it for now.
         </Banner>
       ) : null}
-      {q.data ? latest ? <Check c={latest} /> : <IdentityWizard /> : null}
+      {/* A photograph that could not be verified is answered on the wizard itself, with the reason on top and the same screens to take both photographs again; it is not handed to another form. The wizard stays mounted from the first send to the retake, so what the person typed is kept. */}
+      {q.data ? (
+        latest && !retake ? (
+          <Check c={latest} />
+        ) : (
+          <>
+            <IdentityWizard retake={retake} />
+            {retake ? <WithdrawConsent c={retake} /> : null}
+          </>
+        )
+      ) : null}
     </div>
   );
 }

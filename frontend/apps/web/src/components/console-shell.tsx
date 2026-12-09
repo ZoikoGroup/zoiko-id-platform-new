@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, Banner, StatusBarItems, StatusBadge, type AlertItem, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
-  BadgeCheck,
   Banknote,
   BellRing,
   Bot,
@@ -73,8 +72,8 @@ const NAV: NavGroup[] = [
       { id: "command-center", label: "Command Center", href: "/verify-api/command-center", icon: Gauge },
       { id: "idv-cases", label: "Verification Cases", href: "/admin/idv-cases", icon: FileText },
       { id: "organization", label: "Company Verification", href: "/admin/organization", icon: Building2 },
-      { id: "verification", label: "Profiles & Providers", href: "/admin/verification", icon: BadgeCheck },
-      { id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
+      //{ id: "verification", label: "Profiles & Providers", href: "/admin/verification", icon: BadgeCheck },
+      //{ id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
       { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
      // { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
       { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
