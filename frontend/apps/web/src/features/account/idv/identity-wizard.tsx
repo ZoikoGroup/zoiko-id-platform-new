@@ -1,5 +1,6 @@
 "use client";
 
+import { type IdvCase } from "@zoiko/api-client";
 import { Banner, Button, Card, Checkbox, Select, TextField } from "@zoiko/ui";
 import { ArrowLeft, ArrowRight, Camera, Check, Clock, FileText, IdCard, Lock, ScanFace, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -7,11 +8,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QrCode } from "@/features/verify-session/qr";
 import { useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { Answer } from "./answer";
 import { CameraStep } from "./camera-step";
 import { COUNTRIES } from "./countries";
 import { IDENTITY_DOCUMENTS, documentLabel, photographAdvice } from "./documents";
 import { Failed } from "./failed";
-import { FACE_ROUTE, MY_IDV_KEY, fileToBase64 } from "./logic";
+import { FACE_ATTEMPTS, FACE_ROUTE, MY_IDV_KEY, fileToBase64 } from "./logic";
 import { useObjectUrl } from "./use-object-url";
 import {
   NO_WIZARD_DETAILS,
@@ -152,7 +154,7 @@ function PhoneHandoff() {
 /** Identity verification, one task at a time, as in the reference product: what you need, your details, how it works, which document, a photograph of it (the camera opens with
  * a guide), a selfie (an oval guide), and a review with the agreement before anything is sent. The same screens and the same documents for every country. Nothing here can mark
  * anyone verified: the server decides. */
-export function IdentityWizard() {
+export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
   const [step, setStep] = useState<WizardStep>("INTRO");
   const [details, setDetails] = useState<WizardDetails>(NO_WIZARD_DETAILS);
   const [docType, setDocType] = useState("");
@@ -174,9 +176,32 @@ export function IdentityWizard() {
   const save = useCellMutation<{ step: string; doc_type: string; country: string }, unknown>((api, b) => api.idv.saveProgress(b));
   const saveNow = save.mutate;
   useEffect(() => {
-    if (step !== "INTRO") saveNow({ step, doc_type: docType, country: details.country.trim().toUpperCase().slice(0, 2) });
+    if (step !== "INTRO" && !retake) saveNow({ step, doc_type: docType, country: details.country.trim().toUpperCase().slice(0, 2) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- save only when the screen, document type or country changes, not when the mutation object does
   }, [step, docType, details.country]);
+
+  // A photograph that could not be verified: stay on this page, show the reason, and ask for both photographs again from the document step. The details and the document type that
+  // were typed are kept; the old photographs and the agreement are not, so the person takes both again and agrees again.
+  const attemptsUsed = retake?.attempts?.CAPTURE ?? 0;
+  const retakeKey = retake ? `${retake.case_id}:${attemptsUsed}` : null;
+  const [seenRetake, setSeenRetake] = useState<string | null>(null);
+  if (retakeKey && retakeKey !== seenRetake) {
+    setSeenRetake(retakeKey);
+    setDocument(null);
+    setSelfie(null);
+    setAgreed(false);
+    setShown(null);
+    setStep("DOCUMENT_PHOTO");
+  }
+  const startOver = useCellMutation<void, unknown>((api) => api.idv.abandon(retake?.case_id ?? ""), {
+    invalidate: [MY_IDV_KEY],
+    onSuccess: () => {
+      setDocument(null);
+      setSelfie(null);
+      setAgreed(false);
+      setStep("INTRO");
+    },
+  });
 
   const position = WIZARD_STEPS.indexOf(step) + 1;
   const set = (k: keyof WizardDetails) => (v: string) => setDetails((d) => ({ ...d, [k]: v }));
@@ -188,15 +213,16 @@ export function IdentityWizard() {
   const submit = useCellMutation<void, unknown>(
     async (api) => {
       if (!document || !selfie) throw new Error("photographs missing");
-      const opened = await api.idv.open(marketFor(details.country), FACE_ROUTE);
-      const { nonce } = await api.idv.nonce(opened.case_id);
-      const sent = await api.idv.documentImage(opened.case_id, {
+      // a retake goes into the check that already exists, so it counts as the next attempt; a first send opens the check
+      const caseId = retake ? retake.case_id : (await api.idv.open(marketFor(details.country), FACE_ROUTE)).case_id;
+      const { nonce } = await api.idv.nonce(caseId);
+      const sent = await api.idv.documentImage(caseId, {
         nonce,
         image_base64: await fileToBase64(document),
         captured_at: new Date().toISOString(),
         selfie_base64: await fileToBase64(selfie),
         consent: agreed,
-        details: { name: fullName(details), birth_date: details.birth },
+        ...(detailsProblem(details) ? {} : { details: { name: fullName(details), birth_date: details.birth } }),
       });
       await api.idv.clearProgress().catch(() => undefined); // a case exists now: the saved screen is no longer needed
       return sent;
@@ -213,6 +239,15 @@ export function IdentityWizard() {
         <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink outline-none">
           {STEP_TITLE[step]}
         </h2>
+
+        {retake ? (
+          <div className="space-y-3">
+            <Answer c={retake} />
+            <p className="font-medium">
+              Attempt {Math.min(attemptsUsed + 1, FACE_ATTEMPTS)} of {FACE_ATTEMPTS}
+            </p>
+          </div>
+        ) : null}
 
         {step !== "REVIEW" ? <PhoneHandoff /> : null}
 
@@ -428,7 +463,7 @@ export function IdentityWizard() {
                 <Thumb file={document} caption="Identity document" retake="Retake the document photograph" onRetake={() => next("DOCUMENT_PHOTO")} />
                 <Thumb file={selfie} caption="Selfie" retake="Retake the selfie" onRetake={() => next("SELFIE")} />
               </section>
-              <section aria-label="Your details" className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:col-span-2 sm:p-5">
+              <section aria-label="Your details" hidden={!!retake && !!detailsProblem(details)} className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:col-span-2 sm:p-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-ink">Your details</h3>
                   <button type="button" onClick={() => next("DETAILS")} className="text-xs font-semibold text-brand-700 hover:underline">
@@ -468,6 +503,14 @@ export function IdentityWizard() {
               We compare the two photographs and show you the outcome when it is ready; if we cannot be sure, two people look at it. Finishing these steps is not the same as being verified, and this is not a finding about who you are.
             </Banner>
             {submit.error ? <Failed error={submit.error} /> : null}
+            {retake ? (
+              <div>
+                <Button variant="secondary" pending={startOver.isPending} onPress={() => startOver.mutate(undefined)}>
+                  Choose a different document
+                </Button>
+                {startOver.error ? <Failed error={startOver.error} /> : null}
+              </div>
+            ) : null}
             <Nav>
               <Button variant="secondary" isDisabled={submit.isPending} icon={<ArrowLeft aria-hidden className="size-4" />} onPress={() => next("SELFIE")}>
                 Back
@@ -479,7 +522,8 @@ export function IdentityWizard() {
                   icon={<ShieldCheck aria-hidden className="size-4" />}
                   onPress={() => {
                     const back = firstIncomplete({ details, docType, document, selfie });
-                    if (back) return next(back);
+                    // on a retake the typed details may be gone (the page was reloaded): only the two photographs are needed again
+                    if (back && !(retake && (back === "DETAILS" || back === "DOCUMENT"))) return next(back);
                     submit.mutate();
                   }}
                 >

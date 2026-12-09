@@ -68,8 +68,9 @@ export function SignIn({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  // The workspace form opens only when asked for (the Company SSO button, or a passkey this workspace does not know), so the page stays one screen.
-  const [choosing, setChoosing] = useState(false);
+  // The workspace form opens only when asked for (the Company SSO button, or a passkey this workspace does not know), so the page stays one screen. It is already open when the
+  // page says the remembered workspace is unknown: that message asks the person to choose again, so the form to do it must be there.
+  const [choosing, setChoosing] = useState(error === "workspace_unknown");
   const [note, setNote] = useState<"google" | "sso" | null>(null);
   const [failure, setFailure] = useState<string | null>(error ? (ERRORS[error] ?? "Sign-in failed. Please try again.") : null);
   // Assume support on the server so hydration matches; the client snapshot is the real check.
