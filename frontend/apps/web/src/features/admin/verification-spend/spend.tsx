@@ -1,12 +1,13 @@
 "use client";
 
 import { ApiError } from "@zoiko/api-client";
-import { AccessUnavailable, Banner, Button, Card, DataTable, EmptyState, LoadingRows, PageHeader } from "@zoiko/ui";
+import type { VerifySettlement } from "@zoiko/api-client";
+import { AccessUnavailable, Banner, Button, ButtonLink, Card, DataTable, EmptyState, LoadingRows, Meter, Money, NumberValue, PageHeader, Stat, StatusBadge } from "@zoiko/ui";
 import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { outcomeText, parseBudget, problemText, SPEND_KEY, standing } from "./logic";
+import { daysLeftText, minorOf, plainAmount, outcomeText, parseBudget, planMeter, problemText, SPEND_KEY, standing } from "./logic";
 
 function Failed({ error }: { error: unknown }) {
   if (error instanceof ApiError && error.status === 403 && !error.isStepUpRequired && !error.isApprovalRequired) {
@@ -71,6 +72,79 @@ function BudgetCard() {
   );
 }
 
+function PlanCard() {
+  const q = useCellQuery([...SPEND_KEY, "plan"], (api) => api.verifyApi.planStanding());
+  const v = q.data;
+  const st = v?.standing;
+  const cur = v?.plan?.currency ?? "GBP";
+  const meter = planMeter(v);
+  const money = (amount: string) => <Money minor={minorOf(amount)} currency={cur} />;
+  return (
+    <Card
+      title="Your verification plan, this month"
+      description="What you have spent on completed identity checks this calendar month, the credit your plan's monthly minimum gives you, and what is still left. Counts and amounts only: no person, no claim, no evidence."
+    >
+      <div className="space-y-4 text-sm">
+        {q.isPending && q.fetchStatus !== "idle" ? <LoadingRows rows={3} /> : null}
+        {q.isError ? <Failed error={q.error} /> : null}
+        {v && !v.plan ? (
+          <EmptyState
+            title="You are not on a verification plan yet"
+            action={<ButtonLink href="/verify-api" variant="primary">Choose a plan</ButtonLink>}
+          >
+            {v.checks_used > 0 ? `${v.checks_used} checks have completed this month. ` : ""}A plan gives you a monthly credit of checks at a fixed price per check. Until you choose one there is no credit to show.
+          </EmptyState>
+        ) : null}
+        {v?.plan && st && meter ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge state={v.plan.status} />
+              <span className="font-medium text-ink">{v.plan.name} plan</span>
+              <span className="text-ink-muted">
+                · {money(v.plan.charge)} per check · {money(v.plan.minimum_monthly)} a month, paid up front
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Stat label="Spent this month" value={money(st.spent)} hint={`${st.checks_used} completed checks at ${plainAmount(v.plan.charge)} ${cur} each`} />
+              <Stat label="Credit left" value={money(st.credit_remaining)} hint={`of ${st.credit_total} ${cur} paid up front`} />
+              <Stat label="Checks left in your credit" value={st.checks_remaining === null ? "Not limited" : <NumberValue value={st.checks_remaining} />} hint={st.checks_included === null ? undefined : `of ${st.checks_included} the credit covers`} />
+              <Stat label="Beyond your credit" value={money(st.amount_beyond_credit)} hint={st.checks_beyond_credit ? `${st.checks_beyond_credit} checks, settled after the month ends` : "Nothing to settle so far"} />
+            </div>
+            <Meter
+              label="Credit used"
+              value={meter.pct}
+              tone={meter.tone}
+              valueText={`${st.credit_used} of ${st.credit_total} ${cur} (${meter.pct}%)`}
+            />
+            <Banner tone={meter.tone === "warn" ? "warn" : "info"} title={meter.title}>
+              {meter.text} This month runs {v.period_start} to {v.period_end}, {daysLeftText(v.days_left)}.
+            </Banner>
+            <p className="text-ink-muted">{v.note}</p>
+            <div className="flex flex-wrap gap-2">
+              <ButtonLink href="/verify-api">Change plan or see prices</ButtonLink>
+            </div>
+            <DataTable<VerifySettlement>
+              caption="Earlier months"
+              rows={v.settlements}
+              rowKey={(r) => r.settlement_id}
+              empty="No month has been settled yet."
+              columns={[
+                { key: "month", header: "Month", pinned: true, render: (r) => r.month },
+                { key: "plan", header: "Plan", render: (r) => r.name },
+                { key: "checks", header: "Checks", render: (r) => <NumberValue value={r.checks} /> },
+                { key: "usage", header: "Usage", render: (r) => <Money minor={minorOf(r.usage_amount)} currency={r.currency} /> },
+                { key: "prepaid", header: "Paid up front", render: (r) => <Money minor={minorOf(r.prepaid)} currency={r.currency} /> },
+                { key: "due", header: "Settled after", render: (r) => <Money minor={minorOf(r.amount_due)} currency={r.currency} /> },
+                { key: "status", header: "Status", render: (r) => <StatusBadge state={r.status} /> },
+              ]}
+            />
+          </>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 type Row = { adapter_id: string; status: string; outcome: string | null; sessions: number };
 
 function UsageCard() {
@@ -112,10 +186,11 @@ export function VerificationSpendPage() {
     <>
       <PageHeader
         title="Verification spend"
-        description="Set how much identity verification may cost each month and see how much has been used. The platform enforces the limit; it never picks the number for you."
+        description="See what your identity-verification plan has cost this month and what credit and checks are left, then set how much verification suppliers may cost. The platform enforces the limit; it never picks the number for you."
         breadcrumbs={[{ label: "Verification spend" }]}
       />
       <div className="space-y-4">
+        <PlanCard />
         <BudgetCard />
         <UsageCard />
       </div>

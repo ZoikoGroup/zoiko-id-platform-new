@@ -1,6 +1,7 @@
 """A company's identity-verification plan, paid up front on Stripe (30 Nov 2026). A signed-in administrator with the billing permissions, behind the PDP.
 
 GET  /v1/verify-api/plan                    the plans on offer at today's prices, the one the company is on, and any waiting for payment      billing.overview.read
+GET  /v1/verify-api/plan/standing           this month's spend against the plan, the credit and the checks still left                         billing.overview.read
 POST /v1/verify-api/plan/{tier}:purchase    hold the plan for payment and open Stripe for its monthly minimum (changes nothing, charges nothing)   billing.payment.initiate
 POST /v1/verify-api/plan:confirm            read the payment back from Stripe and, only if it is exactly the minimum, switch the plan on          billing.payment.initiate
 
@@ -105,6 +106,18 @@ async def plan(request: Request, caller: CallerDep) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
         return await svc.offer(conn, tenant, payable=payable)
+
+
+@router.get(
+    "/v1/verify-api/plan/standing",
+    dependencies=[Depends(billing_gate.permission("billing.overview.read"))],
+)
+async def plan_standing(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """This month's spend against the plan, the credit left and the checks left. Same permission as the plan itself."""
+    tenant = caller.ctx.tenant_id or ""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        return await svc.standing(conn, tenant)
 
 
 @router.post(

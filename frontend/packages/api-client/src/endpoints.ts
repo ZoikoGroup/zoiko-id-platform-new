@@ -474,6 +474,8 @@ export function createCellApi(t: Transport) {
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
       plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
+      /** This month's spend against the plan: what has been spent, the credit and the checks still left, and the last settled months. Reads only. */
+      planStanding: () => get<M.VerifyPlanStanding>("/v1/verify-api/plan/standing"),
       /** Hold a plan for payment and get Stripe's page for its monthly minimum. Nothing is charged and no plan changes here. */
       buyPlan: (tier: string, body: M.VerifyPlanPurchaseIn) => post<M.VerifyPlanPurchased>(`/v1/verify-api/plan/${seg(tier)}:purchase`, body),
       /** Ask the cell to check the payment with Stripe once; the plan switches on only if Stripe confirms exactly the minimum. */
