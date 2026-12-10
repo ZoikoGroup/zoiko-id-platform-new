@@ -141,9 +141,10 @@ export function DeliveryView({ w }: Props) {
             <Tiles>
               <Tile g={g} dataLabel={r.scope.data_label} hint="Delivered means the recipient answered 2xx; queued or attempted is not delivered." />
               <Tile g={{ ...g, metric_id: "M12d", name: "Delivery delay", unit: "ms", value: (g.delay_p50_ms as number | null) ?? null, p95: (g.delay_p95_ms as number | null) ?? null }} />
-              <div className="rounded-lg border border-border p-4 text-sm">
-                <p className="font-medium text-ink-muted">Dead-lettered</p>
-                <p className="mt-1 text-2xl font-semibold tabular">{g.dead_lettered === null ? "Withheld" : String(g.dead_lettered ?? 0)}</p>
+              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm">
+                <p className="text-sm font-medium text-ink-muted">Dead-lettered</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{g.dead_lettered === null ? "Withheld" : String(g.dead_lettered ?? 0)}</p>
+                <p className="mt-1 text-xs text-ink-muted">Deliveries that failed every retry and were set aside.</p>
               </div>
             </Tiles>
           ) : null;
@@ -329,28 +330,37 @@ export function FailuresView({ w }: Props) {
             <Freshness quality={f.quality} sources={f.sources} />
             <Banner tone={f.sessions.total === null ? "info" : (f.sessions.unfinished ?? 0) > 0 ? "warn" : "ok"} title="What this window shows">
               {failureHeadline(f)}
+              {f.sessions.total ? (
+                <div className="mt-3" aria-hidden="true">
+                  <div className="flex h-3 overflow-hidden rounded-full bg-border">
+                    <div className="bg-ok-solid" style={{ width: `${((f.sessions.decided ?? 0) / f.sessions.total) * 100}%` }} />
+                    <div className="bg-border-strong" style={{ width: `${((f.sessions.unfinished ?? 0) / f.sessions.total) * 100}%` }} />
+                  </div>
+                </div>
+              ) : null}
             </Banner>
             <Tiles>
-              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Sessions started</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.total)}</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Decided</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.decided)}</p>
                 <p className="mt-1 text-xs text-ink-muted">{f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ")}: ${countText(o.count, o.suppressed)}`).join(" · ") || "No decision yet"}</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Not finished</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.unfinished)}</p>
                 <p className="mt-1 text-xs text-ink-muted">Still open or abandoned</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Refusals and errors</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0))}</p>
                 <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
               </div>
             </Tiles>
+            <FixFirst rows={[...split.applicant, ...split.integration]} />
             <Section title="Sessions per day">
               <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
             </Section>
@@ -452,6 +462,30 @@ export function FailuresView({ w }: Props) {
         );
       }}
     </Loaded>
+  );
+}
+
+/** The three problems that happened most often, ranked, so the first thing to fix is obvious. */
+function FixFirst({ rows }: { rows: VA.FailureRow[] }) {
+  const top = rows.filter((r) => !r.suppressed && (r.count ?? 0) > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 3);
+  if (!top.length) return null;
+  const dot = ["bg-danger-solid", "bg-warn-fg", "bg-brand-500"];
+  return (
+    <Section title="Fix first">
+      <p className="mb-3 text-sm text-ink-muted">Ranked by how often each problem happened in this window.</p>
+      <ol className="space-y-3">
+        {top.map((r, i) => (
+          <li key={r.code} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm">
+            <span aria-hidden="true" className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${dot[i]}`}>{i + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-ink">{r.what}</span>
+              <span className="block text-sm text-ink-muted">{r.todo}</span>
+            </span>
+            <Badge tone="warn" size="xs">{countText(r.count)} times</Badge>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 
