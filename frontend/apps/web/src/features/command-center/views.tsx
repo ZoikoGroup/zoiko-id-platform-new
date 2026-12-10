@@ -141,9 +141,10 @@ export function DeliveryView({ w }: Props) {
             <Tiles>
               <Tile g={g} dataLabel={r.scope.data_label} hint="Delivered means the recipient answered 2xx; queued or attempted is not delivered." />
               <Tile g={{ ...g, metric_id: "M12d", name: "Delivery delay", unit: "ms", value: (g.delay_p50_ms as number | null) ?? null, p95: (g.delay_p95_ms as number | null) ?? null }} />
-              <div className="rounded-lg border border-border p-4 text-sm">
-                <p className="font-medium text-ink-muted">Dead-lettered</p>
-                <p className="mt-1 text-2xl font-semibold tabular">{g.dead_lettered === null ? "Withheld" : String(g.dead_lettered ?? 0)}</p>
+              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm">
+                <p className="text-sm font-medium text-ink-muted">Dead-lettered</p>
+                <p className="mt-1 text-2xl font-semibold tabular text-ink">{g.dead_lettered === null ? "Withheld" : String(g.dead_lettered ?? 0)}</p>
+                <p className="mt-1 text-xs text-ink-muted">Deliveries that failed every retry and were set aside.</p>
               </div>
             </Tiles>
           ) : null;
