@@ -1,7 +1,7 @@
 import type { VerifyApiInsights } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { biggestDrop, challengeText, funnelRows, medianText, reasonText } from "./insights-logic";
+import { biggestDrop, challengeText, dropText, funnelRows, medianText, reasonText, reasonTone, stepNote } from "./insights-logic";
 
 const base: VerifyApiInsights = {
   days: 30,
@@ -50,5 +50,21 @@ describe("the identity verification insights", () => {
   it("speaks of the head-turn check only when it was used", () => {
     expect(challengeText({ passed: 0, not_confirmed: 0 })).toBeNull();
     expect(challengeText({ passed: 9, not_confirmed: 1 })).toContain("9 of 10");
+  });
+});
+
+describe("funnel notes", () => {
+  it("says what each percentage is a share of", () => {
+    expect(stepNote("created")).toBe("Starting point");
+    expect(stepNote("decided")).toBe("of those who started");
+  });
+  it("names who was lost between two steps", () => {
+    expect(dropText("opened", 9)).toBe("9 did not open the link");
+    expect(dropText("started", 0)).toBe("No one left here");
+    expect(dropText("decided", 8)).toBe("8 left before an answer");
+  });
+  it("marks only a face match as good news", () => {
+    expect(reasonTone("FACE_MATCHES_DOCUMENT_PHOTO")).toBe("ok");
+    expect(reasonTone("ATTEMPTS_USED_UP")).toBe("warn");
   });
 });

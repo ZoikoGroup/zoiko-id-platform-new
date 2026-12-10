@@ -112,7 +112,7 @@ function AtAGlance() {
   );
 }
 
-function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () => void; onOpenOther: (id: string) => void }) {
+export function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () => void; onOpenOther: (id: string) => void }) {
   const qc = useQueryClient();
   const q = useCellQuery([...KEY, "one", id], (api) => api.verifyApi.result(id));
   const [made, setMade] = useState<VerifyApiSession | null>(null);

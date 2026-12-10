@@ -52,3 +52,19 @@ export function challengeText(c: VerifyApiInsights["challenge"]): string | null 
   if (total === 0) return null;
   return `${c.passed} of ${total} customers who reached an answer with the head-turn check followed the instructions.`;
 }
+
+/** The small line under each step's name, saying what its percentage is a share of. */
+const STEP_NOTE: Record<string, string> = { created: "Starting point", opened: "of the links made", started: "of those who opened", decided: "of those who started" };
+export const stepNote = (stage: string): string => STEP_NOTE[stage] ?? "";
+
+/** The note between two steps: how many were lost on the way into `stage`, in words. */
+export function dropText(stage: string, lost: number): string {
+  if (lost <= 0) return "No one left here";
+  if (stage === "opened") return `${lost} did not open the link`;
+  if (stage === "started") return `${lost} left before the photographs`;
+  if (stage === "decided") return `${lost} left before an answer`;
+  return `${lost} left here`;
+}
+
+/** Whether a reason is good news (the face matched) or a reason a check did not pass. */
+export const reasonTone = (code: string): "ok" | "warn" => (code === "FACE_MATCHES_DOCUMENT_PHOTO" ? "ok" : "warn");

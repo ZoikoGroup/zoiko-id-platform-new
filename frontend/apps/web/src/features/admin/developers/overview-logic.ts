@@ -31,3 +31,31 @@ export function attention(a: { productionOpen: boolean; activeWebhooks: number; 
   if (notes.length === 0 && a.verified > 0) notes.push({ tone: "ok", text: "Everything is working: production is open, results reach your server, and nothing is waiting." });
   return notes;
 }
+
+export type MonthCounts = Counts & { review_required: number; canceled: number; expired: number };
+
+/** Live verifications started this month that have no answer yet and did not expire or get cancelled. Never below zero. */
+export function stillOpen(c: MonthCounts): number {
+  return Math.max(0, c.sessions_started - c.verified - c.not_verified - c.inconclusive - c.review_required - c.canceled - c.expired);
+}
+
+/** The sentence at the top of the dashboard: how many started this month, the success rate, and what is left, built only from the counts. */
+export function monthSummary(c: MonthCounts, stepsLeft: number | null): { title: string; detail: string } {
+  const n = c.sessions_started;
+  const rate = successRate(c);
+  const title =
+    n === 0
+      ? "No live verifications have started this month yet."
+      : `${n} verification${n === 1 ? "" : "s"} started this month: ${rate === null ? "none has ended yet." : `${percent(rate)} of those that ended were verified.`}`;
+  const open = stillOpen(c);
+  const parts: string[] = [];
+  if (c.verified) parts.push(`${c.verified} verified`);
+  if (c.not_verified) parts.push(`${c.not_verified} refused`);
+  if (c.inconclusive) parts.push(`${c.inconclusive} ended without an answer`);
+  if (c.review_required) parts.push(`${c.review_required} with a reviewer`);
+  if (open) parts.push(`${open} ${open === 1 ? "is" : "are"} still open`);
+  const counts = parts.length === 0 ? "" : parts.length === 1 ? `${cap(parts[0]!)}.` : `${cap(parts.slice(0, -1).join(", "))} and ${parts[parts.length - 1]}.`;
+  const steps = stepsLeft ? ` Your first verification has ${stepsLeft} step${stepsLeft === 1 ? "" : "s"} left.` : "";
+  return { title, detail: `${counts}${steps}`.trim() };
+}
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

@@ -18,7 +18,10 @@
 .zid-security-theme h3,
 .zid-credentials-theme h1,
 .zid-credentials-theme h2,
-.zid-credentials-theme h3 {
+.zid-credentials-theme h3,
+.zid-verify-theme h1,
+.zid-verify-theme h2,
+.zid-verify-theme h3 {
   font-family: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   font-weight: 700;
 }
