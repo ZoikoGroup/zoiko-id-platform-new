@@ -2640,8 +2640,26 @@ export type VendorCostRow = Record<string, unknown>;
 export type AuditPackVerdict = { valid: boolean; reason?: string; kid?: string; issuer?: string };
 
 /* Email contacts (Communication Estate; CR-031). Addresses are returned masked, never in full. */
-export type EmailContactPurpose = "OWNER" | "BILLING" | "SECURITY" | "TECHNICAL";
-export type EmailContact = { contact_id: string; purpose: EmailContactPurpose; address: string };
+export type EmailContactPurpose = "OWNER" | "BILLING" | "SECURITY" | "TECHNICAL" | "PRIVACY" | "INCIDENT";
+export type EmailContact = {
+  contact_id: string;
+  purpose: EmailContactPurpose;
+  address: string;
+  /** When the contact was added. */
+  added_at?: string | null;
+  /** The address's owner confirmed it from that inbox; until then no notice is sent to it. */
+  confirmed?: boolean;
+  /** The newest message to this address: SENT, FAILED, SUPPRESSED, THROTTLED, and so on; null when none was ever sent. */
+  last_status?: string | null;
+  last_sent_at?: string | null;
+  /** The address bounced or complained, so mail to it is held back. */
+  suppressed?: boolean;
+};
+/** The answer to adding a contact or asking for its confirmation email again. */
+export type EmailContactAdded = EmailContact & { confirmation_sent?: boolean };
+/** How a test message went: SENT, or why not (SUPPRESSED, THROTTLED, FAILED ...). */
+export type EmailContactTest = { outcome: string; reason: string | null };
+export type EmailContactMessage = { template_id: string; event_type: string; status: string; reason: string | null; at: string; purpose: EmailContactPurpose; address: string };
 
 /* Organization claims (WF-13B; ED-03, ED-04). The applicant sees four independent checks and one outcome, never a list entry. */
 export type OrgClaimCandidate = {

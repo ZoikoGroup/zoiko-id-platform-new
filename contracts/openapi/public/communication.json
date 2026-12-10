@@ -31,7 +31,9 @@
               "OWNER",
               "BILLING",
               "SECURITY",
-              "TECHNICAL"
+              "TECHNICAL",
+              "PRIVACY",
+              "INCIDENT"
             ],
             "title": "Purpose",
             "type": "string"
@@ -121,6 +123,97 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/email/confirm-contact": {
+      "get": {
+        "description": "A confirmation page; a GET never changes anything, so a link scanner cannot confirm an address.",
+        "operationId": "confirm_contact_page_email_confirm_contact_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "t",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 16,
+              "title": "T",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Contact Page",
+        "tags": [
+          "communication"
+        ]
+      },
+      "post": {
+        "operationId": "confirm_contact_email_confirm_contact_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "t",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 16,
+              "title": "T",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Confirm Contact Email Confirm Contact Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Contact",
+        "tags": [
+          "communication"
+        ]
+      }
+    },
     "/email/unsubscribe": {
       "get": {
         "operationId": "unsubscribe_page_email_unsubscribe_get",
@@ -407,6 +500,30 @@
         ]
       }
     },
+    "/v1/tenant/contacts/history": {
+      "get": {
+        "description": "The newest notices sent to this organization's contacts, addresses masked.",
+        "operationId": "contact_history_v1_tenant_contacts_history_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Contact History V1 Tenant Contacts History Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Contact History",
+        "tags": [
+          "communication"
+        ]
+      }
+    },
     "/v1/tenant/contacts/{contact_id}": {
       "delete": {
         "operationId": "retire_contact_v1_tenant_contacts__contact_id__delete",
@@ -438,6 +555,98 @@
           }
         },
         "summary": "Retire Contact",
+        "tags": [
+          "communication"
+        ]
+      }
+    },
+    "/v1/tenant/contacts/{contact_id}/confirmation": {
+      "post": {
+        "description": "Send the confirmation link to a contact again.",
+        "operationId": "resend_confirmation_v1_tenant_contacts__contact_id__confirmation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Resend Confirmation V1 Tenant Contacts  Contact Id  Confirmation Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resend Confirmation",
+        "tags": [
+          "communication"
+        ]
+      }
+    },
+    "/v1/tenant/contacts/{contact_id}/test": {
+      "post": {
+        "description": "Send one test message to a confirmed contact, so an administrator can tell the address works. Says plainly when email is not set up.",
+        "operationId": "send_test_v1_tenant_contacts__contact_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Send Test V1 Tenant Contacts  Contact Id  Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Test",
         "tags": [
           "communication"
         ]

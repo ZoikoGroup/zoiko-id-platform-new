@@ -222,12 +222,14 @@ async def insert_contact(
     address_hash: str,
     vault_object_id: str,
     created_by: str | None,
+    confirmed: bool = True,
 ) -> str:
     contact_id = uuid.uuid4()
     await conn.execute(
         text(
             "INSERT INTO platform.email_contact (contact_id, tenant_id, purpose, principal_id, address_hash, "
-            "vault_object_id, created_by) VALUES (:c, :t, :p, :pr, :h, :o, :u)"
+            "vault_object_id, created_by, confirmed_at) VALUES (:c, :t, :p, :pr, :h, :o, :u, "
+            "CASE WHEN :ok THEN now() END)"
         ),
         {
             "c": contact_id,
@@ -237,26 +239,34 @@ async def insert_contact(
             "h": address_hash,
             "o": uuid.UUID(vault_object_id),
             "u": uuid.UUID(created_by) if created_by else None,
+            "ok": confirmed,
         },
     )
     return str(contact_id)
 
 
 async def contacts_for(
-    conn: AsyncConnection, tenant_id: str, *, purpose: str, principal_id: str | None = None
+    conn: AsyncConnection,
+    tenant_id: str,
+    *,
+    purpose: str,
+    principal_id: str | None = None,
+    confirmed_only: bool = False,
 ) -> list[dict[str, Any]]:
     rows = (
         (
             await conn.execute(
                 text(
-                    "SELECT contact_id, purpose, principal_id, address_hash, vault_object_id, created_at "
+                    "SELECT contact_id, purpose, principal_id, address_hash, vault_object_id, created_at, confirmed_at "
                     "FROM platform.email_contact WHERE tenant_id = :t AND purpose = :p AND superseded_at IS NULL "
-                    "AND (CAST(:pr AS uuid) IS NULL OR principal_id = :pr) ORDER BY created_at"
+                    "AND (CAST(:pr AS uuid) IS NULL OR principal_id = :pr) "
+                    "AND (NOT CAST(:ok AS boolean) OR confirmed_at IS NOT NULL) ORDER BY created_at"
                 ),
                 {
                     "t": uuid.UUID(tenant_id),
                     "p": purpose,
                     "pr": uuid.UUID(principal_id) if principal_id else None,
+                    "ok": confirmed_only,
                 },
             )
         )
@@ -291,3 +301,100 @@ async def retire_contact(conn: AsyncConnection, tenant_id: str, contact_id: str)
         {"t": uuid.UUID(tenant_id), "c": uuid.UUID(contact_id)},
     )
     return bool(r.rowcount)
+
+
+async def contact_activity(
+    conn: AsyncConnection, tenant_id: str, address_hashes: list[str]
+) -> dict[str, dict[str, Any]]:
+    """For each address hash: its latest message (status, time) and whether the address is suppressed by a bounce or complaint.
+    Read-only; holds hashes only, never an address."""
+    if not address_hashes:
+        return {}
+    latest = (
+        (
+            await conn.execute(
+                text(
+                    "SELECT DISTINCT ON (recipient_hash) recipient_hash, status, reason, COALESCE(sent_at, created_at) AS at "
+                    "FROM platform.email_message WHERE tenant_id = :t AND recipient_hash = ANY(:h) "
+                    "ORDER BY recipient_hash, created_at DESC"
+                ),
+                {"t": uuid.UUID(tenant_id), "h": address_hashes},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    bad = set(
+        (
+            await conn.execute(
+                text(
+                    "SELECT DISTINCT recipient_hash FROM platform.email_suppression "
+                    "WHERE recipient_hash = ANY(:h) AND reason IN ('BOUNCE_HARD', 'COMPLAINT')"
+                ),
+                {"h": address_hashes},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    out: dict[str, dict[str, Any]] = {
+        h: {"last_status": None, "last_sent_at": None, "suppressed": h in bad} for h in address_hashes
+    }
+    for r in latest:
+        out[str(r["recipient_hash"])].update(last_status=r["status"], last_sent_at=r["at"])
+    return out
+
+
+async def recent_messages(
+    conn: AsyncConnection, tenant_id: str, address_hashes: list[str], limit: int
+) -> list[dict[str, Any]]:
+    """The newest messages sent to the organization's contact addresses (hashes only), newest first."""
+    if not address_hashes:
+        return []
+    rows = (
+        (
+            await conn.execute(
+                text(
+                    "SELECT template_id, event_type, status, reason, recipient_hash, created_at "
+                    "FROM platform.email_message WHERE tenant_id = :t AND recipient_hash = ANY(:h) "
+                    "ORDER BY created_at DESC LIMIT :n"
+                ),
+                {"t": uuid.UUID(tenant_id), "h": address_hashes, "n": limit},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return [dict(r) for r in rows]
+
+
+async def contact_by_id(conn: AsyncConnection, tenant_id: str, contact_id: str) -> dict[str, Any] | None:
+    """One current role contact of the tenant, or None."""
+    row = (
+        (
+            await conn.execute(
+                text(
+                    "SELECT contact_id, purpose, address_hash, vault_object_id, created_at, confirmed_at "
+                    "FROM platform.email_contact WHERE tenant_id = :t AND contact_id = :c "
+                    "AND superseded_at IS NULL AND principal_id IS NULL"
+                ),
+                {"t": uuid.UUID(tenant_id), "c": uuid.UUID(contact_id)},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
+
+
+async def confirm_contact(conn: AsyncConnection, tenant_id: str, contact_id: str) -> bool:
+    """Mark a current role contact confirmed. True when it is confirmed afterwards (already confirmed counts)."""
+    await conn.execute(
+        text(
+            "UPDATE platform.email_contact SET confirmed_at = now() WHERE tenant_id = :t AND contact_id = :c "
+            "AND superseded_at IS NULL AND principal_id IS NULL AND confirmed_at IS NULL"
+        ),
+        {"t": uuid.UUID(tenant_id), "c": uuid.UUID(contact_id)},
+    )
+    found = await contact_by_id(conn, tenant_id, contact_id)
+    return bool(found and found["confirmed_at"])

@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
+from zid_context import RequestContext, new_id
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
@@ -44,7 +45,7 @@ CallerDep = Annotated[Caller, Depends(authenticated_caller)]
 
 class ContactBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    purpose: Literal["OWNER", "BILLING", "SECURITY", "TECHNICAL"]
+    purpose: Literal["OWNER", "BILLING", "SECURITY", "TECHNICAL", "PRIVACY", "INCIDENT"]
     address: str = Field(min_length=3, max_length=254)
 
 
@@ -64,7 +65,18 @@ async def list_contacts(request: Request, caller: CallerDep) -> dict[str, Any]:
         await protected_action(
             conn, caller, action="communication.read", resource=f"tenant:{tenant}"
         )
-        return {"items": await contacts.list_masked(conn, tenant)}
+        return {"items": await contacts.list_with_activity(conn, tenant)}
+
+
+@router.get("/v1/tenant/contacts/history")
+async def contact_history(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """The newest notices sent to this organization's contacts, addresses masked."""
+    tenant = caller.ctx.tenant_id or ""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(
+            conn, caller, action="communication.read", resource=f"tenant:{tenant}"
+        )
+        return {"items": await contacts.history(conn, tenant)}
 
 
 @router.put("/v1/tenant/contacts", status_code=201)
@@ -76,15 +88,56 @@ async def add_contact(body: ContactBody, request: Request, caller: CallerDep) ->
         )
         try:
             contact_id = await contacts.add_role_contact(
-                conn, tenant, body.purpose, body.address, actor=caller.ctx.principal_id
+                conn, tenant, body.purpose, body.address, actor=caller.ctx.principal_id, pending=True
             )
+            found = await contacts.address_of(conn, tenant, contact_id)
         except ContactError as e:
             raise _invalid(e) from e
+    # a new address waits for its owner to confirm it from that inbox; until then no notice is sent to it
+    confirmed = bool(found and found[2])
+    sent = False if confirmed else await _send_confirmation(request, tenant, contact_id, contacts.normalize_address(body.address), body.purpose)
     return {
         "contact_id": contact_id,
         "purpose": body.purpose,
         "address": contacts.mask(contacts.normalize_address(body.address)),
+        "confirmed": confirmed,
+        "confirmation_sent": sent,
     }
+
+
+@router.post("/v1/tenant/contacts/{contact_id}/confirmation")
+async def resend_confirmation(contact_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+    """Send the confirmation link to a contact again."""
+    tenant = caller.ctx.tenant_id or ""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(
+            conn, caller, action="communication.contact.manage", resource=f"tenant:{tenant}"
+        )
+        found = await contacts.address_of(conn, tenant, str(contact_id))
+    if found is None:
+        raise ZidError("CONTACT_NOT_FOUND", "No such contact.", http_status=404)
+    address, purpose, confirmed = found
+    if confirmed:
+        return {"confirmed": True, "confirmation_sent": False}
+    return {"confirmed": False, "confirmation_sent": await _send_confirmation(request, tenant, str(contact_id), address, purpose, strict=True)}
+
+
+@router.post("/v1/tenant/contacts/{contact_id}/test")
+async def send_test(contact_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+    """Send one test message to a confirmed contact, so an administrator can tell the address works. Says plainly when email is not set up."""
+    tenant = caller.ctx.tenant_id or ""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(
+            conn, caller, action="communication.contact.manage", resource=f"tenant:{tenant}"
+        )
+        found = await contacts.address_of(conn, tenant, str(contact_id))
+    if found is None:
+        raise ZidError("CONTACT_NOT_FOUND", "No such contact.", http_status=404)
+    address, purpose, confirmed = found
+    if not confirmed:
+        raise ZidError("CONTACT_NOT_CONFIRMED", "Confirm this address first: a test message goes only to a confirmed contact.", http_status=409)
+    report = await _deliver(request, tenant, "ZID-EM-166", "communication.contact.test", str(uuid.uuid4()), address, {"contact_purpose": purpose.lower()})
+    return {"outcome": report.outcome, "reason": report.reason}
 
 
 @router.delete("/v1/tenant/contacts/{contact_id}", status_code=204)
@@ -191,6 +244,77 @@ async def _mail(
             principal[:8],
             exc_info=False,
         )
+
+
+async def _deliver(request: Request, tenant: str, template: str, event: str, ref: str, address: str, merge: dict[str, Any]) -> Any:
+    """Send one message and say how it went. Unlike _mail, a missing email setup is an error the caller sees, never a silent success."""
+    cfg = getattr(request.app.state, "email_config", None)
+    sender = getattr(request.app.state, "email_sender", None)
+    if cfg is None or sender is None or not cfg.enabled:
+        raise ZidError("EMAIL_NOT_CONFIGURED", "Email is not set up on this platform, so nothing can be sent.", http_status=503)
+    recipient = contacts.Recipient(address, await contacts.address_hash(address))
+    return await send_email(
+        request_engine(request), cfg, sender, cell_id=str(getattr(request.app.state, "home_cell", "")), template_id=template,
+        event_id=ref, event_type=event, tenant_id=tenant, recipient=recipient, merge=merge,
+    )  # fmt: skip
+
+
+async def _send_confirmation(request: Request, tenant: str, contact_id: str, address: str, purpose: str, *, strict: bool = False) -> bool:
+    """Email the confirmation link (ZID-EM-167). After adding a contact a delivery problem never fails the add; a resend reports it."""
+    token, expires = contacts.confirm_token(tenant, contact_id)
+    try:
+        report = await _deliver(
+            request, tenant, "ZID-EM-167", "communication.contact.confirmation", str(uuid.uuid4()), address,
+            {"contact_purpose": purpose.lower(), "single_use_contact_confirm_url": token, "expires_at_local": datetime.fromtimestamp(expires, UTC)},
+        )  # fmt: skip
+    except ZidError:
+        if strict:
+            raise
+        return False
+    except Exception:  # noqa: BLE001 - delivery never changes the answer
+        log.warning("contact confirmation failed for tenant %s", tenant[:8], exc_info=False)
+        return False
+    return report.outcome == "SENT"
+
+
+# ------------------------------------------------------------------------------- contact confirmation (public)
+
+_CONFIRM_PAGE = (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+    'content="width=device-width, initial-scale=1"><title>Confirm this address</title></head>'
+    '<body style="font-family:Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 16px">'
+    "<h1>Confirm this address</h1>"
+    "<p>An administrator added this address to receive Zoiko iD notices for their organization. "
+    "Confirm it only if you expect these notices.</p>"
+    '<form method="post" action="{action}"><button type="submit" style="padding:10px 18px">Confirm this address</button></form>'
+    "</body></html>"
+)
+
+
+@router.get("/email/confirm-contact", response_class=HTMLResponse)
+async def confirm_contact_page(t: Annotated[str, Query(min_length=16, max_length=512)]) -> HTMLResponse:
+    """A confirmation page; a GET never changes anything, so a link scanner cannot confirm an address."""
+    if contacts.read_confirm_token(t) is None:
+        raise ZidError("LINK_INVALID", "This link is not valid or has expired.", http_status=400)
+    from urllib.parse import quote
+
+    return HTMLResponse(
+        _CONFIRM_PAGE.format(action=html.escape(f"/email/confirm-contact?t={quote(t, safe='')}", quote=True)),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/email/confirm-contact")
+async def confirm_contact(request: Request, t: Annotated[str, Query(min_length=16, max_length=512)]) -> dict[str, str]:
+    read = contacts.read_confirm_token(t)
+    if read is None:
+        raise ZidError("LINK_INVALID", "This link is not valid or has expired.", http_status=400)
+    tenant, contact_id = read
+    ctx = RequestContext(new_id("req"), new_id("cor"), "communication", str(getattr(request.app.state, "home_cell", "")), tenant_id=tenant)
+    async with tenant_transaction(request_engine(request), ctx) as conn:
+        if not await store.confirm_contact(conn, tenant, contact_id):
+            raise ZidError("LINK_INVALID", "This link is not valid or has expired.", http_status=400)
+    return {"status": "CONFIRMED"}
 
 
 # ------------------------------------------------------------------------------- unsubscribe (public)
