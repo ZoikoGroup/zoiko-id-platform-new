@@ -219,11 +219,8 @@ async def run_bill_agent(body: BillRunBody, request: Request, caller: CallerDep)
             "An agent is started by a person, never by another agent.",
             http_status=403,
         )
-    settings = getattr(request.app.state, "token_settings", None)
-    if settings is None:
-        raise ZidError("UNAUTHENTICATED", "No token issuer is configured.", http_status=503)
-    tenant = caller.ctx.tenant_id or ""
     results: list[dict[str, Any]] = []
+    agent_id: str | None = None
     try:
         async with tenant_transaction(request_engine(request), caller.ctx) as conn:
             await _plan(conn, request)
@@ -235,49 +232,11 @@ async def run_bill_agent(body: BillRunBody, request: Request, caller: CallerDep)
                     "Choose the bill agent, its mandate and the person it acts for in the payables settings first.",
                     http_status=409,
                 )
-            tool = (await machine_store.load_tools(conn)).get(bt.INVOICES_APPROVE)
-            if tool is None:
-                raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
-            decision = await protected_action(
-                conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}"
-            )
             if body.bill_ids is None:
                 ids = await payables_store.pending_bills(conn, limit=BILL_RUN_MAX)
             else:
                 ids = list(dict.fromkeys(b.strip().lower() for b in body.bill_ids))
-            env = await _run_env(request, conn, tenant, settings)
-            for bill_id in ids:
-                if not _UUID.match(bill_id):
-                    results.append({"bill_id": bill_id, "error": "ARGUMENT_INVALID"})
-                    continue
-                bill = await payables_store.get_bill(conn, bill_id, lock=False)
-                if bill is None or bill["status"] != "PENDING":
-                    results.append({"bill_id": bill_id, "error": "BILL_NOT_WAITING"})
-                    continue
-                try:
-                    async with conn.begin_nested():
-                        out = await tool_runs.run_tool(
-                            conn, tenant, agent_id=agent_id, started_by=caller.ctx.principal_id or "", person_decision_id=decision.decision_id,
-                            tool_id=bt.INVOICES_APPROVE, arguments={"bill_id": bill_id}, mandate_id=policy.auto_run_mandate_id,
-                            represented_principal_id=policy.auto_run_represented_id, purpose="bill-agent", **env,
-                        )  # fmt: skip
-                except MachineError as e:
-                    results.append({"bill_id": bill_id, "error": e.code})
-                    continue
-                if not out["allowed"]:
-                    results.append(
-                        {"bill_id": bill_id, "error": "TOOL_RUN_DENIED", "codes": out["codes"]}
-                    )
-                    continue
-                res = out.get("result") or {}
-                results.append(
-                    {
-                        "bill_id": bill_id,
-                        "run_id": out["run_id"],
-                        "outcome": out["outcome"],
-                        "sent_to_people": bool(res.get("sent_to_people")),
-                    }
-                )
+            results = await bill_agent_runs(conn, request, caller, policy, ids)
     except MachineError as e:
         raise _machine_error(e) from e
     return {
@@ -287,6 +246,58 @@ async def run_bill_agent(body: BillRunBody, request: Request, caller: CallerDep)
         "sent_to_people": sum(1 for r in results if r.get("sent_to_people")),
         "not_run": sum(1 for r in results if "error" in r),
     }
+
+
+async def bill_agent_runs(
+    conn: Any, request: Request, caller: Caller, policy: Any, ids: list[str]
+) -> list[dict[str, Any]]:
+    """The company's bill agent on these bills, started by `caller`: one decision of the person's for `invoice.approve` on that agent, then each bill
+    is its own tool run in its own savepoint, with every gateway and mandate check. Used by "Run bill agent" and by the automatic run when a person
+    makes a bill ready (CR-191). The caller is a person; the policy names the agent, its mandate and the person it acts for."""
+    settings = getattr(request.app.state, "token_settings", None)
+    if settings is None:
+        raise ZidError("UNAUTHENTICATED", "No token issuer is configured.", http_status=503)
+    tenant = caller.ctx.tenant_id or ""
+    agent_id = policy.auto_run_agent_id
+    tool = (await machine_store.load_tools(conn)).get(bt.INVOICES_APPROVE)
+    if tool is None:
+        raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
+    decision = await protected_action(
+        conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}"
+    )
+    env = await _run_env(request, conn, tenant, settings)
+    results: list[dict[str, Any]] = []
+    for bill_id in ids:
+        if not _UUID.match(bill_id):
+            results.append({"bill_id": bill_id, "error": "ARGUMENT_INVALID"})
+            continue
+        bill = await payables_store.get_bill(conn, bill_id, lock=False)
+        if bill is None or bill["status"] != "PENDING":
+            results.append({"bill_id": bill_id, "error": "BILL_NOT_WAITING"})
+            continue
+        try:
+            async with conn.begin_nested():
+                out = await tool_runs.run_tool(
+                    conn, tenant, agent_id=agent_id, started_by=caller.ctx.principal_id or "", person_decision_id=decision.decision_id,
+                    tool_id=bt.INVOICES_APPROVE, arguments={"bill_id": bill_id}, mandate_id=policy.auto_run_mandate_id,
+                    represented_principal_id=policy.auto_run_represented_id, purpose="bill-agent", **env,
+                )  # fmt: skip
+        except MachineError as e:
+            results.append({"bill_id": bill_id, "error": e.code})
+            continue
+        if not out["allowed"]:
+            results.append({"bill_id": bill_id, "error": "TOOL_RUN_DENIED", "codes": out["codes"]})
+            continue
+        res = out.get("result") or {}
+        results.append(
+            {
+                "bill_id": bill_id,
+                "run_id": out["run_id"],
+                "outcome": out["outcome"],
+                "sent_to_people": bool(res.get("sent_to_people")),
+            }
+        )
+    return results
 
 
 @router.get("/tool-runs")

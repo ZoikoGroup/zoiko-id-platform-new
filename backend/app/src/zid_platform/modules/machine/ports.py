@@ -33,6 +33,9 @@ from zid_platform.modules.machine.application.leases import (
     lease_problems,
     revoke_workload_lease,
 )
+from zid_platform.modules.machine.application.payables_summary import (
+    send_due as payables_send_due_summaries,
+)
 from zid_platform.modules.machine.application.workload import WorkloadPrincipal, resolve_workload
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.api_agents import (
@@ -58,6 +61,7 @@ __all__ = [
     "issue_workload_lease",
     "lease_problems",
     "lifecycle_sweep",
+    "payables_send_due_summaries",
     "resolve_workload",
     "revoke_workload_lease",
 ]

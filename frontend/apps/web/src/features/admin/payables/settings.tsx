@@ -1,7 +1,7 @@
 "use client";
 
 import type { Payables as AP } from "@zoiko/api-client";
-import { Banner, Button, Card, KeyValues, Select, TextField } from "@zoiko/ui";
+import { Banner, Button, Card, KeyValues, Select, Switch, TextField } from "@zoiko/ui";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -25,6 +25,7 @@ export function SettingsSection() {
           ) : null}
           <PolicyCard policy={p} />
           <BillAgentCard policy={p} />
+          <AutomationCard policy={p} />
           <PayerCard policy={p} />
         </div>
       )}
@@ -105,7 +106,7 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
   return (
     <Card
       title="Bill agent"
-      description="The agent that looks at new bills when someone presses Run bill agent on Bills. A person always starts it; each bill is then checked against the agent's mandate and these rules."
+      description="The agent that looks at new bills when someone presses Run bill agent on Bills, or as soon as a bill is ready when that is turned on below. A person always starts it; each bill is then checked against the agent's mandate and these rules."
       actions={
         <div className="flex gap-2">
           {current ? (
@@ -156,6 +157,42 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
         </Banner>
       ) : null}
       {save.error ? <ApiErrorView error={save.error} /> : null}
+    </Card>
+  );
+}
+
+/** CR-191: the two company switches that take the manual steps out of a clean bill. Each saves on its own, at once. */
+function AutomationCard({ policy }: { policy: AP.Policy }) {
+  const save = useCellMutation((a, body: AP.PolicyIn) => a.payables.savePolicy(body), { invalidate: ALL, success: "Saved" });
+  const agentSet = policy.auto_run !== null;
+  return (
+    <Card title="Automatic steps" description="Both are off until you turn them on. Neither lets an agent add a bill, change bank details or release a payment.">
+      <div className="space-y-4">
+        <div>
+          <Switch
+            isSelected={policy.auto_run_on_ready}
+            isDisabled={save.isPending || !agentSet}
+            onChange={(v) => save.mutate({ auto_run_on_ready: v, version: policy.version })}
+          >
+            Run the bill agent as soon as a bill is ready
+          </Switch>
+          <p className="mt-1 text-sm text-ink-muted">
+            {agentSet
+              ? "When someone adds or corrects a bill, the bill agent looks at it straight away, as if they had pressed Run bill agent. It runs under their sign-in; if they may not start the agent, the bill simply waits."
+              : "Choose the bill agent above first."}
+          </p>
+        </div>
+        <div>
+          <Switch isSelected={policy.add_read_bills} isDisabled={save.isPending} onChange={(v) => save.mutate({ add_read_bills: v, version: policy.version })}>
+            Add an uploaded bill at once when it was read clearly
+          </Switch>
+          <p className="mt-1 text-sm text-ink-muted">
+            Only when the reader found the supplier (already in your supplier list), the reference, the amount and the currency, and it is not a duplicate. Anything less is shown for a person
+            to finish, as today.
+          </p>
+        </div>
+        {save.error ? <ApiErrorView error={save.error} /> : null}
+      </div>
     </Card>
   );
 }

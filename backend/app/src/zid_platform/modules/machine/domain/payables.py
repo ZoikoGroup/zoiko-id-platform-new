@@ -236,6 +236,12 @@ class PayablesPolicy:
     auto_run_mandate_id: str | None = None
     auto_run_represented_id: str | None = None
     auto_run_enabled_by: str | None = None
+    auto_run_on_ready: bool = (
+        False  # CR-191: the bill agent looks at a bill as soon as a person makes it ready
+    )
+    add_read_bills: bool = (
+        False  # CR-191: a clearly read upload becomes a bill without a second step
+    )
     version: int = 0  # 0 = the defaults, never saved
     updated_by: str | None = None
     updated_at: datetime | None = None
@@ -313,6 +319,13 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
             )
         else:
             raise PayablesError("POLICY_INVALID", "auto_run is an object or null")
+    for key in ("auto_run_on_ready", "add_read_bills"):
+        if key in raw:
+            if not isinstance(raw[key], bool):
+                raise PayablesError("POLICY_INVALID", f"{key} is true or false")
+            out = replace(out, **{key: raw[key]})
+    if out.auto_run_on_ready and not out.auto_run_agent_id:
+        out = replace(out, auto_run_on_ready=False)  # nothing to run without a bill agent
     return out
 
 
@@ -804,3 +817,29 @@ def release_problem(*, person_id: str, prepared_by: str, lines: Sequence[BatchLi
 
 def money_sum(values: Iterable[Decimal]) -> Decimal:
     return sum(values, Decimal("0.00")).quantize(Decimal("0.01"))
+
+
+# ---------------------------------------------------------------- the daily summary (CR-191)
+
+
+def summary_totals(rows: Sequence[tuple[str, str, int, Decimal]]) -> dict[str, Any]:
+    """(event, currency, count, total) rows of the agent's bill events in a period -> the counts and per-currency totals the summary email shows.
+    Amounts in different currencies are never added together; currencies are listed in alphabetical order."""
+    approved: dict[str, tuple[int, Decimal]] = {}
+    sent: dict[str, tuple[int, Decimal]] = {}
+    for event, currency, n, total in rows:
+        bucket = approved if event == "APPROVED" else sent if event == "SENT_TO_PEOPLE" else None
+        if bucket is None:
+            continue
+        c, t = bucket.get(currency, (0, Decimal(0)))
+        bucket[currency] = (c + n, t + Decimal(str(total)))
+
+    def words(b: dict[str, tuple[int, Decimal]]) -> str:
+        return ", ".join(f"{cur} {b[cur][1]:.2f}" for cur in sorted(b)) or "nothing"
+
+    return {
+        "approved": sum(c for c, _ in approved.values()),
+        "approved_totals": words(approved),
+        "sent_to_people": sum(c for c, _ in sent.values()),
+        "sent_totals": words(sent),
+    }

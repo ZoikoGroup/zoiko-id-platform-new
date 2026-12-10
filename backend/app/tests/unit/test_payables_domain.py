@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import io
+import uuid
 import xml.etree.ElementTree as ET
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -460,3 +461,49 @@ def test_the_csv_file_never_runs_a_value_as_a_formula() -> None:
         )
     )
     assert rows2[1][0] == "'=cmd" and rows2[1][9] == "'-1+1"
+
+
+# ---------------------------------------------------------------- CR-191: automatic steps and the daily summary
+
+
+def test_automatic_steps_are_off_until_turned_on_and_need_a_bill_agent_to_run() -> None:
+    p = pd.PayablesPolicy()
+    assert not p.auto_run_on_ready and not p.add_read_bills
+    assert pd.policy_from({"add_read_bills": True}, p).add_read_bills
+    # nothing to run without a bill agent: the switch stays off
+    assert not pd.policy_from({"auto_run_on_ready": True}, p).auto_run_on_ready
+    agent = {
+        "agent_id": str(uuid.uuid4()),
+        "mandate_id": str(uuid.uuid4()),
+        "represented_principal_id": str(uuid.uuid4()),
+    }
+    on = pd.policy_from({"auto_run": agent, "auto_run_on_ready": True}, p)
+    assert on.auto_run_on_ready
+    # removing the bill agent turns the automatic run off with it
+    assert not pd.policy_from({"auto_run": None}, on).auto_run_on_ready
+    for bad in ("yes", 1, None):
+        with pytest.raises(pd.PayablesError):
+            pd.policy_from({"add_read_bills": bad}, p)
+
+
+def test_daily_summary_counts_by_event_and_never_adds_currencies() -> None:
+    s = pd.summary_totals(
+        [
+            ("APPROVED", "USD", 2, Decimal("300.00")),
+            ("APPROVED", "EUR", 1, Decimal("50.5")),
+            ("SENT_TO_PEOPLE", "USD", 3, Decimal(15000)),
+            ("SOMETHING_ELSE", "USD", 9, Decimal(1)),
+        ]
+    )
+    assert s == {
+        "approved": 3,
+        "approved_totals": "EUR 50.50, USD 300.00",
+        "sent_to_people": 3,
+        "sent_totals": "USD 15000.00",
+    }
+    assert pd.summary_totals([]) == {
+        "approved": 0,
+        "approved_totals": "nothing",
+        "sent_to_people": 0,
+        "sent_totals": "nothing",
+    }

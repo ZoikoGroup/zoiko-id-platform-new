@@ -808,6 +808,17 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
             await handle(
                 event("payables.bill.first_approval", {"needed": 2})
             )  # not enough to say anything: nothing sent
+            await handle(
+                event(
+                    "payables.agent.daily_summary",
+                    {
+                        "approved": 2,
+                        "approved_totals": "USD 300.00",
+                        "sent_to_people": 1,
+                        "sent_totals": "USD 15000.00",
+                    },
+                )
+            )
 
         got = [(to, r.template_id) for to, r, _ in sender.sent]
         assert got == [
@@ -815,11 +826,13 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
             ("finance@example.com", "ZID-EM-163"),
             ("finance@example.com", "ZID-EM-164"),
             ("finance@example.com", "ZID-EM-165"),
+            ("finance@example.com", "ZID-EM-166"),
         ]
         first = sender.sent[0][1]
         assert bill[:8] in first.text and "1,500.00" in first.text and agent[:8] in first.text
         assert change[:8] in sender.sent[2][1].text
         assert "3 bill(s)" in sender.sent[3][1].text and batch[:8] in sender.sent[3][1].text
+        assert "approved 2 bill(s) totalling USD 300.00" in sender.sent[4][1].text
         assert all("/r/trusted_payables_url" in r.text for _, r, _ in sender.sent)
 
     asyncio.run(go())
@@ -827,7 +840,7 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
 
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 165
+    assert len(rows_) == 166
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
@@ -861,6 +874,7 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-163",
         "ZID-EM-164",
         "ZID-EM-165",
+        "ZID-EM-166",
     ]
     assert dispatch.event_name("com.zoiko.id.mandate.revoked.v1") == "mandate.revoked"
     assert make_cfg().allows(CATALOGUE.get("ZID-EM-130"))
