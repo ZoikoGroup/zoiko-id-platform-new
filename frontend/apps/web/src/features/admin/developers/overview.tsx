@@ -8,8 +8,6 @@ import Link from "next/link";
 import { QueryView, useCellQuery } from "@/lib/cell";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
 
-import { Hero } from "@/features/command-center/parts";
-
 import { InsightsSection } from "./insights";
 import { attention, isWaiting, percent, successRate } from "./overview-logic";
 import { outcomeLabel } from "./results-logic";
@@ -53,15 +51,6 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
           });
           return (
             <>
-              <Hero
-                title={`${p.sessions_started} verifications started this month${rate === null ? "." : `; ${percent(rate)} of those that ended were verified.`}`}
-                text={`${p.verified} verified, ${p.inconclusive} ended without an answer and ${Math.max(0, p.sessions_started - p.verified - p.not_verified - p.inconclusive)} are still open.`}
-                tiles={[
-                  { value: String(p.verified), label: "Verified", tone: "ok" },
-                  { value: String(p.inconclusive), label: "No answer", tone: "warn" },
-                  { value: percent(rate), label: "Success rate", tone: "info" },
-                ]}
-              />
               <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-5">
                 <StatTile tone="brand-500"><Stat label="Started this month" value={p.sessions_started} hint="Live verifications" /></StatTile>
                 <StatTile tone="ok-solid"><Stat label="Verified" value={p.verified} hint="Ended verified" /></StatTile>

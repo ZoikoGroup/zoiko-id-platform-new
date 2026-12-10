@@ -81,35 +81,10 @@ export function Figures({
 }
 
 /** Where the figures come from and how fresh they are (07.01 item 04, M16). A source past the policy makes every figure provisional. */
-export type HeroTile = { value: string; label: string; tone: "warn" | "info" | "ok" | "neutral" };
 
-/** The dark summary banner at the top of a page: one sentence and up to four headline figures. */
-export function Hero({ title, text, tiles }: { title: string; text?: ReactNode; tiles?: HeroTile[] }) {
-  const edge = { warn: "border-l-amber-400", info: "border-l-sky-400", ok: "border-l-emerald-400", neutral: "border-l-slate-400" };
-  return (
-    <section aria-label="Summary" className="grid gap-5 rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 p-5 text-white shadow-md sm:p-6 lg:grid-cols-[1fr_auto] lg:items-center">
-      <div className="min-w-0">
-        <p className="max-w-xl text-base font-semibold">{title}</p>
-        {text ? <p className="mt-2 max-w-xl text-sm text-white/70">{text}</p> : null}
-      </div>
-      {tiles?.length ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:w-[28rem]">
-          {tiles.map((t) => (
-            <li key={t.label} className={`rounded-xl border border-white/10 border-l-4 bg-white/5 p-3 ${edge[t.tone]}`}>
-              <p className="text-base font-semibold tabular">{t.value}</p>
-              <p className="text-xs text-white/70">{t.label}</p>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
-  );
-}
-
-export function Freshness({ quality, sources, scope, tiles, hero = true }: { quality: string; sources: VA.Freshness[]; scope?: VA.Scope; tiles?: HeroTile[]; hero?: boolean }) {
+export function Freshness({ quality, sources, scope }: { quality: string; sources: VA.Freshness[]; scope?: VA.Scope }) {
   const l = label(quality, scope?.data_label);
   const stale = sources.some((s) => s.stale);
-  const lag = sources.length ? Math.max(...sources.map((s) => Math.round(s.lag_seconds / 60))) : 0;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
@@ -121,9 +96,6 @@ export function Freshness({ quality, sources, scope, tiles, hero = true }: { qua
           </span>
         ) : null}
       </div>
-      {stale && hero ? (
-        <Hero title="These figures are provisional: some sources have not reported recently." text={`Verification and webhook sources last sent an event ${lag} minutes ago, so figures that depend on them are not live.`} tiles={tiles ? [...tiles, { value: String(lag), label: "Minutes since last event", tone: "info" }] : undefined} />
-      ) : null}
       {stale ? (
         <section aria-label="Data freshness" className="rounded-xl border border-warn-fg/30 bg-warn-bg p-4 text-sm text-warn-fg">
           <p className="font-medium">Provisional: a source is behind</p>

@@ -9,7 +9,6 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { DailyChart } from "@/features/command-center/charts";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
-import { Hero } from "@/features/command-center/parts";
 
 import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, riskLevel, scoreLine, STATUS_FILTERS } from "./results-logic";
 import { RiskGraph } from "./risk-graph";
@@ -62,11 +61,6 @@ export function ResultsCard() {
             const count = (g: string) => page.items.filter((s) => label(s) === g).length;
             return (
             <>
-              <Hero
-                title={`Showing ${page.items.length} recent verifications${groups.length ? `: ${groups.map((g) => `${count(g)} ${g.toLowerCase()}`).join(", ")}` : ""}.`}
-                text="Select a row to see how it was decided. Use the quick filters to narrow the list."
-                tiles={groups.slice(0, 3).map((g, i) => ({ value: String(count(g)), label: g, tone: (["ok", "info", "warn"] as const)[i] ?? "neutral" }))}
-              />
               <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
                 {["", ...groups].map((g) => (
                   <button key={g || "all"} type="button" aria-pressed={chip === g} onClick={() => setChip(g)} className={`rounded-full border px-3 py-1 text-sm ${chip === g ? "border-brand-600 bg-brand-500/10 font-medium text-ink" : "border-border bg-surface text-ink-muted"}`}>

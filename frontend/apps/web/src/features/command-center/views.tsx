@@ -10,9 +10,9 @@ import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
 import { riskLevel } from "@/features/admin/developers/results-logic";
 
-import { ago, countText, failureHeadline, shown, splitRefusals, windowParams, type WindowState } from "./logic";
+import { ago, countText, failureHeadline, splitRefusals, windowParams, type WindowState } from "./logic";
 import { DailyChart } from "./charts";
-import { denied, Figures, Freshness, Hero, Tile, Tiles, Withheld, type HeroTile } from "./parts";
+import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
 
 type Props = { w: WindowState };
 const SESSION = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10"];
@@ -35,11 +35,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** The first and last headline figures, shown in the dark summary banner. */
-function heroTiles(tiles: VA.Governed[]): HeroTile[] {
-  return [tiles[0], tiles[3]].filter((g): g is VA.Governed => Boolean(g)).map((g) => ({ value: shown(g.value, g.unit, g.suppressed), label: g.name, tone: g.suppressed ? "neutral" : "warn" }));
-}
-
 function Loaded<T>({ q, children }: { q: UseQueryResult<T>; children: (d: T) => React.ReactNode }) {
   if (q.isError && denied(q.error)) return <Withheld error={q.error} />;
   return <QueryView query={q}>{children}</QueryView>;
@@ -52,7 +47,7 @@ export function OverviewView({ w }: Props) {
     <Loaded q={q}>
       {(o) => (
         <div className="space-y-5">
-          <Freshness quality={o.quality} sources={o.freshness} scope={o.scope} tiles={heroTiles(o.tiles)} />
+          <Freshness quality={o.quality} sources={o.freshness} scope={o.scope} />
           <Tiles>
             {o.tiles.map((g) => (
               <Tile key={g.metric_id} g={g} dataLabel={o.scope.data_label} />
@@ -331,16 +326,7 @@ export function FailuresView({ w }: Props) {
         const split = splitRefusals(f.refusals);
         return (
           <div className="space-y-5">
-            <Hero
-              title={f.sessions.total === null ? "Too few sessions to show without identifying anyone." : `${countText(f.sessions.unfinished)} of ${countText(f.sessions.total)} sessions did not finish.`}
-              text="Start with the three problems that happened most often, then work down the list."
-              tiles={[
-                { value: countText(f.sessions.decided), label: "Decided", tone: "ok" },
-                { value: countText(f.sessions.unfinished), label: "Not finished", tone: "warn" },
-                { value: countText(f.sessions.total), label: "Started", tone: "info" },
-              ]}
-            />
-            <Freshness quality={f.quality} sources={f.sources} hero={false} />
+            <Freshness quality={f.quality} sources={f.sources} />
             <Banner tone={f.sessions.total === null ? "info" : (f.sessions.unfinished ?? 0) > 0 ? "warn" : "ok"} title="What this window shows">
               {failureHeadline(f)}
               {f.sessions.total ? (

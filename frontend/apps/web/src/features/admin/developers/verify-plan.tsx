@@ -6,7 +6,6 @@ import { Badge, Banner, Button, Card, Checkbox, DateTime, Dialog, TextField } fr
 import { Check, CreditCard } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Hero } from "@/features/command-center/parts";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { BILLING_KEY } from "../billing/shared";
@@ -219,16 +218,6 @@ export function VerifyPlanSection() {
       <QueryView query={offer} loadingRows={2}>
         {(d) => (
           <>
-            {d.active ? (
-              <Hero
-                title={`You are on ${d.active.name}: ${moneyText(d.active.charge, d.active.currency)} per completed check, ${moneyText(d.active.minimum_monthly, d.active.currency)} monthly minimum.`}
-                text="A later price change does not alter what you agreed. A plan changes only after Stripe confirms your payment."
-                tiles={[
-                  { value: moneyText(d.active.charge, d.active.currency), label: "Per completed check", tone: "info" },
-                  { value: moneyText(d.active.minimum_monthly, d.active.currency), label: "Monthly minimum", tone: "ok" },
-                ]}
-              />
-            ) : null}
             <ol className="grid gap-3 md:grid-cols-3" aria-label="How a plan changes">
               {[["1 · Choose a plan", "Pick Business or Advanced below, or compare costs first."], ["2 · Stripe confirms your payment", "You pay the monthly minimum now. Checks above the minimum are settled monthly."], ["3 · Your plan changes", "A plan changes only after Stripe confirms your payment."]].map(([t, x]) => (
                 <li key={t} className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
