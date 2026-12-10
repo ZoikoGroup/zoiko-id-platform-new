@@ -13,7 +13,7 @@ const KIND: Record<string, string> = { DOCUMENT: "Document photograph", SELFIE: 
 
 /** The photographs kept for one verification, when the deployment keeps them. Listing them is free; opening one needs a reason, which is recorded with who and when before the image comes back.
  * The image lives only in this component's state: close the dialog, or press Hide, and it is gone from the page. */
-export function SessionPhotographs({ sessionId }: { sessionId: string }) {
+export function SessionPhotographs({ sessionId, log = true }: { sessionId: string; log?: boolean }) {
   const q = useCellQuery(["verify-api", "media", sessionId], (api) => api.verifyApi.sessionMedia(sessionId));
   const [reason, setReason] = useState("");
   const [shown, setShown] = useState<VerifyApiMediaOpened | null>(null);
@@ -69,7 +69,7 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
                 </div>
               </Banner>
             ) : null}
-            {d.opened.length ? (
+            {log && d.opened.length ? (
               <div className="space-y-1 rounded-xl border border-border bg-surface p-3">
                 <p className="text-xs font-medium text-ink">Every time a photograph was opened</p>
                 <ul className="space-y-0.5 text-xs text-ink-muted">
@@ -84,6 +84,26 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
           </div>
         )}
       </QueryView>
+    </section>
+  );
+}
+
+/** Every time a photograph of this verification was opened: when, and the reason that was recorded. Shown only once someone has opened one. */
+export function PhotographLog({ sessionId }: { sessionId: string }) {
+  const q = useCellQuery(["verify-api", "media", sessionId], (api) => api.verifyApi.sessionMedia(sessionId));
+  const opened = q.data?.opened ?? [];
+  if (!opened.length) return null;
+  return (
+    <section aria-label="Every time a photograph was opened" className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <h3 className="text-sm font-semibold text-ink">Every time a photograph was opened</h3>
+      <ul className="space-y-2 text-sm">
+        {opened.map((a) => (
+          <li key={a.access_id} className="flex gap-3">
+            <span aria-hidden="true" className="mt-1.5 size-2.5 shrink-0 rounded-full bg-brand-500" />
+            <span className="text-ink-muted">{when(a.opened_at)} · {a.reason}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

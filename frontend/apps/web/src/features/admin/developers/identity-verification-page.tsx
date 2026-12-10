@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader, Tabs } from "@zoiko/ui";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ConnectGuideSection } from "./connect-guide";
@@ -17,7 +18,8 @@ import { VerifyPlanSection } from "./verify-plan";
 /** The one place for the identity verification product: everything a company needs to add it to another project, in the order it needs it. The Developers page keeps the same parts for people who prefer
  * the engineering view. */
 export function IdentityVerificationPage() {
-  const [tab, setTab] = useState("home");
+  const wanted = useSearchParams().get("tab");
+  const [tab, setTab] = useState(wanted && ["home", "verify-api", "connect", "endpoints", "results", "plan", "try", "more"].includes(wanted) ? wanted : "home");
   return (
     <>
       <PageHeader

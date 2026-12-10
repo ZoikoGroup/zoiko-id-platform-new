@@ -4,6 +4,7 @@ import { Badge, Banner, Button, Card, DataTable, EmptyState, Stat, type Column }
 import type { VerifyApiResultRow } from "@zoiko/api-client";
 import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
@@ -20,6 +21,7 @@ const REFRESH_MS = 15000;
 /** The first thing a person sees under Identity verification: how many checks ran this month and how they ended, what needs attention, and the latest verifications. Everything here is read from the platform
  * and refreshes by itself. Sandbox tests are counted apart and never mixed into the live numbers. */
 export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
+  const router = useRouter();
   const usage = useCellQuery(["verify-api", "overview", "usage"], (api) => api.verifyApi.usage(), { refetchInterval: REFRESH_MS });
   const recent = useCellQuery(["verify-api", "overview", "recent"], (api) => api.verifyApi.results({ limit: 8 }), { refetchInterval: REFRESH_MS });
   const live = useCellQuery(["verify-api", "overview", "go-live"], (api) => api.verifyApi.goLive(), { refetchInterval: REFRESH_MS * 4 });
@@ -101,6 +103,7 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
               columns={columns}
               rows={d.items}
               rowKey={(s) => s.session_id}
+              onRowAction={(s) => router.push(`/verify-api/results/${s.session_id}`)}
               empty={
                 <EmptyState title="No verifications yet" icon={ShieldCheck} compact>
                   Start one from your project, or run a test in the Test tab.
