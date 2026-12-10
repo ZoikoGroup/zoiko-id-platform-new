@@ -60,6 +60,7 @@ export function InsightsSection() {
                   {drop.lost} customers did not get from one to the other. A customer who never opens the link, or leaves before the photographs, never reaches an answer.
                 </Banner>
               ) : null}
+              <EndedDonut ended={i.ended} />
               <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
                 {[
                   ["Verified", i.ended.verified],
@@ -99,5 +100,47 @@ export function InsightsSection() {
         }}
       </QueryView>
     </Card>
+  );
+}
+
+/** How the period's verifications ended, as a ring with the started count in the middle. The same numbers are listed below it, so the ring is never the only way to read them. */
+function EndedDonut({ ended }: { ended: { verified: number; not_verified: number; inconclusive: number; review_required: number; expired: number; canceled: number; still_open: number } }) {
+  const parts = [
+    { label: "Verified", n: ended.verified, c: "var(--color-ok-solid)" },
+    { label: "Not verified", n: ended.not_verified, c: "var(--color-danger-solid)" },
+    { label: "No answer", n: ended.inconclusive, c: "var(--color-warn-fg)" },
+    { label: "Needs a person's review", n: ended.review_required, c: "var(--color-brand-500)" },
+    { label: "Link expired", n: ended.expired, c: "var(--color-ink-subtle)" },
+    { label: "Cancelled", n: ended.canceled, c: "var(--color-ink-muted)" },
+    { label: "Still open", n: ended.still_open, c: "var(--color-border-strong)" },
+  ];
+  const total = parts.reduce((a, p) => a + p.n, 0);
+  if (!total) return null;
+  const R = 52;
+  const C = 2 * Math.PI * R;
+  let acc = 0;
+  return (
+    <div className="flex flex-col items-center gap-5 sm:flex-row">
+      <svg viewBox="0 0 140 140" className="size-36 shrink-0" role="img" aria-label={`${total} started: ${parts.map((p) => `${p.n} ${p.label.toLowerCase()}`).join(", ")}`}>
+        <circle cx={70} cy={70} r={R} fill="none" stroke="var(--color-border)" strokeWidth={16} />
+        {parts.filter((p) => p.n > 0).map((p) => {
+          const len = (p.n / total) * C;
+          const el = <circle key={p.label} cx={70} cy={70} r={R} fill="none" stroke={p.c} strokeWidth={16} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)" />;
+          acc += len;
+          return el;
+        })}
+        <text x={70} y={68} textAnchor="middle" fontSize={26} fontWeight={600} fill="var(--color-ink)" className="tabular">{total}</text>
+        <text x={70} y={86} textAnchor="middle" fontSize={11} fill="var(--color-ink-muted)">started</text>
+      </svg>
+      <ul className="w-full space-y-1 text-sm" aria-label="Legend">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-2">
+            <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ background: p.c }} />
+            <span className="flex-1 text-ink">{p.label}</span>
+            <span className="tabular text-ink-muted">{p.n}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
