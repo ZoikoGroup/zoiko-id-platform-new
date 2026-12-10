@@ -6,6 +6,7 @@ import { Badge, Banner, Button, Card, Checkbox, DateTime, Dialog, TextField } fr
 import { Check, CreditCard } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Hero } from "@/features/command-center/parts";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { BILLING_KEY } from "../billing/shared";
@@ -83,11 +84,39 @@ function BuyDialog({ plan, needsDetails, billingName, onClose }: { plan: VerifyP
   );
 }
 
+/** What each plan would cost for a month at a volume you pick. An estimate from the prices on this page only; Stripe confirms what is charged. */
+function Compare({ plans }: { plans: VerifyPlanPrice[] }) {
+  const [checks, setChecks] = useState(100);
+  const rows = plans.map((p) => ({ p, m: sampleMonth(p, checks) }));
+  const lowest = rows.reduce((a, b) => (Number(b.m.total) < Number(a.m.total) ? b : a), rows[0]!);
+  const max = Math.max(1, ...rows.map((r) => Number(r.m.total)));
+  if (!rows.length) return null;
+  return (
+    <Card className="rounded-2xl shadow-sm" title="Compare at your volume" description="Move the slider to see what each plan would cost for a month">
+      <label className="block text-sm font-medium text-ink">
+        Completed checks a month: <span className="tabular">{checks.toLocaleString()}</span>
+        <input type="range" min={0} max={5000} step={50} value={checks} onChange={(e) => setChecks(Number(e.target.value))} className="mt-2 block w-full" />
+      </label>
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
+        {rows.map(({ p, m }) => (
+          <div key={p.tier} className={`rounded-xl border border-t-4 bg-surface p-4 shadow-sm ${p === lowest.p ? "border-ok-solid border-t-ok-solid" : "border-border border-t-brand-500"}`}>
+            <p className="flex flex-wrap items-center gap-2 font-medium text-ink">{p.name}{p === lowest.p ? <Badge tone="ok" size="xs">Lowest at this volume</Badge> : null}</p>
+            <p className="mt-1 text-2xl font-semibold tabular text-ink">{moneyText(m.total, p.currency)}</p>
+            <div aria-hidden="true" className="mt-2 h-2 rounded-full bg-sunken"><div className="h-2 rounded-full bg-brand-500" style={{ width: `${(Number(m.total) / max) * 100}%` }} /></div>
+            <p className="mt-2 text-xs text-ink-muted">{m.minimumApplied ? "Paying the monthly minimum" : "Paying by the check"} · {moneyText(p.charge, p.currency)} per check, {moneyText(p.minimum_monthly, p.currency)} minimum</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-ink-muted">Estimate from the prices on this page: you pay the larger of the monthly minimum and checks × price. Stripe confirms what you are charged.</p>
+    </Card>
+  );
+}
+
 function PlanCard({ plan, state, notice, onBuy }: { plan: VerifyPlanPrice; state: ReturnType<typeof planState>; notice: string | null; onBuy: () => void }) {
   const small = sampleMonth(plan, 100);
   const big = sampleMonth(plan, 1000);
   return (
-    <article aria-label={`${plan.name} plan`} className={`flex flex-col rounded-2xl border border-t-4 bg-surface p-4 shadow-sm sm:p-5 ${state === "current" ? "border-brand-600 ring-2 ring-brand-600/20" : "border-border border-t-brand-500"}`}>
+    <article aria-label={`${plan.name} plan`} className={`flex flex-col rounded-2xl border border-t-4 bg-surface p-5 shadow-sm ${state === "current" ? "border-brand-600 ring-2 ring-brand-600/20" : "border-border border-t-brand-500"}`}>
       <header className="flex items-start justify-between gap-2">
         <h3 className="text-lg font-semibold text-ink">{plan.name}</h3>
         {state === "current" ? <Badge tone="ok">Your plan</Badge> : null}
@@ -190,6 +219,25 @@ export function VerifyPlanSection() {
       <QueryView query={offer} loadingRows={2}>
         {(d) => (
           <>
+            {d.active ? (
+              <Hero
+                title={`You are on ${d.active.name}: ${moneyText(d.active.charge, d.active.currency)} per completed check, ${moneyText(d.active.minimum_monthly, d.active.currency)} monthly minimum.`}
+                text="A later price change does not alter what you agreed. A plan changes only after Stripe confirms your payment."
+                tiles={[
+                  { value: moneyText(d.active.charge, d.active.currency), label: "Per completed check", tone: "info" },
+                  { value: moneyText(d.active.minimum_monthly, d.active.currency), label: "Monthly minimum", tone: "ok" },
+                ]}
+              />
+            ) : null}
+            <ol className="grid gap-3 md:grid-cols-3" aria-label="How a plan changes">
+              {[["1 · Choose a plan", "Pick Business or Advanced below, or compare costs first."], ["2 · Stripe confirms your payment", "You pay the monthly minimum now. Checks above the minimum are settled monthly."], ["3 · Your plan changes", "A plan changes only after Stripe confirms your payment."]].map(([t, x]) => (
+                <li key={t} className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                  <p className="font-medium text-ink">{t}</p>
+                  <p className="mt-1 text-sm text-ink-muted">{x}</p>
+                </li>
+              ))}
+            </ol>
+            <Compare plans={d.plans} />
             <Card className="rounded-2xl border-t-4 border-t-brand-500 shadow-sm" title="Your identity verification plan" description={d.note}>
               {d.active ? (
                 <p className="text-sm text-ink">
@@ -221,7 +269,7 @@ export function VerifyPlanSection() {
                 const notice = buyNotice(state, d.purchase_enabled, mayPay);
                 return <PlanCard key={p.tier} plan={p} state={state} notice={notice} onBuy={() => setChoosing(p)} />;
               })}
-              <article aria-label="Enterprise plan" className="flex flex-col rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+              <article aria-label="Enterprise plan" className="flex flex-col rounded-2xl border border-border bg-surface p-5 shadow-sm">
                 <h3 className="text-lg font-semibold text-ink">{d.enterprise.name}</h3>
                 <p className="mt-3 text-base font-medium text-ink-muted">Priced by agreement</p>
                 <p className="mt-4 flex-1 rounded-lg bg-sunken p-3 text-sm text-ink-muted">For high volumes or special terms. It is arranged with our team and has no price on this page.</p>

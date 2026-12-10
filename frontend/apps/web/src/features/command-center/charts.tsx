@@ -8,12 +8,33 @@ import { dayLabel, dayTotals, niceScale, type Day } from "./logic";
 const SERIES = [
   { key: "verified", label: "Verified", fill: "var(--color-ok-solid)" },
   { key: "not_verified", label: "Not verified", fill: "var(--color-danger-solid)" },
-  { key: "unfinished", label: "Not finished", fill: "var(--color-border-strong)" },
+  { key: "unfinished", label: "Not finished", fill: "var(--color-brand-500)" },
 ] as const;
 
 const W = 640;
 const H = 220;
 const PAD = { top: 12, right: 8, bottom: 28, left: 34 };
+
+/** A smooth monotone curve through the points, so a line never dips below or overshoots the values it joins. */
+function curve(p: [number, number][]): string {
+  const n = p.length;
+  if (n < 2) return p.length ? `M${p[0]![0]},${p[0]![1]}` : "";
+  const dx: number[] = [];
+  const m: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx.push(p[i + 1]![0] - p[i]![0]);
+    m.push((p[i + 1]![1] - p[i]![1]) / dx[i]!);
+  }
+  const t: number[] = [m[0]!];
+  for (let i = 1; i < n - 1; i++) t.push(m[i - 1]! * m[i]! <= 0 ? 0 : (m[i - 1]! + m[i]!) / 2);
+  t.push(m[n - 2]!);
+  let d = `M${p[0]![0]},${p[0]![1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i]! / 3;
+    d += ` C${p[i]![0] + h},${p[i]![1] + t[i]! * h} ${p[i + 1]![0] - h},${p[i + 1]![1] - t[i + 1]! * h} ${p[i + 1]![0]},${p[i + 1]![1]}`;
+  }
+  return d;
+}
 
 /** Sessions per day, stacked by how they ended. Reads at a glance: how busy each day was and how much of it ended well. A day with too few sessions to show safely is drawn as a dashed, empty column and says "withheld". */
 export function DailyChart({ days, caption }: { days: Day[]; caption: string }) {
@@ -27,7 +48,18 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const slot = innerW / days.length;
-  const bar = Math.min(44, slot * 0.62);
+  const inset = Math.min(slot / 2, 48);
+  const xs = days.map((_, i) => (days.length === 1 ? PAD.left + innerW / 2 : PAD.left + inset + ((innerW - inset * 2) * i) / (days.length - 1)));
+  const pts = xs;
+  const cum = days.map((d) => {
+    const hidden = d.suppressed || d.started === null;
+    const v = hidden ? 0 : (d.verified ?? 0);
+    const n = hidden ? 0 : (d.not_verified ?? 0);
+    const u = hidden ? 0 : (d.unfinished ?? 0);
+    return [v, v + n, v + n + u];
+  });
+  const smooth = (p: [number, number][]) => curve(p);
+  const smoothRev = (p: [number, number][]) => curve([...p].reverse()).replace(/^M/, "");
   const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
   const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
   const every = Math.ceil(days.length / 10); // at most about ten day labels
@@ -51,42 +83,68 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
       </ul>
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${caption}. ${totals.started} sessions started: ${totals.verified} verified, ${totals.not_verified} not verified, ${totals.unfinished} not finished.`}>
+          <defs>
+            {SERIES.map((s) => (
+              <linearGradient key={s.key} id={`${id}-${s.key}`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor={s.fill} stopOpacity={0.65} />
+                <stop offset="100%" stopColor={s.fill} stopOpacity={0.18} />
+              </linearGradient>
+            ))}
+          </defs>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-border)" strokeWidth={1} />
-              <text x={PAD.left - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill="var(--color-ink-subtle)" className="tabular">
+              <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-border)" strokeWidth={1} strokeDasharray="4 4" />
+              <text x={PAD.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize={11} fill="var(--color-ink-subtle)" className="tabular">
                 {t}
               </text>
             </g>
           ))}
+          {days.length > 1
+            ? [2, 1, 0].map((k) => {
+                const tops = pts.map((p, i) => [p, cum[i]![k]!] as const);
+                const upper = smooth(tops.map(([p, v]) => [p, y(v)] as [number, number]));
+                const lower = k === 0 ? `L${xs[xs.length - 1]},${y(0)} L${xs[0]},${y(0)} Z` : `L${smoothRev(pts.map((p, i) => [p, y(cum[i]![k - 1]!)] as [number, number]))} Z`;
+                return (
+                  <g key={k}>
+                    <path d={`${upper} ${lower}`} fill={`url(#${id}-${SERIES[k]!.key})`} />
+                    <path d={upper} fill="none" stroke={SERIES[k]!.fill} strokeWidth={2.5} strokeLinecap="round" />
+                  </g>
+                );
+              })
+            : null}
+          {/* a day with too few sessions to show safely: a dashed marker, never a value */}
+          {days.map((d, i) =>
+            d.suppressed || d.started === null ? (
+              <line key={d.day} x1={xs[i]} x2={xs[i]} y1={y(top * 0.05)} y2={y(0)} stroke="var(--color-border-strong)" strokeWidth={2} strokeDasharray="4 3" />
+            ) : null,
+          )}
           {days.map((d, i) => {
-            const x = PAD.left + slot * i + (slot - bar) / 2;
             const hidden = d.suppressed || d.started === null;
-            let used = 0;
+            const cx = xs[i]!;
+            const c3 = cum[i]!;
+            const show = !hidden ? SERIES.map((s, k) => ({ s, k, v: (d[s.key] ?? 0) as number })).filter((m) => m.v > 0) : [];
             return (
               <g key={d.day}>
-                {hidden ? (
-                  <rect x={x} y={y(top * 0.18)} width={bar} height={y(0) - y(top * 0.18)} rx={4} fill="none" stroke="var(--color-border-strong)" strokeDasharray="4 3" strokeWidth={1.5} />
-                ) : (
-                  SERIES.map((s) => {
-                    const v = d[s.key] ?? 0;
-                    if (!v) return null;
-                    const h = (v / top) * innerH;
-                    const seg = (
-                      <rect key={s.key} x={x} y={y(used) - h} width={bar} height={Math.max(1, h)} rx={used === 0 ? 3 : 0} fill={s.fill} stroke="var(--color-surface)" strokeWidth={2} />
-                    );
-                    used += v;
-                    return seg;
-                  })
-                )}
+                {show.map(({ s, k, v }) => {
+                  const py = y(c3[k]!);
+                  const crowded = k === 0 && c3[1]! > c3[0]! && y(c3[0]!) - y(c3[1]!) < 26;
+                  const by = crowded || py - 30 < 0 ? py + 8 : py - 30;
+                  return (
+                    <g key={s.key}>
+                      <rect x={cx - 14} y={by} width={28} height={22} rx={7} fill={s.fill} />
+                      <text x={cx} y={by + 11} textAnchor="middle" dominantBaseline="middle" fontSize={11} fontWeight={600} fill="#fff" className="tabular">{v}</text>
+                      <circle cx={cx} cy={py} r={5} fill="var(--color-surface)" stroke={s.fill} strokeWidth={3} />
+                    </g>
+                  );
+                })}
                 {i % every === 0 ? (
-                  <text x={x + bar / 2} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--color-ink-muted)">
+                  <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--color-ink-muted)">
                     {dayLabel(d.day)}
                   </text>
                 ) : null}
-                {/* a hit target taller and wider than the bar, reachable by mouse, touch and keyboard */}
+                {/* a hit target taller and wider than the point, reachable by mouse, touch and keyboard */}
                 <rect
-                  x={PAD.left + slot * i}
+                  x={cx - slot / 2}
                   y={PAD.top}
                   width={slot}
                   height={innerH}
@@ -102,11 +160,12 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
               </g>
             );
           })}
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} stroke="var(--color-ink)" strokeWidth={1.5} />
         </svg>
         {hover ? (
           <div
             className="pointer-events-none absolute top-2 z-10 min-w-40 rounded-md border border-border bg-raised p-2 text-xs shadow-md"
-            style={{ left: `${Math.min(78, Math.max(0, ((PAD.left + slot * (at ?? 0)) / W) * 100))}%` }}
+            style={{ left: `${Math.min(70, Math.max(0, ((xs[at ?? 0]! - 40) / W) * 100))}%` }}
             role="status"
           >
             <p className="font-medium text-ink">{dayLabel(hover.day)}</p>

@@ -10,9 +10,9 @@ import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
 import { riskLevel } from "@/features/admin/developers/results-logic";
 
-import { ago, countText, failureHeadline, splitRefusals, windowParams, type WindowState } from "./logic";
+import { ago, countText, failureHeadline, shown, splitRefusals, windowParams, type WindowState } from "./logic";
 import { DailyChart } from "./charts";
-import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
+import { denied, Figures, Freshness, Hero, Tile, Tiles, Withheld, type HeroTile } from "./parts";
 
 type Props = { w: WindowState };
 const SESSION = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10"];
@@ -35,6 +35,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** The first and last headline figures, shown in the dark summary banner. */
+function heroTiles(tiles: VA.Governed[]): HeroTile[] {
+  return [tiles[0], tiles[3]].filter((g): g is VA.Governed => Boolean(g)).map((g) => ({ value: shown(g.value, g.unit, g.suppressed), label: g.name, tone: g.suppressed ? "neutral" : "warn" }));
+}
+
 function Loaded<T>({ q, children }: { q: UseQueryResult<T>; children: (d: T) => React.ReactNode }) {
   if (q.isError && denied(q.error)) return <Withheld error={q.error} />;
   return <QueryView query={q}>{children}</QueryView>;
@@ -47,7 +52,7 @@ export function OverviewView({ w }: Props) {
     <Loaded q={q}>
       {(o) => (
         <div className="space-y-5">
-          <Freshness quality={o.quality} sources={o.freshness} scope={o.scope} />
+          <Freshness quality={o.quality} sources={o.freshness} scope={o.scope} tiles={heroTiles(o.tiles)} />
           <Tiles>
             {o.tiles.map((g) => (
               <Tile key={g.metric_id} g={g} dataLabel={o.scope.data_label} />
@@ -326,31 +331,49 @@ export function FailuresView({ w }: Props) {
         const split = splitRefusals(f.refusals);
         return (
           <div className="space-y-5">
-            <Freshness quality={f.quality} sources={f.sources} />
+            <Hero
+              title={f.sessions.total === null ? "Too few sessions to show without identifying anyone." : `${countText(f.sessions.unfinished)} of ${countText(f.sessions.total)} sessions did not finish.`}
+              text="Start with the three problems that happened most often, then work down the list."
+              tiles={[
+                { value: countText(f.sessions.decided), label: "Decided", tone: "ok" },
+                { value: countText(f.sessions.unfinished), label: "Not finished", tone: "warn" },
+                { value: countText(f.sessions.total), label: "Started", tone: "info" },
+              ]}
+            />
+            <Freshness quality={f.quality} sources={f.sources} hero={false} />
             <Banner tone={f.sessions.total === null ? "info" : (f.sessions.unfinished ?? 0) > 0 ? "warn" : "ok"} title="What this window shows">
               {failureHeadline(f)}
+              {f.sessions.total ? (
+                <div className="mt-3" aria-hidden="true">
+                  <div className="flex h-3 overflow-hidden rounded-full bg-border">
+                    <div className="bg-ok-solid" style={{ width: `${((f.sessions.decided ?? 0) / f.sessions.total) * 100}%` }} />
+                    <div className="bg-border-strong" style={{ width: `${((f.sessions.unfinished ?? 0) / f.sessions.total) * 100}%` }} />
+                  </div>
+                </div>
+              ) : null}
             </Banner>
             <Tiles>
-              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Sessions started</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.total)}</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Decided</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.decided)}</p>
                 <p className="mt-1 text-xs text-ink-muted">{f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ")}: ${countText(o.count, o.suppressed)}`).join(" · ") || "No decision yet"}</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Not finished</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.unfinished)}</p>
                 <p className="mt-1 text-xs text-ink-muted">Still open or abandoned</p>
               </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm">
                 <p className="text-sm font-medium text-ink-muted">Refusals and errors</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0))}</p>
                 <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
               </div>
             </Tiles>
+            <FixFirst rows={[...split.applicant, ...split.integration]} />
             <Section title="Sessions per day">
               <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
             </Section>
@@ -452,6 +475,30 @@ export function FailuresView({ w }: Props) {
         );
       }}
     </Loaded>
+  );
+}
+
+/** The three problems that happened most often, ranked, so the first thing to fix is obvious. */
+function FixFirst({ rows }: { rows: VA.FailureRow[] }) {
+  const top = rows.filter((r) => !r.suppressed && (r.count ?? 0) > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 3);
+  if (!top.length) return null;
+  const dot = ["bg-danger-solid", "bg-warn-fg", "bg-brand-500"];
+  return (
+    <Section title="Fix first">
+      <p className="mb-3 text-sm text-ink-muted">Ranked by how often each problem happened in this window.</p>
+      <ol className="space-y-3">
+        {top.map((r, i) => (
+          <li key={r.code} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm">
+            <span aria-hidden="true" className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${dot[i]}`}>{i + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-ink">{r.what}</span>
+              <span className="block text-sm text-ink-muted">{r.todo}</span>
+            </span>
+            <Badge tone="warn" size="xs">{countText(r.count)} times</Badge>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 

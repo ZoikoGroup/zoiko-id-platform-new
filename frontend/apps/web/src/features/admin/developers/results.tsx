@@ -9,6 +9,7 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { DailyChart } from "@/features/command-center/charts";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
+import { Hero } from "@/features/command-center/parts";
 
 import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, riskLevel, scoreLine, STATUS_FILTERS } from "./results-logic";
 import { RiskGraph } from "./risk-graph";
@@ -25,6 +26,7 @@ export function ResultsCard() {
   const [environment, setEnvironment] = useState("");
   const [status, setStatus] = useState("");
   const [reference, setReference] = useState("");
+  const [chip, setChip] = useState("");
   const [cursors, setCursors] = useState<string[]>([]); // the pages already passed, so Back works
   const [open, setOpen] = useState<string | null>(null);
   const cursor = cursors[cursors.length - 1];
@@ -53,12 +55,29 @@ export function ResultsCard() {
           <TextField label="Your reference" description="Exactly as you sent it" value={reference} onChange={(v) => (setReference(v), reset())} />
         </div>
         <QueryView query={q}>
-          {(page) => (
+          {(page) => {
+            const label = (s: VerifyApiResultRow) => sessionState(s.status).label;
+            const groups = [...new Set(page.items.map(label))];
+            const rows = chip ? page.items.filter((s) => label(s) === chip) : page.items;
+            const count = (g: string) => page.items.filter((s) => label(s) === g).length;
+            return (
             <>
+              <Hero
+                title={`Showing ${page.items.length} recent verifications${groups.length ? `: ${groups.map((g) => `${count(g)} ${g.toLowerCase()}`).join(", ")}` : ""}.`}
+                text="Select a row to see how it was decided. Use the quick filters to narrow the list."
+                tiles={groups.slice(0, 3).map((g, i) => ({ value: String(count(g)), label: g, tone: (["ok", "info", "warn"] as const)[i] ?? "neutral" }))}
+              />
+              <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
+                {["", ...groups].map((g) => (
+                  <button key={g || "all"} type="button" aria-pressed={chip === g} onClick={() => setChip(g)} className={`rounded-full border px-3 py-1 text-sm ${chip === g ? "border-brand-600 bg-brand-500/10 font-medium text-ink" : "border-border bg-surface text-ink-muted"}`}>
+                    {g || "All"} <span className="tabular ml-1 text-xs">{g ? count(g) : page.items.length}</span>
+                  </button>
+                ))}
+              </div>
               <DataTable<VerifyApiResultRow>
                 caption="Verifications"
                 columns={columns}
-                rows={page.items}
+                rows={rows}
                 rowKey={(s) => s.session_id}
                 onRowAction={(s) => setOpen(s.session_id)}
                 empty={
@@ -76,7 +95,8 @@ export function ResultsCard() {
                 </Button>
               </div>
             </>
-          )}
+            );
+          }}
         </QueryView>
       </div>
       {open ? <ResultDialog id={open} onClose={() => setOpen(null)} onOpenOther={setOpen} /> : null}
@@ -113,22 +133,37 @@ function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () =>
       <QueryView query={q}>
         {(d) => (
           <div className="space-y-5">
-            <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-border bg-sunken p-3 text-sm sm:grid-cols-2 sm:p-4">
-              <div><dt className="text-xs text-ink-muted">Your reference</dt><dd className="font-mono">{d.customer_reference}</dd></div>
-              <div><dt className="text-xs text-ink-muted">Application</dt><dd>{d.application_name}</dd></div>
-              <div><dt className="text-xs text-ink-muted">State</dt><dd>{sessionState(d.status).label}</dd></div>
-              <div><dt className="text-xs text-ink-muted">Started</dt><dd>{when(d.created_at)}</dd></div>
-              {d.recheck_of ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-ink-muted">This is a recheck of</dt>
-                  <dd>
-                    <Button size="xs" variant="secondary" onPress={() => onOpenOther(d.recheck_of!)}>
-                      Open the earlier check
-                    </Button>
-                  </dd>
+            {(() => {
+              const latest = [...d.decisions].sort((x, y) => y.decision_version - x.decision_version)[0];
+              const o = latest ? outcomeLabel(latest.outcome) : null;
+              const good = o?.tone === "ok";
+              return (
+                <section aria-label="Result" className={`rounded-2xl border-2 p-4 sm:p-5 ${good ? "border-ok-solid bg-ok-bg" : o?.tone === "warn" ? "border-warn-fg bg-warn-bg" : "border-border bg-sunken"}`}>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Result</p>
+                  <p className="mt-1 text-base font-semibold text-ink">{o ? o.label : "Not decided yet"}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {latest?.risk ? <Badge tone={riskLevel(latest.risk.level).tone}>{riskLevel(latest.risk.level).label}</Badge> : null}
+                    {latest?.sandbox ? <Badge tone="info">Sandbox test</Badge> : <Badge tone="neutral">Live</Badge>}
+                  </div>
+                </section>
+              );
+            })()}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["Started", when(d.created_at), "border-l-brand-500"],
+                ["State", sessionState(d.status).label, "border-l-warn-fg"],
+                ["Your reference", d.customer_reference, "border-l-ok-solid"],
+                ["Application", d.application_name, "border-l-sky-400"],
+              ].map(([k, x, c]) => (
+                <div key={k} className={`rounded-xl border border-border border-l-4 bg-surface p-3 shadow-sm ${c}`}>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{k}</p>
+                  <p className="break-words text-sm font-medium text-ink">{x}</p>
                 </div>
-              ) : null}
-            </dl>
+              ))}
+            </div>
+            {d.recheck_of ? (
+              <p className="text-sm text-ink-muted">This is a recheck of an earlier verification. <Button size="xs" variant="secondary" onPress={() => onOpenOther(d.recheck_of!)}>Open the earlier check</Button></p>
+            ) : null}
             <section aria-label="Decisions" className="space-y-3 rounded-xl border border-border bg-surface p-3 shadow-sm sm:p-4">
               <h3 className="text-sm font-semibold text-ink">How it was decided</h3>
               {d.decisions.length === 0 ? (
