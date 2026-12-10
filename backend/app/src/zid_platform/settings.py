@@ -128,6 +128,10 @@ class Settings(ServiceSettings):
     # acknowledgements above, so the same limits apply: no liveness test, no evaluated engine, no check that a document is genuine. Other regulated features (sign-up,
     # company claims, credentials) keep their country gates. Off by default: the openings and acknowledgements stay the owners' to give.
     idv_open_to_all_countries: bool = False
+    # ZID_ENTERPRISE_OPEN_TO_ALL_COUNTRIES: a named deployment decision, the same kind as the one above for a company's own use of the platform (onboarding moves
+    # such as starting the pilot and launch). On, a company in ANY country may move on without its country being opened in the country registry; the company
+    # must still have a known country (a declared register or its own verified company check). Off by default: openings stay the owners' to give.
+    enterprise_open_to_all_countries: bool = False
     # First operator account from configuration (entrypoints/bootstrap_operator.py; one-shot, idempotent):
     # ZID_OPERATOR_BOOTSTRAP_PRINCIPAL_ID (uuid of the operator's principal), ZID_OPERATOR_ORIGIN (the Operator
     # Console's public origin; its redirect is <origin>/auth/callback unless ZID_OPERATOR_REDIRECT_URIS lists them),

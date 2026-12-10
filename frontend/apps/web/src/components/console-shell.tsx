@@ -27,7 +27,7 @@ import {
   MonitorSmartphone,
   Receipt,
   Rocket,
-  Route,
+  // Route,
   // Scale,
   ScanFace,
   Settings,
@@ -76,7 +76,8 @@ const NAV: NavGroup[] = [
       //{ id: "checks", label: "Verification Checks", href: "/admin/checks", icon: ListChecks },
       { id: "company-verification", label: "Company Grade & Mandates", href: "/admin/company-verification", icon: ClipboardCheck },
      // { id: "kyb-plus", label: "Company Authority (KYB+)", href: "/admin/kyb-plus", icon: Scale },
-      { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
+      // Hidden: identity checks run on in-house engines under one global policy, so there is no provider to route between yet. The page and API stay; restore this line when an external provider is contracted.
+      // { id: "routing", label: "Coverage & Routing", href: "/admin/routing", icon: Route },
       { id: "verification-spend", label: "Verification Spend", href: "/admin/verification-spend", icon: Receipt },
     ],
   },
