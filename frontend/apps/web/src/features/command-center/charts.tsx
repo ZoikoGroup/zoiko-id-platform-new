@@ -37,12 +37,15 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
   return (
     <figure className="space-y-3" aria-labelledby={`${id}-cap`}>
       <figcaption id={`${id}-cap`} className="text-sm font-medium text-ink">{caption}</figcaption>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Legend">
+      <ul className="grid gap-3 sm:grid-cols-3" aria-label="Legend">
         {SERIES.map((s) => (
-          <li key={s.key} className="flex items-center gap-2">
-            <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm" style={{ background: s.fill }} />
-            <span className="text-ink">{s.label}</span>
-            <span className="tabular text-ink-muted">{new Intl.NumberFormat().format(totals[s.key])}</span>
+          <li key={s.key} className="flex items-center gap-3 rounded-xl border border-border bg-sunken p-4">
+            <span aria-hidden="true" className="inline-block h-4 w-4 rounded-full" style={{ background: s.fill }} />
+            <span>
+              <span className="block text-sm font-medium text-ink">{s.label}</span>
+              <span className="block text-base font-semibold tabular text-ink">{new Intl.NumberFormat().format(totals[s.key])}</span>
+              <span className="block text-xs text-ink-muted">{totals.started ? Math.round((totals[s.key] / totals.started) * 100) : 0}% of {totals.started} started</span>
+            </span>
           </li>
         ))}
       </ul>
