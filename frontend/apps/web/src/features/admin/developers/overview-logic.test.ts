@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { attention, isWaiting, percent, successRate } from "./overview-logic";
+import { attention, isWaiting, percent, recentSummary, successRate } from "./overview-logic";
 
 describe("success rate", () => {
   it("is the share of decided verifications that ended verified", () => {
@@ -36,7 +36,29 @@ describe("what needs attention", () => {
     expect(attention({ ...base, productionOpen: false })[0]?.go?.tab).toBe("verify-api");
     expect(attention(base).some((n) => n.tone === "ok")).toBe(true);
   });
+  it("splits each note into a title and a short explanation", () => {
+    const n = attention({ ...base, waiting: 5 }).find((x) => x.go?.label === "See them");
+    expect(n?.title).toBe("5 verifications are waiting for a person to finish them.");
+    expect(n?.detail).toMatch(/photographs/);
+  });
   it("counts the verifications that ended without an answer", () => {
-    expect(attention({ ...base, inconclusive: 2 }).some((n) => n.text.startsWith("2 verifications ended without an answer"))).toBe(true);
+    expect(attention({ ...base, inconclusive: 2 }).some((n) => n.title.startsWith("2 verifications ended without an answer") && n.detail === "Open them to see why.")).toBe(true);
+  });
+});
+
+describe("the recent verifications sentence", () => {
+  const s = (status: string) => ({ status });
+  it("counts finished, without an answer and still with the customer", () => {
+    const r = recentSummary([s("completed"), s("completed"), s("inconclusive"), ...Array.from({ length: 5 }, () => s("capture_started"))]);
+    expect(r.title).toBe("Showing 8 recent verifications: 2 finished, 1 without an answer and 5 still with the customer.");
+    expect([r.finished, r.noAnswer, r.waiting, r.other]).toEqual([2, 1, 5, 0]);
+  });
+  it("counts anything else as ended another way, so the numbers add up", () => {
+    const r = recentSummary([s("completed"), s("expired"), s("canceled")]);
+    expect(r.title).toBe("Showing 3 recent verifications: 1 finished and 2 ended another way.");
+  });
+  it("says there are none yet", () => {
+    expect(recentSummary([]).title).toBe("No verifications yet.");
+    expect(recentSummary([s("completed")]).title).toBe("Showing 1 recent verification: 1 finished.");
   });
 });

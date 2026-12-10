@@ -1,15 +1,16 @@
 "use client";
 
+import { Check, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { dayLabel, dayTotals, niceScale, type Day } from "./logic";
 
 /** The three states a session can end a day in. Colour is the app's own status colours, and never the only signal: every segment is named in the legend, in the hover card and in the table view. */
-const SERIES = [
-  { key: "verified", label: "Verified", fill: "var(--color-ok-solid)" },
-  { key: "not_verified", label: "Not verified", fill: "var(--color-danger-solid)" },
-  { key: "unfinished", label: "Not finished", fill: "var(--color-brand-500)" },
-] as const;
+const SERIES: readonly { key: "verified" | "not_verified" | "unfinished"; label: string; fill: string; icon: LucideIcon; card: string; chip: string }[] = [
+  { key: "verified", label: "Verified", fill: "var(--color-ok-solid)", icon: Check, card: "border-ok-fg/20 bg-ok-bg", chip: "bg-ok-solid" },
+  { key: "not_verified", label: "Not verified", fill: "var(--color-danger-solid)", icon: TriangleAlert, card: "border-danger-fg/20 bg-danger-bg", chip: "bg-danger-solid" },
+  { key: "unfinished", label: "Not finished", fill: "var(--color-brand-500)", icon: Info, card: "border-border bg-sunken", chip: "bg-ink-muted" },
+];
 
 const W = 640;
 const H = 220;
@@ -37,7 +38,7 @@ function curve(p: [number, number][]): string {
 }
 
 /** Sessions per day, stacked by how they ended. Reads at a glance: how busy each day was and how much of it ended well. A day with too few sessions to show safely is drawn as a dashed, empty column and says "withheld". */
-export function DailyChart({ days, caption }: { days: Day[]; caption: string }) {
+export function DailyChart({ days, caption, summary = true }: { days: Day[]; caption: string; summary?: boolean }) {
   const [at, setAt] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const id = useId();
@@ -68,19 +69,21 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
 
   return (
     <figure className="space-y-3" aria-labelledby={`${id}-cap`}>
-      <figcaption id={`${id}-cap`} className="text-sm font-medium text-ink">{caption}</figcaption>
-      <ul className="grid gap-3 sm:grid-cols-3" aria-label="Legend">
+      <figcaption id={`${id}-cap`} className="sr-only">{caption}</figcaption>
+      {summary ? <ul className="grid gap-3 sm:grid-cols-3" aria-label="Totals">
         {SERIES.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 rounded-xl border border-border bg-sunken p-4">
-            <span aria-hidden="true" className="inline-block h-4 w-4 rounded-full" style={{ background: s.fill }} />
+          <li key={s.key} className={`flex items-center gap-4 rounded-2xl border p-4 ${s.card}`}>
+            <span aria-hidden="true" className={`flex size-11 shrink-0 items-center justify-center rounded-full text-white ${s.chip}`}>
+              <s.icon className="size-5" />
+            </span>
             <span>
-              <span className="block text-sm font-medium text-ink">{s.label}</span>
-              <span className="block text-base font-semibold tabular text-ink">{new Intl.NumberFormat().format(totals[s.key])}</span>
+              <span className="block text-sm font-semibold text-ink">{s.label}</span>
+              <span className="block font-display text-2xl font-bold leading-tight tabular text-ink">{new Intl.NumberFormat().format(totals[s.key])}</span>
               <span className="block text-xs text-ink-muted">{totals.started ? Math.round((totals[s.key] / totals.started) * 100) : 0}% of {totals.started} started</span>
             </span>
           </li>
         ))}
-      </ul>
+      </ul> : null}
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${caption}. ${totals.started} sessions started: ${totals.verified} verified, ${totals.not_verified} not verified, ${totals.unfinished} not finished.`}>
           <defs>
@@ -186,9 +189,19 @@ export function DailyChart({ days, caption }: { days: Day[]; caption: string }) 
         ) : null}
       </div>
       {totals.withheld ? <p className="text-xs text-ink-muted">{totals.withheld} day{totals.withheld === 1 ? " is" : "s are"} withheld because too few sessions started to show safely.</p> : null}
-      <button type="button" className="text-xs text-ink-muted underline" onClick={() => setTable(!table)} aria-expanded={table}>
-        {table ? "Hide the table" : "Show as a table"}
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none" onClick={() => setTable(!table)} aria-expanded={table}>
+          {table ? "Hide the table" : "Show as a table"}
+        </button>
+        <ul className="flex flex-wrap items-center gap-4 text-sm font-medium text-ink" aria-label="Legend">
+          {SERIES.map((s) => (
+            <li key={s.key} className="flex items-center gap-2">
+              <span aria-hidden="true" className="inline-block size-3 rounded-sm" style={{ background: s.fill }} />
+              {s.label}
+            </li>
+          ))}
+        </ul>
+      </div>
       {table ? (
         <table className="w-full text-sm">
           <caption className="sr-only">{caption}</caption>
