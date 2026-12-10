@@ -23,7 +23,7 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
   });
   const reasonOk = reason.trim().length >= 5;
   return (
-    <section aria-label="Photographs" className="space-y-2">
+    <section aria-label="Photographs" className="space-y-3 rounded-xl border border-dashed border-brand-500/40 bg-brand-500/5 p-3 sm:p-4">
       <h3 className="text-sm font-semibold text-ink">Photographs</h3>
       <QueryView query={q} loadingRows={1}>
         {(d) => (
@@ -40,16 +40,16 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
                   Kept encrypted for {d.keeping_days} days, then deleted. Say why you are opening one: the reason, who you are and the time are recorded before it is shown.
                 </p>
                 <TextField label="Why are you opening a photograph?" value={reason} onChange={setReason} description="At least 5 characters. For example: customer disputes the result, ticket 4821." />
-                <ul className="space-y-1 text-sm">
+                <ul className="space-y-2 text-sm">
                   {d.items.map((m) => (
-                    <li key={m.media_id} className="flex flex-wrap items-center gap-2">
-                      <span className="w-40">
+                    <li key={m.media_id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-sm">
+                      <span className="w-full sm:w-40">
                         Attempt {m.attempt} · {KIND[m.kind] ?? m.kind}
                       </span>
                       <Badge tone={m.available ? "ok" : "neutral"}>{m.available ? "Kept" : "Deleted"}</Badge>
                       {photoOutcome(m).refused ? <Badge tone="warn">Refused</Badge> : null}
                       <span className="text-xs text-ink-muted">taken {when(m.captured_at)} · deleted {when(m.expires_at)}</span>
-                      {photoOutcome(m).refused ? <span className="basis-full pl-40 text-xs text-warn-fg">{photoOutcome(m).text}</span> : null}
+                      {photoOutcome(m).refused ? <span className="basis-full sm:pl-40 text-xs text-warn-fg">{photoOutcome(m).text}</span> : null}
                       <Button size="xs" variant="secondary" isDisabled={!m.available || !reasonOk || open.isPending} onPress={() => open.mutate(m)}>
                         View
                       </Button>
@@ -70,7 +70,7 @@ export function SessionPhotographs({ sessionId }: { sessionId: string }) {
               </Banner>
             ) : null}
             {d.opened.length ? (
-              <div className="space-y-1">
+              <div className="space-y-1 rounded-xl border border-border bg-surface p-3">
                 <p className="text-xs font-medium text-ink">Every time a photograph was opened</p>
                 <ul className="space-y-0.5 text-xs text-ink-muted">
                   {d.opened.map((a) => (

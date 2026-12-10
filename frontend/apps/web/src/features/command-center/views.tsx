@@ -28,8 +28,8 @@ function pick(r: VA.QueryResult, id: string): VA.Governed | undefined {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card>
-      <h2 className="mb-3 text-base font-semibold text-ink">{title}</h2>
+    <Card className="rounded-2xl shadow-sm">
+      <h2 className="mb-4 border-b border-border pb-3 text-base font-semibold text-ink">{title}</h2>
       {children}
     </Card>
   );
@@ -106,7 +106,7 @@ export function ProvidersView({ w }: Props) {
       <Section title="Configured coverage">
         <QueryView query={cov}>
           {(c) => (
-            <table className="w-full text-sm">
+            <table className="block w-full overflow-x-auto text-sm sm:table">
               <caption className="sr-only">Markets and their routes</caption>
               <thead><tr className="text-left text-ink-muted"><th scope="col">Market</th><th scope="col">Routes</th><th scope="col">Face comparison</th><th scope="col">Review SLA</th></tr></thead>
               <tbody>
@@ -207,7 +207,7 @@ export function ReportsView({ w }: Props) {
       <Section title="My exports">
         <Loaded q={list}>
           {(l) => (
-            <table className="w-full text-sm">
+            <table className="block w-full overflow-x-auto text-sm sm:table">
               <caption className="sr-only">Exports I created</caption>
               <thead><tr className="text-left text-ink-muted"><th scope="col">Created</th><th scope="col">Purpose</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
               <tbody>
@@ -331,21 +331,21 @@ export function FailuresView({ w }: Props) {
               {failureHeadline(f)}
             </Banner>
             <Tiles>
-              <div className="rounded-lg border border-border bg-surface p-4">
+              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm sm:p-5">
                 <p className="text-sm font-medium text-ink-muted">Sessions started</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.total)}</p>
               </div>
-              <div className="rounded-lg border border-border bg-surface p-4">
+              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm sm:p-5">
                 <p className="text-sm font-medium text-ink-muted">Decided</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.decided)}</p>
                 <p className="mt-1 text-xs text-ink-muted">{f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ")}: ${countText(o.count, o.suppressed)}`).join(" · ") || "No decision yet"}</p>
               </div>
-              <div className="rounded-lg border border-border bg-surface p-4">
+              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm sm:p-5">
                 <p className="text-sm font-medium text-ink-muted">Not finished</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.unfinished)}</p>
                 <p className="mt-1 text-xs text-ink-muted">Still open or abandoned</p>
               </div>
-              <div className="rounded-lg border border-border bg-surface p-4">
+              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm sm:p-5">
                 <p className="text-sm font-medium text-ink-muted">Refusals and errors</p>
                 <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0))}</p>
                 <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
@@ -356,7 +356,7 @@ export function FailuresView({ w }: Props) {
             </Section>
             <Section title="Risk levels">
               {f.risk.length ? (
-                <table className="w-full text-sm">
+                <table className="block w-full overflow-x-auto text-sm sm:table">
                   <caption className="sr-only">Decisions by risk level</caption>
                   <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Level</th><th scope="col" className="py-1 text-right font-medium">Decisions</th></tr></thead>
                   <tbody>
@@ -379,7 +379,7 @@ export function FailuresView({ w }: Props) {
             </Section>
             <Section title="Photograph attempts">
               {f.attempts.length ? (
-                <table className="w-full text-sm">
+                <table className="block w-full overflow-x-auto text-sm sm:table">
                   <caption className="sr-only">Photograph attempts by result</caption>
                   <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 text-right font-medium">Attempts</th><th scope="col" className="py-1 text-right font-medium">People</th></tr></thead>
                   <tbody>
@@ -400,10 +400,10 @@ export function FailuresView({ w }: Props) {
 
             <RefusalTable title="People could not finish" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
             <RefusalTable title="Setup problems" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
               <Section title="Where unfinished sessions stopped">
                 {f.stages.length ? (
-                  <table className="w-full text-sm">
+                  <table className="block w-full overflow-x-auto text-sm sm:table">
                     <caption className="sr-only">Unfinished sessions by step</caption>
                     <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Step reached</th><th scope="col" className="py-1 text-right font-medium">Sessions</th></tr></thead>
                     <tbody>
@@ -418,7 +418,7 @@ export function FailuresView({ w }: Props) {
               </Section>
               <Section title="Why decisions went the way they did">
                 {f.decision_reasons.length ? (
-                  <table className="w-full text-sm">
+                  <table className="block w-full overflow-x-auto text-sm sm:table">
                     <caption className="sr-only">Decision reasons</caption>
                     <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 text-right font-medium">Count</th></tr></thead>
                     <tbody>
@@ -438,7 +438,7 @@ export function FailuresView({ w }: Props) {
             </div>
             <Section title="Unfinished sessions">
               {f.unfinished_sessions.length ? (
-                <ul className="divide-y divide-border text-sm">
+                <ul className="space-y-3 text-sm">
                   {f.unfinished_sessions.map((s) => (
                     <UnfinishedSession key={s.session_ref} s={s} now={now} />
                   ))}
@@ -460,32 +460,22 @@ function RefusalTable({ title, intro, rows, now }: { title: string; intro: strin
     <Section title={title}>
       <p className="mb-3 text-sm text-ink-muted">{intro}</p>
       {rows.length ? (
-        <table className="w-full text-sm">
-          <caption className="sr-only">{title}</caption>
-          <thead>
-            <tr className="text-left text-ink-muted">
-              <th scope="col" className="py-1 pr-3 font-medium">What happened</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Times</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Sessions</th>
-              <th scope="col" className="py-1 pr-3 font-medium">Last</th>
-              <th scope="col" className="py-1 font-medium">What to do</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.code} className="border-t border-border align-top">
-                <th scope="row" className="py-2 pr-3 text-left font-normal">
-                  {r.what}
-                  <span className="mt-0.5 block text-xs text-ink-muted"><Code>{r.code}</Code> · HTTP {r.status}</span>
-                </th>
-                <td className="py-2 pr-3 text-right tabular">{countText(r.count, r.suppressed)}</td>
-                <td className="py-2 pr-3 text-right tabular">{countText(r.sessions, r.suppressed)}</td>
-                <td className="py-2 pr-3 text-ink-muted">{r.suppressed ? "Withheld" : ago(r.last_at, now)}</td>
-                <td className="py-2">{r.todo}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="grid gap-4 md:grid-cols-2">
+          {rows.map((r) => (
+            <li key={r.code} className="flex flex-col gap-3 rounded-xl border border-border border-l-4 border-l-brand-500 bg-surface p-4 shadow-sm">
+              <div>
+                <p className="font-medium text-ink">{r.what}</p>
+                <p className="mt-0.5 text-xs text-ink-muted"><Code>{r.code}</Code> · HTTP {r.status}</p>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 rounded-lg bg-sunken p-3 text-sm">
+                <div><dt className="text-xs text-ink-muted">Times</dt><dd className="tabular">{countText(r.count, r.suppressed)}</dd></div>
+                <div><dt className="text-xs text-ink-muted">Sessions</dt><dd className="tabular">{countText(r.sessions, r.suppressed)}</dd></div>
+                <div><dt className="text-xs text-ink-muted">Last</dt><dd className="text-ink-muted">{r.suppressed ? "Withheld" : ago(r.last_at, now)}</dd></div>
+              </dl>
+              <p className="rounded-lg border-l-2 border-ok-solid pl-3 text-sm"><span className="block text-xs font-medium text-ink-muted">What to do</span>{r.todo}</p>
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="text-sm text-ink-muted">None recorded in this window.</p>
       )}
@@ -497,14 +487,14 @@ function UnfinishedSession({ s, now }: { s: VA.Failures["unfinished_sessions"][n
   const [open, setOpen] = useState(false);
   const t = useCellQuery(["verify-analytics", "timeline", s.session_ref], (api) => api.verifyAnalytics.timeline(s.session_ref), { enabled: open });
   return (
-    <li className="py-2">
+    <li className="rounded-xl border border-border bg-surface p-3 shadow-sm sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Code>{s.session_ref.slice(0, 16)}</Code>
         <Badge tone="warn" size="xs">{s.stage}</Badge>
         {s.market ? <span className="text-ink-muted">{s.market}</span> : null}
         <span className="text-ink-muted">started {ago(s.started_at, now)}</span>
         {s.refusals ? <Badge tone="danger" size="xs">{s.refusals} photo refusal{s.refusals === 1 ? "" : "s"}</Badge> : null}
-        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide details" : "Show photographs and steps"}</Button>
+        <Button variant="ghost" size="sm" className="sm:ml-auto" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide details" : "Show photographs and steps"}</Button>
       </div>
       {s.why ? <p className="mt-1 text-ink-muted">Last problem: {s.why}</p> : null}
       {open ? (
