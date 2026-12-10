@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ago, basis, countText, dayLabel, dayTotals, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
+import { failureSummary, stageShares, topRefusal, ago, basis, lagMinutes, rangeLabel, shortLabel, sourceName, summary, countText, dayLabel, dayTotals, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
 
 describe("Command Center figures (WF-02 truthfulness rules)", () => {
   it("has the five governed views and falls back to the overview", () => {
@@ -96,5 +96,64 @@ describe("the daily chart", () => {
       { day: "2026-12-06", started: 4, verified: 4, not_verified: 0, unfinished: 0 },
     ]);
     expect(t).toEqual({ started: 14, verified: 10, not_verified: 1, unfinished: 3, withheld: 1 });
+  });
+});
+
+describe("top summary and header chips", () => {
+  const src = (source: string, lag_seconds: number, stale: boolean) => ({ source, last_event_at: "", last_ingested_at: "", lag_seconds, stale, accepted: 1, late: 0, rejected: 0 });
+
+  it("says the figures are provisional when a source is behind, naming it and how long", () => {
+    const s = summary("PROVISIONAL", [src("verification", 63_420, true), src("webhook", 63_420, true)]);
+    expect(s.tone).toBe("warn");
+    expect(s.title).toMatch(/provisional/);
+    expect(s.body).toBe("verification and webhook last sent an event 1057 minutes ago, so figures that depend on them are not live.");
+  });
+
+  it("says up to date only when every source is fresh, and says nothing was recorded when there are no sources", () => {
+    expect(summary("OBSERVED", [src("verification", 120, false)]).tone).toBe("ok");
+    expect(summary("NO_DATA", []).tone).toBe("neutral");
+  });
+
+  it("counts minutes from the most recent event", () => {
+    expect(lagMinutes([src("a", 600, false), src("b", 120, false)])).toBe(2);
+    expect(lagMinutes([])).toBeNull();
+    expect(sourceName("webhook_delivery")).toBe("webhook delivery");
+  });
+
+  it("gives a short pill label, and never calls sandbox data observed", () => {
+    expect(shortLabel("PROVISIONAL", "OBSERVED").text).toBe("Provisional");
+    expect(shortLabel("OBSERVED", "OBSERVED").text).toBe("Observed");
+    expect(shortLabel("OBSERVED", "SANDBOX").text).toBe("Sandbox");
+    expect(shortLabel("NO_DATA", undefined).text).toBe("No data yet");
+  });
+
+  it("writes the date range the way a person reads it", () => {
+    expect(rangeLabel("2026-12-02", "2026-12-08")).toBe("2–8 Dec 2026");
+    expect(rangeLabel("2026-11-28", "2026-12-04")).toBe("28 Nov – 4 Dec 2026");
+    expect(rangeLabel("2025-12-30", "2026-01-02")).toBe("30 Dec 2025 – 2 Jan 2026");
+    expect(rangeLabel("2026-12-08", "2026-12-08")).toBe("8 Dec 2026");
+  });
+});
+
+describe("failures page summary", () => {
+  const row = (code: string, count: number | null, suppressed = false) => ({ code, who: "applicant", what: `The ${code} stopped it.`, todo: "Fix", status: 422, count, sessions: count, last_at: null, suppressed }) as never;
+
+  it("leads with how many did not finish and the most common stop", () => {
+    const s = failureSummary({ sessions: { total: 21, decided: 4, unfinished: 17 }, refusals: [row("a", 2), row("b", 11), row("c", null, true)], min_group: 3 });
+    expect(s.tone).toBe("warn");
+    expect(s.title).toBe("17 of 21 sessions did not finish. The most common stop: the b stopped it.");
+    expect(topRefusal([row("a", 2), row("b", 11)])?.code).toBe("b");
+  });
+
+  it("says withheld, none, or all finished in words", () => {
+    expect(failureSummary({ sessions: { total: null, decided: null, unfinished: null }, refusals: [], min_group: 3 }).title).toMatch(/Fewer than 3/);
+    expect(failureSummary({ sessions: { total: 0, decided: 0, unfinished: 0 }, refusals: [], min_group: 3 }).title).toMatch(/No sessions/);
+    expect(failureSummary({ sessions: { total: 5, decided: 5, unfinished: 0 }, refusals: [], min_group: 3 }).tone).toBe("ok");
+  });
+
+  it("gives each step its share of the unfinished sessions and none to a withheld step", () => {
+    const stages = [{ status: "a", label: "A", count: 9 }, { status: "b", label: "B", count: 8 }, { status: "c", label: "C", count: null, suppressed: true }];
+    expect(stageShares(stages, 17)).toEqual([53, 47, null]);
+    expect(stageShares(stages, null)).toEqual([53, 47, null]);
   });
 });

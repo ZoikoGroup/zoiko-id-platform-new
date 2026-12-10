@@ -1,7 +1,7 @@
 import type { VerifyApiInsights } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { biggestDrop, challengeText, funnelRows, medianText, reasonText } from "./insights-logic";
+import { biggestDrop, challengeText, dropText, funnelRows, medianText, reasonText, stageSub } from "./insights-logic";
 
 const base: VerifyApiInsights = {
   days: 30,
@@ -50,5 +50,19 @@ describe("the identity verification insights", () => {
   it("speaks of the head-turn check only when it was used", () => {
     expect(challengeText({ passed: 0, not_confirmed: 0 })).toBeNull();
     expect(challengeText({ passed: 9, not_confirmed: 1 })).toContain("9 of 10");
+  });
+});
+
+describe("funnel wording", () => {
+  it("says what each percentage is a share of", () => {
+    expect(stageSub("created")).toBe("Starting point");
+    expect(stageSub("started")).toBe("of those who opened");
+    expect(stageSub("mystery")).toBe("of the step before");
+  });
+  it("says what was lost between steps, or that no one left", () => {
+    expect(dropText("opened", 9)).toBe("9 did not open the link");
+    expect(dropText("decided", 8)).toBe("8 left before an answer");
+    expect(dropText("started", 0)).toBe("No one left here");
+    expect(dropText("mystery", 2)).toBe("2 did not continue");
   });
 });

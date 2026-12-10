@@ -1,7 +1,7 @@
 "use client";
 
 import { Banner, Button, Card, DateTime, Select } from "@zoiko/ui";
-import { CheckCircle2, Circle } from "lucide-react";
+import { Check, Info, KeyRound } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
@@ -17,62 +17,85 @@ const NEXT_HINT: { tab: string; button: string; text: string }[] = [
   { tab: "endpoints", button: "Open the result address", text: "When a real result arrives, your server checks our signature and answers 200. Then this step turns green." },
 ];
 
-/** The five steps from a new credential to a signed webhook your server confirmed. Ready means confirmed, not "a key was made". */
-export function DeveloperHomeSection({ onGo }: { onGo?: (tab: string) => void }) {
+/** The five steps from a new credential to a signed webhook your server confirmed. Ready means confirmed, not "a key was made". The chosen application can be held by the page (so its name shows in the header) or, on its own, here. */
+export function DeveloperHomeSection({ onGo, appId, onAppChange }: { onGo?: (tab: string) => void; appId?: string; onAppChange?: (id: string) => void }) {
   const apps = useCellQuery(["developers", "applications"], (api) => api.verifyApi.applications());
-  const [id, setId] = useState("");
+  const [own, setOwn] = useState("");
+  const id = appId ?? own;
+  const setId = onAppChange ?? setOwn;
   const list = apps.data?.items ?? [];
   const chosen = id || list[0]?.application_id || "";
+  const app = list.find((a) => a.application_id === chosen);
   const q = useCellQuery(["developers", "onboarding", chosen], (api) => api.verifyApi.onboarding(chosen), { enabled: chosen !== "" });
   return (
-    <Card title="Your first verification" description="Five steps, each backed by something that really happened. The last one is your own server confirming it received a signed webhook and checked the signature.">
-      <div className="space-y-4">
-        <p className="text-sm text-ink-muted">
-          How it works: your website sends a customer to a verification page we host. They photograph a document and take a selfie, we compare the two, and we tell your server the result. Press the
-          button under <strong>Do this next</strong> and work down the list; nothing else on this page is needed to get started.
-        </p>
-        <QueryView query={apps} loadingRows={1}>
-          {(d) => (
-            <Select label="Application" value={chosen} onChange={setId} options={d.items.map((a) => ({ id: a.application_id, label: `${a.name} (${a.environment.toLowerCase()})` }))} />
-          )}
-        </QueryView>
+    <Card
+      title="Your first verification"
+      icon={KeyRound}
+      description={`Five steps, each backed by something that really happened.${app ? ` · ${app.name} (${app.environment.toLowerCase()})` : ""}`}
+    >
+      <div className="space-y-5">
+        {list.length > 1 ? (
+          <Select label="Application" value={chosen} onChange={setId} options={list.map((a) => ({ id: a.application_id, label: `${a.name} (${a.environment.toLowerCase()})` }))} />
+        ) : null}
         {chosen ? (
           <QueryView query={q} loadingRows={4}>
             {(c) => {
               const h = checklistHeadline(c);
               const next = c.steps.findIndex((s) => !s.done);
               const hint = next >= 0 ? NEXT_HINT[next] : undefined;
+              const done = c.steps.filter((s) => s.done).length;
               return (
-                <div className="space-y-3">
-                  <Banner tone={h.tone} title={c.ready ? "Working in the sandbox" : "Not ready yet"}>
-                    {h.text}
-                  </Banner>
+                <div className="space-y-5">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-ink">How it works</h3>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Your website sends a customer to a verification page we host. They photograph a document and take a selfie, we compare the two, and we tell your server the result.
+                    </p>
+                    <div className="mt-3" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={c.steps.length} aria-valuenow={done}>
+                      <div className="h-3 overflow-hidden rounded-full bg-sunken">
+                        <div className="h-3 rounded-full bg-ok-solid" style={{ width: `${c.steps.length ? (done / c.steps.length) * 100 : 0}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                  <ol className="space-y-3">
+                    {c.steps.map((s, n) => {
+                      const current = n === next;
+                      return (
+                        <li key={s.step} className="flex items-start gap-3">
+                          <span
+                            aria-label={s.done ? "done" : current ? "next" : "not done"}
+                            className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${s.done ? "bg-ok-solid text-white" : current ? "bg-brand-600 text-on-brand" : "bg-sunken text-ink-muted"}`}
+                          >
+                            {s.done ? <Check aria-hidden className="size-5" /> : n + 1}
+                          </span>
+                          <span className="min-w-0">
+                            <span className={`block text-sm font-semibold ${current ? "text-brand-600" : "text-ink"}`}>{s.title}</span>
+                            <span className="block text-xs text-ink-muted">
+                              {s.at ? <DateTime value={s.at} /> : s.done ? "Done · date not shown" : current ? "Do this next" : "Not done yet"}
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
                   {!c.ready && hint && onGo ? (
-                    <div className="space-y-2 rounded-lg border border-line p-3 text-sm">
-                      <p className="font-semibold">
-                        Do this next (step {next + 1} of {c.steps.length}): {c.steps[next]?.title}
-                      </p>
+                    <div className="space-y-2 rounded-2xl border-2 border-brand-600 bg-surface p-4 text-sm">
+                      <p className="text-xs font-medium text-ink-muted">Do this next · step {next + 1} of {c.steps.length}</p>
+                      <p className="font-display text-base font-bold text-ink">{c.steps[next]?.title}</p>
                       <p className="text-ink-muted">{hint.text}</p>
                       <Button onPress={() => onGo(hint.tab)}>{hint.button}</Button>
                     </div>
                   ) : null}
-                  <ol className="space-y-2">
-                    {c.steps.map((s) => (
-                      <li key={s.step} className="flex items-start gap-2 text-sm">
-                        {s.done ? <CheckCircle2 aria-label="done" className="mt-0.5 size-4 text-ok" /> : <Circle aria-label="not done" className="mt-0.5 size-4 text-ink-muted" />}
-                        <span>
-                          {s.title}
-                          {s.at ? (
-                            <span className="text-ink-muted">
-                              {" "}
-                              (<DateTime value={s.at} />)
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="text-sm text-ink-muted">Time to your first verified webhook: {formatDuration(c.seconds_to_first_verified_webhook)}. {c.note}</p>
+                  <div className={`flex items-start gap-3 rounded-2xl border p-4 ${h.tone === "ok" ? "border-ok-fg/25 bg-ok-bg text-ok-fg" : "border-brand-200 bg-info-bg text-ink"}`}>
+                    <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold uppercase tracking-wide">{c.ready ? "Working in the sandbox" : "Not ready yet"}</p>
+                      <p className="mt-1 text-sm">{h.text}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-ink-muted">
+                    <strong>Time to your first verified webhook:</strong> {formatDuration(c.seconds_to_first_verified_webhook)}. {c.note}
+                  </p>
                 </div>
               );
             }}
