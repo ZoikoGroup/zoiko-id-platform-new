@@ -52,3 +52,14 @@ export function challengeText(c: VerifyApiInsights["challenge"]): string | null 
   if (total === 0) return null;
   return `${c.passed} of ${total} customers who reached an answer with the head-turn check followed the instructions.`;
 }
+
+/** The small line under a step's name: what the percentage beside it is a share of. */
+const STAGE_SUB: Record<string, string> = { created: "Starting point", opened: "of the link made", started: "of those who opened", decided: "of those who started" };
+export const stageSub = (stage: string): string => STAGE_SUB[stage] ?? "of the step before";
+
+/** What was lost between one step and the next, in the words under the funnel. Nothing lost says so. */
+const DROP_TEXT: Record<string, string> = { opened: "did not open the link", started: "did not start the photographs", decided: "left before an answer" };
+export function dropText(toStage: string, lost: number): string {
+  if (lost <= 0) return "No one left here";
+  return `${lost} ${DROP_TEXT[toStage] ?? "did not continue"}`;
+}

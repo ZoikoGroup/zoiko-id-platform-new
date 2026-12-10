@@ -2,7 +2,8 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { VerifyAnalytics as VA } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, Code, TextField } from "@zoiko/ui";
+import { Banner, Button, Card, Code, TextField } from "@zoiko/ui";
+import { Camera, Check, CircleCheck, ClipboardCheck, GitBranch, Hourglass, Info, Layers, ListChecks, Lock, Search, Settings2, ShieldCheck, TriangleAlert, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -10,9 +11,9 @@ import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
 import { riskLevel } from "@/features/admin/developers/results-logic";
 
-import { ago, countText, failureHeadline, splitRefusals, windowParams, type WindowState } from "./logic";
+import { ago, countText, failureHeadline, failureSummary, rowLabel, splitRefusals, stageShares, windowParams, type WindowState } from "./logic";
 import { DailyChart } from "./charts";
-import { denied, Figures, Freshness, Tile, Tiles, Withheld } from "./parts";
+import { Count, denied, Figures, FigureTile, Freshness, Hero, HeroBanner, Pill, Tile, Tiles, Withheld, type HeroStat } from "./parts";
 
 type Props = { w: WindowState };
 const SESSION = ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10"];
@@ -40,31 +41,47 @@ function Loaded<T>({ q, children }: { q: UseQueryResult<T>; children: (d: T) => 
   return <QueryView query={q}>{children}</QueryView>;
 }
 
+export function useOverview(w: WindowState) {
+  return useCellQuery(["verify-analytics", "overview", w], (api) => api.verifyAnalytics.overview(windowParams(w)));
+}
+
+/** The dark summary banner. It shares the overview request, and draws nothing while that loads or if it is refused (the view below says why). */
+export function OverviewHero({ w }: Props) {
+  const q = useOverview(w);
+  return q.data ? <Hero o={q.data} /> : null;
+}
+
+/** Where the figures come from and how fresh they are. */
+export function OverviewNotice({ w }: Props) {
+  const q = useOverview(w);
+  return q.data ? <Freshness quality={q.data.quality} sources={q.data.freshness} scope={q.data.scope} /> : null;
+}
+
 /** WF-02.01 */
 export function OverviewView({ w }: Props) {
-  const q = useCellQuery(["verify-analytics", "overview", w], (api) => api.verifyAnalytics.overview(windowParams(w)));
+  const q = useOverview(w);
   return (
     <Loaded q={q}>
       {(o) => (
         <div className="space-y-5">
-          <Freshness quality={o.quality} sources={o.freshness} scope={o.scope} />
           <Tiles>
             {o.tiles.map((g) => (
               <Tile key={g.metric_id} g={g} dataLabel={o.scope.data_label} />
             ))}
           </Tiles>
           <DailyPanel w={w} />
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Section title="Where sessions stand now">
-              <Figures caption="Sessions by current state" rows={o.decisions} labelKey="state" labelTitle="State" valueKey="count" unit="count" />
-              <p className="mt-2 text-xs text-ink-muted">A review decision is never counted as approved, and the business's own account decision is not a Zoiko state.</p>
-            </Section>
-            <Section title="Review timeliness">
-              <Tile g={o.review} dataLabel={o.scope.data_label} hint={`${String(o.review.open_reviews ?? 0)} open reviews`} />
-            </Section>
+          <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+            <Card title="Where sessions stand now" description="Sessions by current state" icon={Layers}>
+              <StateRows rows={o.decisions} />
+              <p className="mt-3 text-sm text-ink-muted">A review decision is never counted as approved, and the business&apos;s own account decision is not a Zoiko state.</p>
+            </Card>
+            <Card title="Review timeliness" description="Review SLA breach" icon={ClipboardCheck}>
+              <Tile g={o.review} dataLabel={o.scope.data_label} />
+              <p className="mt-3 text-sm text-ink-muted">{`${String(o.review.open_reviews ?? 0)} open reviews`}</p>
+            </Card>
           </div>
-          <p className="text-xs text-ink-muted">
-            Reference <Code>{o.query_fingerprint.slice(0, 16)}</Code>. Cases are opened in <Link className="underline" href="/admin/idv-cases">Verification cases</Link>.
+          <p className="text-sm text-ink-muted">
+            Reference <Code>{o.query_fingerprint.slice(0, 16)}</Code> · Cases are opened in <Link className="underline" href="/admin/idv-cases">Verification cases</Link>.
           </p>
         </div>
       )}
@@ -72,13 +89,45 @@ export function OverviewView({ w }: Props) {
   );
 }
 
+/** Sessions by current state, one row each; a group too small to show safely says "Withheld" and is never drawn as zero. */
+function StateRows({ rows }: { rows: VA.Row[] }) {
+  if (!rows.length) return <p className="text-sm text-ink-muted">Sessions by current state: no recorded events in this window. Widen the dates or clear the Market box.</p>;
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">Sessions by current state</caption>
+      <thead className="sr-only">
+        <tr><th scope="col">State</th><th scope="col">Sessions</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={`${String(r.state)}-${i}`} className="border-t border-border first:border-t-0">
+            <th scope="row" className="py-3 text-left text-base font-medium text-ink">{rowLabel(r, "state")}</th>
+            <td className="py-3 text-right">
+              {r.suppressed === true || typeof r.count !== "number" ? <Pill tone="neutral" icon={Lock}>Withheld</Pill> : <span className="font-display text-lg font-bold tabular text-ink">{countText(r.count)}</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Sessions per day by how they ended: the first thing to look at, so it sits right under the headline figures. */
 function DailyPanel({ w }: Props) {
-  const q = useCellQuery(["verify-analytics", "failures", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+  const q = useFailures(w);
   return (
-    <Section title="Sessions per day">
+    <Card
+      title="Sessions per day"
+      description="Sessions started per day, by how they ended"
+      icon={Search}
+      actions={
+        <Link href="/verify-api/command-center/failures" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none">
+          Why sessions do not finish
+        </Link>
+      }
+    >
       <Loaded q={q}>{(f) => <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />}</Loaded>
-    </Section>
+    </Card>
   );
 }
 
@@ -317,61 +366,152 @@ function Schedules({ w }: Props) {
   );
 }
 
+export function useFailures(w: WindowState) {
+  return useCellQuery(["verify-analytics", "failures", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+}
+
+/** The dark summary banner for "Why they fail". It shares the failures request and draws nothing while that loads or if it is refused. */
+export function FailuresHero({ w }: Props) {
+  const f = useFailures(w).data;
+  if (!f) return null;
+  const s = failureSummary(f);
+  const stats: HeroStat[] = [];
+  if (f.sessions.decided !== null) stats.push({ key: "decided", value: countText(f.sessions.decided), label: "Decided", icon: Check, tone: "ok" });
+  if (f.sessions.unfinished !== null) stats.push({ key: "unfinished", value: countText(f.sessions.unfinished), label: "Not finished", icon: TriangleAlert, tone: "warn" });
+  if (f.sessions.total !== null) stats.push({ key: "started", value: countText(f.sessions.total), label: "Started", icon: Info, tone: "brand" });
+  return <HeroBanner title={s.title} body={s.body} stats={stats} />;
+}
+
+/** Where the figures come from and how fresh they are, for "Why they fail". */
+export function FailuresNotice({ w }: Props) {
+  const f = useFailures(w).data;
+  return f ? <Freshness quality={f.quality} sources={f.sources} /> : null;
+}
+
 /** Why verifications fail: what stopped people, who can fix it, and where the unfinished ones are. Counts only; the applicant's own details are never read. */
 export function FailuresView({ w }: Props) {
-  const q = useCellQuery(["verify-analytics", "failures", w], (api) => api.verifyAnalytics.failures(windowParams(w)));
+  const q = useFailures(w);
   return (
     <Loaded q={q}>
       {(f) => {
         const now = new Date();
         const split = splitRefusals(f.refusals);
+        const total = f.sessions.total;
+        const refused = f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0);
+        const shares = stageShares(f.stages, f.sessions.unfinished);
+        const maxStage = Math.max(1, ...f.stages.map((s) => (s.suppressed ? 0 : (s.count ?? 0))));
+        const shownSessions = f.unfinished_sessions.length;
         return (
           <div className="space-y-5">
-            <Freshness quality={f.quality} sources={f.sources} />
-            <Banner tone={f.sessions.total === null ? "info" : (f.sessions.unfinished ?? 0) > 0 ? "warn" : "ok"} title="What this window shows">
-              {failureHeadline(f)}
-              {f.sessions.total ? (
-                <div className="mt-3" aria-hidden="true">
-                  <div className="flex h-3 overflow-hidden rounded-full bg-border">
-                    <div className="bg-ok-solid" style={{ width: `${((f.sessions.decided ?? 0) / f.sessions.total) * 100}%` }} />
-                    <div className="bg-border-strong" style={{ width: `${((f.sessions.unfinished ?? 0) / f.sessions.total) * 100}%` }} />
+            <Card title="What this window shows" icon={TriangleAlert}>
+              <p className="text-sm text-ink-muted">{failureHeadline(f)}</p>
+              {total ? (
+                <>
+                  <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-border" aria-hidden="true">
+                    <div className="bg-ok-solid" style={{ width: `${((f.sessions.decided ?? 0) / total) * 100}%` }} />
+                    <div className="bg-border-strong" style={{ width: `${((f.sessions.unfinished ?? 0) / total) * 100}%` }} />
                   </div>
-                </div>
+                  <ul className="mt-3 flex flex-wrap items-center gap-5 text-sm text-ink">
+                    <li className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm bg-ok-solid" />Decided {countText(f.sessions.decided)}</li>
+                    <li className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm bg-border-strong" />Not finished {countText(f.sessions.unfinished)}</li>
+                  </ul>
+                </>
               ) : null}
-            </Banner>
+            </Card>
+
             <Tiles>
-              <div className="rounded-xl border border-border border-t-4 border-t-brand-500 bg-surface p-4 shadow-sm">
-                <p className="text-sm font-medium text-ink-muted">Sessions started</p>
-                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.total)}</p>
-              </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-ok-solid bg-surface p-4 shadow-sm">
-                <p className="text-sm font-medium text-ink-muted">Decided</p>
-                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.decided)}</p>
-                <p className="mt-1 text-xs text-ink-muted">{f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ")}: ${countText(o.count, o.suppressed)}`).join(" · ") || "No decision yet"}</p>
-              </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-border-strong bg-surface p-4 shadow-sm">
-                <p className="text-sm font-medium text-ink-muted">Not finished</p>
-                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.sessions.unfinished)}</p>
-                <p className="mt-1 text-xs text-ink-muted">Still open or abandoned</p>
-              </div>
-              <div className="rounded-xl border border-border border-t-4 border-t-warn-fg bg-surface p-4 shadow-sm">
-                <p className="text-sm font-medium text-ink-muted">Refusals and errors</p>
-                <p className="mt-1 text-2xl font-semibold tabular text-ink">{countText(f.refusals.some((r) => r.suppressed) ? null : f.refusals.reduce((n, r) => n + (r.count ?? 0), 0))}</p>
-                <p className="mt-1 text-xs text-ink-muted">Waiting for a decision is not counted</p>
-              </div>
+              <FigureTile icon={Layers} label="Sessions started" value={total} tone="brand" />
+              <FigureTile
+                icon={CircleCheck}
+                label="Decided"
+                value={f.sessions.decided}
+                tone="ok"
+                sub={f.outcomes.map((o) => `${o.outcome.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}: ${countText(o.count, o.suppressed).toLowerCase()}`).join(" · ") || "No decision yet"}
+              />
+              <FigureTile icon={Hourglass} label="Not finished" value={f.sessions.unfinished} tone="neutral" sub="Still open or abandoned" />
+              <FigureTile icon={TriangleAlert} label="Refusals and errors" value={refused} tone="warn" sub="Waiting for a decision is not counted" />
             </Tiles>
+
             <FixFirst rows={[...split.applicant, ...split.integration]} />
-            <Section title="Sessions per day">
-              <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />
-            </Section>
-            <Section title="Risk levels">
+
+            <Card title="Sessions per day" description="Sessions started per day, by how they ended" icon={Search}>
+              <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" summary={false} />
+            </Card>
+
+            <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+              <Card title="Where unfinished sessions stopped" description={f.sessions.unfinished === null ? "Step reached" : `Step reached · ${countText(f.sessions.unfinished)} sessions`} icon={GitBranch}>
+                {f.stages.length ? (
+                  <table className="w-full text-sm">
+                    <caption className="sr-only">Unfinished sessions by step</caption>
+                    <thead className="sr-only"><tr><th scope="col">Step reached</th><th scope="col">Sessions</th><th scope="col">Share</th></tr></thead>
+                    <tbody>
+                      {f.stages.map((s, i) => (
+                        <tr key={s.status} className="border-t border-border first:border-t-0">
+                          <th scope="row" className="w-2/5 py-3 pr-3 text-left align-middle font-medium text-ink">
+                            {s.label}
+                            <span className="block text-xs font-normal text-ink-muted">{s.suppressed || s.count === null ? "Withheld" : `${countText(s.count)} session${s.count === 1 ? "" : "s"}`}</span>
+                          </th>
+                          <td className="py-3 pr-3 align-middle" aria-hidden="true">
+                            {s.suppressed || s.count === null ? null : (
+                              <div className="h-5 rounded-md bg-sunken">
+                                <div className="flex h-5 min-w-6 items-center justify-center rounded-md bg-brand-600 text-xs font-semibold text-on-brand" style={{ width: `${Math.max(8, (s.count / maxStage) * 100)}%` }}>{s.count}</div>
+                              </div>
+                            )}
+                          </td>
+                          <td className="w-14 py-3 text-right align-middle font-semibold tabular text-ink">{shares[i] === null ? <Count n={null} /> : `${shares[i]}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="text-sm text-ink-muted">No unfinished sessions in this window.</p>
+                )}
+              </Card>
+              <Card title="Why decisions went the way they did" description="Reason, result and count" icon={ClipboardCheck}>
+                {f.decision_reasons.length ? (
+                  <table className="w-full text-sm">
+                    <caption className="sr-only">Decision reasons</caption>
+                    <thead className="sr-only"><tr><th scope="col">Reason</th><th scope="col">Result</th><th scope="col">Count</th></tr></thead>
+                    <tbody>
+                      {f.decision_reasons.map((r) => {
+                        const good = /^verified$/i.test(r.outcome);
+                        return (
+                          <tr key={`${r.outcome}-${r.code}`} className="border-t border-border first:border-t-0">
+                            <td className="w-12 py-3 pr-3 align-middle">
+                              <span aria-hidden className={`flex size-8 items-center justify-center rounded-full ${good ? "bg-ok-solid text-white" : "bg-warn-bg text-warn-fg"}`}>
+                                {good ? <Check className="size-4" /> : <TriangleAlert className="size-4" />}
+                              </span>
+                            </td>
+                            <th scope="row" className="py-3 pr-3 text-left align-middle font-medium text-ink">
+                              {r.label}
+                              <span className="block text-xs font-normal text-ink-muted">{rowLabel({ outcome: r.outcome }, "outcome")}</span>
+                            </th>
+                            <td className="py-3 text-right align-middle font-semibold text-ink"><Count n={r.count} suppressed={r.suppressed} /></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="text-sm text-ink-muted">No decisions in this window.</p>
+                )}
+              </Card>
+            </div>
+
+            <RefusalTable title="People could not finish" icon={Users} tone="brand" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
+            <RefusalTable title="Setup problems" icon={Settings2} tone="warn" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
+
+            <Card title="Risk levels" description="Decisions by level" icon={ShieldCheck}>
               {f.risk.length ? (
-                <table className="block w-full overflow-x-auto text-sm sm:table">
+                <table className="w-full text-sm">
                   <caption className="sr-only">Decisions by risk level</caption>
-                  <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Level</th><th scope="col" className="py-1 text-right font-medium">Decisions</th></tr></thead>
+                  <thead className="sr-only"><tr><th scope="col">Level</th><th scope="col">Decisions</th></tr></thead>
                   <tbody>
                     {f.risk.map((r) => (
-                      <tr key={r.level} className="border-t border-border"><th scope="row" className="py-1.5 text-left font-normal"><Badge tone={riskLevel(r.level).tone}>{riskLevel(r.level).label}</Badge></th><td className="py-1.5 text-right tabular">{countText(r.count, r.suppressed)}</td></tr>
+                      <tr key={r.level} className="border-t border-border first:border-t-0">
+                        <th scope="row" className="py-3.5 text-left font-medium text-ink">{riskLevel(r.level).label}</th>
+                        <td className="py-3.5 text-right font-semibold text-ink"><Count n={r.count} suppressed={r.suppressed} /></td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
@@ -379,85 +519,59 @@ export function FailuresView({ w }: Props) {
                 <p className="text-sm text-ink-muted">No risk summaries yet. They are made for each decision from now on.</p>
               )}
               {f.risk_reasons.length ? (
-                <ul className="mt-3 space-y-1 text-sm">
+                <ul className="mt-3 space-y-2 border-t border-border pt-3 text-sm">
                   {f.risk_reasons.map((r) => (
-                    <li key={r.code} className="flex justify-between gap-3"><span>{r.label}</span><span className="tabular text-ink-muted">{countText(r.count, r.suppressed)}</span></li>
+                    <li key={r.code} className="flex items-center justify-between gap-3 font-medium text-ink"><span>{r.label}</span><Count n={r.count} suppressed={r.suppressed} /></li>
                   ))}
                 </ul>
               ) : null}
-              <p className="mt-3 text-xs text-ink-muted">Advice for reviewers: it never changes a result. Device, network and document authenticity are not checked.</p>
-            </Section>
-            <Section title="Photograph attempts">
-              {f.attempts.length ? (
-                <table className="block w-full overflow-x-auto text-sm sm:table">
-                  <caption className="sr-only">Photograph attempts by result</caption>
-                  <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 text-right font-medium">Attempts</th><th scope="col" className="py-1 text-right font-medium">People</th></tr></thead>
-                  <tbody>
-                    {f.attempts.map((a) => (
-                      <tr key={`${a.result}-${a.code ?? ""}`} className="border-t border-border">
-                        <th scope="row" className="py-1.5 text-left font-normal">{a.result_label}</th>
-                        <td className="py-1.5">{a.label ?? "-"}</td>
-                        <td className="py-1.5 text-right tabular">{countText(a.count, a.suppressed)}</td>
-                        <td className="py-1.5 text-right tabular">{countText(a.sessions, a.suppressed)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="text-sm text-ink-muted">No photograph attempts recorded in this window.</p>
-              )}
-            </Section>
+              <p className="mt-4 text-sm text-ink-muted">Advice for reviewers: it never changes a result. Device, network and document authenticity are not checked.</p>
+            </Card>
 
-            <RefusalTable title="People could not finish" intro="The person was stopped by something on their side: a photograph or the details they typed." rows={split.applicant} now={now} />
-            <RefusalTable title="Setup problems" intro="Your integration asked for something it is not set up to do. These are fixed once, by your developers." rows={split.integration} now={now} />
-            <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-              <Section title="Where unfinished sessions stopped">
-                {f.stages.length ? (
-                  <table className="block w-full overflow-x-auto text-sm sm:table">
-                    <caption className="sr-only">Unfinished sessions by step</caption>
-                    <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Step reached</th><th scope="col" className="py-1 text-right font-medium">Sessions</th></tr></thead>
+            <Card title="Photograph attempts" description="Result, reason, attempts and people" icon={Camera}>
+              {f.attempts.length ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[34rem] text-sm">
+                    <caption className="sr-only">Photograph attempts by result</caption>
+                    <thead>
+                      <tr className="bg-sunken text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                        <th scope="col" className="rounded-l-lg px-4 py-2.5">Result</th>
+                        <th scope="col" className="px-4 py-2.5">Reason</th>
+                        <th scope="col" className="px-4 py-2.5 text-right">Attempts</th>
+                        <th scope="col" className="rounded-r-lg px-4 py-2.5 text-right">People</th>
+                      </tr>
+                    </thead>
                     <tbody>
-                      {f.stages.map((s) => (
-                        <tr key={s.status} className="border-t border-border"><th scope="row" className="py-1.5 text-left font-normal">{s.label}</th><td className="py-1.5 text-right tabular">{countText(s.count, s.suppressed)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <p className="text-sm text-ink-muted">No unfinished sessions in this window.</p>
-                )}
-              </Section>
-              <Section title="Why decisions went the way they did">
-                {f.decision_reasons.length ? (
-                  <table className="block w-full overflow-x-auto text-sm sm:table">
-                    <caption className="sr-only">Decision reasons</caption>
-                    <thead><tr className="text-left text-ink-muted"><th scope="col" className="py-1 font-medium">Reason</th><th scope="col" className="py-1 font-medium">Result</th><th scope="col" className="py-1 text-right font-medium">Count</th></tr></thead>
-                    <tbody>
-                      {f.decision_reasons.map((r) => (
-                        <tr key={`${r.outcome}-${r.code}`} className="border-t border-border">
-                          <th scope="row" className="py-1.5 text-left font-normal">{r.label}</th>
-                          <td className="py-1.5">{r.outcome.replaceAll("_", " ")}</td>
-                          <td className="py-1.5 text-right tabular">{countText(r.count, r.suppressed)}</td>
+                      {f.attempts.map((a) => (
+                        <tr key={`${a.result}-${a.code ?? ""}`} className="border-t border-border first:border-t-0">
+                          <th scope="row" className="px-4 py-3.5 text-left font-semibold text-ink">{a.result_label}</th>
+                          <td className="px-4 py-3.5 text-ink">{a.label ?? "-"}</td>
+                          <td className="px-4 py-3.5 text-right"><Count n={a.count} suppressed={a.suppressed} /></td>
+                          <td className="px-4 py-3.5 text-right"><Count n={a.sessions} suppressed={a.suppressed} /></td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                ) : (
-                  <p className="text-sm text-ink-muted">No decisions in this window.</p>
-                )}
-              </Section>
-            </div>
-            <Section title="Unfinished sessions">
-              {f.unfinished_sessions.length ? (
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted">No photograph attempts recorded in this window.</p>
+              )}
+            </Card>
+
+            <Card title="Unfinished sessions" description="Most recent first · opaque session references; no name, document detail or photograph is read here" icon={ListChecks}>
+              {shownSessions ? (
                 <ul className="space-y-3 text-sm">
                   {f.unfinished_sessions.map((s) => (
                     <UnfinishedSession key={s.session_ref} s={s} now={now} />
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-ink-muted">{f.sessions.total === null ? "Withheld while the window holds fewer sessions than the minimum group." : "Every session in this window finished."}</p>
+                <p className="text-sm text-ink-muted">{total === null ? "Withheld while the window holds fewer sessions than the minimum group." : "Every session in this window finished."}</p>
               )}
-              <p className="mt-3 text-xs text-ink-muted">Session references are opaque ids. No name, document detail or photograph is read here; cases are opened in <Link className="underline" href="/admin/idv-cases">Verification cases</Link>.</p>
-            </Section>
+              <p className="mt-4 text-sm text-ink-muted">
+                {shownSessions ? `Showing the ${shownSessions} most recent. ` : ""}Cases are opened in <Link className="underline" href="/admin/idv-cases">Verification cases</Link>.
+              </p>
+            </Card>
           </div>
         );
       }}
@@ -469,51 +583,53 @@ export function FailuresView({ w }: Props) {
 function FixFirst({ rows }: { rows: VA.FailureRow[] }) {
   const top = rows.filter((r) => !r.suppressed && (r.count ?? 0) > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 3);
   if (!top.length) return null;
-  const dot = ["bg-danger-solid", "bg-warn-fg", "bg-brand-500"];
+  const dot = ["bg-danger-solid", "bg-warn-solid", "bg-brand-500"];
   return (
-    <Section title="Fix first">
-      <p className="mb-3 text-sm text-ink-muted">Ranked by how often each problem happened in this window.</p>
+    <Card title="Fix first" description="Ranked by how often each problem happened in this window." icon={CircleCheck}>
       <ol className="space-y-3">
         {top.map((r, i) => (
-          <li key={r.code} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-sm">
-            <span aria-hidden="true" className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${dot[i]}`}>{i + 1}</span>
+          <li key={r.code} className="flex items-start gap-4 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+            <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${dot[i]}`}>{i + 1}</span>
             <span className="min-w-0 flex-1">
-              <span className="block font-medium text-ink">{r.what}</span>
+              <span className="block font-semibold text-ink">{r.what}</span>
               <span className="block text-sm text-ink-muted">{r.todo}</span>
             </span>
-            <Badge tone="warn" size="xs">{countText(r.count)} times</Badge>
+            <Pill tone="warn" icon={TriangleAlert}>{countText(r.count)} times</Pill>
           </li>
         ))}
       </ol>
-    </Section>
+    </Card>
   );
 }
 
-function RefusalTable({ title, intro, rows, now }: { title: string; intro: string; rows: VA.FailureRow[]; now: Date }) {
+function RefusalTable({ title, intro, rows, now, icon, tone }: { title: string; intro: string; rows: VA.FailureRow[]; now: Date; icon: LucideIcon; tone: "brand" | "warn" }) {
+  const edge = tone === "warn" ? "border-warn-solid" : "border-brand-500";
   return (
-    <Section title={title}>
-      <p className="mb-3 text-sm text-ink-muted">{intro}</p>
+    <Card title={title} description={intro} icon={icon}>
       {rows.length ? (
         <ul className="grid gap-4 md:grid-cols-2">
           {rows.map((r) => (
-            <li key={r.code} className="flex flex-col gap-3 rounded-xl border border-border border-l-4 border-l-brand-500 bg-surface p-4 shadow-sm">
+            <li key={r.code} className={`flex flex-col gap-3 rounded-2xl border-2 bg-surface p-4 ${edge}`}>
               <div>
-                <p className="font-medium text-ink">{r.what}</p>
-                <p className="mt-0.5 text-xs text-ink-muted"><Code>{r.code}</Code> · HTTP {r.status}</p>
+                <p className="font-semibold text-ink">{r.what}</p>
+                <p className="mt-1 text-xs text-ink-muted"><Code>{r.code}</Code> · HTTP {r.status}</p>
               </div>
-              <dl className="grid grid-cols-3 gap-2 rounded-lg bg-sunken p-3 text-sm">
-                <div><dt className="text-xs text-ink-muted">Times</dt><dd className="tabular">{countText(r.count, r.suppressed)}</dd></div>
-                <div><dt className="text-xs text-ink-muted">Sessions</dt><dd className="tabular">{countText(r.sessions, r.suppressed)}</dd></div>
-                <div><dt className="text-xs text-ink-muted">Last</dt><dd className="text-ink-muted">{r.suppressed ? "Withheld" : ago(r.last_at, now)}</dd></div>
+              <dl className="grid grid-cols-3 gap-2 rounded-xl bg-sunken p-3 text-sm">
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Times</dt><dd className="mt-1 font-semibold text-ink"><Count n={r.count} suppressed={r.suppressed} /></dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Sessions</dt><dd className="mt-1 font-semibold text-ink"><Count n={r.sessions} suppressed={r.suppressed} /></dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Last</dt><dd className="mt-1 font-semibold text-ink">{r.suppressed ? <Count n={null} /> : ago(r.last_at, now)}</dd></div>
               </dl>
-              <p className="rounded-lg border-l-2 border-ok-solid pl-3 text-sm"><span className="block text-xs font-medium text-ink-muted">What to do</span>{r.todo}</p>
+              <div className="flex items-start gap-2 rounded-xl border-l-4 border-ok-solid bg-sunken/60 p-3 text-sm">
+                <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ok-fg" />
+                <p><span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">What to do</span>{r.todo}</p>
+              </div>
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-sm text-ink-muted">None recorded in this window.</p>
       )}
-    </Section>
+    </Card>
   );
 }
 
@@ -521,18 +637,18 @@ function UnfinishedSession({ s, now }: { s: VA.Failures["unfinished_sessions"][n
   const [open, setOpen] = useState(false);
   const t = useCellQuery(["verify-analytics", "timeline", s.session_ref], (api) => api.verifyAnalytics.timeline(s.session_ref), { enabled: open });
   return (
-    <li className="rounded-xl border border-border bg-surface p-3 shadow-sm sm:p-4">
+    <li className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Code>{s.session_ref.slice(0, 16)}</Code>
-        <Badge tone="warn" size="xs">{s.stage}</Badge>
+        <Pill tone="info" icon={Info}>{s.stage}</Pill>
         {s.market ? <span className="text-ink-muted">{s.market}</span> : null}
         <span className="text-ink-muted">started {ago(s.started_at, now)}</span>
-        {s.refusals ? <Badge tone="danger" size="xs">{s.refusals} photo refusal{s.refusals === 1 ? "" : "s"}</Badge> : null}
-        <Button variant="ghost" size="sm" className="sm:ml-auto" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide details" : "Show photographs and steps"}</Button>
+        {s.refusals ? <Pill tone="warn" icon={TriangleAlert}>{s.refusals} photo refusal{s.refusals === 1 ? "" : "s"}</Pill> : null}
+        <Button variant="secondary" size="sm" className="sm:ml-auto" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide details" : "Show photographs and steps"}</Button>
       </div>
-      {s.why ? <p className="mt-1 text-ink-muted">Last problem: {s.why}</p> : null}
+      {s.why ? <p className="mt-2 text-ink-muted">Last problem: {s.why}</p> : null}
       {open ? (
-        <div className="mt-2 space-y-3 rounded-md bg-sunken p-3">
+        <div className="mt-3 space-y-3 rounded-xl bg-sunken p-3">
           <SessionPhotographs sessionId={s.session_ref} />
           <Loaded q={t}>
             {(d) =>
