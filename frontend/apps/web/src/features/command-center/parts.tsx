@@ -10,7 +10,7 @@ import { basis, label, rowLabel, shown } from "./logic";
 export function Tile({ g, dataLabel, hint }: { g: VA.Governed; dataLabel?: string; hint?: ReactNode }) {
   const l = label(g.suppressed ? "OBSERVED" : g.quality, dataLabel);
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
+    <div className={`rounded-xl border border-border border-t-4 bg-surface p-5 shadow-sm ${l.tone === "warn" ? "border-t-warn-fg" : "border-t-brand-500"}`}>
       <p className="text-sm font-medium text-ink-muted">{g.name}</p>
       <p className="mt-1 text-2xl font-semibold tabular text-ink">{shown(g.value, g.unit, g.suppressed)}</p>
       {g.p95 !== undefined && g.p95 !== null && !g.suppressed ? <p className="text-xs text-ink-muted">p95 {shown(g.p95, g.unit)}</p> : null}
@@ -83,26 +83,29 @@ export function Figures({
 /** Where the figures come from and how fresh they are (07.01 item 04, M16). A source past the policy makes every figure provisional. */
 export function Freshness({ quality, sources, scope }: { quality: string; sources: VA.Freshness[]; scope?: VA.Scope }) {
   const l = label(quality, scope?.data_label);
+  const stale = sources.some((s) => s.stale);
+  const lag = sources.length ? Math.max(...sources.map((s) => Math.round(s.lag_seconds / 60))) : 0;
   return (
-    <section aria-label="Data freshness" className="rounded-lg border border-border bg-sunken p-3 text-sm">
-      <p className="flex flex-wrap items-center gap-2">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
         <Badge tone={l.tone} size="xs">{l.text}</Badge>
         {scope ? (
-          <span className="text-ink-muted">
+          <span>
             {scope.from.slice(0, 10)} to {scope.to.slice(0, 10)} ({scope.timezone}) · {scope.environment}
             {scope.market ? ` · ${scope.market}` : ""} · groups under {scope.min_group} withheld · data as of {scope.watermark_utc ? new Date(scope.watermark_utc).toLocaleString() : "no events yet"}
           </span>
         ) : null}
-      </p>
-      {sources.some((s) => s.stale) ? (
-        <p className="mt-1 text-warn-fg">Some sources have not sent events recently; figures that depend on them are provisional, not live.</p>
+      </div>
+      {stale ? (
+        <section aria-label="Data freshness" className="rounded-2xl bg-gradient-to-br from-slate-950 to-slate-800 p-6 text-white shadow-md">
+          <p className="max-w-xl text-base font-semibold">These figures are provisional: some sources have not reported recently.</p>
+          <p className="mt-2 text-sm text-white/70">Some sources have not sent events recently; figures that depend on them are provisional, not live. {lag} minutes since last event.</p>
+          <p className="mt-3 text-xs text-white/70">{sources.map((s) => `${s.source}: last event ${Math.round(s.lag_seconds / 60)} min ago, ${s.late} late, ${s.rejected} rejected`).join(" · ")}</p>
+        </section>
+      ) : sources.length ? (
+        <section aria-label="Data freshness" className="rounded-xl border border-border bg-sunken p-3 text-sm text-ink-muted">{sources.map((s) => `${s.source}: last event ${Math.round(s.lag_seconds / 60)} min ago, ${s.late} late, ${s.rejected} rejected`).join(" · ")}</section>
       ) : null}
-      {sources.length ? (
-        <p className="mt-1 text-ink-muted">
-          {sources.map((s) => `${s.source}: last event ${Math.round(s.lag_seconds / 60)} min ago, ${s.late} late, ${s.rejected} rejected`).join(" · ")}
-        </p>
-      ) : null}
-    </section>
+    </div>
   );
 }
 

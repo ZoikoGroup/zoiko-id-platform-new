@@ -21,7 +21,7 @@ export function CommandCenter({ view }: { view: ViewSlug }) {
     <div className="space-y-5">
       <PageHeader title="Command Center" description="Verification operations and delivery for this organization. Figures come from recorded events; nothing here changes a case." />
       <SectionNav label="Command Center views" items={VIEWS.map((v) => ({ label: v.label, href: `/verify-api/command-center/${v.slug}`, current: v.slug === view }))} />
-      <form aria-label="Time window" className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
+      <form aria-label="Time window" className="grid gap-4 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
         <TextField label="From" type="date" value={w.from} onChange={(v) => setW({ ...w, from: v })} />
         <TextField label="To" type="date" value={w.to} onChange={(v) => setW({ ...w, to: v })} />
         <TextField label="Timezone" value={w.tz} onChange={(v) => setW({ ...w, tz: v })} description="Days start and end in this timezone." />
