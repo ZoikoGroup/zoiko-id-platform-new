@@ -30,7 +30,7 @@ export function InsightsSection() {
           if ((i.stages[0]?.count ?? 0) === 0) return <p className="text-sm text-ink-muted">No live verifications in this period yet.</p>;
           return (
             <div className="space-y-5">
-              <table className="w-full text-sm">
+              <table className="block w-full overflow-x-auto text-sm sm:table">
                 <caption className="sr-only">Customers reaching each step</caption>
                 <thead>
                   <tr className="text-left text-xs text-ink-muted">
@@ -71,7 +71,7 @@ export function InsightsSection() {
                   ["Still open", i.ended.still_open],
                   ["Usual time to an answer", medianText(i.median_seconds)],
                 ].map(([k, v]) => (
-                  <div key={String(k)} className="rounded-lg border border-border p-3">
+                  <div key={String(k)} className="rounded-xl border border-border bg-surface p-3 shadow-sm">
                     <dt className="text-xs text-ink-muted">{k}</dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{v}</dd>
                   </div>
@@ -80,7 +80,7 @@ export function InsightsSection() {
               <div>
                 <h3 className="text-sm font-semibold text-ink">Why checks ended the way they did</h3>
                 {i.reasons.length ? (
-                  <ul className="mt-2 divide-y divide-border rounded-lg border border-border text-sm">
+                  <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface text-sm">
                     {i.reasons.map((r) => (
                       <li key={r.code} className="flex items-center justify-between gap-3 px-3 py-2">
                         <span>{reasonText(r.code)}</span>

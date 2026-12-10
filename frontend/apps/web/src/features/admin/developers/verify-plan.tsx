@@ -87,7 +87,7 @@ function PlanCard({ plan, state, notice, onBuy }: { plan: VerifyPlanPrice; state
   const small = sampleMonth(plan, 100);
   const big = sampleMonth(plan, 1000);
   return (
-    <article aria-label={`${plan.name} plan`} className={`flex flex-col rounded-lg border bg-surface p-5 shadow-sm ${state === "current" ? "border-brand-600 ring-2 ring-brand-600/20" : "border-border"}`}>
+    <article aria-label={`${plan.name} plan`} className={`flex flex-col rounded-2xl border border-t-4 bg-surface p-4 shadow-sm sm:p-5 ${state === "current" ? "border-brand-600 ring-2 ring-brand-600/20" : "border-border border-t-brand-500"}`}>
       <header className="flex items-start justify-between gap-2">
         <h3 className="text-lg font-semibold text-ink">{plan.name}</h3>
         {state === "current" ? <Badge tone="ok">Your plan</Badge> : null}
@@ -99,7 +99,7 @@ function PlanCard({ plan, state, notice, onBuy }: { plan: VerifyPlanPrice; state
       <p className="mt-1 text-sm text-ink-muted">
         <span className="font-medium text-ink">{moneyText(plan.minimum_monthly, plan.currency)}</span> monthly minimum
       </p>
-      <ul className="mt-4 flex-1 space-y-2 border-t border-border pt-4 text-sm">
+      <ul className="mt-4 flex-1 space-y-2 border-t border-border pt-4 text-sm break-words">
         <li className="flex items-start gap-2">
           <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ok-fg" />
           <span className="text-ink-muted">
@@ -165,7 +165,7 @@ export function VerifyPlanSection() {
 
   const cancelled = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("verifyplan") === "cancelled";
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {confirm.isPending ? (
         <Banner tone="info" title="Payment verification in progress">
           <span role="status">We are confirming your payment with Stripe. Your plan switches on only once that is done. Please keep this page open.</span>
@@ -190,7 +190,7 @@ export function VerifyPlanSection() {
       <QueryView query={offer} loadingRows={2}>
         {(d) => (
           <>
-            <Card title="Your identity verification plan" description={d.note}>
+            <Card className="rounded-2xl border-t-4 border-t-brand-500 shadow-sm" title="Your identity verification plan" description={d.note}>
               {d.active ? (
                 <p className="text-sm text-ink">
                   <span className="font-medium">{d.active.name}</span>: {moneyText(d.active.charge, d.active.currency)} per completed check, {moneyText(d.active.minimum_monthly, d.active.currency)} monthly minimum
@@ -215,20 +215,20 @@ export function VerifyPlanSection() {
                 </Banner>
               ) : null}
             </Card>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>article]:min-w-0">
               {d.plans.map((p) => {
                 const state = planState(p, d.active);
                 const notice = buyNotice(state, d.purchase_enabled, mayPay);
                 return <PlanCard key={p.tier} plan={p} state={state} notice={notice} onBuy={() => setChoosing(p)} />;
               })}
-              <article aria-label="Enterprise plan" className="flex flex-col rounded-lg border border-border bg-surface p-5 shadow-sm">
+              <article aria-label="Enterprise plan" className="flex flex-col rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
                 <h3 className="text-lg font-semibold text-ink">{d.enterprise.name}</h3>
                 <p className="mt-3 text-base font-medium text-ink-muted">Priced by agreement</p>
-                <p className="mt-4 flex-1 border-t border-border pt-4 text-sm text-ink-muted">For high volumes or special terms. It is arranged with our team and has no price on this page.</p>
+                <p className="mt-4 flex-1 rounded-lg bg-sunken p-3 text-sm text-ink-muted">For high volumes or special terms. It is arranged with our team and has no price on this page.</p>
               </article>
             </div>
             {d.settlements.length ? (
-              <Card title="Monthly settlements" description="What each ended month came to beyond the minimum you paid up front, and how it was charged.">
+              <Card className="rounded-2xl shadow-sm" title="Monthly settlements" description="What each ended month came to beyond the minimum you paid up front, and how it was charged.">
                 <ul className="space-y-1.5 text-sm">
                   {d.settlements.map((s) => (
                     <li key={s.settlement_id} className="flex flex-wrap items-baseline gap-x-4">
