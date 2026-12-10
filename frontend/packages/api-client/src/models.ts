@@ -2562,6 +2562,8 @@ export type OnboardingConnection = {
     agreement_needed: number;
     false_allows: number;
     ready: boolean;
+    /** True when the number of questions the plan suggests has been seen. `ready` does not wait for this. */
+    enough_evidence?: boolean;
   } | null;
 };
 /** What an identity provider publishes about itself, found from its address (CR-038). */
