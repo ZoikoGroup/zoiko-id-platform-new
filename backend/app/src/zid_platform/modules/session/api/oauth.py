@@ -31,6 +31,7 @@ from zid_context import RequestContext, current_context
 from zid_db import tenant_transaction
 
 from zid_platform.api_auth import Caller, authenticated_caller
+from zid_platform.session_cookie import session_cookie_name
 from zid_platform.modules.session.application.client_auth import parse_client_cert
 from zid_platform.modules.session.application.oauth_server import (
     ServerSettings,
@@ -122,7 +123,7 @@ async def authorize_endpoint(request: Request) -> Response:
             request.app.state.engine,
             settings,
             params=params,
-            session_handle=request.cookies.get(SESSION_COOKIE),
+            session_handle=request.cookies.get(session_cookie_name(request, params.get("client_id"))),
             base_ctx=_ctx(),
             now=datetime.now(UTC),
         )

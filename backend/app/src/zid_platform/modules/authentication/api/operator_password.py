@@ -141,7 +141,7 @@ async def operator_password_sign_in(
             },
         )
     lockout.succeeded(email)
-    _set_cookie(response, handle, session)
+    _set_cookie(response, handle, session, request, body.client_id)
     return {
         "session_id": session.session_id,
         "principal_id": session.principal_id,
