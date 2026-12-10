@@ -35,7 +35,7 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-6">
       <QueryView query={usage} loadingRows={2}>
         {(u) => {
           const p = u.totals.production;
@@ -51,12 +51,12 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
           });
           return (
             <>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                <Stat label="Started this month" value={p.sessions_started} hint="Live verifications" />
-                <Stat label="Verified" value={p.verified} hint="Ended verified" />
-                <Stat label="Not verified" value={p.not_verified} hint="Ended refused" />
-                <Stat label="No answer" value={p.inconclusive} hint="Left or ran out of tries" />
-                <Stat label="Success rate" value={percent(rate)} hint="Of the verifications that ended" />
+              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-5">
+                <StatTile tone="brand-500"><Stat label="Started this month" value={p.sessions_started} hint="Live verifications" /></StatTile>
+                <StatTile tone="ok-solid"><Stat label="Verified" value={p.verified} hint="Ended verified" /></StatTile>
+                <StatTile tone="border-strong"><Stat label="Not verified" value={p.not_verified} hint="Ended refused" /></StatTile>
+                <StatTile tone="warn-fg"><Stat label="No answer" value={p.inconclusive} hint="Left or ran out of tries" /></StatTile>
+                <StatTile tone="ok-solid"><Stat label="Success rate" value={percent(rate)} hint="Of the verifications that ended" /></StatTile>
               </div>
               {u.totals.sandbox.sessions_started > 0 ? (
                 <p className="text-xs text-ink-muted">Not counted above: {u.totals.sandbox.sessions_started} sandbox tests this month.</p>
@@ -84,6 +84,7 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
       <InsightsSection />
 
       <Card
+        className="rounded-2xl shadow-sm"
         title="Latest verifications"
         description="The newest first. This list refreshes by itself."
         actions={
@@ -112,6 +113,17 @@ export function OverviewSection({ onGo }: { onGo: (tab: string) => void }) {
     </div>
   );
 }
+
+/** Colours the top edge of a figure tile without changing the shared Stat. */
+function StatTile({ tone, children }: { tone: string; children: React.ReactNode }) {
+  return <div className={`rounded-xl border-t-4 [&>div]:rounded-t-none [&>div]:p-4 [&>div]:shadow-sm ${TONES[tone] ?? ""}`}>{children}</div>;
+}
+const TONES: Record<string, string> = {
+  "brand-500": "border-t-brand-500",
+  "ok-solid": "border-t-ok-solid",
+  "border-strong": "border-t-border-strong",
+  "warn-fg": "border-t-warn-fg",
+};
 
 /** A one-line answer to "what is going wrong?" for the last seven days, linking to the full view. It needs analytics access, so for someone without it (or when it cannot load) it simply is not shown. */
 function WhyTheyFail() {
