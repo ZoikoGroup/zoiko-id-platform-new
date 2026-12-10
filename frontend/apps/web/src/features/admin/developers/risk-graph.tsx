@@ -20,7 +20,7 @@ export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecis
   const shown = risk.reasons.find((r) => r.code === open) ?? null;
 
   return (
-    <figure className="mt-3 space-y-3 border-t border-border pt-3" aria-labelledby={`${id}-cap`}>
+    <figure className="mt-3 space-y-4 border-t border-border pt-4" aria-labelledby={`${id}-cap`}>
       <figcaption id={`${id}-cap`} className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
         <Badge tone={lv.tone}>{lv.label}</Badge>
         <span className="text-xs font-normal text-ink-muted">Advice for reviewers (rules {risk.rules_version}). It never changes the result.</span>
@@ -29,7 +29,7 @@ export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecis
       {gauge ? (
         <div>
           <p className="mb-1 text-xs font-medium text-ink">Face match</p>
-          <div className="relative h-6" role="img" aria-label={`Face similarity ${gauge.score.toFixed(2)}, matching line ${gauge.line.toFixed(2)}: ${gauge.passed ? `${gauge.gap} over the line` : `${gauge.gap} under the line`}.`}>
+          <div className="relative h-6 overflow-visible" role="img" aria-label={`Face similarity ${gauge.score.toFixed(2)}, matching line ${gauge.line.toFixed(2)}: ${gauge.passed ? `${gauge.gap} over the line` : `${gauge.gap} under the line`}.`}>
             <div className="absolute inset-x-0 top-2.5 h-1 rounded bg-border" />
             <div className="absolute top-2.5 h-1 rounded" style={{ left: 0, width: `${gauge.score * 100}%`, background: gauge.passed ? FILL.ok : FILL.danger }} />
             <div className="absolute top-0 h-6 w-0.5 bg-ink" style={{ left: `${gauge.line * 100}%` }} title="Matching line" />
@@ -80,7 +80,7 @@ export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecis
             </li>
           ))}
         </ul>
-        <div className="mt-2 min-h-8 rounded border border-border bg-sunken p-2 text-xs text-ink" role="status">
+        <div className="mt-2 min-h-8 rounded-lg border border-border bg-sunken p-2 text-xs text-ink" role="status">
           {shown ? shown.text : "Hover or press a signal to read what it means."}
         </div>
       </div>
@@ -89,7 +89,7 @@ export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecis
         <p className="mb-1 text-xs font-medium text-ink">Not checked</p>
         <ul className="flex flex-wrap gap-2">
           {risk.not_available.map((k) => (
-            <li key={k} className="rounded border border-dashed border-border-strong px-2 py-0.5 text-xs text-ink-muted">
+            <li key={k} className="rounded-full border border-dashed border-border-strong px-2.5 py-0.5 text-xs text-ink-muted">
               {NOT_CHECKED[k] ?? k.toLowerCase()}
             </li>
           ))}
