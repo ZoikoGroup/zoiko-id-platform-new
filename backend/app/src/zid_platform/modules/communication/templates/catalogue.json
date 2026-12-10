@@ -2971,6 +2971,39 @@
         "url_field": "trusted_payables_url"
       },
       "control": "Batch reference, count and total only; no supplier or bank detail."
+    },
+    {
+      "id": "ZID-EM-166",
+      "title": "Test message to a notice contact",
+      "event": "communication.contact.test",
+      "to": "Organization contact",
+      "class_label": "Service / required",
+      "subject": "Test message from Zoiko iD",
+      "preheader": "This address is set up to receive Zoiko iD notices.",
+      "paragraphs": [
+        "This is a test message. An administrator of your organization asked Zoiko iD to send it from the Email Contacts page.",
+        "If you received it, this address is set up to receive {{contact_purpose}} notices. Nothing else is needed."
+      ],
+      "action": null,
+      "control": "No account, customer or payment detail."
+    },
+    {
+      "id": "ZID-EM-167",
+      "title": "Confirm a notice contact",
+      "event": "communication.contact.confirmation",
+      "to": "Proposed organization contact",
+      "class_label": "Security / required",
+      "subject": "Confirm this address for Zoiko iD notices",
+      "preheader": "Confirm that this address should receive Zoiko iD notices.",
+      "paragraphs": [
+        "An administrator added this address to receive {{contact_purpose}} notices for their organization on Zoiko iD.",
+        "If you expect these notices, confirm the address using the single-use link below before {{expires_at_local}}. Until you confirm, no notices are sent to it. If you do not recognise this, ignore this message."
+      ],
+      "action": {
+        "label": "Confirm this address",
+        "url_field": "single_use_contact_confirm_url"
+      },
+      "control": null
     }
   ]
 }

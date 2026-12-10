@@ -4,7 +4,7 @@ import { Button, Card, DataTable, EmptyState, type Column } from "@zoiko/ui";
 import type { VerifyApiResultRow, VerifyApiUsage } from "@zoiko/api-client";
 import { Check, Info, Search, ShieldCheck, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
@@ -14,7 +14,6 @@ import { DeveloperHomeSection } from "./developer-home";
 import { InsightsSection } from "./insights";
 import { attention, isWaiting, percent, successRate, type Note } from "./overview-logic";
 import { outcomeLabel } from "./results-logic";
-import { ResultDialog } from "./results";
 import { ENDPOINTS_KEY } from "./shared";
 import { sessionState } from "./test-lab-logic";
 
@@ -28,7 +27,7 @@ export function OverviewSection({ onGo, appId, onAppChange }: { onGo: (tab: stri
   const recent = useCellQuery(["verify-api", "overview", "recent"], (api) => api.verifyApi.results({ limit: 8 }), { refetchInterval: REFRESH_MS });
   const live = useCellQuery(["verify-api", "overview", "go-live"], (api) => api.verifyApi.goLive(), { refetchInterval: REFRESH_MS * 4 });
   const hooks = useCellQuery([...ENDPOINTS_KEY, "overview"], (api) => api.webhooks.endpoints(), { refetchInterval: REFRESH_MS * 2 });
-  const [open, setOpen] = useState<string | null>(null);
+  const router = useRouter();
 
   const columns: Column<VerifyApiResultRow>[] = [
     { key: "r", header: "Your reference", pinned: true, render: (s) => <span className="text-sm font-semibold text-ink">{s.customer_reference}</span> },
@@ -56,7 +55,7 @@ export function OverviewSection({ onGo, appId, onAppChange }: { onGo: (tab: stri
       key: "a",
       header: "Action",
       render: (s) => (
-        <Button size="sm" variant="secondary" aria-label={`Open ${s.customer_reference}`} onPress={() => setOpen(s.session_id)}>
+        <Button size="sm" variant="secondary" aria-label={`Open ${s.customer_reference}`} onPress={() => router.push(`/verify-api/results/${s.session_id}`)}>
           Open
         </Button>
       ),
@@ -122,7 +121,6 @@ export function OverviewSection({ onGo, appId, onAppChange }: { onGo: (tab: stri
           )}
         </QueryView>
       </Card>
-      {open ? <ResultDialog id={open} onClose={() => setOpen(null)} onOpenOther={setOpen} /> : null}
     </div>
   );
 }

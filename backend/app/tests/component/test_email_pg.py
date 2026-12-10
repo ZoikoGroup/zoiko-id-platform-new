@@ -827,7 +827,7 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
 
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 165
+    assert len(rows_) == 167
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
