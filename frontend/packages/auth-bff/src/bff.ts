@@ -40,6 +40,10 @@ export type BffConfig = {
   callbackPath: string;
   /** Registered redirect URI when it differs from `${publicOrigin}${callbackPath}`. */
   redirectUri?: string;
+  /** Name of the cell's session cookie for this app's clients. Default `__Host-zid_session`; the Operator Console uses its own so it can share a host with the customer console. */
+  cellSessionCookie?: string;
+  /** Path the app is served under (Next `basePath`, e.g. `/operator`), no trailing slash. Redirects this package builds by hand (Next adds it only to its own) are prefixed with it. Default none. */
+  basePath?: string;
   scopes: string[];
   secureCookies: boolean;
   /** First-party device cookie (fraud and abuse signals). On unless false. */
@@ -94,9 +98,9 @@ function decodeJwtPayload(token: string): Record<string, unknown> {
 }
 
 /** Only the cell session cookie goes upstream. */
-function cellCookieHeader(req: Request): string | null {
-  const v = readCookie(req.headers.get("cookie"), CELL_SESSION_COOKIE);
-  return v ? `${CELL_SESSION_COOKIE}=${v}` : null;
+function cellCookieHeader(req: Request, name: string = CELL_SESSION_COOKIE): string | null {
+  const v = readCookie(req.headers.get("cookie"), name);
+  return v ? `${name}=${v}` : null;
 }
 
 function setCookieHeaders(res: Response): string[] {
@@ -125,6 +129,9 @@ export function createBff(config: BffConfig) {
   const publicOrigin = config.publicOrigin.replace(/\/$/, "");
   const redirectUri = config.redirectUri ?? `${publicOrigin}${config.callbackPath}`;
   const cookieName = sessionCookieName(config.app, config.secureCookies);
+  const cellCookieName = config.cellSessionCookie ?? CELL_SESSION_COOKIE;
+  const basePath = (config.basePath ?? "").replace(/\/$/, "");
+  const cellCookieOf = (req: Request) => cellCookieHeader(req, cellCookieName);
   const clientFor = (req: Request) => workspaceClient(req.headers.get("cookie"), config.workspaceCookie, config.clientId);
 
   async function loadSession(req: Request): Promise<ConsoleSession | null> {
@@ -256,7 +263,7 @@ export function createBff(config: BffConfig) {
         /* fall through to the cell cookie */
       }
     }
-    const cellCookie = cellCookieHeader(req);
+    const cellCookie = cellCookieOf(req);
     if (!cellCookie) return null;
     try {
       // Re-saved under the existing app session id so the browser cookie stays valid.
@@ -294,7 +301,7 @@ export function createBff(config: BffConfig) {
       const correlationId = randomToken(12);
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin) return bffError(403, "CSRF_REJECTED", "The request could not be verified.", correlationId);
-      const cellCookie = cellCookieHeader(req);
+      const cellCookie = cellCookieOf(req);
       if (!cellCookie) return bffError(401, "LOGIN_REQUIRED", "Sign in to continue.", correlationId);
       const previous = await loadSession(req);
       try {
@@ -311,14 +318,14 @@ export function createBff(config: BffConfig) {
     async callback(req: Request): Promise<Response> {
       const url = new URL(req.url);
       const fail = (reason: string) =>
-        new Response(null, { status: 303, headers: { location: `/sign-in?error=${encodeURIComponent(reason)}`, ...NO_STORE } });
+        new Response(null, { status: 303, headers: { location: `${basePath}/sign-in?error=${encodeURIComponent(reason)}`, ...NO_STORE } });
       if (url.searchParams.get("error")) return fail(url.searchParams.get("error") ?? "access_denied");
       const state = url.searchParams.get("state");
       const code = url.searchParams.get("code");
       if (!state || !code) return fail("invalid_request");
       try {
         const { session, returnTo } = await completeAuthorization(state, code, await loadSession(req));
-        return new Response(null, { status: 303, headers: { location: returnTo, "set-cookie": sessionCookie(session), ...NO_STORE } });
+        return new Response(null, { status: 303, headers: { location: `${basePath}${returnTo}`, "set-cookie": sessionCookie(session), ...NO_STORE } });
       } catch (e) {
         return fail(e instanceof AuthFailure ? e.reason : "authorize_failed");
       }
@@ -332,7 +339,7 @@ export function createBff(config: BffConfig) {
         return bffError(403, "CSRF_REJECTED", "The request could not be verified.", correlationId);
       }
       const headers = new Headers({ ...NO_STORE, "content-type": "application/json", "clear-site-data": '"cache", "storage"' });
-      const cellCookie = cellCookieHeader(req);
+      const cellCookie = cellCookieOf(req);
       if (cellCookie) {
         await doFetch(`${upstream}/authn/logout`, {
           method: "POST",
@@ -355,7 +362,7 @@ export function createBff(config: BffConfig) {
       }
       if (session) await config.store.delete(session.id);
       headers.append("set-cookie", clearCookie(cookieName, config.secureCookies));
-      headers.append("set-cookie", `${CELL_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`);
+      headers.append("set-cookie", `${cellCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`);
       return new Response(JSON.stringify({ signedOut: true }), { status: 200, headers });
     },
 
@@ -386,7 +393,7 @@ export function createBff(config: BffConfig) {
         const v = req.headers.get(h);
         if (v) headers.set(h, v);
       }
-      const cellCookie = cellCookieHeader(req);
+      const cellCookie = cellCookieOf(req);
       if (cellCookie) headers.set("cookie", cellCookie);
       const device = deviceFor(req);
       applyDevice(headers, device);
@@ -409,7 +416,7 @@ export function createBff(config: BffConfig) {
         if (v) out.set(h, v);
       }
       for (const c of setCookieHeaders(res)) {
-        if (c.trim().startsWith(`${CELL_SESSION_COOKIE}=`)) out.append("set-cookie", c);
+        if (c.trim().startsWith(`${cellCookieName}=`)) out.append("set-cookie", c);
       }
       if (device.setCookie) out.append("set-cookie", device.setCookie);
       return new Response(res.body, { status: res.status, headers: out });

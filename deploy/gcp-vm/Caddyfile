@@ -13,7 +13,18 @@
 id.{$ZID_DOMAIN} {
 	import no_forwarded_cert
 	encode zstd gzip
-	reverse_proxy web:3000
+	# Operator Console: the same host, under /operator (https://id.<domain>/operator/sign-in). Only the allowed source addresses reach it; everyone else gets a 403 for this path alone.
+	@operator path /operator /operator/*
+	handle @operator {
+		@allowed remote_ip {$OPERATOR_ALLOWED_CIDRS:127.0.0.1/32}
+		handle @allowed {
+			reverse_proxy operator:3000
+		}
+		respond 403
+	}
+	handle {
+		reverse_proxy web:3000
+	}
 }
 
 # Cell API: OAuth/OIDC, passkeys, AuthZEN, the protected APIs
@@ -53,14 +64,11 @@ trust.{$ZID_DOMAIN} {
 	}
 }
 
-# Operator Console (only when the `operator` compose profile is running). Restrict by source IP or put IAP in front.
+# Old Operator Console host: now only a redirect. The console itself runs under /operator on the id. host (see above); it still needs the `operator` compose profile.
 operator.{$ZID_DOMAIN} {
 	import no_forwarded_cert
 	encode zstd gzip
-	@allowed remote_ip {$OPERATOR_ALLOWED_CIDRS:127.0.0.1/32}
-	handle @allowed {
-		reverse_proxy operator:3000
-	}
-	respond 403
+	# the old address keeps working: it sends the browser to the same page under /operator on the console host
+	redir https://id.{$ZID_DOMAIN}/operator{uri} 308
 }
 

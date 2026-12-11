@@ -1580,6 +1580,9 @@
     "payables.domain": {
       "address": "zid.{env}.{region}.payables.domain",
       "messages": {
+        "payables_agent_daily_summary": {
+          "$ref": "#/components/messages/payables_agent_daily_summary"
+        },
         "payables_batch_paid": {
           "$ref": "#/components/messages/payables_batch_paid"
         },
@@ -5521,6 +5524,17 @@
         "title": "organization.successor_changed",
         "x-zid-source": "ZID-ROOT-001",
         "x-zid-status": "catalogued"
+      },
+      "payables_agent_daily_summary": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.payables.agent.daily_summary.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "Once a day per company: how many bills its agents approved and sent to people in the period, with per-currency totals; no supplier, bill or person.",
+        "title": "payables.agent.daily_summary",
+        "x-zid-source": "CR-191",
+        "x-zid-status": "proposed"
       },
       "payables_batch_paid": {
         "contentType": "application/cloudevents+json",

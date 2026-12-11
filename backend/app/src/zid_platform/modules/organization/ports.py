@@ -232,6 +232,14 @@ class RootReader(Protocol):
     ) -> RootView | None: ...
 
 
+async def verified_company_country(conn: AsyncConnection, tenant_id: str) -> str | None:
+    """The ISO country of the company as its own verification proved it (the latest VERIFIED company check), or None. Works for every country:
+    it does not depend on which register, if any, the company declared at sign-up."""
+    from zid_platform.modules.organization.infrastructure import kyb_store as _kyb
+
+    return await _kyb.verified_jurisdiction(conn, tenant_id)
+
+
 async def company_claim(conn: AsyncConnection, tenant_id: str) -> tuple[str, datetime] | None:
     """The company's own verification claim for a screening: COMPANY_REGISTRY_MATCHED once the stored grade is K2 or higher, with the time it was assessed. Documents alone (K1) are not enough."""
     from zid_platform.modules.organization.application import kyb_assessment

@@ -21,6 +21,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { RouterProvider } from "react-aria-components";
 
 import { TIER_COPY, StepUpCancelled, clock, isActionBound, refusalText, secondsLeft, whyRequired } from "./step-up";
+import { BASE_PATH, stripBase, withBase } from "./base-path";
 import { completeAppSession, getPasskey, passkeyErrorMessage } from "./webauthn";
 
 export type Subject = { sub: string; tenantId?: string; acr?: string; authTime?: number };
@@ -76,10 +77,10 @@ export function RuntimeProvider({ clientId, children }: { clientId: string; chil
     let redirecting = false;
     return makeQueryClient(() => {
       if (redirecting || typeof window === "undefined") return;
-      if (window.location.pathname.startsWith("/sign-in")) return;
+      if (window.location.pathname.startsWith(withBase("/sign-in"))) return;
       redirecting = true;
-      const returnTo = window.location.pathname + window.location.search;
-      window.location.assign(`/sign-in?returnTo=${encodeURIComponent(returnTo)}&reason=expired`);
+      const returnTo = stripBase(window.location.pathname) + window.location.search;
+      window.location.assign(withBase(`/sign-in?returnTo=${encodeURIComponent(returnTo)}&reason=expired`));
     });
   });
   return (
@@ -94,7 +95,7 @@ export function RuntimeProvider({ clientId, children }: { clientId: string; chil
 }
 
 const loadSession = async (): Promise<SessionInfo> => {
-  const res = await fetch("/api/auth/session", { cache: "no-store", credentials: "same-origin" });
+  const res = await fetch(withBase("/api/auth/session"), { cache: "no-store", credentials: "same-origin" });
   return (await res.json()) as SessionInfo;
 };
 
@@ -114,7 +115,7 @@ function RuntimeInner({ clientId, children }: { clientId: string; children: Reac
     () =>
       createOperatorApi(
         createTransport({
-          baseUrl: "/api/bff",
+          baseUrl: withBase("/api/bff"),
           // a write sent before the session has loaded would carry no token and be refused ("could not be verified"): wait for it
           csrf: async () => {
             if (csrfRef.current) return csrfRef.current;
@@ -126,7 +127,7 @@ function RuntimeInner({ clientId, children }: { clientId: string; children: Reac
       ),
     [queryClient],
   );
-  const flow = useMemo(() => createFlowApi(createTransport({ baseUrl: "" }), clientId), [clientId]);
+  const flow = useMemo(() => createFlowApi(createTransport({ baseUrl: BASE_PATH }), clientId), [clientId]);
 
   const [stepUp, setStepUp] = useState<null | { resolve: (ok: boolean) => void; reason?: string }>(null);
   const [stepUpError, setStepUpError] = useState<unknown>(null);
@@ -206,13 +207,13 @@ function RuntimeInner({ clientId, children }: { clientId: string; children: Reac
   }
 
   const signOut = useCallback(async () => {
-    await fetch("/api/auth/logout", {
+    await fetch(withBase("/api/auth/logout"), {
       method: "POST",
       credentials: "same-origin",
       headers: csrfRef.current ? { "x-zid-csrf": csrfRef.current } : {},
     }).catch(() => undefined);
     queryClient.clear();
-    window.location.assign("/signed-out");
+    window.location.assign(withBase("/signed-out"));
   }, [queryClient]);
 
   async function performStepUp() {

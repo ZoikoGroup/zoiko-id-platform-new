@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError } from "@zoiko/api-client";
+import { withBase } from "@/lib/base-path";
 import { Banner } from "@zoiko/ui";
 import { KeyRound } from "lucide-react";
 
@@ -41,7 +42,7 @@ export function CapabilityHint({ error, capability }: { error: unknown; capabili
   return (
     <Banner tone="info" icon={KeyRound} title="Access needed">
       This needs an ACTIVE <span className="font-mono">{capability}</span> grant for exactly this target. Request it under{" "}
-      <a href="/requests" className="font-medium text-brand-700 hover:underline">
+      <a href={withBase("/requests")} className="font-medium text-brand-700 hover:underline">
         My access
       </a>
       ; R3 capabilities need two approvers.

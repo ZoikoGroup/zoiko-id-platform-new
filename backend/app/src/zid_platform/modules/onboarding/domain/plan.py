@@ -169,15 +169,18 @@ def shadow_gates(stats: ShadowStats, c: ExitCriteria, stage: str = "SHADOW") -> 
     rate = stats.mismatches / stats.compared if stats.compared else 0.0
     code = "SHADOW_EXIT_CRITERIA_FAILED"
     return [
-        gate(
+        # Not blocking: a company that has just started has nothing to send yet and must still be able to move on. The count stays visible as
+        # a WARN until the plan's suggested number is reached, and every other gate judges whatever has been seen so far; run again as more arrives.
+        Gate(
             "shadow.observations",
-            stats.observations >= c.min_observations,
-            code,
+            stage,
+            GateStatus.PASS if stats.observations >= c.min_observations else GateStatus.WARN,
+            None,
             f"{stats.observations}/{c.min_observations}",
         ),
         gate(
             "shadow.context_coverage",
-            cov >= c.min_context_coverage,
+            not stats.observations or cov >= c.min_context_coverage,
             "PEP_CONTEXT_INCOMPLETE",
             f"{cov:.4f}",
         ),

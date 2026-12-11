@@ -474,6 +474,8 @@ export function createCellApi(t: Transport) {
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
       plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
+      /** This month's spend against the plan: what has been spent, the credit and the checks still left, and the last settled months. Reads only. */
+      planStanding: () => get<M.VerifyPlanStanding>("/v1/verify-api/plan/standing"),
       /** Hold a plan for payment and get Stripe's page for its monthly minimum. Nothing is charged and no plan changes here. */
       buyPlan: (tier: string, body: M.VerifyPlanPurchaseIn) => post<M.VerifyPlanPurchased>(`/v1/verify-api/plan/${seg(tier)}:purchase`, body),
       /** Ask the cell to check the payment with Stripe once; the plan switches on only if Stripe confirms exactly the minimum. */
@@ -962,8 +964,14 @@ export function createCellApi(t: Transport) {
     contacts: {
       list: () => get<M.Items<M.EmailContact>>("/v1/tenant/contacts"),
       add: (body: { purpose: M.EmailContactPurpose; address: string }) =>
-        t.request<M.EmailContact>("PUT", "/v1/tenant/contacts", { body }),
+        t.request<M.EmailContactAdded>("PUT", "/v1/tenant/contacts", { body }),
+      /** Email the confirmation link to a contact again. */
+      resendConfirmation: (id: string) => t.request<{ confirmed: boolean; confirmation_sent: boolean }>("POST", `/v1/tenant/contacts/${seg(id)}/confirmation`),
+      /** Send one test message to a confirmed contact. */
+      test: (id: string) => t.request<M.EmailContactTest>("POST", `/v1/tenant/contacts/${seg(id)}/test`),
       remove: (id: string) => t.request<void>("DELETE", `/v1/tenant/contacts/${seg(id)}`),
+      /** The newest notices sent to this organization's contacts, addresses masked. */
+      history: () => get<M.Items<M.EmailContactMessage>>("/v1/tenant/contacts/history"),
       /** Ask to change where the signed-in person's own security notices go; the new address must confirm it (CR-114). */
       setMine: (address: string) =>
         t.request<{ change_id: string; status: "PENDING_CONFIRMATION"; address: string; expires_at: string }>("PUT", "/v1/account/contact", { body: { address } }),

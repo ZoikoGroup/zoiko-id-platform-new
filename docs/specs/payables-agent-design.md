@@ -1,6 +1,6 @@
 # Bills, purchases and payments for agents (accounts payable)
 
-Status: built 8 Dec 2026 (CR-190, uncommitted). Automatic agent runs are person-started (*Run bill agent*), not a background job; approver emails (ZID-EM-162 to 165) go to the finance contact. Owner decisions marked **D-n** use the defaults below until the owner confirms them.
+Status: built 8 Dec 2026 (CR-190) and 10 Dec 2026 (CR-191). The bill agent is always started by a person: by *Run bill agent*, or, when the company turns it on, in the request of the person who adds or corrects a bill; it is never a background job. A clearly read upload of a known supplier can become a bill at once (off by default). Approver emails (ZID-EM-162 to 165) and a daily summary of the agent's work (ZID-EM-168) go to the finance contact. Owner decisions marked **D-n** use the defaults below until the owner confirms them.
 
 ## Why
 

@@ -284,6 +284,20 @@ async def _batch_prepared(c: BuildContext) -> Merge | None:
     }
 
 
+async def _agent_summary(c: BuildContext) -> Merge | None:
+    """CR-191: counts and per-currency totals only."""
+    approved, sent = c.data.get("approved"), c.data.get("sent_to_people")
+    if not isinstance(approved, int) or not isinstance(sent, int):
+        return None
+    return {
+        "approved_count": str(approved),
+        "approved_totals_summary": str(c.data.get("approved_totals") or "nothing"),
+        "sent_count": str(sent),
+        "sent_totals_summary": str(c.data.get("sent_totals") or "nothing"),
+        "trusted_payables_url": None,
+    }
+
+
 async def _credential_issued(c: BuildContext) -> Merge | None:
     org = await _org(c)
     kind = str(c.data.get("credential_type", ""))
@@ -504,6 +518,9 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
     "payables.batch.prepared": (
         Route("ZID-EM-165", "role:BILLING", _batch_prepared, fallback="OWNER"),
     ),
+    "payables.agent.daily_summary": (
+        Route("ZID-EM-168", "role:BILLING", _agent_summary, fallback="OWNER"),
+    ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),
     "recovery.denied": (Route("ZID-EM-016", "principal:principal_id", _recovery_denied),),
@@ -563,8 +580,14 @@ async def plan(
         if not route.when(data):
             continue
         kind, _, target = route.audience.partition(":")
+        recipients: list[Recipient] = []
         if kind == "role":
-            recipients = await contacts.resolve_role(conn, tenant_id, target)
+            # a privacy or incident notice goes to the organization's Privacy or Incident contact first, and to the usual contact when none is set
+            special = load_catalogue().get(route.template_id).message_class.value
+            if special in ("PRIVACY", "INCIDENT"):
+                recipients = await contacts.resolve_role(conn, tenant_id, special)
+            if not recipients:
+                recipients = await contacts.resolve_role(conn, tenant_id, target)
         else:
             subject = data.get(target)
             recipients = (

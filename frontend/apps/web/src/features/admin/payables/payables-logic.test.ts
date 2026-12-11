@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_BANK,
+  addedMessage,
   EMPTY_BILL,
   approveBlocker,
   bankBody,
@@ -115,5 +116,16 @@ describe("payment batches", () => {
     expect(releaseBlocker(b, "carol", approvers)).toMatch(/You approved a bill/);
     expect(releaseBlocker(b, "alice", approvers)).toBeNull();
     expect(releaseBlocker({ ...b, items: [{ bill_id: "b1", live: true, bank_changed: true }] } as unknown as AP.BatchDetail, "alice", approvers)).toMatch(/bank details changed/);
+  });
+});
+
+describe("added message (CR-191)", () => {
+  it("says what the bill agent did", () => {
+    expect(addedMessage({})).toBe("Bill added");
+    expect(addedMessage({ agent_run: { ran: true, approved: true } })).toBe("Bill added. The bill agent approved it.");
+    expect(addedMessage({ agent_run: { ran: true, approved: false, sent_to_people: true } })).toContain("sent it to people");
+    expect(addedMessage({ agent_run: { ran: false, reason: "STEP_UP_REQUIRED" } }, "Bill added from the upload")).toBe(
+      "Bill added from the upload. The bill agent did not run (STEP_UP_REQUIRED); it waits for Run bill agent.",
+    );
   });
 });

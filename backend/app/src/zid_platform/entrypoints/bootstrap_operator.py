@@ -5,7 +5,7 @@ tools/scripts/bootstrap_local.py (which is local-only):
 
     ZID_OPERATOR_TENANT_ID               the dedicated operator tenant
     ZID_OPERATOR_BOOTSTRAP_PRINCIPAL_ID  uuid of the first operator's principal (generate it once and keep it)
-    ZID_OPERATOR_ORIGIN                  public origin of the console, e.g. https://operator.example.com
+    ZID_OPERATOR_ORIGIN                  public origin of the console host, e.g. https://id.example.com (the console itself is served under /operator)
     ZID_OPERATOR_REDIRECT_URIS           optional JSON list; default [<origin>/auth/callback]
     ZID_OPERATOR_JURISDICTION, ZID_OPERATOR_BOOTSTRAP_ROLES, ZID_OPERATOR_CLIENT_IDS (see settings.py)
     ZID_CELL_DATABASE_URL                the cell database (the runtime role is enough: it acts as the operator tenant)
@@ -41,7 +41,7 @@ class BootstrapError(Exception):
 def redirect_uris(settings: Settings) -> tuple[str, ...]:
     origin = settings.operator_origin
     uris = settings.operator_redirect_uris or (
-        (f"{origin.rstrip('/')}/auth/callback",) if origin else ()
+        (f"{origin.rstrip('/')}/operator/auth/callback",) if origin else ()
     )
     if not uris:
         raise BootstrapError("set ZID_OPERATOR_ORIGIN (or ZID_OPERATOR_REDIRECT_URIS)")
@@ -122,7 +122,11 @@ async def bootstrap(
     )
     from zid_platform.modules.principal.infrastructure.principal_store import create_principal
     from zid_platform.modules.session.domain.oauth import OAuthClient
-    from zid_platform.modules.session.infrastructure.oauth_store import create_client, load_client
+    from zid_platform.modules.session.infrastructure.oauth_store import (
+        create_client,
+        load_client,
+        set_client_redirect_uris,
+    )
 
     tenant = settings.operator_tenant_id
     if not tenant or not (settings.operator_bootstrap_principal_id or settings.operator_email):
@@ -190,6 +194,8 @@ async def bootstrap(
                     ),
                 )
                 print(f"OAuth client {client_id} created, redirect {', '.join(uris)}")
+            elif await set_client_redirect_uris(c, client_id, uris):
+                print(f"OAuth client {client_id} redirect updated to {', '.join(uris)}")
             if await load_profile(c, principal) is None:
                 await require_platform_authorization(c, settings, tenant, principal, roles)
                 await register_operator(
@@ -216,7 +222,7 @@ async def bootstrap(
                 )
     finally:
         await engine.dispose()
-    return f"{base}/enroll?ticket={ticket}" if ticket else None
+    return f"{base}/operator/enroll?ticket={ticket}" if ticket else None
 
 
 async def provision_from_settings(settings: Settings, database_url: str) -> bool:

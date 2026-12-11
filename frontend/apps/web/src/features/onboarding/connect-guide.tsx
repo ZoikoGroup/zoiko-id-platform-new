@@ -182,7 +182,14 @@ export function ShadowProgress() {
         tone={s.agreement !== null && s.agreement >= s.agreement_needed ? "ok" : "warn"}
         valueText={s.agreement === null ? "nothing to compare yet" : `${pct(s.agreement)} (needs ${pct(s.agreement_needed)})`}
       />
-      {s.ready ? (
+      {s.ready && s.enough_evidence === false ? (
+        <Banner tone="info" title={none ? "No questions yet. You can still start the pilot" : "You can start the pilot on what we have seen so far"}>
+          {none
+            ? "Nothing has arrived, so nothing disagrees. "
+            : `We have seen ${s.observations} of the ${s.observations_needed} questions the plan suggests and nothing disagrees. `}
+          Start the pilot in step 8 whenever you are ready. This panel keeps counting, so come back at any time to see the result on the new questions.
+        </Banner>
+      ) : s.ready ? (
         <Banner tone="ok" title="Ready for the pilot">
           We have seen enough and everything matches. Start the pilot in step 8.
         </Banner>
@@ -200,7 +207,7 @@ export function ShadowProgress() {
           Open Access decisions to see which ones. Nothing was enforced, so no user was affected.
         </Banner>
       ) : (
-        <p className="text-xs text-ink-muted">Keep your application running. The pilot opens when all three bars are full.</p>
+        <p className="text-xs text-ink-muted">Keep your application running. The bars fill as questions arrive; you can start the pilot while they are still filling, as long as nothing disagrees.</p>
       )}
     </div>
   );
@@ -209,11 +216,18 @@ export function ShadowProgress() {
 /** Above "Start pilot": the plain reason it is not ready, instead of an error after the click. */
 export function PilotReadiness() {
   const s = useConnection().data?.shadow;
-  if (!s || s.ready) return null;
+  if (!s) return null;
+  if (s.ready) {
+    return s.enough_evidence === false ? (
+      <Banner tone="info" title="You can start the pilot">
+        Shadow has seen {s.observations} of the {s.observations_needed} questions the plan suggests, and nothing it has seen disagrees. The result
+        is based on those only; step 7 keeps counting.
+      </Banner>
+    ) : null;
+  }
   return (
     <Banner tone="info" title="Not ready for the pilot yet">
-      Shadow has seen {s.observations} of the {s.observations_needed} questions it needs. Watch the progress under step 7; the pilot opens once
-      it is complete.
+      Some of the questions seen so far are missing details or disagree with your current system. Open step 7 to see which, then try again.
     </Banner>
   );
 }

@@ -1,20 +1,18 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import type { VerifyApiResultRow, VerifyApiSession } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, DataTable, Dialog, EmptyState, Select, TextField, type Column } from "@zoiko/ui";
+import type { VerifyApiResultRow } from "@zoiko/api-client";
+import { Button, Card, DataTable, EmptyState, Select, TextField, type Column } from "@zoiko/ui";
 import { Check, ClipboardList, Info, Search, TriangleAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { QueryView, useCellQuery } from "@/lib/cell";
 import { DailyChart } from "@/features/command-center/charts";
 import { defaultWindow, failureHeadline, windowParams } from "@/features/command-center/logic";
 import { HeroBanner, Pill, TONE_ICON, type HeroStat } from "@/features/command-center/parts";
 
 import { recentSummary } from "./overview-logic";
-import { checkLabel, cleanReference, ENVIRONMENT_FILTERS, historyLines, outcomeLabel, riskLevel, scoreLine, STATUS_FILTERS } from "./results-logic";
-import { RiskGraph } from "./risk-graph";
-import { SessionPhotographs } from "./session-photographs";
+import { cleanReference, ENVIRONMENT_FILTERS, outcomeLabel, riskLevel, STATUS_FILTERS } from "./results-logic";
 import { sessionState } from "./test-lab-logic";
 
 const KEY = ["verify-api", "results"];
@@ -46,7 +44,7 @@ export function ResultsCard() {
   const [reference, setReference] = useState("");
   const [chip, setChip] = useState("");
   const [cursors, setCursors] = useState<string[]>([]); // the pages already passed, so Back works
-  const [open, setOpen] = useState<string | null>(null);
+  const router = useRouter();
   const cursor = cursors[cursors.length - 1];
   const apps = useCellQuery(["verify-api", "applications"], (api) => api.verifyApi.applications());
   const query = { application_id: app || undefined, environment: environment || undefined, status: status || undefined, customer_reference: cleanReference(reference), cursor, limit: 10 };
@@ -147,7 +145,7 @@ export function ResultsCard() {
                 columns={columns}
                 rows={rows}
                 rowKey={(s) => s.session_id}
-                onRowAction={(s) => setOpen(s.session_id)}
+                onRowAction={(s) => router.push(`/verify-api/results/${s.session_id}`)}
                 empty={
                   <EmptyState title="No verifications found" icon={ClipboardList} compact>
                     Change the filters, or make a test verification in an application&apos;s Test Lab.
@@ -166,7 +164,6 @@ export function ResultsCard() {
           )}
         </QueryView>
       </Card>
-      {open ? <ResultDialog id={open} onClose={() => setOpen(null)} onOpenOther={setOpen} /> : null}
     </div>
   );
 }
@@ -191,129 +188,5 @@ function AtAGlance() {
         <p className="mt-3 text-sm text-ink-muted">Search the verifications your applications started and open one to see how it was decided.</p>
       </Card>
     </section>
-  );
-}
-
-export function ResultDialog({ id, onClose, onOpenOther }: { id: string; onClose: () => void; onOpenOther: (id: string) => void }) {
-  const qc = useQueryClient();
-  const q = useCellQuery([...KEY, "one", id], (api) => api.verifyApi.result(id));
-  const [made, setMade] = useState<VerifyApiSession | null>(null);
-  const recheck = useCellMutation((api) => api.verifyApi.recheck(id), {
-    onSuccess: (s) => {
-      setMade(s);
-      void qc.invalidateQueries({ queryKey: KEY });
-    },
-  });
-  return (
-    <Dialog isOpen onOpenChange={(o) => !o && onClose()} title="Verification result" description="The result, how it was decided, and, only where photographs are kept, the photographs themselves, opened under a recorded reason. Never a score." size="lg" footer={<Button onPress={onClose}>Close</Button>}>
-      <QueryView query={q}>
-        {(d) => (
-          <div className="space-y-5">
-            {(() => {
-              const latest = [...d.decisions].sort((x, y) => y.decision_version - x.decision_version)[0];
-              const o = latest ? outcomeLabel(latest.outcome) : null;
-              const good = o?.tone === "ok";
-              return (
-                <section aria-label="Result" className={`rounded-2xl border-2 p-4 sm:p-5 ${good ? "border-ok-solid bg-ok-bg" : o?.tone === "warn" ? "border-warn-fg bg-warn-bg" : "border-border bg-sunken"}`}>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Result</p>
-                  <p className="mt-1 text-base font-semibold text-ink">{o ? o.label : "Not decided yet"}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {latest?.risk ? <Badge tone={riskLevel(latest.risk.level).tone}>{riskLevel(latest.risk.level).label}</Badge> : null}
-                    {latest?.sandbox ? <Badge tone="info">Sandbox test</Badge> : <Badge tone="neutral">Live</Badge>}
-                  </div>
-                </section>
-              );
-            })()}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                ["Started", when(d.created_at), "border-l-brand-500"],
-                ["State", sessionState(d.status).label, "border-l-warn-fg"],
-                ["Your reference", d.customer_reference, "border-l-ok-solid"],
-                ["Application", d.application_name, "border-l-sky-400"],
-              ].map(([k, x, c]) => (
-                <div key={k} className={`rounded-xl border border-border border-l-4 bg-surface p-3 shadow-sm ${c}`}>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{k}</p>
-                  <p className="break-words text-sm font-medium text-ink">{x}</p>
-                </div>
-              ))}
-            </div>
-            {d.recheck_of ? (
-              <p className="text-sm text-ink-muted">This is a recheck of an earlier verification. <Button size="xs" variant="secondary" onPress={() => onOpenOther(d.recheck_of!)}>Open the earlier check</Button></p>
-            ) : null}
-            <section aria-label="Decisions" className="space-y-3 rounded-xl border border-border bg-surface p-3 shadow-sm sm:p-4">
-              <h3 className="text-sm font-semibold text-ink">How it was decided</h3>
-              {d.decisions.length === 0 ? (
-                <p className="text-sm text-ink-muted">No decision yet.</p>
-              ) : (
-                <>
-                  <ul className="space-y-1 rounded-lg bg-sunken p-3 text-sm">
-                    {historyLines(d.decisions).map((l) => (
-                      <li key={l.id} className={l.current ? "font-medium text-ink" : "text-ink-muted"}>
-                        {l.text}
-                      </li>
-                    ))}
-                  </ul>
-                  {(() => {
-                    const latest = [...d.decisions].sort((a, b) => b.decision_version - a.decision_version)[0]!;
-                    const o = outcomeLabel(latest.outcome);
-                    return (
-                      <div className="space-y-2 rounded-xl border border-border bg-sunken p-3 text-sm sm:p-4">
-                        <div className="flex items-center gap-2">
-                          <Badge tone={o.tone}>{o.label}</Badge>
-                          {latest.sandbox ? <Badge tone="info">Sandbox test</Badge> : null}
-                          <span className="text-xs text-ink-muted">{when(latest.completed_at)}</span>
-                        </div>
-                        <ul className="grid gap-2 text-xs text-ink-muted sm:grid-cols-2">
-                          {latest.checks.map((c) => (
-                            <li key={c.method} className={`rounded-lg border px-3 py-2 ${String(c.result).toLowerCase() === "pass" ? "border-ok-solid/30 bg-ok-bg" : "border-border bg-sunken"}`}>
-                              {checkLabel(c.method)}: {c.result}
-                              {scoreLine(c) ? <span className="ml-2 font-medium text-ink">{scoreLine(c)}</span> : null}
-                            </li>
-                          ))}
-                        </ul>
-                        {latest.reason_codes.length ? <p className="text-xs text-ink-muted">Reasons: {latest.reason_codes.join(", ")}</p> : null}
-                        {latest.risk ? <RiskGraph risk={latest.risk} checks={latest.checks} /> : null}
-                      </div>
-                    );
-                  })()}
-                </>
-              )}
-            </section>
-            <SessionPhotographs sessionId={id} />
-            {d.rechecks.length ? (
-              <section aria-label="Rechecks" className="space-y-2 rounded-xl border border-border bg-surface p-3 shadow-sm sm:p-4">
-                <h3 className="text-sm font-semibold text-ink">Rechecks</h3>
-                <ul className="space-y-1 text-sm">
-                  {d.rechecks.map((r) => (
-                    <li key={r.session_id} className="flex items-center gap-2">
-                      <Badge tone={sessionState(r.status).tone}>{sessionState(r.status).label}</Badge>
-                      <span className="text-xs text-ink-muted">{when(r.created_at)}</span>
-                      <Button size="xs" variant="secondary" onPress={() => onOpenOther(r.session_id)}>
-                        Open
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {made?.launch_url ? (
-              <Banner tone="info" title="Send this link to your customer">
-                <a className="break-all text-brand-600 underline" href={made.launch_url} target="_blank" rel="noreferrer noopener">
-                  {made.launch_url}
-                </a>{" "}
-                It is shown only now and stops working after 30 minutes or when the check is finished.
-              </Banner>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" isDisabled={!d.can_recheck || recheck.isPending} pending={recheck.isPending} onPress={() => recheck.mutate(undefined)}>
-                Start a recheck
-              </Button>
-              {!d.can_recheck ? <span className="text-xs text-ink-muted">A recheck can start once this verification has ended.</span> : null}
-            </div>
-            {recheck.error ? <ApiErrorView error={recheck.error} title="The recheck was not started" onRetry={() => recheck.reset()} /> : null}
-          </div>
-        )}
-      </QueryView>
-    </Dialog>
   );
 }

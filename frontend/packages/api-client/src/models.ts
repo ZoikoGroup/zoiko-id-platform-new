@@ -2562,6 +2562,8 @@ export type OnboardingConnection = {
     agreement_needed: number;
     false_allows: number;
     ready: boolean;
+    /** True when the number of questions the plan suggests has been seen. `ready` does not wait for this. */
+    enough_evidence?: boolean;
   } | null;
 };
 /** What an identity provider publishes about itself, found from its address (CR-038). */
@@ -2640,8 +2642,26 @@ export type VendorCostRow = Record<string, unknown>;
 export type AuditPackVerdict = { valid: boolean; reason?: string; kid?: string; issuer?: string };
 
 /* Email contacts (Communication Estate; CR-031). Addresses are returned masked, never in full. */
-export type EmailContactPurpose = "OWNER" | "BILLING" | "SECURITY" | "TECHNICAL";
-export type EmailContact = { contact_id: string; purpose: EmailContactPurpose; address: string };
+export type EmailContactPurpose = "OWNER" | "BILLING" | "SECURITY" | "TECHNICAL" | "PRIVACY" | "INCIDENT";
+export type EmailContact = {
+  contact_id: string;
+  purpose: EmailContactPurpose;
+  address: string;
+  /** When the contact was added. */
+  added_at?: string | null;
+  /** The address's owner confirmed it from that inbox; until then no notice is sent to it. */
+  confirmed?: boolean;
+  /** The newest message to this address: SENT, FAILED, SUPPRESSED, THROTTLED, and so on; null when none was ever sent. */
+  last_status?: string | null;
+  last_sent_at?: string | null;
+  /** The address bounced or complained, so mail to it is held back. */
+  suppressed?: boolean;
+};
+/** The answer to adding a contact or asking for its confirmation email again. */
+export type EmailContactAdded = EmailContact & { confirmation_sent?: boolean };
+/** How a test message went: SENT, or why not (SUPPRESSED, THROTTLED, FAILED ...). */
+export type EmailContactTest = { outcome: string; reason: string | null };
+export type EmailContactMessage = { template_id: string; event_type: string; status: string; reason: string | null; at: string; purpose: EmailContactPurpose; address: string };
 
 /* Organization claims (WF-13B; ED-03, ED-04). The applicant sees four independent checks and one outcome, never a list entry. */
 export type OrgClaimCandidate = {
@@ -5459,6 +5479,30 @@ export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: str
 export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
 export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
 export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+/** Where the company stands in its plan this calendar month (9 Dec 2026). Money is a decimal string in the plan's currency; counts are whole numbers. Beyond the credit nothing is blocked: it is settled monthly. */
+export type VerifyPlanStandingFigures = {
+  checks_used: number;
+  spent: string;
+  credit_total: string;
+  credit_used: string;
+  credit_remaining: string;
+  checks_included: number | null;
+  checks_remaining: number | null;
+  checks_beyond_credit: number | null;
+  amount_beyond_credit: string;
+  month_charge: string;
+};
+export type VerifyPlanStanding = {
+  month: string;
+  period_start: string;
+  period_end: string;
+  days_left: number;
+  plan: VerifyPlanRow | null;
+  checks_used: number;
+  standing: VerifyPlanStandingFigures | null;
+  settlements: VerifySettlement[];
+  note: string;
+};
 export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: string; expected_currency: string; legal_name?: string; country?: string };
 export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
 export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };

@@ -1407,6 +1407,14 @@ def _configure_phase_f(app: FastAPI, settings: Settings) -> None:
             "a second approver (environment=%s)",
             settings.environment,
         )
+    if settings.enterprise_open_to_all_countries:
+        from .country_gate import configure_enterprise_open
+
+        configure_enterprise_open(True)
+        logging.getLogger("zid.country").warning(
+            "ZID_ENTERPRISE_OPEN_TO_ALL_COUNTRIES is on: a company's own onboarding moves are open in every country with no country opening (environment=%s)",
+            settings.environment,
+        )
     app.state.idv_face_route_ack = settings.idv_face_route_ack
     app.state.idv_global_policy_ack = settings.idv_global_policy_ack
     if settings.idv_open_to_all_countries:

@@ -2,6 +2,7 @@
 
 import { PageHeader, Tabs } from "@zoiko/ui";
 import { CreditCard, Lock } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useCellQuery } from "@/lib/cell";
@@ -20,7 +21,8 @@ import { PlanHero, planChips, usePlanOffer, VerifyPlanSection } from "./verify-p
 /** The one place for the identity verification product: everything a company needs to add it to another project, in the order it needs it. The Developers page keeps the same parts for people who prefer
  * the engineering view. */
 export function IdentityVerificationPage() {
-  const [tab, setTab] = useState("home");
+  const wanted = useSearchParams().get("tab");
+  const [tab, setTab] = useState(wanted && ["home", "verify-api", "connect", "endpoints", "results", "plan", "try", "more"].includes(wanted) ? wanted : "home");
   const [appId, setAppId] = useState("");
   const apps = useCellQuery(["developers", "applications"], (api) => api.verifyApi.applications());
   const list = apps.data?.items ?? [];

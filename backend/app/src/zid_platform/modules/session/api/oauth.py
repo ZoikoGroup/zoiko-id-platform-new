@@ -45,6 +45,7 @@ from zid_platform.modules.session.application.oauth_server import (
 )
 from zid_platform.modules.session.domain.oauth import OAuthError
 from zid_platform.modules.session.infrastructure import oauth_store
+from zid_platform.session_cookie import session_cookie_name
 
 router = APIRouter(tags=["oauth"])
 SESSION_COOKIE = "__Host-zid_session"
@@ -122,7 +123,9 @@ async def authorize_endpoint(request: Request) -> Response:
             request.app.state.engine,
             settings,
             params=params,
-            session_handle=request.cookies.get(SESSION_COOKIE),
+            session_handle=request.cookies.get(
+                session_cookie_name(request, params.get("client_id"))
+            ),
             base_ctx=_ctx(),
             now=datetime.now(UTC),
         )
