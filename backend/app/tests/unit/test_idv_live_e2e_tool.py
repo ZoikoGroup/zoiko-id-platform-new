@@ -9,7 +9,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
-spec = importlib.util.spec_from_file_location("idv_live_e2e", ROOT / "tools" / "scripts" / "idv_live_e2e.py")
+spec = importlib.util.spec_from_file_location(
+    "idv_live_e2e", ROOT / "tools" / "scripts" / "idv_live_e2e.py"
+)
 assert spec and spec.loader
 tool = importlib.util.module_from_spec(spec)
 sys.modules["idv_live_e2e"] = tool
@@ -20,7 +22,18 @@ class Fake:
     def __init__(self, *, challenge=None, decisions=None, name_scope="company") -> None:
         self.calls: list[tuple[str, str, dict | None]] = []
         self.challenge = challenge
-        self.decisions = list(decisions or [{"outcome": "verified", "assurance": "high", "checks": {"face": "pass"}, "reason_codes": [], "decision_version": 1}])
+        self.decisions = list(
+            decisions
+            or [
+                {
+                    "outcome": "verified",
+                    "assurance": "high",
+                    "checks": {"face": "pass"},
+                    "reason_codes": [],
+                    "decision_version": 1,
+                }
+            ]
+        )
         self.name_scope = name_scope
 
     def _call(self, method, path, body=None, *, idempotency_key=None, query=None):
@@ -28,7 +41,11 @@ class Fake:
         if path == "/verification-sessions":
             return {"session_id": "s1"}
         if path.endswith("/capture-requirements"):
-            return {"notice": ["We read your photo."], "notice_version": "v1", "name": self.name_scope}
+            return {
+                "notice": ["We read your photo."],
+                "notice_version": "v1",
+                "name": self.name_scope,
+            }
         if path.endswith("/capture-nonce"):
             out = {"nonce": "N-SECRET", "attempts_left": 3}
             if self.challenge:
@@ -50,7 +67,20 @@ def photos(tmp_path):
 
 def go(fake, photos, lines, **kw):
     d, s = photos
-    args = dict(document=d, selfie=s, country="GB", purpose="KYC", consent=True, name=None, frames_dir=None, fps=5.0, wait=5, out=lines.append, ask=lambda _p: "", sleep=lambda _s: None)
+    args = {
+        "document": d,
+        "selfie": s,
+        "country": "GB",
+        "purpose": "KYC",
+        "consent": True,
+        "name": None,
+        "frames_dir": None,
+        "fps": 5.0,
+        "wait": 5,
+        "out": lines.append,
+        "ask": lambda _p: "",
+        "sleep": lambda _s: None,
+    }
     args.update(kw)
     return tool.run(fake, **args)
 
@@ -70,7 +100,10 @@ def test_full_flow_order_and_no_secrets_printed(photos):
     result = go(fake, photos, lines)
     assert result["outcome"] == "verified"
     paths = [p for _, p, _ in fake.calls]
-    order = [next(i for i, p in enumerate(paths) if p.endswith(s)) for s in ("/capture-consent", "/capture-nonce", "/capture")]
+    order = [
+        next(i for i, p in enumerate(paths) if p.endswith(s))
+        for s in ("/capture-consent", "/capture-nonce", "/capture")
+    ]
     assert order == sorted(order)
     capture = next(b for _, p, b in fake.calls if p.endswith("/capture"))
     assert capture["nonce"] == "N-SECRET" and capture["image_base64"] and capture["selfie_base64"]

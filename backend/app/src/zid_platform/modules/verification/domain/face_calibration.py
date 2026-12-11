@@ -22,9 +22,6 @@ import math
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypeVar
-
-T = TypeVar("T")
 
 DEFAULT_TARGETS: tuple[float, ...] = (0.1, 0.01, 0.001)
 MIN_PER_KIND = 2
@@ -104,7 +101,7 @@ POPULATIONS = {
 }
 
 
-def route_pairs(
+def route_pairs[T](
     documents: Mapping[str, T],
     selfies: Mapping[str, Sequence[T]],
     rng: random.Random,
@@ -129,7 +126,11 @@ def route_pairs(
     return same[:max_same], different
 
 
-def report(pairs: Sequence[Pair], targets: Sequence[float] = DEFAULT_TARGETS, population: str = "face_to_face") -> dict[str, object]:
+def report(
+    pairs: Sequence[Pair],
+    targets: Sequence[float] = DEFAULT_TARGETS,
+    population: str = "face_to_face",
+) -> dict[str, object]:
     """The numbers an owner needs to choose a threshold, and how far to trust them."""
     if population not in POPULATIONS:
         raise CalibrationError("UNKNOWN_POPULATION")

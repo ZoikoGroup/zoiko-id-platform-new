@@ -5,7 +5,6 @@ platform performs on real people, and the module refuses to count anything tagge
 """
 
 import pytest
-
 from zid_platform.modules.verification.domain import liveness_calibration as cal
 from zid_platform.modules.verification.domain import liveness_challenge as lc
 
@@ -25,9 +24,27 @@ def turns(size: float) -> list[float]:
     return [0, 0, 0, size, size, size, 0, 0, -size, -size, -size, 0, 0, size, size, size, 0, 0, 0]
 
 
-def rec(i: int, *, genuine: bool, size: float, kind: str | None = None, source: str = "LIVE", person: str | None = None, device: str | None = None) -> cal.Recording:
+def rec(
+    i: int,
+    *,
+    genuine: bool,
+    size: float,
+    kind: str | None = None,
+    source: str = "LIVE",
+    person: str | None = None,
+    device: str | None = None,
+) -> cal.Recording:
     offs = turns(size) if size else [0.0] * 19
-    return cal.Recording(f"r{i}", genuine, kind, ASKED, frames(offs), source, person or f"p{i % 7}", device or f"d{i % 3}")
+    return cal.Recording(
+        f"r{i}",
+        genuine,
+        kind,
+        ASKED,
+        frames(offs),
+        source,
+        person or f"p{i % 7}",
+        device or f"d{i % 3}",
+    )
 
 
 def test_upper_bound_is_the_rule_of_three_with_none_seen_and_wilson_otherwise() -> None:
@@ -40,7 +57,9 @@ def test_upper_bound_is_the_rule_of_three_with_none_seen_and_wilson_otherwise() 
 
 def test_a_clear_turn_passes_and_a_still_face_is_an_attack_the_judge_refuses() -> None:
     th = lc.Thresholds()
-    m = cal.measure([rec(1, genuine=True, size=0.4), rec(2, genuine=False, size=0, kind="PRINT_PHOTO")], th)
+    m = cal.measure(
+        [rec(1, genuine=True, size=0.4), rec(2, genuine=False, size=0, kind="PRINT_PHOTO")], th
+    )
     assert (m.genuine_total, m.genuine_passed, m.attack_total, m.attack_accepted) == (1, 1, 1, 0)
     assert m.frr == 0.0 and m.far == 0.0
 
@@ -53,11 +72,19 @@ def test_genuine_failures_are_counted_by_reason() -> None:
 
 def test_a_replay_of_the_right_movement_is_accepted_and_the_report_says_so() -> None:
     m = cal.measure([rec(1, genuine=False, size=0.4, kind="VIDEO_REPLAY")], lc.Thresholds())
-    assert m.attack_accepted == 1 and m.attack_by_kind == {"VIDEO_REPLAY": (1, 1)}  # the challenge does not stop a live replay
+    assert m.attack_accepted == 1 and m.attack_by_kind == {
+        "VIDEO_REPLAY": (1, 1)
+    }  # the challenge does not stop a live replay
 
 
 def test_synthetic_recordings_are_never_measured() -> None:
-    rows = cal.sweep([rec(1, genuine=True, size=0.4, source="SYNTHETIC"), rec(2, genuine=False, size=0, kind="PRINT_PHOTO", source="SYNTHETIC")], [lc.Thresholds()])
+    rows = cal.sweep(
+        [
+            rec(1, genuine=True, size=0.4, source="SYNTHETIC"),
+            rec(2, genuine=False, size=0, kind="PRINT_PHOTO", source="SYNTHETIC"),
+        ],
+        [lc.Thresholds()],
+    )
     assert rows[0].measurement.genuine_total == 0 and rows[0].measurement.attack_total == 0
 
 
@@ -73,8 +100,12 @@ def test_check_refuses_what_cannot_be_measured() -> None:
         cal.check([bad])
 
 
-def _set(n_genuine: int, n_attack: int, *, attack_size: float = 0.0, kind: str = "PRINT_PHOTO") -> list[cal.Recording]:
-    return [rec(i, genuine=True, size=0.4) for i in range(n_genuine)] + [rec(100 + i, genuine=False, size=attack_size, kind=kind) for i in range(n_attack)]
+def _set(
+    n_genuine: int, n_attack: int, *, attack_size: float = 0.0, kind: str = "PRINT_PHOTO"
+) -> list[cal.Recording]:
+    return [rec(i, genuine=True, size=0.4) for i in range(n_genuine)] + [
+        rec(100 + i, genuine=False, size=attack_size, kind=kind) for i in range(n_attack)
+    ]
 
 
 def test_it_refuses_to_recommend_from_too_few_recordings() -> None:
@@ -86,9 +117,13 @@ def test_it_refuses_to_recommend_from_too_few_recordings() -> None:
     assert not rec2.ok and rec2.reason == "TOO_FEW_ATTACK_RECORDINGS"
 
 
-def test_it_recommends_numbers_when_attacks_are_all_refused_and_says_how_many_stand_behind_it() -> None:
+def test_it_recommends_numbers_when_attacks_are_all_refused_and_says_how_many_stand_behind_it() -> (
+    None
+):
     data = _set(40, 70)
-    out = cal.recommend(cal.sweep(data), data, max_far=0.05)  # 0 accepted of 70: the bound is 3/70 = 4.3%
+    out = cal.recommend(
+        cal.sweep(data), data, max_far=0.05
+    )  # 0 accepted of 70: the bound is 3/70 = 4.3%
     assert out.ok and out.thresholds is not None and out.measurement is not None
     assert out.measurement.frr == 0.0 and out.measurement.attack_accepted == 0
     assert out.people == 7 and out.devices == 3
@@ -96,13 +131,17 @@ def test_it_recommends_numbers_when_attacks_are_all_refused_and_says_how_many_st
 
 
 def test_no_numbers_meet_the_target_when_a_replay_gets_through_at_every_setting() -> None:
-    data = _set(40, 40, attack_size=0.4, kind="VIDEO_REPLAY")  # the attack does the very movement asked
+    data = _set(
+        40, 40, attack_size=0.4, kind="VIDEO_REPLAY"
+    )  # the attack does the very movement asked
     out = cal.recommend(cal.sweep(data), data, max_far=0.05)
     assert not out.ok and out.reason == "NO_NUMBERS_MEET_THE_TARGET"
 
 
 def test_every_attack_kind_must_meet_the_target_not_the_average() -> None:
-    data = _set(40, 70) + [rec(300 + i, genuine=False, size=0, kind="MASK") for i in range(5)]  # 5 mask tries: even with none accepted the bound is 3/5
+    data = _set(40, 70) + [
+        rec(300 + i, genuine=False, size=0, kind="MASK") for i in range(5)
+    ]  # 5 mask tries: even with none accepted the bound is 3/5
     out = cal.recommend(cal.sweep(data), data, max_far=0.05)
     assert not out.ok and out.reason == "NO_NUMBERS_MEET_THE_TARGET"
 
@@ -114,7 +153,9 @@ def test_the_target_must_be_a_real_rate() -> None:
             cal.recommend(cal.sweep(data), data, max_far=bad)
 
 
-def test_the_default_grid_never_tries_a_centre_wider_than_the_turn_and_adds_vertical_only_when_asked() -> None:
+def test_the_default_grid_never_tries_a_centre_wider_than_the_turn_and_adds_vertical_only_when_asked() -> (
+    None
+):
     side = cal.default_grid(vertical=False)
     assert side and all(t.centre_within < t.turn_at for t in side)
     assert len({(t.turn_at_v, t.centre_within_v) for t in side}) == 1

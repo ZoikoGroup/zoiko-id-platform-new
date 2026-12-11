@@ -380,7 +380,9 @@ def test_a_refusal_is_readable_and_names_no_internal_state() -> None:
     assert "approval" not in message.lower() and "provider" not in message.lower()
 
 
-def test_enterprise_open_switch_lets_a_known_country_move_on_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_enterprise_open_switch_lets_a_known_country_move_on_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from zid_platform import country_gate
 
     async def gb(conn: object, tenant_id: str) -> _Declared:
@@ -402,10 +404,15 @@ def test_enterprise_open_switch_lets_a_known_country_move_on_in_production(monke
     run()  # GB is SANDBOX, but the switch opens ENTERPRISE_USE everywhere
     assert asyncio.run(country_gate.tenant_standing_check("production")(object(), "t1")) is None  # type: ignore[arg-type]
     with pytest.raises(ZidError) as caught:  # other regulated capabilities keep their gate
-        asyncio.run(country_gate.enforce_tenant(request, object(), "t1", Capability.CREDENTIAL_ISSUANCE))  # type: ignore[arg-type]
+        asyncio.run(
+            country_gate.enforce_tenant(request, object(), "t1", Capability.CREDENTIAL_ISSUANCE)
+        )  # type: ignore[arg-type]
     assert caught.value.code == "COUNTRY_CAPABILITY_UNAVAILABLE"
     monkeypatch.setattr(country_gate, "declared_registration", unknown)
     with pytest.raises(ZidError) as caught:  # the switch never stands in for a known country
         run()
     assert caught.value.code == "COUNTRY_NOT_DECLARED"
-    assert asyncio.run(country_gate.tenant_standing_check("production")(object(), "t1")) == "COUNTRY_NOT_DECLARED"  # type: ignore[arg-type]
+    assert (
+        asyncio.run(country_gate.tenant_standing_check("production")(object(), "t1"))
+        == "COUNTRY_NOT_DECLARED"
+    )  # type: ignore[arg-type]

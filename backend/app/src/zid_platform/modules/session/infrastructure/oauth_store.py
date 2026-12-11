@@ -100,10 +100,14 @@ async def set_client_status(conn: AsyncConnection, client_id: str, status: str) 
     return bool(res.rowcount)
 
 
-async def set_client_redirect_uris(conn: AsyncConnection, client_id: str, redirect_uris: tuple[str, ...]) -> bool:
+async def set_client_redirect_uris(
+    conn: AsyncConnection, client_id: str, redirect_uris: tuple[str, ...]
+) -> bool:
     """Replace a client's registered redirect URIs (the Operator Console moved from /auth/callback to /operator/auth/callback). True when something changed."""
     res = await conn.execute(
-        text("UPDATE authn.oauth_client SET redirect_uris = :r WHERE client_id = :c AND redirect_uris <> :r"),
+        text(
+            "UPDATE authn.oauth_client SET redirect_uris = :r WHERE client_id = :c AND redirect_uris <> :r"
+        ),
         {"r": list(redirect_uris), "c": client_id},
     )
     return bool(res.rowcount)

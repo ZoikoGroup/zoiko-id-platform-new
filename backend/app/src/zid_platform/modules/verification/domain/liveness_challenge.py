@@ -36,6 +36,7 @@ MIN_RUN = 2  # a pose seen in fewer consecutive frames is noise
 MIN_FACE_SHARE = 0.8  # share of frames that must hold exactly one face
 MIN_SAME_PERSON = 0.25  # the lowest similarity any frame may have to the person's straight face (SFace cosine; turned heads score lower than a straight one)
 
+
 @dataclass(frozen=True, slots=True)
 class Thresholds:
     """The tunable numbers of the judge. The defaults read the module constants at the moment one is made, so the platform behaves exactly as it always has; the calibration tool
@@ -111,7 +112,10 @@ def pitch(landmarks: Sequence[tuple[float, float]]) -> float | None:
 
 
 def _pose(
-    value: float, baseline: float, vertical: tuple[float, float] | None = None, th: Thresholds | None = None
+    value: float,
+    baseline: float,
+    vertical: tuple[float, float] | None = None,
+    th: Thresholds | None = None,
 ) -> str:
     """One frame's pose. `vertical` is (pitch, the person's straight pitch) and is given only when up or down was asked for; the stronger of the two movements, in units of its own threshold, wins."""
     th = th or Thresholds()
@@ -127,11 +131,7 @@ def _pose(
         return side if abs(d) / th.turn_at >= abs(dv) / th.turn_at_v else updown
     if side or updown:
         return side or updown or "between"
-    return (
-        "centre"
-        if abs(d) <= th.centre_within and abs(dv) <= th.centre_within_v
-        else "between"
-    )
+    return "centre" if abs(d) <= th.centre_within and abs(dv) <= th.centre_within_v else "between"
 
 
 def _runs(labels: Sequence[str], min_run: int | None = None) -> list[str]:

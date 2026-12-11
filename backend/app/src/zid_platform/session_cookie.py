@@ -17,4 +17,8 @@ def session_cookie_name(request: Request, client_id: str | None) -> str:
     """The cookie name for this client: the operator one for an Operator Console client, else the customer one."""
     operator = getattr(request.app.state, "operator_settings", None)
     ids = getattr(operator, "client_ids", ()) or ()
-    return OPERATOR_SESSION_COOKIE if client_id is not None and client_id in ids else CUSTOMER_SESSION_COOKIE
+    return (
+        OPERATOR_SESSION_COOKIE
+        if client_id is not None and client_id in ids
+        else CUSTOMER_SESSION_COOKIE
+    )
