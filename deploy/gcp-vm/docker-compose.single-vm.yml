@@ -1,0 +1,113 @@
+# Zoiko iD on ONE GCP VM: the database (PostgreSQL), OpenBao, Kafka (Redpanda) and SpiceDB run as containers next to the app, on this VM's
+# private compose network. Nothing here publishes a port: only Caddy (80, 443) faces the internet.
+# Used on top of docker-compose.yml. Put this line in .env so every `docker compose` command (deploy.sh, keys.sh, db-init.sh, openbao.sh) loads both:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.single-vm.yml
+# and in .env: ZID_DB_HOST=postgres, ZID_PG_ADMIN_PASSWORD, ZID_OPENBAO_DB_PASSWORD, ZID_SPICEDB_DB_PASSWORD, database URLs on host `postgres`
+# (see env.example, "One VM"). The database is a Docker volume on this VM's disk: snapshot that disk daily (README, "One VM").
+
+x-db-wait: &db-wait
+  postgres: {condition: service_healthy}
+
+services:
+  # The database: one PostgreSQL 17 for the platform (zid_cell), OpenBao (openbao) and SpiceDB (spicedb). Reached only on the compose network,
+  # so traffic never leaves this machine; the roles and grants are the same as on a separate database VM (./db-init.sh pre|post).
+  postgres:
+    image: postgres:17.6-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ZID_PG_ADMIN_PASSWORD:?set ZID_PG_ADMIN_PASSWORD in .env (openssl rand -hex 24)}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: ["postgres", "-c", "password_encryption=scram-sha-256", "-c", "shared_buffers=1GB", "-c", "max_connections=200"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Secrets: OpenBao keeps its data in the `openbao` database and starts SEALED after every restart (./openbao.sh unseal).
+  openbao:
+    image: openbao/openbao:2.1.1
+    restart: unless-stopped
+    command: ["server"]
+    depends_on: *db-wait
+    environment:
+      BAO_LOCAL_CONFIG: |
+        ui = false
+        storage "postgresql" {
+          connection_url = "postgres://openbao:${ZID_OPENBAO_DB_PASSWORD}@postgres:5432/openbao?sslmode=disable"
+        }
+        listener "tcp" {
+          address = "0.0.0.0:8200"
+          tls_disable = true
+        }
+        api_addr = "http://openbao:8200"
+
+  # Events: Redpanda speaks the Kafka API. One node.
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.7
+    restart: unless-stopped
+    command: >
+      redpanda start --overprovisioned --smp 1 --memory 1G --reserve-memory 0M --node-id 0
+      --check=false --kafka-addr internal://0.0.0.0:9092 --advertise-kafka-addr internal://redpanda:9092
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Authorization relationships: SpiceDB keeps its data in the `spicedb` database.
+  spicedb-migrate:
+    image: authzed/spicedb:v1.39.1
+    restart: "no"
+    depends_on: *db-wait
+    command: ["migrate", "head", "--datastore-engine", "postgres",
+              "--datastore-conn-uri", "postgres://spicedb:${ZID_SPICEDB_DB_PASSWORD}@postgres:5432/spicedb?sslmode=disable"]
+
+  spicedb:
+    image: authzed/spicedb:v1.39.1
+    restart: unless-stopped
+    depends_on:
+      spicedb-migrate: {condition: service_completed_successfully}
+    environment:
+      SPICEDB_GRPC_PRESHARED_KEY: ${ZID_SPICEDB_PRESHARED_KEY}
+    command: ["serve", "--http-enabled", "--skip-release-check=true", "--datastore-engine", "postgres",
+              "--datastore-conn-uri", "postgres://spicedb:${ZID_SPICEDB_DB_PASSWORD}@postgres:5432/spicedb?sslmode=disable"]
+
+  # The platform reaches the services above by their container names instead of a services VM's address.
+  migrate:
+    depends_on: *db-wait
+    environment: &local-services
+      ZID_OPENBAO_ADDR: http://openbao:8200
+      ZID_KAFKA_BOOTSTRAP: redpanda:9092
+  cell:
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      openbao: {condition: service_started}
+    environment: *local-services
+  worker:
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      openbao: {condition: service_started}
+    environment: *local-services
+  outbox-relay:
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redpanda: {condition: service_healthy}
+    environment: *local-services
+  consumer:
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redpanda: {condition: service_healthy}
+      spicedb: {condition: service_started}
+    environment:
+      <<: *local-services
+      ZID_SPICEDB_URL: http://spicedb:8443
+
+volumes:
+  pgdata:
+  redpanda-data:

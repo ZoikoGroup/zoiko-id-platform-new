@@ -271,7 +271,7 @@ class Settings(ServiceSettings):
     screening_velocity_mode: Literal["off", "shadow", "review"] = "shadow"
     stripe_api_base: str = "https://api.stripe.com"
     # ZID_STRIPE_WEBHOOK_SECRET_FILE (CR-040): path of a file holding the endpoint's signing secret (`whsec_...`).
-    # Set, POST /v1/webhooks/stripe accepts Stripe's signed events; unset, the endpoint answers 404.
+    # Set, POST /v1/provider-events/stripe accepts Stripe's signed events; unset, the endpoint answers 404.
     stripe_webhook_secret_file: str | None = None
     # ZID_STRIPE_WEBHOOK_SECRET: the signing secret(s) as a value, comma separated to roll a secret. The file wins when both are set.
     stripe_webhook_secret: str | None = None

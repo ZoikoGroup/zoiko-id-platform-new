@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { failureSummary, stageShares, topRefusal, ago, basis, lagMinutes, rangeLabel, shortLabel, sourceName, summary, countText, dayLabel, dayTotals, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
+import { failureSummary, stageShares, topRefusal, ago, basis, lagMinutes, rangeLabel, shortLabel, sourceName, summary, countText, dayLabel, dayTotals, fillDays, placeLabels, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
 
 describe("Command Center figures (WF-02 truthfulness rules)", () => {
   it("has the five governed views and falls back to the overview", () => {
@@ -155,5 +155,35 @@ describe("failures page summary", () => {
     const stages = [{ status: "a", label: "A", count: 9 }, { status: "b", label: "B", count: 8 }, { status: "c", label: "C", count: null, suppressed: true }];
     expect(stageShares(stages, 17)).toEqual([53, 47, null]);
     expect(stageShares(stages, null)).toEqual([53, 47, null]);
+  });
+});
+
+describe("the sessions-per-day chart", () => {
+  const day = (d: string, started: number) => ({ day: d, started, verified: 0, not_verified: 0, unfinished: started });
+
+  it("draws every day of the window: a day the API left out had no sessions and is zero, a withheld day stays withheld", () => {
+    const withheld = { day: "2026-12-06", started: null, verified: null, not_verified: null, unfinished: null, suppressed: true };
+    const days = fillDays([day("2026-12-07", 14), day("2026-12-04", 7), withheld], { from: "2026-12-01", to: "2026-12-07" });
+    expect(days.map((d) => d.day)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"]);
+    expect(days.map((d) => d.started)).toEqual([0, 0, 0, 7, 0, null, 14]);
+    expect(days[5]!.suppressed).toBe(true);
+  });
+
+  it("with no window fills only between the first and last day sent, and never loses a day sent outside the window", () => {
+    expect(fillDays([day("2026-12-07", 1), day("2026-12-05", 2)]).map((d) => d.day)).toEqual(["2026-12-05", "2026-12-06", "2026-12-07"]);
+    expect(fillDays([day("2026-12-09", 1)], { from: "2026-12-07", to: "2026-12-08" }).map((d) => d.day)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"]);
+    expect(fillDays([])).toEqual([]);
+  });
+
+  it("puts each label level with its point and moves close ones apart so none overlap, inside the chart", () => {
+    const opts = { height: 22, top: 0, bottom: 200 };
+    expect(placeLabels([100], opts)).toEqual([89]);
+    const [a, b] = placeLabels([150, 155], opts);
+    expect(Math.abs(a! - b!)).toBeGreaterThanOrEqual(22);
+    expect(a!).toBeLessThan(b!); // the higher point keeps the higher label
+    const low = placeLabels([199, 199, 199], opts);
+    for (const t of low) expect(t + 22).toBeLessThanOrEqual(200);
+    expect(new Set(low).size).toBe(3);
+    expect(placeLabels([2], opts)).toEqual([0]);
   });
 });

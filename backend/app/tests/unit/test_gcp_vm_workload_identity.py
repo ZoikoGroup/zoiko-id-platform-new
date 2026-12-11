@@ -103,13 +103,18 @@ def test_the_listener_sets_the_forwarded_certificate_itself_and_never_passes_the
 def test_every_public_site_drops_the_forwarded_certificate_header() -> None:
     caddy = _text("Caddyfile")
     assert re.search(r"^\s*request_header -X-Forwarded-Client-Cert\s*$", caddy, flags=re.MULTILINE)
-    sites = re.findall(r"^([a-z]+\.\{\$ZID_DOMAIN\}) \{", caddy, flags=re.MULTILINE)
+    # every site block at the left margin, except the global options block and snippets
+    sites = [
+        s
+        for s in re.findall(r"^(\S[^\n]*?) \{$", caddy, flags=re.MULTILINE)
+        if not s.startswith(("#", "("))
+    ]
     assert sites == [
-        "id.{$ZID_DOMAIN}",
+        "{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN}",  # the console (default id.<domain>)
         "api.{$ZID_DOMAIN}",
         "global.{$ZID_DOMAIN}",
         "trust.{$ZID_DOMAIN}",  # the public Trust Center host
-        "operator.{$ZID_DOMAIN}",
+        "operator.{$ZID_DOMAIN} {$ZID_CONSOLE_ALIASES}",  # redirects only
     ]
     for site in sites:
         body = caddy.split(f"{site} {{", 1)[1].split("\n}\n", 1)[0]

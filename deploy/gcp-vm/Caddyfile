@@ -9,8 +9,9 @@
 	request_header -X-Zid-Proxy-Auth
 }
 
-# Console (passkeys need this exact origin: https://id.<domain>)
-id.{$ZID_DOMAIN} {
+# Console on https://<ZID_CONSOLE_HOST>.<domain> (default id). Passkeys belong to <domain> itself, so any host name under it works, but the
+# console must have exactly one: the cell lists only this origin (ZID_WEBAUTHN_ORIGINS) and its sign-in cookies are for this host alone.
+{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN} {
 	import no_forwarded_cert
 	encode zstd gzip
 	# Operator Console: the same host, under /operator (https://id.<domain>/operator/sign-in). Only the allowed source addresses reach it; everyone else gets a 403 for this path alone.
@@ -64,11 +65,12 @@ trust.{$ZID_DOMAIN} {
 	}
 }
 
-# Old Operator Console host: now only a redirect. The console itself runs under /operator on the id. host (see above); it still needs the `operator` compose profile.
-operator.{$ZID_DOMAIN} {
+# Addresses that only redirect to the console host: the old Operator Console host (to the same page under /operator; the console needs the
+# `operator` compose profile) and any full host names in ZID_CONSOLE_ALIASES (space separated, e.g. "id.example.com"), to the same page.
+operator.{$ZID_DOMAIN} {$ZID_CONSOLE_ALIASES} {
 	import no_forwarded_cert
-	encode zstd gzip
-	# the old address keeps working: it sends the browser to the same page under /operator on the console host
-	redir https://id.{$ZID_DOMAIN}/operator{uri} 308
+	@old_operator host operator.{$ZID_DOMAIN}
+	redir @old_operator https://{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN}/operator{uri} 308
+	redir https://{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN}{uri} 308
 }
 
