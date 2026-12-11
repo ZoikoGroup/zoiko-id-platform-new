@@ -507,3 +507,18 @@ def test_daily_summary_counts_by_event_and_never_adds_currencies() -> None:
         "sent_to_people": 0,
         "sent_totals": "nothing",
     }
+
+
+def test_a_possible_duplicate_names_the_bill_it_may_repeat() -> None:
+    one = pd.findings(facts("500.00", duplicates=1, duplicate_of=("INV-1042",)), POLICY, NOW)
+    msg = next(f.text for f in one if f.code == "POSSIBLE_DUPLICATE")
+    assert "INV-1042" in msg and "Possible duplicate of bill INV-1042" in msg
+    many = pd.findings(
+        facts("500.00", duplicates=5, duplicate_of=("A-1", "A-2", "A-3", "A-4", "A-5")), POLICY, NOW
+    )
+    msg = next(f.text for f in many if f.code == "POSSIBLE_DUPLICATE")
+    assert "A-1, A-2, A-3 and 2 more" in msg
+    bare = pd.findings(
+        facts("500.00", duplicates=2), POLICY, NOW
+    )  # older callers that give only a count still read well
+    assert any("2 other bill(s)" in f.text for f in bare)

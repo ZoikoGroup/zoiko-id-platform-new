@@ -217,6 +217,20 @@ async def update_bill_details(
     return bool(res.rowcount)
 
 
+async def link_supplier(
+    conn: AsyncConnection, bill_id: str, supplier_id: str, *, expected_version: int, now: datetime
+) -> bool:
+    """Link a bill that names no supplier to the register entry its vendor name matches: the bill's other details are not touched."""
+    res = await conn.execute(
+        text(
+            "UPDATE agent.payable_bill SET supplier_id = :sup, version = version + 1, updated_at = :n "
+            "WHERE bill_id = :b AND version = :ver AND supplier_id IS NULL"
+        ),
+        {"sup": uuid.UUID(supplier_id), "n": now, "b": uuid.UUID(bill_id), "ver": expected_version},
+    )
+    return bool(res.rowcount)
+
+
 _MOVABLE = frozenset(
     {
         "approved_by", "approved_on_behalf_of", "approved_action_id", "approved_at", "approved_by_type", "checks", "approvals_needed", "approval_round",
@@ -367,7 +381,7 @@ async def bill_approvers(conn: AsyncConnection, bill_ids: Sequence[str]) -> dict
     return out
 
 
-async def duplicate_count(
+async def duplicate_references(
     conn: AsyncConnection,
     *,
     bill_id: str,
@@ -376,12 +390,15 @@ async def duplicate_count(
     amount: Decimal,
     currency: str,
     since: datetime,
-) -> int:
-    row = (
+) -> list[str]:
+    """The bill numbers of other live bills from the same supplier for the same amount inside the window, oldest first, so a person
+    can tell which bill this one may repeat."""
+    rows = (
         await conn.execute(
             text(
-                "SELECT count(*) AS n FROM agent.payable_bill WHERE bill_id <> :b AND amount = :a AND currency = :c AND created_at >= :since "
-                "AND status NOT IN ('REJECTED', 'VOIDED') AND (vendor_key = :vk OR (CAST(:sup AS uuid) IS NOT NULL AND supplier_id = CAST(:sup AS uuid)))"
+                "SELECT reference FROM agent.payable_bill WHERE bill_id <> :b AND amount = :a AND currency = :c AND created_at >= :since "
+                "AND status NOT IN ('REJECTED', 'VOIDED') AND (vendor_key = :vk OR (CAST(:sup AS uuid) IS NOT NULL AND supplier_id = CAST(:sup AS uuid))) "
+                "ORDER BY created_at, bill_id LIMIT 20"
             ),
             {
                 "b": uuid.UUID(bill_id),
@@ -392,8 +409,8 @@ async def duplicate_count(
                 "sup": _u(supplier_id),
             },
         )
-    ).first()
-    return int(row.n) if row else 0
+    ).all()
+    return [str(r.reference) for r in rows]
 
 
 async def billed_against_order(

@@ -261,5 +261,74 @@ export function addedMessage(b: Pick<AP.Bill, "agent_run">, prefix = "Bill added
   if (r.ran && r.approved) return `${prefix}. The bill agent approved it.`;
   if (r.ran && r.sent_to_people) return `${prefix}. The bill agent sent it to people: open it to see why.`;
   if (r.ran) return `${prefix}. The bill agent looked at it.`;
-  return `${prefix}. The bill agent did not run (${r.reason ?? "unknown reason"}); it waits for Run bill agent.`;
+  return `${prefix}. The bill agent did not run: ${runReasonText(r.reason ?? "")} The bill waits for Run bill agent.`;
+}
+
+/** Why the bill agent could not look at a bill, in words a finance person can act on. The cell sends codes; an unknown code is shown as it is. */
+const RUN_REASON: Record<string, string> = {
+  POLICY_UNAVAILABLE:
+    "the agent has no approved governance policy, or the company has no agent baseline. Set both under Agents & Mandates, Governance, before the agent can work.",
+  SCOPE_NOT_APPROVED: "the agent's governance policy does not cover approving bills. Ask for that permission under Agents & Mandates, Governance.",
+  SCOPE_PROHIBITED: "the platform does not allow this agent to approve bills.",
+  REGION_DENIED: "the agent's governance policy does not cover this region.",
+  APPROVAL_REQUIRED: "a change to the agent's permissions is waiting for its signers.",
+  EMERGENCY_FROZEN: "agents are stopped by an emergency stop.",
+  AGENT_INACTIVE: "the agent is not active.",
+  AGENT_NOT_ACTIVE: "the agent is not active.",
+  SPONSOR_INVALID: "the agent has no active sponsor.",
+  RUNTIME_PROOF_MISSING: "the agent has no live key or workload proof. Check its API key is still bound and in date.",
+  ENTITLEMENT_DENIED: "the company's plan does not include agents.",
+  BUDGET_EXCEEDED: "the agent's budget is used up.",
+  USAGE_LIMIT: "the agent has reached its run limit for now.",
+  TENANT_SCOPE_DENIED: "the agent belongs to another company.",
+  MANDATE_REQUIRED: "the bill agent has no mandate. Choose one in Settings.",
+  MANDATE_MISSING: "the mandate chosen in Settings no longer exists. Choose another.",
+  MANDATE_NOT_ACTIVE: "the mandate chosen in Settings is not active. Choose an active one.",
+  MANDATE_SCOPE_EXCEEDED: "the mandate does not cover this bill (it must name invoice.approve and invoice:* or this bill).",
+  MANDATE_TOOL_NOT_ALLOWED: "the mandate does not name the invoices.approve tool.",
+  POLICY_DENIED: "the company's access policy refused it.",
+  HUMAN_APPROVAL_REQUIRED: "a person must approve this tool call first.",
+  BILL_NOT_WAITING: "the bill was already decided.",
+  STEP_UP_REQUIRED: "it needs a fresh passkey check from the person who started it.",
+  TOOL_RUN_MANDATE_REQUIRED: "the bill agent has no mandate. Choose one in Settings.",
+};
+
+export function runReasonText(code: string): string {
+  return RUN_REASON[code] ?? (code ? `the platform refused it (${code}).` : "the reason was not given.");
+}
+
+/** The line shown after Run bill agent: what it did, then each distinct reason it could not run, once. */
+export function agentRunSummary(r: Pick<AP.BillAgentResult, "runs" | "approved" | "sent_to_people" | "not_run">): string {
+  if (r.runs.length === 0) return "No bill was waiting.";
+  const head = `Approved ${r.approved}, sent ${r.sent_to_people} to people`;
+  if (!r.not_run) return `${head}.`;
+  const reasons = [...new Set(r.runs.flatMap((x) => (x.error ? (x.codes?.length ? x.codes : [x.error]) : [])))];
+  const why = reasons.map((c) => runReasonText(c)).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+  return `${head}, could not look at ${r.not_run}. ${why.join(" ")}`;
+}
+
+/** A calendar date (a bill date, a due date, a pay-on day) shown as the date written, never shifted by the viewer's time zone. */
+export function calendarDate(value: string, locale?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return value;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toLocaleDateString(locale, { dateStyle: "medium", timeZone: "UTC" });
+}
+
+/** What still stops the bill agent working, before anyone presses Run: agent governance needs a company baseline and an ACTIVE policy for
+ * the agent. `null` when nothing is known to be missing (or the screen may not read governance): the cell still decides at every call. */
+export function governanceGap(g: { mode?: "off" | "shadow" | "enforce"; baselineConfigured?: boolean; policyStates?: string[] }): string | null {
+  if (g.mode === "off") return null;
+  const missing: string[] = [];
+  if (g.baselineConfigured === false) missing.push("the company has no agent baseline (Agents & Mandates, Governance, Company baseline)");
+  if (g.policyStates && !g.policyStates.includes("ACTIVE")) {
+    missing.push(
+      g.policyStates.includes("PENDING_APPROVAL")
+        ? "the agent's governance policy is waiting for its signers (Agents & Mandates, Governance, Approvals)"
+        : "the agent has no approved governance policy (open the agent under Agents & Mandates, Governance, Permissions)",
+    );
+  }
+  if (missing.length === 0) return null;
+  const tail = g.mode === "shadow" ? " Governance is in shadow mode, so runs go ahead and the gap is only recorded." : " Until then every run is refused.";
+  return `This agent cannot approve bills yet: ${missing.join("; and ")}.${tail}`;
 }

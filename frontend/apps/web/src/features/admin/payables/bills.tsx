@@ -14,6 +14,7 @@ import {
   BILL_STATUS,
   EMPTY_BILL,
   addedMessage,
+  agentRunSummary,
   approvalsLeft,
   approveBlocker,
   billBody,
@@ -26,7 +27,7 @@ import {
   uploadProblem,
   type BillForm,
 } from "./payables-logic";
-import { ALL, Checks, History, KEYS, Pill, ReasonDialog, useMe } from "./shared";
+import { ALL, CalendarDate, Checks, History, KEYS, Pill, ReasonDialog, useMe } from "./shared";
 
 type View = "decide" | "all" | "approved" | "paid" | "closed";
 const VIEWS: { id: View; label: string }[] = [
@@ -49,7 +50,7 @@ const columns: Column<AP.Bill>[] = [
   { key: "supplier", header: "Supplier", pinned: true, render: (b) => b.supplier_name ?? b.vendor, sortValue: (b) => b.supplier_name ?? b.vendor },
   { key: "reference", header: "Bill number", render: (b) => <span className="font-mono text-xs">{b.reference}</span> },
   { key: "amount", header: "Amount", align: "end", render: (b) => money(b.amount, b.currency), sortValue: (b) => Number(b.amount) },
-  { key: "due", header: "Due", render: (b) => (b.due_date ? <DateTime value={b.due_date} /> : "—"), sortValue: (b) => b.due_date ?? "" },
+  { key: "due", header: "Due", render: (b) => (b.due_date ? <CalendarDate value={b.due_date} /> : "—"), sortValue: (b) => b.due_date ?? "" },
   { key: "status", header: "Status", render: (b) => <Pill map={BILL_STATUS} value={b.status} /> },
   {
     key: "checks",
@@ -79,9 +80,7 @@ export function BillsSection() {
     <div className="space-y-4">
       {ran ? (
         <Banner tone={ran.not_run ? "warn" : "ok"} title="The bill agent finished">
-          {ran.runs.length === 0
-            ? "No bill was waiting."
-            : `Approved ${ran.approved}, sent ${ran.sent_to_people} to people${ran.not_run ? `, could not run ${ran.not_run} (${[...new Set(ran.runs.flatMap((r) => (r.error ? [r.error] : [])))].join(", ")})` : ""}.`}
+          {agentRunSummary(ran)}
         </Banner>
       ) : null}
       {runAgent.error ? <ApiErrorView error={runAgent.error} /> : null}
@@ -341,8 +340,8 @@ function BillPanel({ billId, onClose }: { billId: string; onClose: () => void })
                 items={[
                   ["Supplier", b.supplier_name ?? `${b.vendor} (not in the supplier list)`],
                   ["Bill number", <span key="r" className="font-mono">{b.reference}</span>],
-                  ["Bill date", b.issue_date ? <DateTime key="i" value={b.issue_date} /> : "—"],
-                  ["Due", b.due_date ? <DateTime key="d" value={b.due_date} /> : "—"],
+                  ["Bill date", b.issue_date ? <CalendarDate key="i" value={b.issue_date} /> : "—"],
+                  ["Due", b.due_date ? <CalendarDate key="d" value={b.due_date} /> : "—"],
                   ["Subtotal / tax", b.subtotal ? `${money(b.subtotal, b.currency)} + ${money(b.tax_amount, b.currency)}` : "—"],
                   ["Purchase order", b.po_number ?? "—"],
                   ["For", b.description ?? "—"],

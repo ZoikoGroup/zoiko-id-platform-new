@@ -446,10 +446,19 @@ export function CreateAgentPage() {
                   ) : null}
                   . It can act only through the authority it is given.
                 </p>
+                <p className="mt-2">
+                  Before it can use a tool it needs two more things: a mandate that names what it may do and up to how much, and an approved governance
+                  policy (with the company baseline) that lets it call that tool. Without the policy every call is refused.
+                </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <ButtonLink size="sm" href="/admin/agents?tab=mandates">
                     Give it a mandate
                   </ButtonLink>
+                  {agent?.agent_principal_id ? (
+                    <ButtonLink size="sm" variant="secondary" href={`/admin/agents/governance/${encodeURIComponent(agent.agent_principal_id)}/permissions`}>
+                      Set its governance policy
+                    </ButtonLink>
+                  ) : null}
                   <ButtonLink size="sm" variant="secondary" href="/admin/agents/new">
                     Create another agent
                   </ButtonLink>

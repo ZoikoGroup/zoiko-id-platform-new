@@ -160,12 +160,12 @@ async def facts_for(
                 po_id=o["request_id"], status=o["status"], supplier_id=o["supplier_id"], currency=o["currency"], amount=Decimal(o["amount"]),
                 received_amount=Decimal(o["received_amount"]), billed_other=await store.billed_against_order(conn, o["request_id"], exclude_bill=bill["bill_id"]),
             )  # fmt: skip
-    dupes = await store.duplicate_count(
+    dupes = await store.duplicate_references(
         conn, bill_id=bill["bill_id"], vendor_key=bill["vendor_key"], supplier_id=bill.get("supplier_id"), amount=amount, currency=currency,
         since=now - timedelta(days=policy.duplicate_window_days),
-    ) if policy.duplicate_window_days else 0  # fmt: skip
+    ) if policy.duplicate_window_days else []  # fmt: skip
     return pd.BillFacts(
-        amount=amount, currency=currency, supplier=supplier, order=order, duplicates=dupes,
+        amount=amount, currency=currency, supplier=supplier, order=order, duplicates=len(dupes), duplicate_of=tuple(dupes),
         subtotal=Decimal(bill["subtotal"]) if bill.get("subtotal") else None, tax_amount=Decimal(bill["tax_amount"]) if bill.get("tax_amount") else None,
         due_date=datetime.fromisoformat(bill["due_date"]).date() if bill.get("due_date") else None,
     )  # fmt: skip
@@ -348,6 +348,30 @@ async def _move(
     )  # fmt: skip
 
 
+_UNDECIDED = frozenset(
+    {BillStatus.PENDING.value, BillStatus.AWAITING_APPROVAL.value, BillStatus.ON_HOLD.value}
+)
+
+
+async def _link_named_supplier(
+    conn: AsyncConnection, tenant_id: str, bill: dict[str, Any], *, by: str, now: datetime
+) -> dict[str, Any]:
+    """A bill added before its supplier was in the register names no supplier. When the supplier has been added since, and the bill is
+    still undecided, link it now, the same way adding the bill would have. The link is a line in the bill's history."""
+    if bill.get("supplier_id") or bill["status"] not in _UNDECIDED:
+        return bill
+    s = await store.find_supplier_by_name(conn, bill["vendor"])
+    if s is None:
+        return bill
+    if not await store.link_supplier(
+        conn, bill["bill_id"], s["supplier_id"], expected_version=bill["version"], now=now
+    ):
+        raise PayablesError("BILL_CHANGED", "the bill was changed by someone else; open it again")
+    await store.add_bill_event(conn, tenant_id, bill["bill_id"], event="SUPPLIER_LINKED", from_status=bill["status"], to_status=bill["status"], actor=by,
+                               actor_type="HUMAN", data={"supplier_id": s["supplier_id"]}, now=now)  # fmt: skip
+    return await _bill(conn, bill["bill_id"])
+
+
 async def recheck(
     conn: AsyncConnection, tenant_id: str, bill_id: str, *, by: str, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -355,6 +379,7 @@ async def recheck(
     goes back to PENDING, so an agent may take it again."""
     now = _now(now)
     bill = await _bill(conn, bill_id)
+    bill = await _link_named_supplier(conn, tenant_id, bill, by=by, now=now)
     r, _ = await route_for(conn, bill, now)
     if (
         bill["status"] == BillStatus.AWAITING_APPROVAL.value

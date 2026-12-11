@@ -9,13 +9,13 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { useRuntime } from "@/lib/runtime";
 
 import { BATCH_STATUS, BILL_STATUS, batchPickProblem, money, releaseBlocker, saveBlob, sumAmounts } from "./payables-logic";
-import { ALL, KEYS, NothingMovesMoney, Pill, ReasonDialog, useMe } from "./shared";
+import { ALL, CalendarDate, KEYS, NothingMovesMoney, Pill, ReasonDialog, useMe } from "./shared";
 
 const batchColumns: Column<AP.Batch>[] = [
   { key: "prepared", header: "Prepared", pinned: true, render: (b) => <DateTime value={b.prepared_at} />, sortValue: (b) => b.prepared_at },
   { key: "bills", header: "Bills", align: "end", render: (b) => b.bill_count },
   { key: "total", header: "Total", align: "end", render: (b) => money(b.total, b.currency), sortValue: (b) => Number(b.total) },
-  { key: "pay_on", header: "Pay on", render: (b) => (b.pay_on ? <DateTime value={b.pay_on} /> : "As soon as possible") },
+  { key: "pay_on", header: "Pay on", render: (b) => (b.pay_on ? <CalendarDate value={b.pay_on} /> : "As soon as possible") },
   { key: "status", header: "Status", render: (b) => <Pill map={BATCH_STATUS} value={b.status} /> },
   { key: "by", header: "Prepared by", render: (b) => (b.prepared_by_type === "AGENT" ? <Badge tone="brand" size="xs">Agent</Badge> : "A person"), defaultHidden: true },
 ];
@@ -86,7 +86,7 @@ function ReadyToPay({ onPrepared }: { onPrepared: (id: string) => void }) {
     },
     { key: "supplier", header: "Supplier", render: (b) => b.supplier_name ?? b.vendor },
     { key: "reference", header: "Bill number", render: (b) => <span className="font-mono text-xs">{b.reference}</span> },
-    { key: "due", header: "Due", render: (b) => (b.due_date ? <DateTime value={b.due_date} /> : "—"), sortValue: (b) => b.due_date ?? "" },
+    { key: "due", header: "Due", render: (b) => (b.due_date ? <CalendarDate value={b.due_date} /> : "—"), sortValue: (b) => b.due_date ?? "" },
     { key: "amount", header: "Amount", align: "end", render: (b) => money(b.amount, b.currency) },
   ];
   return (
@@ -198,7 +198,7 @@ function BatchPanel({ batchId, onClose }: { batchId: string; onClose: () => void
               <KeyValues
                 items={[
                   ["Bills", b.bill_count],
-                  ["Pay on", b.pay_on ? <DateTime key="p" value={b.pay_on} /> : "As soon as possible"],
+                  ["Pay on", b.pay_on ? <CalendarDate key="p" value={b.pay_on} /> : "As soon as possible"],
                   ["Prepared by", <CopyId key="by" value={b.prepared_by} label={b.prepared_by_type === "AGENT" ? "agent" : "person"} />],
                   ["Released by", b.released_by ? <CopyId key="r" value={b.released_by} label="person" /> : "—"],
                   ["Bank file", b.exported_format ? `${b.exported_format === "PAIN001" ? "ISO 20022 pain.001" : "CSV"}, downloaded` : "—"],

@@ -4,6 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_BANK,
   addedMessage,
+  agentRunSummary,
+  calendarDate,
+  governanceGap,
+  runReasonText,
   EMPTY_BILL,
   approveBlocker,
   bankBody,
@@ -125,7 +129,63 @@ describe("added message (CR-191)", () => {
     expect(addedMessage({ agent_run: { ran: true, approved: true } })).toBe("Bill added. The bill agent approved it.");
     expect(addedMessage({ agent_run: { ran: true, approved: false, sent_to_people: true } })).toContain("sent it to people");
     expect(addedMessage({ agent_run: { ran: false, reason: "STEP_UP_REQUIRED" } }, "Bill added from the upload")).toBe(
-      "Bill added from the upload. The bill agent did not run (STEP_UP_REQUIRED); it waits for Run bill agent.",
+      "Bill added from the upload. The bill agent did not run: it needs a fresh passkey check from the person who started it. The bill waits for Run bill agent.",
     );
+  });
+});
+
+describe("why the bill agent could not run", () => {
+  it("names the missing governance setup instead of a bare code", () => {
+    const r = {
+      runs: [
+        { bill_id: "a", error: "TOOL_RUN_DENIED", codes: ["POLICY_UNAVAILABLE"] },
+        { bill_id: "b", error: "TOOL_RUN_DENIED", codes: ["POLICY_UNAVAILABLE"] },
+      ],
+      approved: 0,
+      sent_to_people: 0,
+      not_run: 2,
+    };
+    const text = agentRunSummary(r);
+    expect(text).toContain("could not look at 2");
+    expect(text).toContain("governance policy");
+    expect(text.match(/governance policy/g)?.length).toBe(1); // each reason once
+    expect(text).not.toContain("TOOL_RUN_DENIED");
+  });
+
+  it("falls back to the error when no codes came, and shows an unknown code as it is", () => {
+    expect(agentRunSummary({ runs: [{ bill_id: "a", error: "BILL_NOT_WAITING" }], approved: 0, sent_to_people: 0, not_run: 1 })).toContain("already decided");
+    expect(runReasonText("SOMETHING_NEW")).toContain("SOMETHING_NEW");
+    expect(agentRunSummary({ runs: [], approved: 0, sent_to_people: 0, not_run: 0 })).toBe("No bill was waiting.");
+    expect(agentRunSummary({ runs: [{ bill_id: "a", outcome: "EXECUTED" }], approved: 1, sent_to_people: 0, not_run: 0 })).toBe("Approved 1, sent 0 to people.");
+  });
+});
+
+describe("calendar dates", () => {
+  it("shows the date written, with no time and no time-zone shift", () => {
+    const text = calendarDate("2027-01-10", "en-GB");
+    expect(text).toContain("2027");
+    expect(text).toContain("10");
+    expect(text).not.toMatch(/\d:\d\d/);
+    expect(calendarDate("2026-12-01", "en-GB")).toContain("1");
+    expect(calendarDate("not a date")).toBe("not a date");
+  });
+});
+
+describe("governance before the bill agent can work", () => {
+  it("names a missing baseline and a missing policy, and says runs are refused under enforce", () => {
+    const t = governanceGap({ mode: "enforce", baselineConfigured: false, policyStates: [] });
+    expect(t).toContain("no agent baseline");
+    expect(t).toContain("no approved governance policy");
+    expect(t).toContain("every run is refused");
+  });
+  it("says a pending policy is waiting for signers, and that shadow only records", () => {
+    const t = governanceGap({ mode: "shadow", baselineConfigured: true, policyStates: ["PENDING_APPROVAL"] });
+    expect(t).toContain("waiting for its signers");
+    expect(t).toContain("shadow mode");
+  });
+  it("is silent when all is in place, when governance is off, or when nothing could be read", () => {
+    expect(governanceGap({ mode: "enforce", baselineConfigured: true, policyStates: ["SUPERSEDED", "ACTIVE"] })).toBeNull();
+    expect(governanceGap({ mode: "off", baselineConfigured: false, policyStates: [] })).toBeNull();
+    expect(governanceGap({})).toBeNull();
   });
 });

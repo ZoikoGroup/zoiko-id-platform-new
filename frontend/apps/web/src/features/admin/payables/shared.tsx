@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ApiErrorView } from "@/lib/cell";
 import { useRuntime } from "@/lib/runtime";
 
-import { checkTone } from "./payables-logic";
+import { calendarDate, checkTone } from "./payables-logic";
 
 export const KEYS = {
   policy: ["admin", "payables", "policy"],
@@ -73,12 +73,22 @@ const EVENT_WORDS: Record<string, string> = {
   PAID: "Paid",
   UNSCHEDULED: "Taken out of a payment",
   RETURNED_TO_AGENT: "Sent back to New",
+  SUPPLIER_LINKED: "Linked to the supplier list",
   REQUESTED: "Asked for",
   ORDERED: "Ordered",
   RECEIVED: "Goods received",
   CLOSED: "Closed",
   CANCELLED: "Cancelled",
 };
+
+/** A calendar date from the cell (YYYY-MM-DD), shown as written: no time, no time-zone shift. */
+export function CalendarDate({ value }: { value: string }) {
+  return (
+    <time dateTime={value.slice(0, 10)} className="tabular">
+      {calendarDate(value)}
+    </time>
+  );
+}
 
 export function History({ events }: { events: AP.HistoryEvent[] }) {
   if (events.length === 0) return <p className="text-sm text-ink-muted">Nothing recorded yet.</p>;
