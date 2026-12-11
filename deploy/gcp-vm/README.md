@@ -47,7 +47,9 @@ gcloud compute instances create zid-svc --zone=$ZONE --machine-type=e2-standard-
 gcloud compute instances create zid-app --zone=$ZONE --machine-type=e2-standard-4 --network=zid --subnet=zid-eu --tags=zid-app \
   --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=50GB            # the only VM with a public address
 ```
-Mount the data disk at PostgreSQL's data directory and the WAL disk at the WAL archive path before step 3. Schedule disk snapshots for both (`gcloud compute resource-policies create snapshot-schedule`, daily, 14 days or longer) and point DNS `id.`, `api.` and `global.<domain>` at the app VM's public address. Install Docker on the app and services VMs.
+Mount the data disk at PostgreSQL's data directory and the WAL disk at the WAL archive path before step 3. Schedule disk snapshots for both (`gcloud compute resource-policies create snapshot-schedule`, daily, 14 days or longer) and point DNS `id.` (the console; see below), `api.`, `global.`, `trust.` and `operator.<domain>` at the app VM's public address.
+
+**The console's host name** is `id.<domain>` unless `.env` sets `ZID_CONSOLE_HOST` (for example `app`, giving `app.<domain>`). Everything that names the console follows it: Caddy, passkey origin, sign-in redirects, the Operator Console under `/operator`, email links and the hosted verification page. Passkeys belong to `<domain>` itself, so the name can be any host under it, but choose it before the first person signs in and keep it. Old or extra names listed in `ZID_CONSOLE_ALIASES` (space separated, quoted, full host names such as `"id.<domain>"`) only redirect to it, and `operator.<domain>` redirects to its `/operator`. Give every name a DNS record. Install Docker on the app and services VMs.
 
 ## 2. Images
 

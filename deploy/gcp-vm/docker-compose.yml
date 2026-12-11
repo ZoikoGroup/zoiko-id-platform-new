@@ -45,14 +45,14 @@ x-backend: &backend
     ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
     ZID_TOKEN_AUDIENCE: ${ZID_TOKEN_AUDIENCE_URL:-https://api.${ZID_DOMAIN}}
     ZID_PUBLIC_BASE_URL: https://api.${ZID_DOMAIN}
-    ZID_CONSENT_URL: https://id.${ZID_DOMAIN}/consent
+    ZID_CONSENT_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/consent
     ZID_WEBAUTHN_RP_ID: ${ZID_DOMAIN}
     ZID_WEBAUTHN_RP_NAME: Zoiko iD
-    ZID_WEBAUTHN_ORIGINS: '["https://id.${ZID_DOMAIN}"]'
+    ZID_WEBAUTHN_ORIGINS: '["https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}"]'
     ZID_TENANT_SIGNUP_ENABLED: "true"
-    ZID_TENANT_CONSOLE_REDIRECT_URIS: '["https://id.${ZID_DOMAIN}/auth/callback"]'
+    ZID_TENANT_CONSOLE_REDIRECT_URIS: '["https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/auth/callback"]'
     ZID_REGISTRATION_TENANT_ID: ${ZID_REGISTRATION_TENANT_ID:-}
-    ZID_EMAIL_PUBLIC_BASE_URL: https://id.${ZID_DOMAIN}
+    ZID_EMAIL_PUBLIC_BASE_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
     ZID_EMAIL_ENABLED: "true"
     ZID_EMAIL_ENABLED_TEMPLATES: ${ZID_EMAIL_ENABLED_TEMPLATES:-["*"]}
     ZID_EMAIL_FROM: ${ZID_EMAIL_FROM}
@@ -143,9 +143,9 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
-      ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
+      ZID_PUBLIC_ORIGIN: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-web
-      ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/auth/callback
+      ZID_OAUTH_REDIRECT_URI: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     expose: ["3000"]
@@ -213,11 +213,11 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
-      ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
+      ZID_PUBLIC_ORIGIN: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-operator
       # where a customer who opened the operator sign-in by mistake is sent (the company site). The company site never links to this one.
-      ZID_COMPANY_SIGN_IN_URL: https://id.${ZID_DOMAIN}/sign-in
-      ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/operator/auth/callback
+      ZID_COMPANY_SIGN_IN_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/sign-in
+      ZID_OAUTH_REDIRECT_URI: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/operator/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     expose: ["3000"]
@@ -273,6 +273,9 @@ services:
       ZID_DOMAIN: ${ZID_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
       OPERATOR_ALLOWED_CIDRS: ${OPERATOR_ALLOWED_CIDRS:-127.0.0.1/32}
+      # the console's host name under ZID_DOMAIN (default id -> id.<domain>), and other full host names that only redirect to it
+      ZID_CONSOLE_HOST: ${ZID_CONSOLE_HOST:-id}
+      ZID_CONSOLE_ALIASES: ${ZID_CONSOLE_ALIASES:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
