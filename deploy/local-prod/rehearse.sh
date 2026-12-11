@@ -192,10 +192,10 @@ up() {
   compose up -d --remove-orphans ocr face clamd cell worker outbox-relay consumer web operator
   wait_for "http://localhost:8000/health/ready" "cell API" 300
   wait_for "http://localhost:3000/" "web console" 300
-  wait_for "http://localhost:3100/sign-in" "operator console" 300
+  wait_for "http://localhost:3100/operator/sign-in" "operator console" 300
   say "up"
   echo "  web console   http://localhost:3000"
-  echo "  operator      http://localhost:3100   (email and password; no passkey)"
+  echo "  operator      http://localhost:3100/operator/sign-in   (email and password; no passkey)"
   echo "  identity      photo service (ocr) and malware scanner (clamd) run inside the stack; clamd takes about 3 minutes to load its signatures"
   echo "  cell API      http://localhost:8000/docs"
   echo "  email         sent through your SMTP provider (.env.smtp); nothing is caught locally"
@@ -204,7 +204,7 @@ up() {
 
 verify() {
   say "health"
-  for u in 8000/health/ready 3000/ 3100/sign-in; do printf '  %-26s' "$u"; curl -s -o /dev/null --max-time 15 -w '%{http_code}\n' "http://localhost:$u" || true; done
+  for u in 8000/health/ready 3000/ 3100/operator/sign-in; do printf '  %-26s' "$u"; curl -s -o /dev/null --max-time 15 -w '%{http_code}\n' "http://localhost:$u" || true; done
   say "database roles (owner and runtime must not bypass row-level security)"
   psql_admin -d zid_cell -Atc "select rolname, rolsuper, rolbypassrls from pg_roles where rolname like 'zid_%' or rolname='openbao' order by 1"
   say "keys in the database (no material is shown; every row must hold wrapped material)"

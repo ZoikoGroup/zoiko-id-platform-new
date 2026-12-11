@@ -19,7 +19,8 @@ presentation attacks (a photograph held to the camera). A calibrated threshold i
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import random
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 DEFAULT_TARGETS: tuple[float, ...] = (0.1, 0.01, 0.001)
@@ -94,8 +95,45 @@ def equal_error_rate(same: Sequence[float], different: Sequence[float]) -> tuple
     return best[0], best[1]
 
 
-def report(pairs: Sequence[Pair], targets: Sequence[float] = DEFAULT_TARGETS) -> dict[str, object]:
+POPULATIONS = {
+    "face_to_face": "Measured on pairs of face photographs only. Not an evaluation of the route: document photographs against live selfies, other populations and presentation attacks are not covered.",
+    "document_to_selfie": "Measured on each person's document photograph against live selfies, the pairing the route actually makes. Other populations (age, skin tone, camera, document type) and presentation attacks are measured only to the extent the people supplied cover them.",
+}
+
+
+def route_pairs[T](
+    documents: Mapping[str, T],
+    selfies: Mapping[str, Sequence[T]],
+    rng: random.Random,
+    *,
+    max_different: int,
+    max_same: int = 20000,
+) -> tuple[list[tuple[T, T]], list[tuple[T, T]]]:
+    """(same, different) as (document photograph, selfie) pairs, the pairing the route makes. A `same` pair is a person's document with each of their own selfies; a `different` pair is a person's
+    document with a selfie of someone else. Only people who have both a document and a selfie are used, so one-sided people cannot skew either side."""
+    people = sorted(p for p in documents if selfies.get(p))
+    same = [(documents[p], s) for p in people for s in selfies[p]]
+    rng.shuffle(same)
+    different: list[tuple[T, T]] = []
+    if len(people) >= 2:
+        # every ordered (document owner, selfie owner) pair of two different people is possible; draw without repeating until the cap or the pool is used up
+        pool = [(d, o) for d in people for o in people if d != o]
+        rng.shuffle(pool)
+        for d, o in pool:
+            if len(different) >= max_different:
+                break
+            different.append((documents[d], rng.choice(list(selfies[o]))))
+    return same[:max_same], different
+
+
+def report(
+    pairs: Sequence[Pair],
+    targets: Sequence[float] = DEFAULT_TARGETS,
+    population: str = "face_to_face",
+) -> dict[str, object]:
     """The numbers an owner needs to choose a threshold, and how far to trust them."""
+    if population not in POPULATIONS:
+        raise CalibrationError("UNKNOWN_POPULATION")
     same, different = split(pairs)
     rows: list[dict[str, object]] = []
     for target in targets:
@@ -126,5 +164,6 @@ def report(pairs: Sequence[Pair], targets: Sequence[float] = DEFAULT_TARGETS) ->
         "equal_error_threshold": round(eer_t, 4),
         "operating_points": rows,
         "separable": min(same) > max(different),
-        "note": "Measured on the pairs supplied only. Not an evaluation of the route: document photographs against live selfies, other populations and presentation attacks are not covered.",
+        "population": population,
+        "note": POPULATIONS[population],
     }

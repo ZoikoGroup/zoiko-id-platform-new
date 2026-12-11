@@ -63,6 +63,7 @@ def policy_view(p: pd.PayablesPolicy, payer: Mapping[str, Any]) -> dict[str, Any
              "enabled_by": p.auto_run_enabled_by}
             if p.auto_run_agent_id else None
         ),
+        "auto_run_on_ready": p.auto_run_on_ready, "add_read_bills": p.add_read_bills,
         "payer": {"name": payer.get("name"), "account": payer.get("masked")} if payer.get("masked") else None,
         "is_default": p.is_default, "version": p.version, "updated_by": p.updated_by, "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }  # fmt: skip
@@ -95,7 +96,7 @@ async def set_policy(
     await _audit(
         conn, tenant_id, "payables.policy.changed", "payables_policy", tenant_id, by,
         {"currency": changed.currency, "agent_limit": str(changed.agent_limit), "two_person_limit": str(changed.two_person_limit),
-         "auto_run": bool(changed.auto_run_agent_id)},
+         "auto_run": bool(changed.auto_run_agent_id), "auto_run_on_ready": changed.auto_run_on_ready, "add_read_bills": changed.add_read_bills},
         evidence=EvidenceClass.E3,
     )  # fmt: skip
     return await get_policy(conn)

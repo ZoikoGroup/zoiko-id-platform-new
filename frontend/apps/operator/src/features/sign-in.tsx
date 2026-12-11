@@ -4,6 +4,7 @@ import { Banner, Button, Card, TextField } from "@zoiko/ui";
 import { useState } from "react";
 
 import { useRuntime } from "@/lib/runtime";
+import { withBase } from "@/lib/base-path";
 import { completeAppSession, passkeyErrorMessage } from "@/lib/webauthn";
 
 /** The company sign-in address shown to a customer who opened this page by mistake. Only a plain http(s) address is ever used; anything else, or nothing, shows no link. */
@@ -38,7 +39,7 @@ export function OperatorSignIn({ returnTo, reason, companyUrl }: { returnTo?: st
     try {
       await flow.operatorPasswordSignIn(email, password);
       await completeAppSession();
-      window.location.assign(target);
+      window.location.assign(withBase(target));
     } catch (e) {
       setFailure(passkeyErrorMessage(e));
       setPending(false);

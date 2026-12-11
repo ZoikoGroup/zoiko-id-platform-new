@@ -18,6 +18,7 @@ import hmac
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from email.utils import parseaddr
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -185,7 +186,9 @@ async def resolve_role(conn: AsyncConnection, tenant_id: str, purpose: str) -> l
     )
 
 
-async def _role_rows(conn: AsyncConnection, tenant_id: str) -> list[tuple[str, dict[str, object], str]]:
+async def _role_rows(
+    conn: AsyncConnection, tenant_id: str
+) -> list[tuple[str, dict[str, object], str]]:
     """Every current role contact as (purpose, row, masked address)."""
     out = []
     for purpose in ROLE_PURPOSES:
@@ -200,7 +203,9 @@ async def _role_rows(conn: AsyncConnection, tenant_id: str) -> list[tuple[str, d
 async def list_with_activity(conn: AsyncConnection, tenant_id: str) -> list[dict[str, object]]:
     """Role contacts for the administrators' screen, addresses masked, with when each was last emailed and whether it is suppressed."""
     rows = await _role_rows(conn, tenant_id)
-    activity = await store.contact_activity(conn, tenant_id, [str(r["address_hash"]) for _, r, _ in rows])
+    activity = await store.contact_activity(
+        conn, tenant_id, [str(r["address_hash"]) for _, r, _ in rows]
+    )
     out: list[dict[str, object]] = []
     for purpose, row, masked in rows:
         a = activity.get(str(row["address_hash"]), {})
@@ -210,7 +215,9 @@ async def list_with_activity(conn: AsyncConnection, tenant_id: str) -> list[dict
                 "contact_id": str(row["contact_id"]),
                 "purpose": purpose,
                 "address": masked,
-                "added_at": row["created_at"].isoformat() if row.get("created_at") else None,
+                "added_at": created.isoformat()
+                if isinstance(created := row.get("created_at"), datetime)
+                else None,
                 "confirmed": bool(row.get("confirmed_at")),
                 "last_status": a.get("last_status"),
                 "last_sent_at": at.isoformat() if at else None,
@@ -228,7 +235,9 @@ async def list_masked(conn: AsyncConnection, tenant_id: str) -> list[dict[str, s
     ]
 
 
-async def history(conn: AsyncConnection, tenant_id: str, limit: int = 50) -> list[dict[str, object]]:
+async def history(
+    conn: AsyncConnection, tenant_id: str, limit: int = 50
+) -> list[dict[str, object]]:
     """The newest messages sent to the organization's contacts: which notice, to which purpose and (masked) address, and how it went."""
     rows = await _role_rows(conn, tenant_id)
     who = {str(r["address_hash"]): (p, m) for p, r, m in rows}
@@ -247,7 +256,9 @@ async def history(conn: AsyncConnection, tenant_id: str, limit: int = 50) -> lis
     ]
 
 
-async def address_of(conn: AsyncConnection, tenant_id: str, contact_id: str) -> tuple[str, str, bool] | None:
+async def address_of(
+    conn: AsyncConnection, tenant_id: str, contact_id: str
+) -> tuple[str, str, bool] | None:
     """(address, purpose, confirmed) for one current role contact. The address is decrypted here, for a send, and goes nowhere else."""
     row = await store.contact_by_id(conn, tenant_id, contact_id)
     if row is None:
@@ -260,14 +271,19 @@ async def address_of(conn: AsyncConnection, tenant_id: str, contact_id: str) -> 
 
 
 def _confirm_sig(tenant_id: str, contact_id: str, expires: int) -> str:
-    mac = current_runtime().mac_key.mac(f"contact-confirm-v1|{tenant_id}|{contact_id}|{expires}".encode())
+    mac = current_runtime().mac_key.mac(
+        f"contact-confirm-v1|{tenant_id}|{contact_id}|{expires}".encode()
+    )
     return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
 
 
 def confirm_token(tenant_id: str, contact_id: str, *, now: float | None = None) -> tuple[str, int]:
     """A link secret for one contact: tenant, contact, expiry and a keyed signature, so it can be neither forged nor aimed at another contact. Returns (token, expiry)."""
     expires = int((now if now is not None else time.time()) + CONFIRM_DAYS * 86400)
-    return f"{tenant_id}_{contact_id}_{expires}_{_confirm_sig(tenant_id, contact_id, expires)}", expires
+    return (
+        f"{tenant_id}_{contact_id}_{expires}_{_confirm_sig(tenant_id, contact_id, expires)}",
+        expires,
+    )
 
 
 def read_confirm_token(token: str, *, now: float | None = None) -> tuple[str, str] | None:

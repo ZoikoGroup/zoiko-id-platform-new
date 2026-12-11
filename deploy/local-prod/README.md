@@ -15,7 +15,7 @@ Needs Docker Desktop, Git Bash (or any POSIX shell) and `openssl`. The first run
 | Open | What |
 |---|---|
 | http://localhost:3000 | the web console (Next.js production build, standalone) |
-| http://localhost:3100 | the operator console (email and password sign-in) |
+| http://localhost:3100/operator/sign-in | the operator console (served under /operator, as on the real console host) (email and password sign-in) |
 | http://localhost:8000/docs | the cell API (OpenAPI); the global plane (locator and discovery) is served here too |
 | `localhost:15432` | PostgreSQL, user `postgres`, password in the generated `.env` |
 

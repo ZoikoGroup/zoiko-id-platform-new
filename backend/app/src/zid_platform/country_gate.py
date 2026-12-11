@@ -54,6 +54,19 @@ _LOG = logging.getLogger("zid.regulatory")
 NAMESPACE_COUNTRY = {"GB-COH": "GB"}
 
 
+_ENTERPRISE_OPEN = False  # ZID_ENTERPRISE_OPEN_TO_ALL_COUNTRIES, set once at start-up
+
+
+def configure_enterprise_open(on: bool) -> None:
+    """Start-up only: with it on, ENTERPRISE_USE (a company's own onboarding moves) is not held by the country registry in any country."""
+    global _ENTERPRISE_OPEN
+    _ENTERPRISE_OPEN = on
+
+
+def enterprise_open() -> bool:
+    return _ENTERPRISE_OPEN
+
+
 def environment_of(request: Request) -> str:
     return str(getattr(request.app.state, "environment", "production"))
 
@@ -64,6 +77,8 @@ def enforce(request: Request, country: str, capability: Capability) -> Availabil
     if capability is Capability.INDIVIDUAL_VERIFICATION and getattr(
         request.app.state, "idv_open_to_all_countries", False
     ):
+        return Availability.ENABLED
+    if capability is Capability.ENTERPRISE_USE and _ENTERPRISE_OPEN:
         return Availability.ENABLED
     try:
         return require(
@@ -365,6 +380,16 @@ def namespace_country(namespace: str) -> str:
     return country
 
 
+async def tenant_country(conn: AsyncConnection, tenant_id: str) -> str | None:
+    """The organization's country: the register it declared at sign-up, otherwise the country its own verified company check proved.
+    The second covers companies added from a personal workspace and every country without a declared register. `conn` is scoped to the tenant."""
+    from zid_platform.modules.organization.ports import verified_company_country
+
+    declared = await declared_registration(conn, tenant_id)
+    country = NAMESPACE_COUNTRY.get(declared.register_namespace) if declared else None
+    return country or await verified_company_country(conn, tenant_id)
+
+
 async def enforce_tenant(
     request: Request, conn: AsyncConnection, tenant_id: str, capability: Capability
 ) -> None:
@@ -372,8 +397,7 @@ async def enforce_tenant(
 
     A deployed environment never acts for a tenant whose country is unknown; local and test may, because their
     tenants are built directly. `conn` is scoped to the tenant."""
-    declared = await declared_registration(conn, tenant_id)
-    country = NAMESPACE_COUNTRY.get(declared.register_namespace) if declared else None
+    country = await tenant_country(conn, tenant_id)
     if country is None:
         if environment_of(request) in SANDBOX_ENVIRONMENTS:
             return
@@ -399,10 +423,11 @@ def tenant_standing_check(
     vote. Two valid votes cannot reopen a country the registry closed."""
 
     async def check(conn: AsyncConnection, tenant_id: str) -> str | None:
-        declared = await declared_registration(conn, tenant_id)
-        country = NAMESPACE_COUNTRY.get(declared.register_namespace) if declared else None
+        country = await tenant_country(conn, tenant_id)
         if country is None:
             return None if environment in SANDBOX_ENVIRONMENTS else "COUNTRY_NOT_DECLARED"
+        if _ENTERPRISE_OPEN:
+            return None
         try:
             require(
                 registry(),

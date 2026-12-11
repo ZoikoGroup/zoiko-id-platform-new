@@ -43,7 +43,7 @@ describe("MemberHome", () => {
     render(<MemberHome tenant={tenant} roleLabel="Member" />);
     expect(screen.getByText("Acme Widgets Limited")).toBeTruthy();
     expect(screen.getByText("Member")).toBeTruthy();
-    for (const label of ["Passkeys", "Sessions", "Recovery codes", "Connected apps", "Privacy", "Alerts & tasks"]) {
+    for (const label of ["Passkeys", "Sessions", "Recovery codes", "Privacy", "Alerts & tasks"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     // a member was invited by an owner or administrator, so identity verification is not offered to them

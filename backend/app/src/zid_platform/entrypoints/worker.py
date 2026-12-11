@@ -444,6 +444,12 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
         return await remind_due(conn, now)
 
+    async def payables_summary(conn: AsyncConnection, now: datetime) -> object:
+        """CR-191: once a day per company, tell the finance contact what its bill agent approved and sent to people."""
+        from zid_platform.modules.machine.ports import payables_send_due_summaries
+
+        return await payables_send_due_summaries(conn, now)
+
     async def signal_housekeeping(conn: AsyncConnection, now: datetime) -> object:
         """CR-068: drop attempt rows no velocity window can still count (signals and their review items are never pruned)."""
         from zid_platform.modules.screening.ports import (
@@ -684,6 +690,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("owner_grant_top_up", owner_grant_top_up),
         ("grant_evidence_backfill", grant_evidence_backfill),
         ("approval_reminders", approval_reminders),
+        ("payables_summary", payables_summary),
         ("agent_lifecycle", agent_lifecycle),
         (
             "access_readiness_runner_sweep",

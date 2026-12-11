@@ -479,7 +479,7 @@ function answerCore(rawText: string, ctx: GuideContext): GuideAnswer {
       if (app.length) parts.push(`You can approve, for example: ${app.join("; ")}.`);
       return parts;
     });
-    return ans("ROLE_SUMMARY", `You hold: ${roles.map(ROLE_NAME).join(" and ")}. ${lines.join(" ")} ${NOTE}`, { links: ["team", "approvals"].filter(() => roles.some((r) => r !== "VIEWER")).map((id) => link(PAGES.find((p) => p.id === id) as GuidePage)) });
+    return ans("ROLE_SUMMARY", `You hold: ${roles.map(ROLE_NAME).join(" and ")}. ${lines.join(" ")} ${NOTE}`, { links: ["team"].filter(() => roles.some((r) => r !== "VIEWER")).map((id) => link(PAGES.find((p) => p.id === id) as GuidePage)) });
   }
 
   // 3) Becoming something with more access.
@@ -494,7 +494,7 @@ function answerCore(rawText: string, ctx: GuideContext): GuideAnswer {
     const mine = reqRow ? best(modesFor(reqRow, roles)) : "-";
     const own = mine === "-" ? " Requesting a role grant is not part of your role." : ` For requesting a role grant, you can ${MODE_PHRASE[mine]}.`;
     return ans("ELEVATION", `${how}${own} ${NOTE}`, {
-      links: ["team", "approvals"].map((id) => link(PAGES.find((p) => p.id === id) as GuidePage)),
+      links: ["team"].map((id) => link(PAGES.find((p) => p.id === id) as GuidePage)),
       actions: [reqRow?.action, apprRow?.action].filter((x): x is string => Boolean(x)),
     });
   }

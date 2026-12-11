@@ -1180,6 +1180,12 @@ events:
     source: CR-190
     lane: domain
     source_status: "proposed"
+  payables.agent.daily_summary:
+    cloudevents_type: com.zoiko.id.payables.agent.daily_summary.v1
+    meaning: "Once a day per company: how many bills its agents approved and sent to people in the period, with per-currency totals; no supplier, bill or person."
+    source: CR-191
+    lane: domain
+    source_status: "proposed"
   payables.batch.prepared:
     cloudevents_type: com.zoiko.id.payables.batch.prepared.v1
     meaning: "A payment batch was prepared and waits for a different person to release it; batch id, bill count, currency and total only."

@@ -25,6 +25,7 @@ import type { ReactNode } from "react";
 
 import { useDirectMode } from "@/features/commercial/mode";
 import { useRuntime, type Subject } from "@/lib/runtime";
+import { withBase } from "@/lib/base-path";
 
 /** The menu, by what an operator does for this product. Pages for features the product has turned off or never used are not listed: biometric method approval, the face lab, enforce readiness, service offerings,
  * regulatory suppliers, holds, issuers, trust lists, conformance, WF-05 check methods, regulated claims, screening providers and screening release gates. Their pages still exist and open by their own address;
@@ -104,7 +105,7 @@ export function OperatorShell({ subject, environment, children }: { subject: Sub
   const commands = direct ? COMMANDS.filter((c) => nav.some((g) => g.items.some((i) => i.id === c.id))) : COMMANDS;
   const health = useQuery({
     queryKey: ["health"],
-    queryFn: async () => (await (await fetch("/api/health", { cache: "no-store" })).json()) as { status: string },
+    queryFn: async () => (await (await fetch(withBase("/api/health"), { cache: "no-store" })).json()) as { status: string },
     refetchInterval: 60_000,
   });
   const status = health.data?.status;

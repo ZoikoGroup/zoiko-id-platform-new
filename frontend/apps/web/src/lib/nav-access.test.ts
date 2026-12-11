@@ -32,9 +32,12 @@ describe("UX-02 role default: a Member sees no administration", () => {
     expect(seen).not.toContain("authority");
   });
 
-  it("shows Billing, and only Billing, to a Member the Owner gave billing access", () => {
+  it("shows Billing and Verification Spend, and nothing else administrative, to a Member the Owner gave billing access", () => {
     const seen = ids(visibleNav(NAV, { isAdmin: false, pendingOwner: false, billingAccess: true }));
     expect(seen).toContain("billing");
+    expect(seen).toContain("verification-spend");
+    expect(seen).not.toContain("idv-cases");
+    expect(seen).not.toContain("command-center");
     expect(seen).not.toContain("team");
     expect(seen).not.toContain("settings");
   });

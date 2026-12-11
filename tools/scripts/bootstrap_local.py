@@ -421,7 +421,7 @@ async def seed_operator(url: str, args: argparse.Namespace) -> None:
                         tenant_id=OPERATOR_TENANT_ID,
                         client_type="PUBLIC",
                         profile="STANDARD",
-                        redirect_uris=("http://127.0.0.1:3100/auth/callback",),
+                        redirect_uris=("http://127.0.0.1:3100/operator/auth/callback",),
                         grant_types=frozenset({"authorization_code", "refresh_token"}),
                         scopes=frozenset({"openid"}),
                         audiences=(audience,),

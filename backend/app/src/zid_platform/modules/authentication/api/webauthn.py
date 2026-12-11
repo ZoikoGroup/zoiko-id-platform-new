@@ -47,10 +47,10 @@ from zid_platform.modules.session.ports import (
     load_session_by_handle,
     set_session_status,
 )
+from zid_platform.session_cookie import session_cookie_name
 
 router = APIRouter(tags=["authentication"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
-SESSION_COOKIE = "__Host-zid_session"
 
 _UNAUTHENTICATED = frozenset(
     {
@@ -111,8 +111,10 @@ async def _tenant(request: Request, client_id: str) -> str:
     return tenant
 
 
-async def _cookie_session(request: Request, conn: Any, tenant: str) -> Session | None:
-    handle = request.cookies.get(SESSION_COOKIE)
+async def _cookie_session(
+    request: Request, conn: Any, tenant: str, client_id: str | None = None
+) -> Session | None:
+    handle = request.cookies.get(session_cookie_name(request, client_id))
     session = await load_session_by_handle(conn, handle) if handle else None
     now = datetime.now(UTC)
     if (
@@ -125,10 +127,12 @@ async def _cookie_session(request: Request, conn: Any, tenant: str) -> Session |
     return session
 
 
-def _set_cookie(response: Response, handle: str, session: Session) -> None:
+def _set_cookie(
+    response: Response, handle: str, session: Session, request: Request, client_id: str | None
+) -> None:
     max_age = int((session.expires_at - datetime.now(UTC)).total_seconds())
     response.set_cookie(
-        SESSION_COOKIE,
+        session_cookie_name(request, client_id),
         handle,
         max_age=max(max_age, 0),
         path="/",
@@ -179,7 +183,7 @@ async def registration_options_endpoint(
                     ticket.ticket_hash,
                 )
             else:
-                session = await _cookie_session(request, c, tenant)
+                session = await _cookie_session(request, c, tenant, body.client_id)
                 if session is None:
                     raise AuthnError("SESSION_REQUIRED")
                 principal_id, session_id, ticket_hash = (
@@ -210,7 +214,7 @@ async def registration_verify_endpoint(body: CredentialIn, request: Request) -> 
     engine = request_engine(request)
     try:
         async with tenant_transaction(engine, _ctx().with_identity(tenant, None)) as c:
-            session = await _cookie_session(request, c, tenant)
+            session = await _cookie_session(request, c, tenant, body.client_id)
             done = await registration_verify(
                 c,
                 settings,
@@ -263,7 +267,7 @@ async def step_up_endpoint(body: ClientRef, request: Request) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), _ctx().with_identity(tenant, None)) as c:
         try:
-            session = await _cookie_session(request, c, tenant)
+            session = await _cookie_session(request, c, tenant, body.client_id)
             if session is None:
                 raise AuthnError("SESSION_REQUIRED")
             return await authentication_options(
@@ -290,7 +294,7 @@ async def authentication_verify_endpoint(
     except AuthnError as e:
         await _failed(engine, tenant, e.code, "authentication", now)
         raise _error(e) from e
-    _set_cookie(response, done.handle, done.session)
+    _set_cookie(response, done.handle, done.session, request, body.client_id)
     s = done.session
     return {
         "session_id": s.session_id,
@@ -309,11 +313,17 @@ async def logout_endpoint(body: ClientRef, request: Request, response: Response)
     _check_origin(request, settings)
     tenant = await _tenant(request, body.client_id)
     async with tenant_transaction(request_engine(request), _ctx().with_identity(tenant, None)) as c:
-        session = await _cookie_session(request, c, tenant)
+        session = await _cookie_session(request, c, tenant, body.client_id)
         if session is not None:
             await set_session_status(c, session.session_id, SessionStatus.REVOKED, reason="logout")
     out = Response(status_code=204)
-    out.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    out.delete_cookie(
+        session_cookie_name(request, body.client_id),
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
     return out
 
 

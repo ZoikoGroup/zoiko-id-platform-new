@@ -1623,6 +1623,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/plan/standing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Standing
+         * @description This month's spend against the plan, the credit left and the checks left. Same permission as the plan itself.
+         */
+        get: operations["plan_standing_v1_verify_api_plan_standing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/plan/{tier}:purchase": {
         parameters: {
             query?: never;
@@ -6098,6 +6118,28 @@ export interface operations {
         };
     };
     plan_v1_verify_api_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    plan_standing_v1_verify_api_plan_standing_get: {
         parameters: {
             query?: never;
             header?: never;

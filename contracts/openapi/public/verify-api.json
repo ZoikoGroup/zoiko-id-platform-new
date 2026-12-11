@@ -6427,6 +6427,30 @@
         ]
       }
     },
+    "/v1/verify-api/plan/standing": {
+      "get": {
+        "description": "This month's spend against the plan, the credit left and the checks left. Same permission as the plan itself.",
+        "operationId": "plan_standing_v1_verify_api_plan_standing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Plan Standing V1 Verify Api Plan Standing Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plan Standing",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
     "/v1/verify-api/plan/{tier}:purchase": {
       "post": {
         "operationId": "purchase_v1_verify_api_plan__tier__purchase_post",

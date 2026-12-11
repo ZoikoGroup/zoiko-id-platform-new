@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { WaitingBillsCard } from "@/features/admin/payables/waiting-bills";
 
 import {
   GOVERNANCE_HREF,
@@ -170,6 +171,8 @@ export function InboxPage({ orgParam }: { orgParam: string }) {
           note={filtersActive ? "Filtered results active" : "Showing all authorized items"}
         />
       </div>
+
+      <WaitingBillsCard />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">

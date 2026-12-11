@@ -2562,6 +2562,8 @@ export type OnboardingConnection = {
     agreement_needed: number;
     false_allows: number;
     ready: boolean;
+    /** True when the number of questions the plan suggests has been seen. `ready` does not wait for this. */
+    enough_evidence?: boolean;
   } | null;
 };
 /** What an identity provider publishes about itself, found from its address (CR-038). */
@@ -5477,6 +5479,30 @@ export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: str
 export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
 export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
 export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+/** Where the company stands in its plan this calendar month (9 Dec 2026). Money is a decimal string in the plan's currency; counts are whole numbers. Beyond the credit nothing is blocked: it is settled monthly. */
+export type VerifyPlanStandingFigures = {
+  checks_used: number;
+  spent: string;
+  credit_total: string;
+  credit_used: string;
+  credit_remaining: string;
+  checks_included: number | null;
+  checks_remaining: number | null;
+  checks_beyond_credit: number | null;
+  amount_beyond_credit: string;
+  month_charge: string;
+};
+export type VerifyPlanStanding = {
+  month: string;
+  period_start: string;
+  period_end: string;
+  days_left: number;
+  plan: VerifyPlanRow | null;
+  checks_used: number;
+  standing: VerifyPlanStandingFigures | null;
+  settlements: VerifySettlement[];
+  note: string;
+};
 export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: string; expected_currency: string; legal_name?: string; country?: string };
 export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
 export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };

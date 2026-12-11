@@ -5,6 +5,7 @@ import { Fingerprint } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { useRuntime } from "@/lib/runtime";
+import { withBase } from "@/lib/base-path";
 import { browserSupportsWebAuthn, completeAppSession, createPasskey, getPasskey, passkeyErrorMessage } from "@/lib/webauthn";
 
 const noSubscribe = () => () => {};
@@ -30,7 +31,7 @@ export function OperatorEnroll({ ticket }: { ticket?: string }) {
       }
       await flow.passkeyVerify(await getPasskey(await flow.passkeyOptions()));
       await completeAppSession();
-      window.location.assign("/requests");
+      window.location.assign(withBase("/requests"));
     } catch (e) {
       setFailure(passkeyErrorMessage(e));
       setPending(false);

@@ -17,7 +17,7 @@ def settings(**kw: object) -> Settings:
 
 def test_redirect_defaults_to_the_origins_callback() -> None:
     s = settings(operator_origin="https://operator.example.com/")
-    assert redirect_uris(s) == ("https://operator.example.com/auth/callback",)
+    assert redirect_uris(s) == ("https://operator.example.com/operator/auth/callback",)
 
 
 def test_redirect_must_be_https_or_loopback_ip() -> None:

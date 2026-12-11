@@ -89,7 +89,7 @@ async def password_login(
         done is None
     ):  # the attempt is already counted and recorded (the transaction above committed)
         raise ZidError("AUTHENTICATION_FAILED", "Authentication failed.", http_status=401)
-    _set_cookie(response, done.handle, done.session)
+    _set_cookie(response, done.handle, done.session, request, body.client_id)
     s = done.session
     return {
         "session_id": s.session_id,

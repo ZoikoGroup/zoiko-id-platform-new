@@ -103,6 +103,9 @@ x-backend: &backend
     # WEB_FACE route approves on a live face against an uploaded document photograph, with no liveness test and no check that the document is genuine. This one setting stands in
     # for both acknowledgements (ZID_IDV_FACE_ROUTE_ACK and ZID_IDV_GLOBAL_POLICY_ACK), so none of them is set here.
     ZID_IDV_OPEN_TO_ALL_COUNTRIES: "true"
+    # The same decision for a company's own use (starting the pilot, launch): open in every country with no country opening. The company still needs a known
+    # country (a declared register or its own verified company check).
+    ZID_ENTERPRISE_OPEN_TO_ALL_COUNTRIES: "true"
     ZID_IDV_GLOBAL_POLICY: /app/config/idv/global-policy.yaml  # where the cell reads the global policy (the config folder is mounted at /app/config)
   volumes:
     - ../../contracts:/app/contracts:ro
@@ -376,7 +379,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Operator Console: its own origin (3100) and OAuth client; operators sign in with email and password only.
+  # Operator Console: port 3100, served under /operator (http://localhost:3100/operator/sign-in; in a deployment it shares the console host), own OAuth client; operators sign in with email and password only.
   operator:
     image: zid/operator:prodlocal
     restart: unless-stopped
@@ -389,7 +392,7 @@ services:
       ZID_PUBLIC_ORIGIN: http://localhost:3100
       ZID_OAUTH_CLIENT_ID: zoiko-operator
       ZID_COMPANY_SIGN_IN_URL: http://localhost:3000/sign-in  # where a customer who opened this page by mistake is sent
-      ZID_OAUTH_REDIRECT_URI: http://127.0.0.1:3100/auth/callback
+      ZID_OAUTH_REDIRECT_URI: http://127.0.0.1:3100/operator/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     ports: ["127.0.0.1:3100:3000"]

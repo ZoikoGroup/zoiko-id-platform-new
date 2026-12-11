@@ -248,6 +248,20 @@ async def evidence_history(
     ]
 
 
+async def verified_jurisdiction(conn: AsyncConnection, tenant_id: str) -> str | None:
+    """The country of this tenant's most recent VERIFIED company check (row-level security scopes it), or None if the company is not verified."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT jurisdiction FROM org.kyb_case WHERE tenant_id = :t AND status = 'VERIFIED' "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"t": uuid.UUID(tenant_id)},
+        )
+    ).first()
+    return None if row is None or not row.jurisdiction else str(row.jurisdiction).upper()
+
+
 async def latest_case_id(conn: AsyncConnection, tenant_id: str) -> str | None:
     """The most recent company-verification case of this tenant (row-level security scopes it), or None if none was opened."""
     row = (

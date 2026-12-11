@@ -323,7 +323,9 @@ async def connection_progress(request: Request, caller: CallerDep) -> dict[str, 
                 "agreement": None if agreement is None else round(agreement, 4),
                 "agreement_needed": round(1 - c.max_mismatch_rate, 4),
                 "false_allows": stats.false_allows,
-                "ready": all(g.status.value == "PASS" for g in shadow_gates(stats, c)),
+                # WARN (too few questions so far) does not stop the pilot; any FAIL does. `enough_evidence` says whether the suggested count is met.
+                "ready": all(g.status.value in ("PASS", "WARN") for g in shadow_gates(stats, c)),
+                "enough_evidence": stats.observations >= c.min_observations,
             }
     token_settings = getattr(request.app.state, "token_settings", None)
     api_base = str(getattr(request.app.state, "token_audience", "") or "").rstrip("/")

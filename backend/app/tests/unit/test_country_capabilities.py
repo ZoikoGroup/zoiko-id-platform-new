@@ -317,6 +317,13 @@ def test_a_tenants_own_action_is_gated_by_the_country_of_its_declared_register(
         return _Declared(declared) if declared else None
 
     monkeypatch.setattr(country_gate, "declared_registration", load)
+
+    async def no_verified_company(conn: object, tenant_id: str) -> None:
+        return None
+
+    import zid_platform.modules.organization.ports as org_ports
+
+    monkeypatch.setattr(org_ports, "verified_company_country", no_verified_company)
     request = _request(environment)
 
     def enforce(capability: Capability) -> None:
@@ -371,3 +378,41 @@ def test_a_refusal_is_readable_and_names_no_internal_state() -> None:
     message = str(caught.value)
     assert "GB" in message and "BUSINESS_VERIFICATION" in message
     assert "approval" not in message.lower() and "provider" not in message.lower()
+
+
+def test_enterprise_open_switch_lets_a_known_country_move_on_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zid_platform import country_gate
+
+    async def gb(conn: object, tenant_id: str) -> _Declared:
+        return _Declared("GB-COH")
+
+    async def unknown(conn: object, tenant_id: str) -> None:
+        return None
+
+    import zid_platform.modules.organization.ports as org_ports
+
+    monkeypatch.setattr(org_ports, "verified_company_country", unknown)
+    request = _request("production")
+
+    def run() -> None:
+        asyncio.run(country_gate.enforce_tenant(request, object(), "t1", Capability.ENTERPRISE_USE))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(country_gate, "declared_registration", gb)
+    monkeypatch.setattr(country_gate, "_ENTERPRISE_OPEN", True)
+    run()  # GB is SANDBOX, but the switch opens ENTERPRISE_USE everywhere
+    assert asyncio.run(country_gate.tenant_standing_check("production")(object(), "t1")) is None  # type: ignore[arg-type]
+    with pytest.raises(ZidError) as caught:  # other regulated capabilities keep their gate
+        asyncio.run(
+            country_gate.enforce_tenant(request, object(), "t1", Capability.CREDENTIAL_ISSUANCE)
+        )  # type: ignore[arg-type]
+    assert caught.value.code == "COUNTRY_CAPABILITY_UNAVAILABLE"
+    monkeypatch.setattr(country_gate, "declared_registration", unknown)
+    with pytest.raises(ZidError) as caught:  # the switch never stands in for a known country
+        run()
+    assert caught.value.code == "COUNTRY_NOT_DECLARED"
+    assert (
+        asyncio.run(country_gate.tenant_standing_check("production")(object(), "t1"))
+        == "COUNTRY_NOT_DECLARED"
+    )  # type: ignore[arg-type]

@@ -142,6 +142,42 @@ describe("passthrough", () => {
     expect(res.headers.get("set-cookie")).not.toContain("other=1");
   });
 
+  it("an app with its own cell cookie name relays only that one, never the customer console's", async () => {
+    let seen: Headers | undefined;
+    const OWN = "__Host-zid_operator_session";
+    const bff = createBff({
+      ...base,
+      app: "operator",
+      cellSessionCookie: OWN,
+      store: new MemorySessionStore(),
+      fetchImpl: async (_u, init) => {
+        seen = new Headers(init?.headers);
+        const headers = new Headers({ "content-type": "application/json" });
+        headers.append("set-cookie", `${OWN}=new; Path=/; Secure; HttpOnly; SameSite=Lax`);
+        headers.append("set-cookie", `${CELL_SESSION_COOKIE}=leak; Path=/; Secure; HttpOnly`);
+        return new Response("{}", { headers });
+      },
+    });
+    const res = await bff.passthrough(
+      new Request("https://id.test/operator/authn/step-up", {
+        method: "POST",
+        headers: { cookie: `${CELL_SESSION_COOKIE}=customer; ${OWN}=operator`, origin: "https://id.test" },
+        body: "{}",
+      }),
+      "/authn/step-up",
+    );
+    expect(seen?.get("cookie")).toBe(`${OWN}=operator`);
+    expect(res.headers.get("set-cookie")).toContain(`${OWN}=new`);
+    expect(res.headers.get("set-cookie")).not.toContain("leak");
+  });
+
+  it("prefixes the redirects it builds by hand with the base path", async () => {
+    const bff = createBff({ ...base, basePath: "/operator", callbackPath: "/operator/auth/callback", store: new MemorySessionStore() });
+    const res = await bff.callback(new Request("https://id.test/operator/auth/callback?error=access_denied"));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/operator/sign-in?error=access_denied");
+  });
+
   it("refuses paths that are not browser flows", async () => {
     const bff = createBff({ ...base, store: new MemorySessionStore() });
     expect((await bff.passthrough(new Request("https://id.test/v1/x"), "/v1/x")).status).toBe(404);

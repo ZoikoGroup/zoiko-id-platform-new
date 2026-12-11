@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import groupby
 
 TURNS = 3  # how many head turns are asked for; each is followed by a return to the middle
@@ -35,6 +35,21 @@ CENTRE_WITHIN_V = 0.06
 MIN_RUN = 2  # a pose seen in fewer consecutive frames is noise
 MIN_FACE_SHARE = 0.8  # share of frames that must hold exactly one face
 MIN_SAME_PERSON = 0.25  # the lowest similarity any frame may have to the person's straight face (SFace cosine; turned heads score lower than a straight one)
+
+
+@dataclass(frozen=True, slots=True)
+class Thresholds:
+    """The tunable numbers of the judge. The defaults read the module constants at the moment one is made, so the platform behaves exactly as it always has; the calibration tool
+    (tools/scripts/liveness_calibrate.py) passes its own to ask "what would this recording have done at these values" without changing anything that runs."""
+
+    turn_at: float = field(default_factory=lambda: TURN_AT)
+    centre_within: float = field(default_factory=lambda: CENTRE_WITHIN)
+    turn_at_v: float = field(default_factory=lambda: TURN_AT_V)
+    centre_within_v: float = field(default_factory=lambda: CENTRE_WITHIN_V)
+    min_run: int = field(default_factory=lambda: MIN_RUN)
+    min_face_share: float = field(default_factory=lambda: MIN_FACE_SHARE)
+    min_same_person: float = field(default_factory=lambda: MIN_SAME_PERSON)
+
 
 REASONS = (
     "LIVENESS_TOO_FEW_FRAMES",
@@ -96,34 +111,43 @@ def pitch(landmarks: Sequence[tuple[float, float]]) -> float | None:
     return (landmarks[2][1] - eye_y) / span
 
 
-def _pose(value: float, baseline: float, vertical: tuple[float, float] | None = None) -> str:
+def _pose(
+    value: float,
+    baseline: float,
+    vertical: tuple[float, float] | None = None,
+    th: Thresholds | None = None,
+) -> str:
     """One frame's pose. `vertical` is (pitch, the person's straight pitch) and is given only when up or down was asked for; the stronger of the two movements, in units of its own threshold, wins."""
+    th = th or Thresholds()
     d = value - baseline
-    side = "left" if d >= TURN_AT else "right" if d <= -TURN_AT else None
+    side = "left" if d >= th.turn_at else "right" if d <= -th.turn_at else None
     if vertical is None:
         if side:
             return side
-        return "centre" if abs(d) <= CENTRE_WITHIN else "between"
+        return "centre" if abs(d) <= th.centre_within else "between"
     dv = vertical[0] - vertical[1]
-    updown = "down" if dv >= TURN_AT_V else "up" if dv <= -TURN_AT_V else None
+    updown = "down" if dv >= th.turn_at_v else "up" if dv <= -th.turn_at_v else None
     if side and updown:
-        return side if abs(d) / TURN_AT >= abs(dv) / TURN_AT_V else updown
+        return side if abs(d) / th.turn_at >= abs(dv) / th.turn_at_v else updown
     if side or updown:
         return side or updown or "between"
-    return "centre" if abs(d) <= CENTRE_WITHIN and abs(dv) <= CENTRE_WITHIN_V else "between"
+    return "centre" if abs(d) <= th.centre_within and abs(dv) <= th.centre_within_v else "between"
 
 
-def _runs(labels: Sequence[str]) -> list[str]:
+def _runs(labels: Sequence[str], min_run: int | None = None) -> list[str]:
     """Consecutive equal labels become one, a run shorter than MIN_RUN is dropped as noise, and the in-between poses are ignored."""
     kept: list[str] = []
     for label, group in groupby(labels):
-        if label != "between" and len(list(group)) >= MIN_RUN:
+        if label != "between" and len(list(group)) >= (MIN_RUN if min_run is None else min_run):
             kept.append(label)
     return [label for label, _ in groupby(kept)]
 
 
-def evaluate(asked: Sequence[str], frames: Sequence[FrameRead]) -> Outcome:
+def evaluate(
+    asked: Sequence[str], frames: Sequence[FrameRead], th: Thresholds | None = None
+) -> Outcome:
     """Did the person do what was asked, in that order, ending straight, as one face throughout?"""
+    th = th or Thresholds()
     reasons: list[str] = []
     if not MIN_FRAMES <= len(frames) <= MAX_FRAMES:
         return Outcome(False, ("LIVENESS_TOO_FEW_FRAMES",))
@@ -133,11 +157,14 @@ def evaluate(asked: Sequence[str], frames: Sequence[FrameRead]) -> Outcome:
     if any(f.faces > 1 for f in ordered):
         return Outcome(False, ("LIVENESS_MULTIPLE_FACES",))
     seen = [f for f in ordered if f.faces == 1 and f.landmarks is not None]
-    if len(seen) < MIN_FACE_SHARE * len(ordered):
+    if len(seen) < th.min_face_share * len(ordered):
         return Outcome(False, ("LIVENESS_FACE_LOST",))
     values = [offset(f.landmarks or ()) for f in seen]
     usable = [(f, v) for f, v in zip(seen, values, strict=True) if v is not None]
-    if len(usable) < MIN_FACE_SHARE * len(ordered) or len(usable) < MIN_FRAMES * MIN_FACE_SHARE:
+    if (
+        len(usable) < th.min_face_share * len(ordered)
+        or len(usable) < MIN_FRAMES * th.min_face_share
+    ):
         return Outcome(False, ("LIVENESS_FACE_LOST",))
     start = sorted(v for _, v in usable[:3])
     baseline = start[len(start) // 2]  # the person's own straight position, from their first frames
@@ -149,18 +176,18 @@ def evaluate(asked: Sequence[str], frames: Sequence[FrameRead]) -> Outcome:
         first = sorted(p for p in pitches[:3] if p is not None)
         straight_pitch = first[len(first) // 2]
         poses = [
-            _pose(v, baseline, (p, straight_pitch))
+            _pose(v, baseline, (p, straight_pitch), th)
             for (_, v), p in zip(usable, pitches, strict=True)
             if p is not None
         ]
     else:
-        poses = [_pose(v, baseline) for _, v in usable]
-    runs = _runs(poses)
+        poses = [_pose(v, baseline, None, th) for _, v in usable]
+    runs = _runs(poses, th.min_run)
     turns = [r for r in runs if r != "centre"]
     ends_straight = bool(runs) and runs[-1] == "centre"
     if turns != list(asked) or not ends_straight:
         reasons.append("LIVENESS_SEQUENCE_WRONG")
     similar = [f.similarity for f, _ in usable if f.similarity is not None]
-    if not similar or min(similar) < MIN_SAME_PERSON:
+    if not similar or min(similar) < th.min_same_person:
         reasons.append("LIVENESS_NOT_SAME_PERSON")
     return Outcome(not reasons, tuple(reasons))
