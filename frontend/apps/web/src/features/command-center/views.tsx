@@ -126,7 +126,7 @@ function DailyPanel({ w }: Props) {
         </Link>
       }
     >
-      <Loaded q={q}>{(f) => <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" />}</Loaded>
+      <Loaded q={q}>{(f) => <DailyChart days={f.daily} range={w} caption="Sessions started per day, by how they ended" />}</Loaded>
     </Card>
   );
 }
@@ -435,7 +435,7 @@ export function FailuresView({ w }: Props) {
             <FixFirst rows={[...split.applicant, ...split.integration]} />
 
             <Card title="Sessions per day" description="Sessions started per day, by how they ended" icon={Search}>
-              <DailyChart days={f.daily} caption="Sessions started per day, by how they ended" summary={false} />
+              <DailyChart days={f.daily} range={w} caption="Sessions started per day, by how they ended" summary={false} />
             </Card>
 
             <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">

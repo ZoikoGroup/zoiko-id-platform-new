@@ -114,6 +114,43 @@ export function dayLabel(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y!, (m ?? 1) - 1, d)));
 }
 
+/** Every day of the window, oldest first. The API sends only days on which a session started (a withheld day is still sent, marked),
+ * so a day it leaves out had none: it is filled with zeros. Without this a chart joins 4 Dec straight to 7 Dec and draws a trend
+ * through days on which nothing happened. With no window, the days between the first and last sent are filled. */
+export function fillDays(days: Day[], window?: { from?: string; to?: string }): Day[] {
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const at = (s: string) => Date.parse(`${s}T00:00:00Z`);
+  const sorted = [...days].sort((a, b) => a.day.localeCompare(b.day));
+  const from = window?.from || sorted[0]?.day;
+  const to = window?.to || sorted[sorted.length - 1]?.day;
+  if (!from || !to || Number.isNaN(at(from)) || Number.isNaN(at(to)) || at(from) > at(to)) return sorted;
+  const byDay = new Map(sorted.map((d) => [d.day, d]));
+  const out: Day[] = [];
+  for (let t = at(from), n = 0; t <= at(to) && n < 92; t += 86_400_000, n++) {
+    const day = iso(t);
+    out.push(byDay.get(day) ?? { day, started: 0, verified: 0, not_verified: 0, unfinished: 0 });
+  }
+  // a day the API sent outside the window is kept rather than dropped
+  for (const d of sorted) if (d.day < from || d.day > to) out.push(d);
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Where each value's label goes beside one day's points: level with its point, moved apart so no two overlap, and kept inside the
+ * chart. `ys` are the points' heights in chart units (smaller is higher); returns the top edge of each label, in the same order. */
+export function placeLabels(ys: number[], { height, top, bottom }: { height: number; top: number; bottom: number }): number[] {
+  const order = ys.map((y, i) => ({ i, want: Math.min(Math.max(y - height / 2, top), bottom - height) })).sort((a, b) => a.want - b.want || a.i - b.i);
+  const put = order.map((o) => o.want);
+  for (let k = 1; k < put.length; k++) put[k] = Math.max(put[k]!, put[k - 1]! + height + 2);
+  // pushed past the bottom: slide the stack back up, still in order
+  for (let k = put.length - 1; k >= 0; k--) {
+    const limit = k === put.length - 1 ? bottom - height : put[k + 1]! - height - 2;
+    put[k] = Math.min(put[k]!, limit);
+  }
+  const out = new Array<number>(ys.length);
+  order.forEach((o, k) => (out[o.i] = Math.max(put[k]!, top)));
+  return out;
+}
+
 /** The totals under the legend. Withheld days add nothing, and the reader is told how many there were. */
 export function dayTotals(days: Day[]): { started: number; verified: number; not_verified: number; unfinished: number; withheld: number } {
   const t = { started: 0, verified: 0, not_verified: 0, unfinished: 0, withheld: 0 };

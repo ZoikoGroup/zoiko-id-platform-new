@@ -3,7 +3,7 @@
 import { Check, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { dayLabel, dayTotals, niceScale, type Day } from "./logic";
+import { dayLabel, dayTotals, fillDays, niceScale, placeLabels, type Day } from "./logic";
 
 /** The three states a session can end a day in. Colour is the app's own status colours, and never the only signal: every segment is named in the legend, in the hover card and in the table view. */
 const SERIES: readonly { key: "verified" | "not_verified" | "unfinished"; label: string; fill: string; icon: LucideIcon; card: string; chip: string }[] = [
@@ -37,14 +37,19 @@ function curve(p: [number, number][]): string {
   return d;
 }
 
-/** Sessions per day, stacked by how they ended. Reads at a glance: how busy each day was and how much of it ended well. A day with too few sessions to show safely is drawn as a dashed, empty column and says "withheld". */
-export function DailyChart({ days, caption, summary = true }: { days: Day[]; caption: string; summary?: boolean }) {
+/** Sessions per day by how they ended: one curve per outcome, each drawn at its own count, so the number on a point is the number on
+ * the axis beside it (curves stacked on each other put "11" at 14). Every day of the window is drawn, a day with no sessions at zero,
+ * so no trend is drawn through days on which nothing happened. A day with too few sessions to show safely is drawn as a dashed, empty
+ * column and says "withheld". */
+export function DailyChart({ days: sent, caption, summary = true, range }: { days: Day[]; caption: string; summary?: boolean; range?: { from?: string; to?: string } }) {
   const [at, setAt] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const id = useId();
-  if (!days.length) return <p className="text-sm text-ink-muted">{caption}: no sessions were started in this window.</p>;
+  const days = fillDays(sent, range);
+  if (!sent.length) return <p className="text-sm text-ink-muted">{caption}: no sessions were started in this window.</p>;
 
-  const shownMax = Math.max(0, ...days.map((d) => (d.suppressed ? 0 : (d.started ?? 0))));
+  const value = (d: Day, key: (typeof SERIES)[number]["key"]) => (d.suppressed || d.started === null ? 0 : (d[key] ?? 0));
+  const shownMax = Math.max(0, ...days.flatMap((d) => SERIES.map((s) => value(d, s.key))));
   const { top, step } = niceScale(shownMax);
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
@@ -52,19 +57,12 @@ export function DailyChart({ days, caption, summary = true }: { days: Day[]; cap
   const inset = Math.min(slot / 2, 48);
   const xs = days.map((_, i) => (days.length === 1 ? PAD.left + innerW / 2 : PAD.left + inset + ((innerW - inset * 2) * i) / (days.length - 1)));
   const pts = xs;
-  const cum = days.map((d) => {
-    const hidden = d.suppressed || d.started === null;
-    const v = hidden ? 0 : (d.verified ?? 0);
-    const n = hidden ? 0 : (d.not_verified ?? 0);
-    const u = hidden ? 0 : (d.unfinished ?? 0);
-    return [v, v + n, v + n + u];
-  });
-  const smooth = (p: [number, number][]) => curve(p);
-  const smoothRev = (p: [number, number][]) => curve([...p].reverse()).replace(/^M/, "");
   const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
   const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
   const every = Math.ceil(days.length / 10); // at most about ten day labels
   const totals = dayTotals(days);
+  // the outcome with the most sessions is drawn first, at the back, so a smaller one is never hidden behind it
+  const drawOrder = SERIES.map((s, k) => ({ s, k })).sort((a, b) => totals[b.s.key] - totals[a.s.key]);
   const hover = at === null ? null : days[at];
 
   return (
@@ -103,14 +101,12 @@ export function DailyChart({ days, caption, summary = true }: { days: Day[]; cap
             </g>
           ))}
           {days.length > 1
-            ? [2, 1, 0].map((k) => {
-                const tops = pts.map((p, i) => [p, cum[i]![k]!] as const);
-                const upper = smooth(tops.map(([p, v]) => [p, y(v)] as [number, number]));
-                const lower = k === 0 ? `L${xs[xs.length - 1]},${y(0)} L${xs[0]},${y(0)} Z` : `L${smoothRev(pts.map((p, i) => [p, y(cum[i]![k - 1]!)] as [number, number]))} Z`;
+            ? drawOrder.map(({ s }) => {
+                const line = curve(pts.map((p, i) => [p, y(value(days[i]!, s.key))] as [number, number]));
                 return (
-                  <g key={k}>
-                    <path d={`${upper} ${lower}`} fill={`url(#${id}-${SERIES[k]!.key})`} />
-                    <path d={upper} fill="none" stroke={SERIES[k]!.fill} strokeWidth={2.5} strokeLinecap="round" />
+                  <g key={s.key}>
+                    <path d={`${line} L${xs[xs.length - 1]},${y(0)} L${xs[0]},${y(0)} Z`} fill={`url(#${id}-${s.key})`} />
+                    <path d={line} fill="none" stroke={s.fill} strokeWidth={2.5} strokeLinecap="round" />
                   </g>
                 );
               })
@@ -124,22 +120,22 @@ export function DailyChart({ days, caption, summary = true }: { days: Day[]; cap
           {days.map((d, i) => {
             const hidden = d.suppressed || d.started === null;
             const cx = xs[i]!;
-            const c3 = cum[i]!;
-            const show = !hidden ? SERIES.map((s, k) => ({ s, k, v: (d[s.key] ?? 0) as number })).filter((m) => m.v > 0) : [];
+            const show = !hidden ? SERIES.map((s) => ({ s, v: value(d, s.key) })).filter((m) => m.v > 0) : [];
+            const at = placeLabels(show.map((m) => y(m.v)), { height: 22, top: 0, bottom: y(0) + 6 });
+            // labels sit beside the points, never on them: to the right, or to the left on the last day where the right edge is near
+            const left = i === days.length - 1 && days.length > 1;
+            const lx = left ? cx - 12 - 28 : cx + 12;
             return (
               <g key={d.day}>
-                {show.map(({ s, k, v }) => {
-                  const py = y(c3[k]!);
-                  const crowded = k === 0 && c3[1]! > c3[0]! && y(c3[0]!) - y(c3[1]!) < 26;
-                  const by = crowded || py - 30 < 0 ? py + 8 : py - 30;
-                  return (
-                    <g key={s.key}>
-                      <rect x={cx - 14} y={by} width={28} height={22} rx={7} fill={s.fill} />
-                      <text x={cx} y={by + 11} textAnchor="middle" dominantBaseline="middle" fontSize={11} fontWeight={600} fill="#fff" className="tabular">{v}</text>
-                      <circle cx={cx} cy={py} r={5} fill="var(--color-surface)" stroke={s.fill} strokeWidth={3} />
-                    </g>
-                  );
-                })}
+                {show.map(({ s, v }) => (
+                  <circle key={s.key} cx={cx} cy={y(v)} r={5} fill="var(--color-surface)" stroke={s.fill} strokeWidth={3} />
+                ))}
+                {show.map(({ s, v }, j) => (
+                  <g key={s.key}>
+                    <rect x={lx} y={at[j]!} width={28} height={22} rx={7} fill={s.fill} />
+                    <text x={lx + 14} y={at[j]! + 11} textAnchor="middle" dominantBaseline="middle" fontSize={11} fontWeight={600} fill="#fff" className="tabular">{v}</text>
+                  </g>
+                ))}
                 {i % every === 0 ? (
                   <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--color-ink-muted)">
                     {dayLabel(d.day)}
