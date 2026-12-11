@@ -69,7 +69,7 @@ x-backend: &backend
     ZID_VERIFY_ANALYTICS_MIN_GROUP: ${ZID_VERIFY_ANALYTICS_MIN_GROUP:-20} # Command Center withholds any group smaller than this (default 20). A rehearsal with a handful of real sessions sets 2 in .env to see its own figures; production keeps 20.
     ZID_API_AGENTS: "on" # API-based agents are OFF in production unless this is set (CR-144); the rehearsal turns them on to test them
     ZID_AGENT_RUN_ROLE: zid_runtime # the worker runs each company's queued agent run AS the runtime role (row-level security applies), not as its own BYPASSRLS role (CR-142)
-    ZID_AGENT_GOVERNANCE: enforce
+    ZID_AGENT_GOVERNANCE: ${ZID_AGENT_GOVERNANCE:-enforce} # enforce by default, as in production; a local .env may set shadow to test agents before their governance policy is signed (the emergency stop still blocks)
     ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: the plan check for agent features only. `enforce` makes agents plan-only (Business and above) without switching the rest of the platform's plan checks on
     ZID_DAARA_ENABLED: "true"
     ZID_TENANT_CONSOLE_REDIRECT_URIS: '["http://127.0.0.1:3000/auth/callback"]'
