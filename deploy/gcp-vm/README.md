@@ -51,7 +51,7 @@ Mount the data disk at PostgreSQL's data directory and the WAL disk at the WAL a
 
 ## 2. Images
 
-The release workflow builds, scans, attests and signs `zoiko-id-platform` and `zoiko-id-web` by digest. `docker login ghcr.io` on the app VM with a read-only token, then put the digests in `.env` (`deploy.sh` does it and verifies the signatures).
+The release workflow (`.github/workflows/release.yml`) builds, scans, attests and signs five images by digest: `zoiko-id-platform`, `zoiko-id-web`, `zoiko-id-operator`, `zoiko-id-ocr` and `zoiko-id-face`. It runs **only on a push to `main`, and only while the repository variable `RELEASE_ENABLED` is `true`** (Settings > Secrets and variables > Actions > Variables); `deploy.sh` refuses an image signed from any other branch. So merge the release into `main` first. Promotion to production is the workflow's manual run, which needs the owners' GO in `deploy/release/ratification.json`. `docker login ghcr.io` on the app VM with a read-only token, then let `deploy.sh` put the digests in `.env` (it verifies each signature).
 
 ## 3. The database VM **[first run on the VMs]**
 
@@ -74,11 +74,20 @@ The same passwords go into the connection URLs in `.env`.
 ## 5. The master key, then the first start of the app side
 
 ```bash
-cp env.example .env && chmod 600 .env        # fill in: domain, addresses, image digests, URLs, Valkey and SpiceDB passwords, SMTP
+cp env.example .env && chmod 600 .env        # fill in every REPLACE / CHANGE_ME / PASSWORD placeholder (sections 1-3 at least)
 ./keys.sh init-master                        # creates secrets/master_key. Copy it OFFLINE now, split between two people.
-printf %s 'the-smtp-password' > secrets/smtp_password && chown 10001:10001 secrets/smtp_password && chmod 400 secrets/smtp_password
+secret() { printf %s "$2" > "secrets/$1" && chown 10001:10001 "secrets/$1" && chmod 400 "secrets/$1"; }
+secret smtp_password 'the-smtp-password'
+secret screening_pepper "$(openssl rand -hex 32)"     # REQUIRED: the cell refuses to start without it
+# Payments (Stripe), live keys. Without them no plan can be activated while ZID_ACTIVATION_PAYMENT is REQUIRED (the default):
+secret stripe_key 'rk_live_...'                       # then uncomment ZID_STRIPE_SECRET_KEY_FILE in .env
+secret stripe_webhook_secret 'whsec_...'              # endpoint https://api.<domain>/v1/provider-events/stripe; then uncomment ZID_STRIPE_WEBHOOK_SECRET_FILE
 ```
-Put the Security Lead's acceptance in `.env`: `ZID_KEY_PROVIDER_DB_ACK=accept-software-keys` (only once CR-060 is signed).
+Put the Security Lead's acceptance in `.env`: `ZID_KEY_PROVIDER_DB_ACK=accept-software-keys` (only once CR-060 is signed). Check the Stripe key belongs to the right account with `docker compose run --rm cell python -m zid_platform.entrypoints.stripe_account` (set `ZID_STRIPE_EXPECTED_ACCOUNT`).
+
+The compose file sets these for you; override in `.env` only with a reason: `ZID_FORWARDED_ALLOW_IPS=172.30.0.0/24` (believe `X-Forwarded-For` only from Caddy on this VM; never `*`), `ZID_AGENT_RUN_ROLE=zid_runtime`, `ZID_MANDATE_SIGNING=enforce`, `ZID_SCREENING_SIGNAL_PEPPER_FILE=/run/secrets/screening_pepper`.
+
+**Decisions to record in `.env` before real customers** (each line is commented out in `env.example` until its owner agrees in writing): `ZID_UPLOAD_RETENTION_DAYS` (Privacy; **unset, every evidence upload is refused**), `ZID_IDV_OPEN_TO_ALL_COUNTRIES` or the two IDV acknowledgements, `ZID_VERIFY_SELF_SERVE_GO_LIVE`, `ZID_VERIFY_KEEP_PHOTOS_DAYS`, `ZID_VERIFY_ACTIVE_LIVENESS` (the head-turn challenge), `ZID_ACTIVATION_PAYMENT`, `ZID_COMMERCIAL_ENFORCEMENT`, and a timestamp authority or `ZID_EVIDENCE_TSA_WAIVER`.
 
 ## 6. The services VM, and OpenBao
 
@@ -98,13 +107,15 @@ On the app VM:
 docker compose run --rm migrate            # tables, as the owner role
 ./db-init.sh post                          # privileges for the runtime/worker/relay roles (from a machine that reaches the DB)
 docker compose run --rm cell python -m zid_platform.entrypoints.seed_registration_tenant --apply    # prints ZID_REGISTRATION_TENANT_ID: add it to .env
-docker compose --profile edge --profile events up -d
+docker compose --profile edge --profile events --profile operator --profile idv up -d
 ```
 Check: `curl https://api.<domain>/health/ready`, `https://global.<domain>/health/ready`, `https://id.<domain>`. Then `./keys.sh status` lists the keys in the database; `./keys.sh public` prints the public keys.
 
 ## 8. First operator
 
-Set the `ZID_OPERATOR_*` values for the operator account (see `deploy/gcp/README.md`, "operator-bootstrap"): it creates the first operator and prints one enrollment link.
+Before the `migrate` in step 7, set these in `.env`: `ZID_OPERATOR_TENANT_ID` (a new uuid), `ZID_OPERATOR_EMAIL`, `ZID_OPERATOR_PASSWORD` (long and random) and `ZID_OPERATOR_ORIGIN=https://id.<domain>` (the console host: the Operator Console is served under `/operator`; `operator.<domain>` only redirects). `migrate` then creates the operator account and prints `operator account ready`; no enrollment link is printed. Sign in at `https://id.<domain>/operator/sign-in` from an address in `OPERATOR_ALLOWED_CIDRS`. The password is hashed in memory and never stored.
+
+For a passkey enrollment link instead, run `docker compose run --rm cell python -m zid_platform.entrypoints.bootstrap_operator --ticket` in your own terminal. Once the operator has a passkey, delete `ZID_OPERATOR_PASSWORD` from `.env` and `docker compose up -d cell`.
 
 ## 8b. Agents and mandates (API-only agents need no image and no attestor)
 
@@ -116,6 +127,13 @@ Set these in `.env` **before** the first start (they are in `env.example`). The 
 | `ZID_AGENT_GOVERNANCE=enforce` | A refusal is real. The emergency stop applies in `shadow` too. |
 | `ZID_ACCESS_READINESS_ENABLED=true` | Switches on the access readiness agent (DAARA). It runs only in the cell named by `ZID_CELL_ID`. |
 | `ZID_API_AGENTS=on` | API-only agents ship **off** in production (CR-144). This line is the named decision; `off` disables them. |
+| `ZID_AGENT_RUN_ROLE=zid_runtime` (compose default) | The worker runs each company's agent work as the runtime role, so row-level security applies (CR-142). The grant is in `deploy/gcp/db/01_roles.sql`. |
+| `ZID_MANDATE_SIGNING=enforce` (compose default) | A mandate is active only after the person granting it confirms its exact terms with a passkey (CR-169). |
+| `ZID_ACCESS_READINESS_RUNNER` | `inprocess` (default): the worker runs access readiness work. `service`: the separate runner below does it. |
+
+**The separate runner (optional, profile `runner`, CR-179).** It has no database setting and does not read `.env`'s passwords; it reaches the cell over the compose network with the access readiness agent's own token. Set `ZID_ACCESS_READINESS_RUNNER=service` and `ZID_RUNNER_AGENT_ID=<the agent's principal id>` in `.env`, mint the agent's token (`POST /v1/machine/api-agent-token`), write it to `runner-secrets/token` (owner 10001, mode 400; refresh it before it expires, the runner reads it before every call), restart the cell and worker, then add `runner` to `ZID_PROFILES`.
+
+**Bills & Payments** (CR-190, CR-191) needs no switch here: each company turns its automatic steps on under Bills & Payments > Settings. Approver emails (ZID-EM-162 to 165) and the bill agent's daily summary (ZID-EM-168) go out through the SMTP relay.
 
 Who does what, with two people: the Owner registers the tools, the API client, the release and the agent; an Admin who is **not** the agent's sponsor, operator, publisher or registrant approves the build and the release, binds the client, records the security review and activates. The security review needs an Admin or Owner (CR-142). The full path is in `docs/specs/daara-agent-design.md` and `docs/operator/agent-governance-guide.md`.
 
@@ -139,6 +157,10 @@ Nothing below is ever committed or put in an environment value you paste into a 
 | OpenBao unseal shares (5, any 3 open it) and root token | `./openbao.sh init` (prints once) | Nowhere on the VMs | Different people. `./openbao.sh unseal` after every restart. |
 | OpenBao application token | `./openbao.sh app-token` | `secrets/openbao_token` | The platform, read-only file |
 | SMTP password | You | `secrets/smtp_password` (mode 400) | The mail relay account |
+| Screening signal pepper (required) | `openssl rand -hex 32` | `secrets/screening_pepper` (mode 400) | The platform. Never change it: earlier signal hashes stop matching |
+| Stripe secret key and webhook signing secret | The Stripe dashboard (live mode) | `secrets/stripe_key`, `secrets/stripe_webhook_secret` (mode 400) | Finance owns the Stripe account |
+| First operator password | You, long and random | `.env` (`ZID_OPERATOR_PASSWORD`) until the operator has a passkey, then deleted | The first operator |
+| Access readiness runner token (only with profile `runner`) | The token flow, as the agent | `runner-secrets/token` (not `secrets/`, which the cell mounts) | The runner only |
 | Database role passwords (owner, runtime, worker, relay, plus OpenBao and SpiceDB) | You: `openssl rand -hex 24` each. `./db-init.sh` applies them to the roles and never writes them to a file. | `.env` connection URLs | One per role, never shared |
 | Valkey and SpiceDB passwords | `openssl rand -hex 24` | `.env` | The platform |
 | `ZID_CELL_UUID`, `ZID_OPERATOR_TENANT_ID` | `uuidgen` | `.env` | Fixed for the life of the cell |
