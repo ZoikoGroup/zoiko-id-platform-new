@@ -9,7 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export MSYS_NO_PATHCONV=1
 SHARES="${BAO_SHARES:-5}" THRESHOLD="${BAO_THRESHOLD:-3}"
-bao() { docker compose -f docker-compose.services.yml exec -T -e BAO_ADDR=http://127.0.0.1:8200 ${BAO_TOKEN:+-e BAO_TOKEN="$BAO_TOKEN"} openbao bao "$@"; }
+# One VM: .env's COMPOSE_FILE already loads docker-compose.single-vm.yml, which runs OpenBao. Otherwise, the services VM's own file.
+if grep -qs '^COMPOSE_FILE=.*docker-compose.single-vm.yml' .env; then COMPOSE=(docker compose); else COMPOSE=(docker compose -f docker-compose.services.yml); fi
+bao() { "${COMPOSE[@]}" exec -T -e BAO_ADDR=http://127.0.0.1:8200 ${BAO_TOKEN:+-e BAO_TOKEN="$BAO_TOKEN"} openbao bao "$@"; }
 status() { bao status -format=json 2>/dev/null || true; }   # exits 2 while sealed
 
 case "${1:-}" in
@@ -41,7 +43,7 @@ case "${1:-}" in
     bao token create -policy=zid -period=720h -orphan -format=json | tr -d '\n ' | sed -n 's/.*"client_token":"\([^"]*\)".*/\1/p' > "$out"
     [ -s "$out" ] || { echo "no token was issued" >&2; rm -f "$out"; exit 1; }
     echo "wrote $out (a periodic token, 30 days, renewed while the platform uses it; policy zid: secret/* only)."
-    echo "Copy it to the APP VM as ./secrets/openbao_token (owner 10001, mode 400), then delete this copy and revoke the root token."
+    echo "Put it at ./secrets/openbao_token on the APP VM (on one VM: just move it there), owner 10001, mode 400; then delete this copy and revoke the root token."
     ;;
   *) sed -n 2,6p "$0"; exit 2 ;;
 esac

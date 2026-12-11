@@ -12,7 +12,33 @@ Internet ─443─▶ APP VM:      Caddy ─▶ web ─▶ cell API ─┐      
                                           ▼                                    │
                           SERVICES VM:  OpenBao (sealed by people) · Redpanda (Kafka) · SpiceDB    STANDBY VM: streaming replica
 ```
-Small deployments may put the services on the app VM (`-f docker-compose.yml -f docker-compose.services.yml`, `ZID_SERVICES_HOST` = the app VM's private address). The database is always its own VM.
+Or run **everything on one VM** (next section): the database, OpenBao, Redpanda and SpiceDB become containers beside the app.
+
+## One VM: everything in Docker on a single machine
+
+One Compute Engine VM runs the whole stack in Docker: Caddy, the console, the Operator Console, the cell API, the worker, Valkey, the identity-check sidecars, **and** PostgreSQL 17, OpenBao, Redpanda and SpiceDB (`docker-compose.single-vm.yml`). Only Caddy publishes ports (80, 443); the database and services are reachable only on the VM's private compose network, so the database connection needs no TLS and no firewall rule. This was run end to end (database, OpenBao init and unseal, migrate, grants, cell ready, events, Operator Console sign-in page).
+
+**Size:** e2-standard-4 (4 vCPU, 16 GB) at least, e2-standard-8 if identity checks are busy (ClamAV alone takes 2 GB); a 200 GB balanced persistent disk. Firewall: 80 and 443 from anywhere, SSH only through IAP. **Back up:** schedule daily snapshots of the VM's disk (`gcloud compute resource-policies create snapshot-schedule`, 14 days or longer) and keep the master key offline; also take a nightly `docker compose exec -T postgres pg_dump -U postgres -Fc zid_cell > zid_cell.dump` to another place. There is no standby: a lost VM is restored from its snapshot.
+
+```bash
+# on the VM, in a copy of this repository's deploy/gcp-vm (Docker installed; images pulled by deploy.sh)
+cp env.example .env && chmod 600 .env        # fill it in, using the "ONE VM" lines: COMPOSE_FILE, ZID_DB_HOST=postgres, URLs on host postgres;
+                                             # put the five signed image digests from the release in ZID_*_IMAGE now (the first steps use them)
+docker login ghcr.io                         # a read-only token
+./keys.sh init-master                        # secrets/master_key; copy it OFFLINE, split between two people
+# secrets/: smtp_password, screening_pepper, stripe_key, stripe_webhook_secret (README step 5), owner 10001, mode 400
+docker compose up -d --wait postgres         # the database container
+./db-init.sh pre                             # databases, roles, schemas: reads every password from .env
+docker compose up -d openbao
+./openbao.sh init                            # prints 5 unseal shares and the root token ONCE: one share per custodian
+./openbao.sh unseal                          # three custodians type their shares
+./openbao.sh app-token secrets/openbao_token && chown 10001:10001 secrets/openbao_token && chmod 400 secrets/openbao_token
+docker compose run --rm migrate              # tables, and the first operator ("operator account ready")
+./db-init.sh post                            # privileges for the runtime, worker and relay roles
+docker compose run --rm cell python -m zid_platform.entrypoints.seed_registration_tenant --apply   # paste ZID_REGISTRATION_TENANT_ID into .env
+ZID_PROFILES="edge events operator idv" ./deploy.sh sha256:<backend> sha256:<web> sha256:<operator> sha256:<ocr> sha256:<face>
+```
+After every restart of the VM or of the `openbao` container, run `./openbao.sh unseal` again: the platform cannot read customer connection secrets while OpenBao is sealed. Every other step below that names the database VM or the services VM is already covered by these commands; steps 2 (images), 5 (secrets and decisions) and 8 (first operator) apply unchanged.
 
 ## What is where
 
