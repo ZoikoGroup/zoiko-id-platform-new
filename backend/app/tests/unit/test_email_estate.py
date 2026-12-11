@@ -73,11 +73,11 @@ def merge_for(t: cat.Template) -> dict[str, object]:
 
 
 def test_the_catalogue_is_the_whole_copybook() -> None:
-    assert len(CATALOGUE) == 166
-    assert [t.id for t in CATALOGUE] == [f"ZID-EM-{i:03d}" for i in range(1, 167)]
+    assert len(CATALOGUE) == 168
+    assert [t.id for t in CATALOGUE] == [f"ZID-EM-{i:03d}" for i in range(1, 169)]
     assert {k: sum(1 for t in CATALOGUE if t.message_class is k) for k in MessageClass} == {
-        MessageClass.SECURITY: 82,
-        MessageClass.SERVICE: 62,
+        MessageClass.SECURITY: 83,
+        MessageClass.SERVICE: 63,
         MessageClass.PRIVACY: 9,
         MessageClass.INCIDENT: 12,
         MessageClass.MARKETING: 1,
@@ -92,7 +92,11 @@ def test_every_template_has_one_event_subject_preheader_and_at_most_one_action()
             FieldKind.URL_ROUTE,
             FieldKind.URL_TOKEN,
         ), t.id
-    assert [t.id for t in CATALOGUE if t.action is None] == ["ZID-EM-009", "ZID-EM-148"]
+    assert [t.id for t in CATALOGUE if t.action is None] == [
+        "ZID-EM-009",
+        "ZID-EM-148",
+        "ZID-EM-166",
+    ]
 
 
 def test_the_copybook_rules_on_sensitive_data_hold_in_the_copy() -> None:

@@ -166,6 +166,9 @@ rules:
   - {match: "GET /v1/tenant/contacts", gate: {action: a.view-organization-profile, mode: R}}
   - {match: "PUT /v1/tenant/contacts", gate: {action: a.edit-ordinary-organization-profile, mode: X}}
   - {match: "DELETE /v1/tenant/contacts/*", gate: {action: a.edit-ordinary-organization-profile, mode: X}}
+  - {match: "GET /v1/tenant/contacts/history", gate: {action: a.view-organization-profile, mode: R}}
+  - {match: "POST /v1/tenant/contacts/*/confirmation", gate: {action: a.edit-ordinary-organization-profile, mode: X}}
+  - {match: "POST /v1/tenant/contacts/*/test", gate: {action: a.edit-ordinary-organization-profile, mode: X}}
   - {match: "GET /v1/settings*", gate: {action: c.view-organization-security-posture, mode: R}}
   - {match: "PUT /v1/settings/*", gate: {action: c.propose-changes-to-sso-mfa-enforcement, mode: S}}
   - {match: "POST /admin/principals/*/sessions:revoke", gate: {action: c.revoke-ordinary-user-sessions, mode: X}}

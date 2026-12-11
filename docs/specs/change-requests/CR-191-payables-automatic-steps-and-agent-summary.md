@@ -21,7 +21,7 @@ what the reader found, even when it read everything.
   as a suggestion for a person to finish, as before. The bill then follows the automatic run above if that is on.
 - **Daily summary of the agent's work.** A worker step (`payables_summary`) raises `payables.agent.daily_summary` once a day per company whose
   agents approved or sent bills to people in the period: counts and per-currency totals only (never added across currencies), no supplier,
-  bill reference or person. New email **ZID-EM-166** "What your bill agent did in the last day" to the BILLING contact, Owner fallback, class
+  bill reference or person. New email **ZID-EM-168** "What your bill agent did in the last day" to the BILLING contact, Owner fallback, class
   Security / approval. Estate 166 templates. A quiet day sends nothing; the period still moves on. A period is summarised at most once.
 - **Approvals inbox.** Workspace > Approvals shows "Bills waiting for approval" (up to five, with a link to Bills & Payments) to anyone who may
   read payables. Approving still happens on the bill.
@@ -41,5 +41,5 @@ mandate that holds the amount. Nothing here moves money.
 ## Tests
 
 `test_tool_runs_pg.py` (automatic run approves a small bill and sends a large one to people; read uploads are refused unless complete and known;
-the summary is raised once with counts and totals), `test_email_pg.py` (ZID-EM-166 routed and rendered), `test_payables_domain.py` (switches and
+the summary is raised once with counts and totals), `test_email_pg.py` (ZID-EM-168 routed and rendered), `test_payables_domain.py` (switches and
 totals), `test_email_estate.py` (166 templates, snapshot), web `payables-logic.test.ts` (messages).

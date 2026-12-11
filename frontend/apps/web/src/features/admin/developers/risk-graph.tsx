@@ -10,7 +10,7 @@ type Risk = NonNullable<VerifyApiDecision["risk"]>;
 const FILL = { ok: "var(--color-ok-solid)", warn: "var(--color-warn-solid, #b45309)", danger: "var(--color-danger-solid)", neutral: "var(--color-border-strong)" } as const;
 
 /** The risk summary as a picture: where the face score sits against the matching line, and how strongly each signal counts. Hover, focus or press a bar to read why; a table view carries the same facts. Advice for reviewers only. */
-export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecision["checks"] }) {
+export function RiskGraph({ risk, checks, gauge: showGauge = true }: { risk: Risk; checks: VerifyApiDecision["checks"]; gauge?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [table, setTable] = useState(false);
   const id = useId();
@@ -20,13 +20,13 @@ export function RiskGraph({ risk, checks }: { risk: Risk; checks: VerifyApiDecis
   const shown = risk.reasons.find((r) => r.code === open) ?? null;
 
   return (
-    <figure className="mt-3 space-y-4 border-t border-border pt-4" aria-labelledby={`${id}-cap`}>
+    <figure className={`space-y-4 ${showGauge ? "mt-3 border-t border-border pt-4" : ""}`} aria-labelledby={`${id}-cap`}>
       <figcaption id={`${id}-cap`} className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
         <Badge tone={lv.tone}>{lv.label}</Badge>
         <span className="text-xs font-normal text-ink-muted">Advice for reviewers (rules {risk.rules_version}). It never changes the result.</span>
       </figcaption>
 
-      {gauge ? (
+      {gauge && showGauge ? (
         <div>
           <p className="mb-1 text-xs font-medium text-ink">Face match</p>
           <div className="relative h-6 overflow-visible" role="img" aria-label={`Face similarity ${gauge.score.toFixed(2)}, matching line ${gauge.line.toFixed(2)}: ${gauge.passed ? `${gauge.gap} over the line` : `${gauge.gap} under the line`}.`}>

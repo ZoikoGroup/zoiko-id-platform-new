@@ -29,7 +29,6 @@ const LINKS: { href: string; label: string; hint: string }[] = [
   { href: "/account/sessions", label: "Sessions", hint: "Where you are signed in right now" },
   { href: "/account/recovery", label: "Recovery codes", hint: "A way back in if you lose every passkey" },
   { href: "/account/privacy", label: "Privacy", hint: "Your choices, consents and data requests" },
-  { href: "/account/connected-apps", label: "Connected apps", hint: "Apps you have allowed to use your account" },
   { href: "/account/limits", label: "Limits & permissions", hint: "What you may do, and up to how much" },
 ];
 

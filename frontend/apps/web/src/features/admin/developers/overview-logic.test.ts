@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { attention, isWaiting, monthSummary, percent, stillOpen, successRate } from "./overview-logic";
+import { attention, isWaiting, percent, recentSummary, successRate } from "./overview-logic";
 
 describe("success rate", () => {
   it("is the share of decided verifications that ended verified", () => {
@@ -36,24 +36,29 @@ describe("what needs attention", () => {
     expect(attention({ ...base, productionOpen: false })[0]?.go?.tab).toBe("verify-api");
     expect(attention(base).some((n) => n.tone === "ok")).toBe(true);
   });
+  it("splits each note into a title and a short explanation", () => {
+    const n = attention({ ...base, waiting: 5 }).find((x) => x.go?.label === "See them");
+    expect(n?.title).toBe("5 verifications are waiting for a person to finish them.");
+    expect(n?.detail).toMatch(/photographs/);
+  });
   it("counts the verifications that ended without an answer", () => {
-    expect(attention({ ...base, inconclusive: 2 }).some((n) => n.text.startsWith("2 verifications ended without an answer"))).toBe(true);
+    expect(attention({ ...base, inconclusive: 2 }).some((n) => n.title.startsWith("2 verifications ended without an answer") && n.detail === "Open them to see why.")).toBe(true);
   });
 });
 
-describe("month summary", () => {
-  const c = { sessions_started: 21, verified: 3, not_verified: 0, inconclusive: 1, review_required: 0, canceled: 0, expired: 0 };
-  it("counts what is still open and never goes below zero", () => {
-    expect(stillOpen(c)).toBe(17);
-    expect(stillOpen({ ...c, sessions_started: 2 })).toBe(0);
+describe("the recent verifications sentence", () => {
+  const s = (status: string) => ({ status });
+  it("counts finished, without an answer and still with the customer", () => {
+    const r = recentSummary([s("completed"), s("completed"), s("inconclusive"), ...Array.from({ length: 5 }, () => s("capture_started"))]);
+    expect(r.title).toBe("Showing 8 recent verifications: 2 finished, 1 without an answer and 5 still with the customer.");
+    expect([r.finished, r.noAnswer, r.waiting, r.other]).toEqual([2, 1, 5, 0]);
   });
-  it("says how many started, the success rate and what is left", () => {
-    const s = monthSummary(c, 1);
-    expect(s.title).toBe("21 verifications started this month: 75% of those that ended were verified.");
-    expect(s.detail).toBe("3 verified, 1 ended without an answer and 17 are still open. Your first verification has 1 step left.");
+  it("counts anything else as ended another way, so the numbers add up", () => {
+    const r = recentSummary([s("completed"), s("expired"), s("canceled")]);
+    expect(r.title).toBe("Showing 3 recent verifications: 1 finished and 2 ended another way.");
   });
-  it("says so plainly when nothing has started or ended", () => {
-    expect(monthSummary({ ...c, sessions_started: 0, verified: 0, inconclusive: 0 }, null)).toEqual({ title: "No live verifications have started this month yet.", detail: "" });
-    expect(monthSummary({ ...c, sessions_started: 2, verified: 0, inconclusive: 0 }, 0).title).toBe("2 verifications started this month: none has ended yet.");
+  it("says there are none yet", () => {
+    expect(recentSummary([]).title).toBe("No verifications yet.");
+    expect(recentSummary([s("completed")]).title).toBe("Showing 1 recent verification: 1 finished.");
   });
 });

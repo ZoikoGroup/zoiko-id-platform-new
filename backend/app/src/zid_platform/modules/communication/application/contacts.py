@@ -13,7 +13,10 @@ principal from what it already holds. This module is the one place a deliverable
 from __future__ import annotations
 
 import asyncio
+import base64
+import hmac
 import re
+import time
 from dataclasses import dataclass
 from email.utils import parseaddr
 
@@ -23,7 +26,8 @@ from zid_crypto.handles import handle
 from zid_platform.modules.communication.infrastructure import store
 from zid_platform.modules.evidence.ports import current_runtime, read_object, store_object
 
-ROLE_PURPOSES = ("OWNER", "BILLING", "SECURITY", "TECHNICAL")
+ROLE_PURPOSES = ("OWNER", "BILLING", "SECURITY", "TECHNICAL", "PRIVACY", "INCIDENT")
+CONFIRM_DAYS = 7
 _ADDRESS = re.compile(
     r"^[^@\s<>,;:\"\\]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?\.[A-Za-z]{2,}$"
 )
@@ -106,8 +110,15 @@ async def set_principal_contact(
 
 
 async def add_role_contact(
-    conn: AsyncConnection, tenant_id: str, purpose: str, address: str, *, actor: str | None
+    conn: AsyncConnection,
+    tenant_id: str,
+    purpose: str,
+    address: str,
+    *,
+    actor: str | None,
+    pending: bool = False,
 ) -> str:
+    """Add a role contact. `pending` waits for the address's owner to confirm it from that inbox before any notice is sent to it."""
     if purpose not in ROLE_PURPOSES:
         raise ContactError("PURPOSE_INVALID")
     normalized = normalize_address(address)
@@ -124,6 +135,7 @@ async def add_role_contact(
         address_hash=h,
         vault_object_id=object_id,
         created_by=actor,
+        confirmed=not pending,
     )
 
 
@@ -165,20 +177,120 @@ async def principal_address_masked(
 
 
 async def resolve_role(conn: AsyncConnection, tenant_id: str, purpose: str) -> list[Recipient]:
+    """The confirmed contacts for a purpose: an address nobody has confirmed yet is never mailed a notice."""
     return await _recipients(
-        conn, tenant_id, await store.contacts_for(conn, tenant_id, purpose=purpose)
+        conn,
+        tenant_id,
+        await store.contacts_for(conn, tenant_id, purpose=purpose, confirmed_only=True),
     )
 
 
-async def list_masked(conn: AsyncConnection, tenant_id: str) -> list[dict[str, str]]:
-    """Role contacts for the administrators' screen, addresses masked."""
+async def _role_rows(
+    conn: AsyncConnection, tenant_id: str
+) -> list[tuple[str, dict[str, object], str]]:
+    """Every current role contact as (purpose, row, masked address)."""
     out = []
     for purpose in ROLE_PURPOSES:
         for row in await store.contacts_for(conn, tenant_id, purpose=purpose):
             address = (await read_object(conn, tenant_id, str(row["vault_object_id"]))).decode(
                 "utf-8"
             )
-            out.append(
-                {"contact_id": str(row["contact_id"]), "purpose": purpose, "address": mask(address)}
-            )
+            out.append((purpose, row, mask(address)))
     return out
+
+
+async def list_with_activity(conn: AsyncConnection, tenant_id: str) -> list[dict[str, object]]:
+    """Role contacts for the administrators' screen, addresses masked, with when each was last emailed and whether it is suppressed."""
+    rows = await _role_rows(conn, tenant_id)
+    activity = await store.contact_activity(
+        conn, tenant_id, [str(r["address_hash"]) for _, r, _ in rows]
+    )
+    out: list[dict[str, object]] = []
+    for purpose, row, masked in rows:
+        a = activity.get(str(row["address_hash"]), {})
+        at = a.get("last_sent_at")
+        out.append(
+            {
+                "contact_id": str(row["contact_id"]),
+                "purpose": purpose,
+                "address": masked,
+                "added_at": row["created_at"].isoformat() if row.get("created_at") else None,
+                "confirmed": bool(row.get("confirmed_at")),
+                "last_status": a.get("last_status"),
+                "last_sent_at": at.isoformat() if at else None,
+                "suppressed": bool(a.get("suppressed")),
+            }
+        )
+    return out
+
+
+async def list_masked(conn: AsyncConnection, tenant_id: str) -> list[dict[str, str]]:
+    """Role contacts for the administrators' screen, addresses masked."""
+    return [
+        {"contact_id": str(row["contact_id"]), "purpose": purpose, "address": masked}
+        for purpose, row, masked in await _role_rows(conn, tenant_id)
+    ]
+
+
+async def history(
+    conn: AsyncConnection, tenant_id: str, limit: int = 50
+) -> list[dict[str, object]]:
+    """The newest messages sent to the organization's contacts: which notice, to which purpose and (masked) address, and how it went."""
+    rows = await _role_rows(conn, tenant_id)
+    who = {str(r["address_hash"]): (p, m) for p, r, m in rows}
+    msgs = await store.recent_messages(conn, tenant_id, list(who), limit)
+    return [
+        {
+            "template_id": m["template_id"],
+            "event_type": m["event_type"],
+            "status": m["status"],
+            "reason": m["reason"],
+            "at": m["created_at"].isoformat(),
+            "purpose": who[str(m["recipient_hash"])][0],
+            "address": who[str(m["recipient_hash"])][1],
+        }
+        for m in msgs
+    ]
+
+
+async def address_of(
+    conn: AsyncConnection, tenant_id: str, contact_id: str
+) -> tuple[str, str, bool] | None:
+    """(address, purpose, confirmed) for one current role contact. The address is decrypted here, for a send, and goes nowhere else."""
+    row = await store.contact_by_id(conn, tenant_id, contact_id)
+    if row is None:
+        return None
+    address = (await read_object(conn, tenant_id, str(row["vault_object_id"]))).decode("utf-8")
+    return address, str(row["purpose"]), bool(row["confirmed_at"])
+
+
+# ----------------------------------------------------------------------------- confirming an organization contact
+
+
+def _confirm_sig(tenant_id: str, contact_id: str, expires: int) -> str:
+    mac = current_runtime().mac_key.mac(
+        f"contact-confirm-v1|{tenant_id}|{contact_id}|{expires}".encode()
+    )
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+
+def confirm_token(tenant_id: str, contact_id: str, *, now: float | None = None) -> tuple[str, int]:
+    """A link secret for one contact: tenant, contact, expiry and a keyed signature, so it can be neither forged nor aimed at another contact. Returns (token, expiry)."""
+    expires = int((now if now is not None else time.time()) + CONFIRM_DAYS * 86400)
+    return (
+        f"{tenant_id}_{contact_id}_{expires}_{_confirm_sig(tenant_id, contact_id, expires)}",
+        expires,
+    )
+
+
+def read_confirm_token(token: str, *, now: float | None = None) -> tuple[str, str] | None:
+    """(tenant_id, contact_id) when the token is genuine and not expired, else None."""
+    parts = token.split("_", 3)
+    if len(parts) != 4 or not parts[2].isdigit():
+        return None
+    tenant_id, contact_id, expires, sig = parts[0], parts[1], int(parts[2]), parts[3]
+    if expires < (now if now is not None else time.time()):
+        return None
+    if not hmac.compare_digest(_confirm_sig(tenant_id, contact_id, expires), sig):
+        return None
+    return tenant_id, contact_id

@@ -826,7 +826,7 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
             ("finance@example.com", "ZID-EM-163"),
             ("finance@example.com", "ZID-EM-164"),
             ("finance@example.com", "ZID-EM-165"),
-            ("finance@example.com", "ZID-EM-166"),
+            ("finance@example.com", "ZID-EM-168"),
         ]
         first = sender.sent[0][1]
         assert bill[:8] in first.text and "1,500.00" in first.text and agent[:8] in first.text
@@ -840,7 +840,7 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
 
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 166
+    assert len(rows_) == 168
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
@@ -874,7 +874,7 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-163",
         "ZID-EM-164",
         "ZID-EM-165",
-        "ZID-EM-166",
+        "ZID-EM-168",
     ]
     assert dispatch.event_name("com.zoiko.id.mandate.revoked.v1") == "mandate.revoked"
     assert make_cfg().allows(CATALOGUE.get("ZID-EM-130"))

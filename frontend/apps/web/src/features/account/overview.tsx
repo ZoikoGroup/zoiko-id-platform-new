@@ -1,7 +1,7 @@
 "use client";
 
 import { ButtonLink, Card, KeyValues, MetricCard, RevisionChip, Skeleton, StatusBadge } from "@zoiko/ui";
-import { Fingerprint, LifeBuoy, Link2, MonitorSmartphone, ScanFace, ShieldCheck } from "lucide-react";
+import { Fingerprint, LifeBuoy, MonitorSmartphone, ScanFace, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 
@@ -27,7 +27,6 @@ export function AccountHighlights({ welcome = false }: { welcome?: boolean }) {
 
   const sessions = useCellQuery(["me", "sessions"], (api) => api.me.sessions());
   const passkeys = useCellQuery(["me", "authenticators"], (api) => api.me.authenticators());
-  const consents = useCellQuery(["me", "consents"], (api) => api.me.consents());
   const state = useCellQuery(["me", "security-state", sub], (api) => api.signals.securityState("PRINCIPAL", sub!), {
     enabled: Boolean(sub),
   });
@@ -46,7 +45,6 @@ export function AccountHighlights({ welcome = false }: { welcome?: boolean }) {
           value={countOf(sessions, (s) => s.status === "ACTIVE")}
         />
         <MetricCard label="Passkeys" icon={Fingerprint} href="/account/passkeys" value={countOf(passkeys, (a) => a.status === "ACTIVE")} />
-        <MetricCard label="Connected apps" icon={Link2} href="/account/connected-apps" value={countOf(consents)} />
         <MetricCard
           label="Security state"
           icon={ShieldCheck}

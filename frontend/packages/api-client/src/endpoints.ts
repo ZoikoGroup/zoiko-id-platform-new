@@ -964,8 +964,14 @@ export function createCellApi(t: Transport) {
     contacts: {
       list: () => get<M.Items<M.EmailContact>>("/v1/tenant/contacts"),
       add: (body: { purpose: M.EmailContactPurpose; address: string }) =>
-        t.request<M.EmailContact>("PUT", "/v1/tenant/contacts", { body }),
+        t.request<M.EmailContactAdded>("PUT", "/v1/tenant/contacts", { body }),
+      /** Email the confirmation link to a contact again. */
+      resendConfirmation: (id: string) => t.request<{ confirmed: boolean; confirmation_sent: boolean }>("POST", `/v1/tenant/contacts/${seg(id)}/confirmation`),
+      /** Send one test message to a confirmed contact. */
+      test: (id: string) => t.request<M.EmailContactTest>("POST", `/v1/tenant/contacts/${seg(id)}/test`),
       remove: (id: string) => t.request<void>("DELETE", `/v1/tenant/contacts/${seg(id)}`),
+      /** The newest notices sent to this organization's contacts, addresses masked. */
+      history: () => get<M.Items<M.EmailContactMessage>>("/v1/tenant/contacts/history"),
       /** Ask to change where the signed-in person's own security notices go; the new address must confirm it (CR-114). */
       setMine: (address: string) =>
         t.request<{ change_id: string; status: "PENDING_CONFIRMATION"; address: string; expires_at: string }>("PUT", "/v1/account/contact", { body: { address } }),

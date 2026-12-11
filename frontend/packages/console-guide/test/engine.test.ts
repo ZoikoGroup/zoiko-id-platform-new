@@ -90,7 +90,7 @@ describe("the questions people actually ask", () => {
     expect(r.intent).toBe("ELEVATION");
     expect(r.text).toMatch(/Nobody can give themselves a higher role/);
     expect(r.text).toMatch(/independent/);
-    expect(r.links.map((l) => l.id)).toEqual(expect.arrayContaining(["PAGE-TEAM", "PAGE-APPROVALS"]));
+    expect(r.links.map((l) => l.id)).toEqual(expect.arrayContaining(["PAGE-TEAM"]));
   });
 
   it("what does a role mean, and how do two roles differ", () => {

@@ -1,7 +1,7 @@
 import type { VerifyApiInsights } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { biggestDrop, challengeText, dropText, funnelRows, medianText, reasonText, reasonTone, stepNote } from "./insights-logic";
+import { biggestDrop, challengeText, dropText, funnelRows, medianText, reasonText, stageSub } from "./insights-logic";
 
 const base: VerifyApiInsights = {
   days: 30,
@@ -53,18 +53,16 @@ describe("the identity verification insights", () => {
   });
 });
 
-describe("funnel notes", () => {
+describe("funnel wording", () => {
   it("says what each percentage is a share of", () => {
-    expect(stepNote("created")).toBe("Starting point");
-    expect(stepNote("decided")).toBe("of those who started");
+    expect(stageSub("created")).toBe("Starting point");
+    expect(stageSub("started")).toBe("of those who opened");
+    expect(stageSub("mystery")).toBe("of the step before");
   });
-  it("names who was lost between two steps", () => {
+  it("says what was lost between steps, or that no one left", () => {
     expect(dropText("opened", 9)).toBe("9 did not open the link");
-    expect(dropText("started", 0)).toBe("No one left here");
     expect(dropText("decided", 8)).toBe("8 left before an answer");
-  });
-  it("marks only a face match as good news", () => {
-    expect(reasonTone("FACE_MATCHES_DOCUMENT_PHOTO")).toBe("ok");
-    expect(reasonTone("ATTEMPTS_USED_UP")).toBe("warn");
+    expect(dropText("started", 0)).toBe("No one left here");
+    expect(dropText("mystery", 2)).toBe("2 did not continue");
   });
 });

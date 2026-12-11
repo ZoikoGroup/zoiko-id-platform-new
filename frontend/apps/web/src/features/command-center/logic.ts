@@ -129,3 +129,91 @@ export function dayTotals(days: Day[]): { started: number; verified: number; not
   }
   return t;
 }
+
+/** The short word on a figure's pill ("Provisional", "Observed"), where `label` gives the long sentence. */
+export function shortLabel(quality: string, dataLabel: string | undefined): { text: string; tone: "ok" | "warn" | "info" | "neutral" } {
+  if (dataLabel === "SANDBOX") return { text: "Sandbox", tone: "info" };
+  if (quality === "OBSERVED") return { text: "Observed", tone: "ok" };
+  if (quality === "PROVISIONAL") return { text: "Provisional", tone: "warn" };
+  if (quality === "NO_PRICE") return { text: "No approved price", tone: "neutral" };
+  return { text: "No data yet", tone: "neutral" };
+}
+
+/** "webhook_delivery" as "webhook delivery". */
+export function sourceName(source: string): string {
+  return source.replaceAll("_", " ").toLowerCase();
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** Whole minutes since the most recent event any source sent; null when no source has sent one. */
+export function lagMinutes(sources: Pick<VA.Freshness, "lag_seconds">[]): number | null {
+  if (!sources.length) return null;
+  return Math.round(Math.min(...sources.map((s) => s.lag_seconds)) / 60);
+}
+
+export type Summary = { tone: "warn" | "ok" | "neutral"; title: string; body: string };
+
+/** The one sentence the top banner leads with, worked out from the sources' own freshness: a late source makes every figure provisional. */
+export function summary(quality: string, sources: VA.Freshness[]): Summary {
+  const stale = sources.filter((s) => s.stale);
+  if (stale.length) {
+    const m = lagMinutes(stale);
+    return {
+      tone: "warn",
+      title: "These figures are provisional: some sources have not reported recently.",
+      body: `${joinNames(stale.map((s) => sourceName(s.source)))} last sent an event ${m} minute${m === 1 ? "" : "s"} ago, so figures that depend on them are not live.`,
+    };
+  }
+  if (!sources.length || quality === "NO_DATA") {
+    return { tone: "neutral", title: "No events recorded yet in this window.", body: "Figures appear here once your verification and webhook sources send events." };
+  }
+  const m = lagMinutes(sources);
+  return { tone: "ok", title: "These figures are up to date.", body: `Every source reported recently; the latest event arrived ${m} minute${m === 1 ? "" : "s"} ago.` };
+}
+
+/** "2–8 Dec 2026" from two plain dates (no clock, so the reader's timezone cannot move a day). */
+export function rangeLabel(from: string, to: string): string {
+  const p = (s: string) => {
+    const [y, m, d] = s.slice(0, 10).split("-").map(Number);
+    return { y: y ?? 1970, m: (m ?? 1) - 1, d: d ?? 1 };
+  };
+  const mon = (x: { y: number; m: number; d: number }) => new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(x.y, x.m, x.d)));
+  const a = p(from || to);
+  const b = p(to || from);
+  if ((from || to).slice(0, 10) === (to || from).slice(0, 10)) return `${b.d} ${mon(b)} ${b.y}`;
+  if (a.y === b.y && a.m === b.m) return `${a.d}–${b.d} ${mon(b)} ${b.y}`;
+  if (a.y === b.y) return `${a.d} ${mon(a)} – ${b.d} ${mon(b)} ${b.y}`;
+  return `${a.d} ${mon(a)} ${a.y} – ${b.d} ${mon(b)} ${b.y}`;
+}
+
+/** The most frequent refusal that is not withheld: the first thing to fix. */
+export function topRefusal(rows: VA.FailureRow[]): VA.FailureRow | undefined {
+  return rows.filter((r) => !r.suppressed && (r.count ?? 0) > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
+}
+
+/** What the failures page leads with: how many sessions did not finish, the most common stop, and what to do first. */
+export function failureSummary(f: Pick<VA.Failures, "sessions" | "refusals" | "min_group">): Summary {
+  const { total, unfinished } = f.sessions;
+  if (total === null) return { tone: "neutral", title: `Fewer than ${f.min_group} sessions in this window, so the figures are withheld.`, body: "Withheld to protect the people in them. Widen the dates." };
+  if (total === 0) return { tone: "neutral", title: "No sessions were started in this window.", body: "Widen the dates or clear the Market box." };
+  const top = topRefusal(f.refusals);
+  if ((unfinished ?? 0) > 0) {
+    return {
+      tone: "warn",
+      title: `${unfinished} of ${total} session${total === 1 ? "" : "s"} did not finish.${top ? ` The most common stop: ${top.what.replace(/\.$/, "").toLowerCase()}.` : ""}`,
+      body: top ? "Start with the three problems that happened most often, then work down the list." : "Nothing was refused; see where the unfinished sessions stopped below.",
+    };
+  }
+  return { tone: "ok", title: `All ${total} session${total === 1 ? "" : "s"} finished.`, body: "Nothing stopped anyone in this window." };
+}
+
+/** Each step's share of the unfinished sessions, in whole percent. Withheld steps have no share; the total is the unfinished count, or what can be seen when that is withheld. */
+export function stageShares(stages: VA.Failures["stages"], unfinished: number | null): (number | null)[] {
+  const seen = stages.reduce((n, s) => n + (s.suppressed || s.count === null ? 0 : s.count), 0);
+  const total = unfinished ?? seen;
+  return stages.map((s) => (s.suppressed || s.count === null || !total ? null : Math.round((s.count / total) * 100)));
+}

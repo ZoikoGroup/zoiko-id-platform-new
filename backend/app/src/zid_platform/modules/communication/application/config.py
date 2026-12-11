@@ -46,6 +46,8 @@ DEFAULT_ROUTES: Mapping[str, str] = {
     "single_use_email_change_url": "/account/email-change",
     # a team invitation (ZID-EM-004): the page splits `?t=<workspace>_<ticket>` and hands the person to the passkey setup
     "single_use_invitation_url": "/join",
+    # an organization notice contact (ZID-EM-167): a public page confirms `?t=`; the address owner need not have an account
+    "single_use_contact_confirm_url": "/email/confirm-contact",
 }
 
 MARKETING_LISTS: Mapping[str, str] = {"ZID-EM-142": "product_updates"}

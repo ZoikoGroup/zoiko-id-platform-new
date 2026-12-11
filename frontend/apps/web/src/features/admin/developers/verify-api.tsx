@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { VerifyApiApplication, VerifyApiCredential, VerifyApiIssued } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, Checkbox, CopyId, DataTable, Dialog, EmptyState, StatusBadge, TextField, type Column } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, Checkbox, CopyId, DataTable, Dialog, EmptyState, StatusBadge, Tabs, TextField, type Column } from "@zoiko/ui";
 import { Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff } from "lucide-react";
 import { useState } from "react";
 
@@ -106,13 +106,16 @@ export function VerifyApiSection({ show = "all" }: { show?: "all" | "application
       </QueryView>
       ) : null}
       {activity ? (
-        <>
-          <ResultsCard />
-          <ReviewCard />
-          <FraudCard />
-          <CasesCard />
-          <UsageCard />
-        </>
+        <Tabs
+          label="Verifications and usage"
+          tabs={[
+            { id: "results", label: "Results", content: <ResultsCard /> },
+            { id: "review", label: "Needs a person", content: <ReviewCard /> },
+            { id: "fraud", label: "Fraud signals", content: <FraudCard /> },
+            { id: "cases", label: "Disputes & erasure", content: <CasesCard /> },
+            { id: "usage", label: "Usage", content: <UsageCard /> },
+          ]}
+        />
       ) : null}
       {open ? <ApplicationDetail id={open} onClose={() => setOpen(null)} /> : null}
       {creating ? <CreateApplicationDialog environment={creating} onClose={() => setCreating(null)} onCreated={(a) => setOpen(a.application_id)} /> : null}

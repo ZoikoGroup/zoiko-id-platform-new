@@ -519,7 +519,7 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
         Route("ZID-EM-165", "role:BILLING", _batch_prepared, fallback="OWNER"),
     ),
     "payables.agent.daily_summary": (
-        Route("ZID-EM-166", "role:BILLING", _agent_summary, fallback="OWNER"),
+        Route("ZID-EM-168", "role:BILLING", _agent_summary, fallback="OWNER"),
     ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),
@@ -580,8 +580,14 @@ async def plan(
         if not route.when(data):
             continue
         kind, _, target = route.audience.partition(":")
+        recipients: list[Recipient] = []
         if kind == "role":
-            recipients = await contacts.resolve_role(conn, tenant_id, target)
+            # a privacy or incident notice goes to the organization's Privacy or Incident contact first, and to the usual contact when none is set
+            special = load_catalogue().get(route.template_id).message_class.value
+            if special in ("PRIVACY", "INCIDENT"):
+                recipients = await contacts.resolve_role(conn, tenant_id, special)
+            if not recipients:
+                recipients = await contacts.resolve_role(conn, tenant_id, target)
         else:
             subject = data.get(target)
             recipients = (

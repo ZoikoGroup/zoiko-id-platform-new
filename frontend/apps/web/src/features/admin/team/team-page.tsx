@@ -1,7 +1,7 @@
 "use client";
 
 import type { Invitation, InvitableRole, MemberProgress, TenantMember, TenantStatus } from "@zoiko/api-client";
-import { Banner, Button, ButtonLink, Checkbox, CopyId, Dialog, EmptyState, RadioCards, RelativeTime, StatusBadge, TextField, cn } from "@zoiko/ui";
+import { Banner, Button, Checkbox, CopyId, Dialog, EmptyState, RadioCards, RelativeTime, StatusBadge, TextField, cn } from "@zoiko/ui";
 import { AlertTriangle, Check, Columns3, Copy, Mail, Plus, RefreshCw, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button as AriaButton, Dialog as AriaDialog, DialogTrigger, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
@@ -586,9 +586,6 @@ export function TeamPage() {
                 An Approver votes on requests and approves amounts up to a limit you give them. Because it is a privileged role, it is granted by a request that one independent person approves, and the invitation link
                 comes once it is applied. The same goes for an Administrator when the owners require approval.
               </p>
-              <ButtonLink href="/organizations/current/approvals?new=privileged-role-grant-or-elevation" size="sm" variant="secondary">
-                Request Approver or Administrator rights
-              </ButtonLink>
             </div>
             {invite.error ? <ApiErrorView error={invite.error} /> : null}
           </div>
