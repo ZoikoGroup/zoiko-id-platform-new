@@ -1,6 +1,6 @@
 /** "What you are allowed to do": a Member sees the permissions given to them, in plain words, on My limits and permissions. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({ authority: { myGrants: vi.fn() } }));
@@ -70,5 +70,20 @@ describe("what you are allowed to do", () => {
     expect(await screen.findByText("Everything the company allows")).toBeTruthy();
     expect(screen.getByText("No end date")).toBeTruthy();
     expect(screen.getByText(/pass part of this on/)).toBeTruthy();
+  });
+
+  it("sums up a long permission in one line and lists every action only on request", async () => {
+    const many = Array.from({ length: 40 }, (_, i) => `custom.action.${i}`);
+    fake.authority.myGrants.mockResolvedValue({
+      items: [{ authority_grant_id: "g3", status: "ACTIVE", granted_by: "o", actions: many, value_limit: null, valid_from: new Date().toISOString(), valid_to: null, delegation_allowed: false }],
+    });
+    mount();
+    expect(await screen.findByText("You may do 40 different actions for the company.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Allowed actions" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 40" }));
+    const actions = await screen.findByRole("list", { name: "Allowed actions" });
+    expect(within(actions).getAllByRole("listitem")).toHaveLength(40);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(screen.queryByRole("list", { name: "Allowed actions" })).toBeNull();
   });
 });
