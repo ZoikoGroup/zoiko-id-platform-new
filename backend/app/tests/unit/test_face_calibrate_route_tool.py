@@ -19,7 +19,9 @@ REPO = Path(__file__).resolve().parents[4]
 
 
 def tool():
-    spec = importlib.util.spec_from_file_location("face_calibrate", REPO / "tools" / "scripts" / "face_calibrate.py")
+    spec = importlib.util.spec_from_file_location(
+        "face_calibrate", REPO / "tools" / "scripts" / "face_calibrate.py"
+    )
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -27,7 +29,7 @@ def tool():
 
 
 class StandIn(BaseHTTPRequestHandler):
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         a = base64.b64decode(body["probe_base64"]).decode()
         b = base64.b64decode(body["reference_base64"]).decode()
@@ -58,17 +60,23 @@ def people(root: Path, names: list[str], selfies: int = 2) -> None:
             (d / f"selfie{i}.jpg").write_text(n)
 
 
-def test_route_mode_labels_the_population_and_pairs_document_with_selfie(tmp_path: Path, face_url: str, capsys, monkeypatch) -> None:
+def test_route_mode_labels_the_population_and_pairs_document_with_selfie(
+    tmp_path: Path, face_url: str, capsys, monkeypatch
+) -> None:
     people(tmp_path, ["ann", "bob", "cy", "di"])
     monkeypatch.setattr("sys.argv", ["x", str(tmp_path), "--route", "--face-url", face_url])
     assert tool().main() == 0
     out = json.loads(capsys.readouterr().out)
     assert out["population"] == "document_to_selfie"
-    assert out["same_pairs"] == 8 and out["different_pairs"] == 12  # 4 people x 2 selfies; every ordered pair of two people once
+    assert (
+        out["same_pairs"] == 8 and out["different_pairs"] == 12
+    )  # 4 people x 2 selfies; every ordered pair of two people once
     assert out["separable"] is True
 
 
-def test_default_mode_is_still_face_to_face(tmp_path: Path, face_url: str, capsys, monkeypatch) -> None:
+def test_default_mode_is_still_face_to_face(
+    tmp_path: Path, face_url: str, capsys, monkeypatch
+) -> None:
     people(tmp_path, ["ann", "bob", "cy"])
     monkeypatch.setattr("sys.argv", ["x", str(tmp_path), "--face-url", face_url])
     assert tool().main() == 0

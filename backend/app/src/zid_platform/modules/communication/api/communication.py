@@ -324,7 +324,7 @@ async def _send_confirmation(
     except Exception:  # noqa: BLE001 - delivery never changes the answer
         log.warning("contact confirmation failed for tenant %s", tenant[:8], exc_info=False)
         return False
-    return report.outcome == "SENT"
+    return bool(report.outcome == "SENT")
 
 
 # ------------------------------------------------------------------------------- contact confirmation (public)

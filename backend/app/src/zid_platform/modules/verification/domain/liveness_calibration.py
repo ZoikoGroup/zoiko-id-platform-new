@@ -158,14 +158,28 @@ def default_grid(*, vertical: bool) -> list[lc.Thresholds]:
     for t, c, s, tv, cv in itertools.product(turn, centre, same, vturn, vcentre):
         if c >= t:  # "straight again" must be tighter than "turned", or one frame is both
             continue
-        out.append(replace(base, turn_at=t, centre_within=c, min_same_person=s, turn_at_v=tv, centre_within_v=cv))
+        out.append(
+            replace(
+                base,
+                turn_at=t,
+                centre_within=c,
+                min_same_person=s,
+                turn_at_v=tv,
+                centre_within_v=cv,
+            )
+        )
     return out
 
 
-def sweep(recordings: Sequence[Recording], grid: Iterable[lc.Thresholds] | None = None) -> list[Row]:
+def sweep(
+    recordings: Sequence[Recording], grid: Iterable[lc.Thresholds] | None = None
+) -> list[Row]:
     evidence = counted(recordings)  # a synthetic recording is never measured
     vertical = any(a in lc.VERTICAL for r in evidence for a in r.asked)
-    return [Row(th, measure(evidence, th)) for th in (grid if grid is not None else default_grid(vertical=vertical))]
+    return [
+        Row(th, measure(evidence, th))
+        for th in (grid if grid is not None else default_grid(vertical=vertical))
+    ]
 
 
 @dataclass(frozen=True, slots=True)

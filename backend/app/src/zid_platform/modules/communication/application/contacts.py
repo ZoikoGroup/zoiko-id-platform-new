@@ -18,6 +18,7 @@ import hmac
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from email.utils import parseaddr
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -214,7 +215,9 @@ async def list_with_activity(conn: AsyncConnection, tenant_id: str) -> list[dict
                 "contact_id": str(row["contact_id"]),
                 "purpose": purpose,
                 "address": masked,
-                "added_at": row["created_at"].isoformat() if row.get("created_at") else None,
+                "added_at": created.isoformat()
+                if isinstance(created := row.get("created_at"), datetime)
+                else None,
                 "confirmed": bool(row.get("confirmed_at")),
                 "last_status": a.get("last_status"),
                 "last_sent_at": at.isoformat() if at else None,

@@ -26,7 +26,6 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.session_cookie import session_cookie_name
 from zid_platform.modules.authentication.api.step_up import require_step_up
 from zid_platform.modules.authentication.application import authenticators as manage
 from zid_platform.modules.authentication.application import recovery
@@ -48,6 +47,7 @@ from zid_platform.modules.session.ports import (
     load_session_by_handle,
     set_session_status,
 )
+from zid_platform.session_cookie import session_cookie_name
 
 router = APIRouter(tags=["authentication"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -317,7 +317,13 @@ async def logout_endpoint(body: ClientRef, request: Request, response: Response)
         if session is not None:
             await set_session_status(c, session.session_id, SessionStatus.REVOKED, reason="logout")
     out = Response(status_code=204)
-    out.delete_cookie(session_cookie_name(request, body.client_id), path="/", secure=True, httponly=True, samesite="lax")
+    out.delete_cookie(
+        session_cookie_name(request, body.client_id),
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
     return out
 
 

@@ -210,7 +210,9 @@ def test_shadow_latency_gate_blocks_above_the_p95_budget() -> None:
 def test_shadow_with_no_questions_yet_does_not_block_the_pilot() -> None:
     from zid_platform.modules.onboarding.domain.plan import ExitCriteria, ShadowStats, shadow_gates
 
-    gates = {g.gate_id: g for g in shadow_gates(ShadowStats(0, 0, 0, 0, 0, 0, 0, None), ExitCriteria())}
+    gates = {
+        g.gate_id: g for g in shadow_gates(ShadowStats(0, 0, 0, 0, 0, 0, 0, None), ExitCriteria())
+    }
     assert str(gates["shadow.observations"].status) == "WARN"  # visible, never blocking
     assert all(str(g.status) in ("PASS", "WARN") for g in gates.values())
 
@@ -223,6 +225,10 @@ def test_shadow_judges_what_has_been_seen_even_below_the_suggested_count() -> No
 
     clean = status(ShadowStats(5, 5, 1, 1, 5, 0, 0, 10.0))
     assert clean["shadow.observations"] == "WARN" and "FAIL" not in clean.values()
-    assert status(ShadowStats(5, 3, 1, 1, 5, 0, 0, 10.0))["shadow.context_coverage"] == "FAIL"  # missing details still stop it
-    assert status(ShadowStats(5, 5, 1, 1, 5, 1, 1, 10.0))["shadow.false_allows"] == "FAIL"  # a critical false allow still stops it
+    assert (
+        status(ShadowStats(5, 3, 1, 1, 5, 0, 0, 10.0))["shadow.context_coverage"] == "FAIL"
+    )  # missing details still stop it
+    assert (
+        status(ShadowStats(5, 5, 1, 1, 5, 1, 1, 10.0))["shadow.false_allows"] == "FAIL"
+    )  # a critical false allow still stops it
     assert status(ShadowStats(100, 100, 1, 1, 100, 0, 0, 10.0))["shadow.observations"] == "PASS"

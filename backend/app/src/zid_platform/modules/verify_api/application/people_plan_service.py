@@ -77,7 +77,9 @@ async def offer(conn: AsyncConnection, tenant_id: str, *, payable: bool) -> dict
     }
 
 
-async def standing(conn: AsyncConnection, tenant_id: str, *, now: datetime | None = None) -> dict[str, Any]:
+async def standing(
+    conn: AsyncConnection, tenant_id: str, *, now: datetime | None = None
+) -> dict[str, Any]:
     """Where the company stands in its plan this calendar month (UTC): what it has spent, the credit and the checks still left. Reads only; counts and money, never a person or a claim."""
     n = now or datetime.now(UTC)
     month = date(n.year, n.month, 1)
@@ -97,7 +99,9 @@ async def standing(conn: AsyncConnection, tenant_id: str, *, now: datetime | Non
     }
     if active is not None:
         s = plan_standing(charge=active["charge"], minimum=active["minimum_monthly"], checks=checks)
-        out["standing"] = {k: (format(v, "f") if isinstance(v, Decimal) else v) for k, v in s.items()}
+        out["standing"] = {
+            k: (format(v, "f") if isinstance(v, Decimal) else v) for k, v in s.items()
+        }
     return out
 
 
