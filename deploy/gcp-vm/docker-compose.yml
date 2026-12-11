@@ -164,8 +164,8 @@ services:
     healthcheck: {disable: true}
 
   # The public edge (profile `edge`): Caddy gets and renews the certificates by itself and publishes 80 and 443.
-  # Operator Console (profile `operator`): the same image the release workflow builds and signs (build-frontend-image.yml, app=operator). Its own origin
-  # operator.<domain> and OAuth client. Add that origin to ZID_WEBAUTHN_ORIGINS in .env first, and keep it behind OPERATOR_ALLOWED_CIDRS (Caddyfile) or IAP.
+  # Operator Console (profile `operator`): the same image the release workflow builds and signs (build-frontend-image.yml, app=operator). Served under
+  # https://id.<domain>/operator (same host as the console; its own OAuth client and its own cell-session cookie). No new WebAuthn origin is needed. Keep it behind OPERATOR_ALLOWED_CIDRS (Caddyfile) or IAP.
   operator:
     profiles: ["operator"]
     image: ${ZID_OPERATOR_IMAGE:-}
@@ -176,11 +176,11 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
-      ZID_PUBLIC_ORIGIN: https://operator.${ZID_DOMAIN}
+      ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-operator
       # where a customer who opened the operator sign-in by mistake is sent (the company site). The company site never links to this one.
       ZID_COMPANY_SIGN_IN_URL: https://id.${ZID_DOMAIN}/sign-in
-      ZID_OAUTH_REDIRECT_URI: https://operator.${ZID_DOMAIN}/auth/callback
+      ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/operator/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     expose: ["3000"]

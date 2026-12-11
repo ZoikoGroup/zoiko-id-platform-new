@@ -338,7 +338,8 @@ async def contact_activity(
         .all()
     )
     out: dict[str, dict[str, Any]] = {
-        h: {"last_status": None, "last_sent_at": None, "suppressed": h in bad} for h in address_hashes
+        h: {"last_status": None, "last_sent_at": None, "suppressed": h in bad}
+        for h in address_hashes
     }
     for r in latest:
         out[str(r["recipient_hash"])].update(last_status=r["status"], last_sent_at=r["at"])
@@ -368,7 +369,9 @@ async def recent_messages(
     return [dict(r) for r in rows]
 
 
-async def contact_by_id(conn: AsyncConnection, tenant_id: str, contact_id: str) -> dict[str, Any] | None:
+async def contact_by_id(
+    conn: AsyncConnection, tenant_id: str, contact_id: str
+) -> dict[str, Any] | None:
     """One current role contact of the tenant, or None."""
     row = (
         (

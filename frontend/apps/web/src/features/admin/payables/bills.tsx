@@ -1,8 +1,9 @@
 "use client";
 
 import type { Payables as AP } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, CopyId, DataTable, DateTime, Dialog, EmptyState, KeyValues, Select, SidePanel, TextField, type Column } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, CopyId, DataTable, DateTime, Dialog, EmptyState, KeyValues, Select, SidePanel, TextField, useToast, type Column } from "@zoiko/ui";
 import { Bot, FileText, Plus, Upload } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { pdfFirstPageToJpeg } from "@/features/account/idv/pdf-page";
@@ -12,6 +13,7 @@ import { useRuntime } from "@/lib/runtime";
 import {
   BILL_STATUS,
   EMPTY_BILL,
+  addedMessage,
   approvalsLeft,
   approveBlocker,
   billBody,
@@ -135,6 +137,8 @@ export function BillsSection() {
 
 function AddBillDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose: () => void; onAdded: (id: string) => void }) {
   const { api, protect } = useRuntime();
+  const toast = useToast();
+  const queryClient = useQueryClient();
   const suppliers = useCellQuery(KEYS.suppliers, (a) => a.payables.suppliers(), { enabled: isOpen });
   const orders = useCellQuery(KEYS.orders, (a) => a.payables.orders(), { enabled: isOpen });
   const policy = useCellQuery(KEYS.policy, (a) => a.payables.policy(), { enabled: isOpen });
@@ -146,7 +150,7 @@ function AddBillDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
   const fileRef = useRef<HTMLInputElement>(null);
   const add = useCellMutation((a, body: AP.BillIn) => a.payables.addBill(body), {
     invalidate: ALL,
-    success: "Bill added",
+    success: (b) => addedMessage(b),
     onSuccess: (b) => {
       close(true);
       onAdded(b.bill_id);
@@ -179,6 +183,14 @@ function AddBillDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
       const up = await protect(async () =>
         api.payables.upload({ file_name: file.name, content_base64: await toBase64(file), page_image_base64: page ? await toBase64(page) : null }),
       );
+      if (up.bill) {
+        // the company adds a clearly read upload at once (CR-191): nothing is left to fill in
+        toast.notify({ tone: "ok", title: addedMessage(up.bill, "Bill added from the upload") });
+        await Promise.all(ALL.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+        close(true);
+        onAdded(up.bill.bill_id);
+        return;
+      }
       setUploaded(up);
       setForm((f) => fillFromUpload(f, up, suppliers.data?.suppliers ?? [], policy.data?.currency ?? ""));
     } catch (e) {

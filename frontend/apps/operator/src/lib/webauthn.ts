@@ -3,6 +3,8 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { ApiError } from "@zoiko/api-client";
 
+import { withBase } from "./base-path";
+
 export { browserSupportsWebAuthn };
 
 /** Readable message for a WebAuthn ceremony failure (DOMException names) or a cell error. */
@@ -37,6 +39,6 @@ export function createPasskey(optionsJSON: unknown) {
 
 /** After a cell sign-in (passkey verify / step-up), mint this app's session from the cell cookie. */
 export async function completeAppSession(): Promise<void> {
-  const res = await fetch("/api/auth/session", { method: "POST", credentials: "same-origin" });
+  const res = await fetch(withBase("/api/auth/session"), { method: "POST", credentials: "same-origin" });
   if (!res.ok) throw await ApiError.from(res);
 }

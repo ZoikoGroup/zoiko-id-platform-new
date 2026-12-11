@@ -3004,6 +3004,24 @@
         "url_field": "single_use_contact_confirm_url"
       },
       "control": null
+    },
+    {
+      "id": "ZID-EM-168",
+      "title": "Daily summary of the bill agent",
+      "event": "payables.agent.daily_summary",
+      "to": "Finance approvers",
+      "class_label": "Security / approval",
+      "subject": "What your bill agent did in the last day",
+      "preheader": "Bills your agent approved, and bills it sent to people.",
+      "paragraphs": [
+        "In the last day your company's bill agent approved {{approved_count}} bill(s) totalling {{approved_totals_summary}}, and sent {{sent_count}} bill(s) totalling {{sent_totals_summary}} to people.",
+        "Approved bills are not paid yet. Until a payment batch is released, a person can still hold, void or take back any of them in Bills & Payments in Zoiko iD."
+      ],
+      "action": {
+        "label": "Review the bills",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Counts and totals only; no supplier, bill reference or bank detail."
     }
   ]
 }

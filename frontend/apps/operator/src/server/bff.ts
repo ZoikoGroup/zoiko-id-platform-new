@@ -11,6 +11,8 @@ import {
 } from "@zoiko/auth-bff";
 import Valkey from "iovalkey";
 
+import { BASE_PATH } from "@/lib/base-path";
+
 /** The Operator Console is its own origin, OIDC client and session store (DEC-F4 §5, DEC-H1): it
  * reaches only the operator plane. Customer administration lives in the web app, never here. */
 const API_PATH_PREFIXES = ["/operator/", "/platform/", "/ops/", "/v1/commercial/", "/v1/regulatory/", "/v1/reviews/signals", "/v1/reviews/screening-cases/", "/v1/reviews/kyb-cases/", "/v1/kyb/market-policies", "/v1/screening/sources", "/v1/screening/releases", "/v1/screening/review/", "/v1/screening/providers", "/v1/screening/gates", "/v1/trust-center/"];
@@ -42,7 +44,10 @@ export function server(): { bff: Bff; env: RuntimeEnv } {
     issuer: env.issuer,
     clientId: env.clientId,
     publicOrigin: env.publicOrigin,
-    callbackPath: "/auth/callback",
+    callbackPath: `${BASE_PATH}/auth/callback`,
+    basePath: BASE_PATH,
+    // its own cell-session cookie name, so the two consoles can share one host without replacing each other's session (backend: zid_platform/session_cookie.py)
+    cellSessionCookie: "__Host-zid_operator_session",
     redirectUri: env.redirectUri,
     scopes: ["openid"],
     secureCookies: secure,

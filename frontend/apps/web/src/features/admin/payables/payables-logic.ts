@@ -253,3 +253,13 @@ export function saveBlob(blob: Blob, name: string): void {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** CR-191: the message after a bill is added, saying what the bill agent did when the company runs it as soon as a bill is ready. */
+export function addedMessage(b: Pick<AP.Bill, "agent_run">, prefix = "Bill added"): string {
+  const r = b.agent_run;
+  if (!r) return prefix;
+  if (r.ran && r.approved) return `${prefix}. The bill agent approved it.`;
+  if (r.ran && r.sent_to_people) return `${prefix}. The bill agent sent it to people: open it to see why.`;
+  if (r.ran) return `${prefix}. The bill agent looked at it.`;
+  return `${prefix}. The bill agent did not run (${r.reason ?? "unknown reason"}); it waits for Run bill agent.`;
+}

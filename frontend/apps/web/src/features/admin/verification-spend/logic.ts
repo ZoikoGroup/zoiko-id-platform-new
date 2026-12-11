@@ -1,4 +1,4 @@
-import type { VerificationBudget } from "@zoiko/api-client";
+import type { VerificationBudget, VerifyPlanStanding } from "@zoiko/api-client";
 
 export const SPEND_KEY = ["verification-spend"];
 
@@ -61,4 +61,56 @@ export function problemText(code: string): string {
 /** Outcome words for the usage table. */
 export function outcomeText(status: string, outcome: string | null): string {
   return outcome ? `${status.toLowerCase().replaceAll("_", " ")}, ${outcome.toLowerCase().replaceAll("_", " ")}` : status.toLowerCase().replaceAll("_", " ");
+}
+
+/** A decimal amount as whole minor units (cents), rounded half up, for the shared Money display. Never goes through a float. */
+export function minorOf(amount: string): number {
+  const m = micros(amount); // millionths
+  return Number((m + 5_000n) / 10_000n);
+}
+
+/** A decimal string as people write money: no trailing zeros beyond the cent (0.950000 reads 0.95, 5 reads 5.00). Exact, never through a float. */
+export function plainAmount(amount: string): string {
+  const [whole = "0", frac = ""] = amount.split(".");
+  const trimmed = frac.replace(/0+$/, "");
+  return `${whole}.${trimmed.padEnd(2, "0")}`;
+}
+
+export type PlanMeter = {
+  /** Whole percent of the credit already used, 0 to 100. */
+  pct: number;
+  tone: "brand" | "warn";
+  /** The one sentence that says where the company stands and what happens next. */
+  title: string;
+  text: string;
+};
+
+/** How the credit stands. Beyond the credit is never a stop: the checks carry on and the difference is settled monthly, so it is a warning and never an error. */
+export function planMeter(view: VerifyPlanStanding | undefined): PlanMeter | null {
+  const st = view?.standing;
+  if (!view || !st || !view.plan) return null;
+  const total = micros(st.credit_total);
+  const pct = total === 0n ? 100 : Math.max(0, Math.min(100, Number((micros(st.credit_used) * 100n) / total)));
+  const cur = view.plan.currency;
+  if (micros(st.amount_beyond_credit) > 0n) {
+    return {
+      pct: 100,
+      tone: "warn",
+      title: "You are beyond your monthly credit",
+      text: `${st.checks_beyond_credit ?? 0} checks (${st.amount_beyond_credit} ${cur}) are above the ${st.credit_total} ${cur} you paid. Nothing is blocked: the difference is settled after the month ends.`,
+    };
+  }
+  if (st.credit_remaining === "0.00" || micros(st.credit_remaining) === 0n) {
+    return { pct: 100, tone: "warn", title: "Your monthly credit is used up", text: "The next check is above your credit. Nothing is blocked: anything beyond it is settled after the month ends." };
+  }
+  if (pct >= 80) {
+    return { tone: "warn", pct, title: "Close to your monthly credit", text: `${st.credit_remaining} ${cur} of credit and ${st.checks_remaining ?? 0} checks are left this month.` };
+  }
+  return { tone: "brand", pct, title: "Within your monthly credit", text: `${st.credit_remaining} ${cur} of credit and ${st.checks_remaining ?? 0} checks are left this month.` };
+}
+
+/** "5 days left" / "ends today", from the cell's own count. */
+export function daysLeftText(days: number): string {
+  if (days <= 0) return "ends today";
+  return days === 1 ? "1 day left" : `${days} days left`;
 }

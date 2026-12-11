@@ -80,7 +80,7 @@ export const ADMIN_ITEMS = new Set([
 const SETUP_ITEMS = new Set(["onboarding", "organization", "setup"]);
 
 /** The navigation this person should see. A Member sees Overview, Alerts and their own account; a pending owner also
- * sees the two pages that confirm the company; a person the Owner gave billing access sees Billing (the page then shows only the tabs they may use); owners and administrators see everything. */
+ * sees the two pages that confirm the company; a person the Owner gave billing access sees Billing and Verification Spend, whose plan card is gated by the same billing permission (the page then shows only the tabs they may use); owners and administrators see everything. */
 export function visibleNav(allGroups: NavGroup[], who: NavStanding): NavGroup[] {
   const groups =
     who.canVerifyIdentity === true ? allGroups : allGroups.map((g) => ({ ...g, items: g.items.filter((i) => !IDENTITY_VERIFICATION_ITEMS.has(i.id)) }));
@@ -89,7 +89,7 @@ export function visibleNav(allGroups: NavGroup[], who: NavStanding): NavGroup[] 
     .map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => (g.label !== "Administration" && !ADMIN_ITEMS.has(i.id) && !(i.id in PAGE_RIGHTS)) || (who.pendingOwner && SETUP_ITEMS.has(i.id)) || (who.billingAccess === true && i.id === "billing") || (who.analyticsAccess === true && i.id === "command-center") || (who.payablesAccess === true && i.id === "payables") || pageAllowed(i.id, who.rights),
+        (i) => (g.label !== "Administration" && !ADMIN_ITEMS.has(i.id) && !(i.id in PAGE_RIGHTS)) || (who.pendingOwner && SETUP_ITEMS.has(i.id)) || (who.billingAccess === true && (i.id === "billing" || i.id === "verification-spend")) || (who.analyticsAccess === true && i.id === "command-center") || (who.payablesAccess === true && i.id === "payables") || pageAllowed(i.id, who.rights),
       ),
     }))
     .filter((g) => g.items.length > 0);

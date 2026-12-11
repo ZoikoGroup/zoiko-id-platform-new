@@ -62,7 +62,11 @@ export type Bill = {
   updated_at: string | null;
   /** People's approvals in the current round. */
   approvals?: Approval[];
+  /** CR-191: present after adding or correcting a bill when the company runs its bill agent as soon as a bill is ready. */
+  agent_run?: BillAutoRun;
 };
+/** What the bill agent did when it looked at a bill the moment it was ready. `ran` false says why it did not (the bill then waits as before). */
+export type BillAutoRun = { ran: boolean; approved?: boolean; sent_to_people?: boolean; run_id?: string; reason?: string; codes?: string[] };
 export type BillDetail = Bill & { approvals: Approval[]; history: HistoryEvent[]; all_approvals: Approval[] };
 
 export type BillIn = {
@@ -95,6 +99,8 @@ export type UploadedBill = {
   read_fields: string[];
   duplicate: boolean;
   uploaded_at: string;
+  /** CR-191: the bill made from this upload at once, when the company allows it and the reader found the supplier, reference, amount and currency. */
+  bill?: Bill;
 };
 
 export type Supplier = {
@@ -225,6 +231,10 @@ export type Policy = {
   match_tolerance_pct: string;
   bank_hold_hours: number;
   auto_run: AutoRun | null;
+  /** CR-191: the bill agent looks at a bill as soon as a person adds or corrects it (needs `auto_run`). */
+  auto_run_on_ready: boolean;
+  /** CR-191: a clearly read upload of a known supplier becomes a bill without a second step. */
+  add_read_bills: boolean;
   payer: { name: string; account: string } | null;
   /** True until someone saves the company's own policy: the platform's defaults are in force. */
   is_default: boolean;
@@ -240,6 +250,8 @@ export type PolicyIn = Partial<{
   match_tolerance_pct: string;
   bank_hold_hours: number;
   auto_run: { agent_id: string; mandate_id: string; represented_principal_id: string } | null;
+  auto_run_on_ready: boolean;
+  add_read_bills: boolean;
   version: number;
 }>;
 

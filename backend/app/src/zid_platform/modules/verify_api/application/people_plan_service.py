@@ -11,7 +11,7 @@ Nothing here charges a card or talks to Stripe: the route opens Stripe's page fo
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -20,8 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.commercial.ports import invoicing, orders, to_minor_units
 from zid_platform.modules.verify_api.application import people_settlement_service as settlements
+from zid_platform.modules.verify_api.application import usage_service
 from zid_platform.modules.verify_api.application.people_tier_service import LABEL, TIERS
 from zid_platform.modules.verify_api.domain.model import PartnerError
+from zid_platform.modules.verify_api.domain.plan_standing import standing as plan_standing
 from zid_platform.modules.verify_api.infrastructure import people_subscription_store as sub
 from zid_platform.modules.verify_api.infrastructure import people_tier_store as tiers
 
@@ -73,6 +75,30 @@ async def offer(conn: AsyncConnection, tenant_id: str, *, payable: bool) -> dict
         "billing_name": account["legal_name"] if account else None,
         "note": "You pay the monthly minimum now. Checks above the minimum are settled monthly. A plan changes only after Stripe confirms your payment.",
     }
+
+
+async def standing(conn: AsyncConnection, tenant_id: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """Where the company stands in its plan this calendar month (UTC): what it has spent, the credit and the checks still left. Reads only; counts and money, never a person or a claim."""
+    n = now or datetime.now(UTC)
+    month = date(n.year, n.month, 1)
+    nxt = settlements.next_month(month)
+    active = await sub.active(conn, tenant_id)
+    checks = await usage_service.billable_checks(conn, month)
+    out: dict[str, Any] = {
+        "month": month.isoformat()[:7],
+        "period_start": month.isoformat(),
+        "period_end": (nxt - timedelta(days=1)).isoformat(),
+        "days_left": (nxt - n.date()).days,
+        "plan": view(active),
+        "checks_used": checks,
+        "standing": None,
+        "settlements": (await settlements.own(conn, tenant_id))[:6],
+        "note": "Counts completed production checks only; a sandbox test is never usage. Checks above your credit are not blocked: they are settled monthly at the price you signed.",
+    }
+    if active is not None:
+        s = plan_standing(charge=active["charge"], minimum=active["minimum_monthly"], checks=checks)
+        out["standing"] = {k: (format(v, "f") if isinstance(v, Decimal) else v) for k, v in s.items()}
+    return out
 
 
 async def start(

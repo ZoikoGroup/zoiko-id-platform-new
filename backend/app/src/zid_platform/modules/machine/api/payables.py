@@ -58,13 +58,14 @@ from zid_platform.modules.evidence.ports import (
     seal,
     seal_blob,
 )
-from zid_platform.modules.machine.api.registers import _plan
+from zid_platform.modules.machine.api.registers import _plan, bill_agent_runs
 from zid_platform.modules.machine.application import (
     payables,
     payables_documents,
     payables_orders,
     payables_payments,
 )
+from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
 from zid_platform.protected import protected_action
@@ -208,20 +209,19 @@ async def add_bill(body: Body, request: Request, caller: CallerDep) -> dict[str,
     by = _person(caller)
     raw = body.model_dump()
     doc = raw.get("document_id")
-    return await _run(
-        request,
-        caller,
-        lambda c, t, d: payables.add_bill(
+
+    async def work(c: Any, t: str, d: str) -> dict[str, Any]:
+        bill = await payables.add_bill(
             c,
             t,
             raw,
             by=by,
             source="UPLOAD" if doc else "MANUAL",
             document_id=str(doc) if doc else None,
-        ),
-        action="payables.bill.create",
-        resource="invoice:*",
-    )
+        )
+        return await _agent_on_ready(c, request, caller, bill)
+
+    return await _run(request, caller, work, action="payables.bill.create", resource="invoice:*")
 
 
 @router.get("/bills/{bill_id}")
@@ -242,12 +242,15 @@ async def edit_bill(
 ) -> dict[str, Any]:
     by = _person(caller)
     raw = body.model_dump()
+    bid = _id(bill_id)
+
+    async def work(c: Any, t: str, d: str) -> dict[str, Any]:
+        return await _agent_on_ready(
+            c, request, caller, await payables.edit_bill(c, t, bid, raw, by=by)
+        )
+
     return await _run(
-        request,
-        caller,
-        lambda c, t, d: payables.edit_bill(c, t, _id(bill_id), raw, by=by),
-        action="payables.bill.create",
-        resource=f"invoice:{bill_id}",
+        request, caller, work, action="payables.bill.create", resource=f"invoice:{bid}"
     )
 
 
@@ -285,6 +288,84 @@ async def bill_action(
         action="payables.bill.manage",
         resource=f"invoice:{bid}",
     )
+
+
+async def _agent_on_ready(
+    conn: Any, request: Request, caller: Caller, bill: dict[str, Any]
+) -> dict[str, Any]:
+    """CR-191: when the company turned on "run the bill agent when a bill is ready", the agent looks at a PENDING bill inside this person's request,
+    with this person's own decision, exactly as if they had pressed "Run bill agent". If this person may not start the agent, or anything else stops
+    the run, the bill is untouched and waits as before; `agent_run` says why. Never raises: adding the bill already succeeded."""
+    policy, _ = await store.load_policy(conn)
+    if not (
+        policy.auto_run_on_ready
+        and policy.auto_run_agent_id
+        and policy.auto_run_mandate_id
+        and policy.auto_run_represented_id
+        and bill.get("status") == "PENDING"
+    ):
+        return bill
+    bill_id = str(bill["bill_id"])
+    try:
+        async with conn.begin_nested():
+            runs = await bill_agent_runs(conn, request, caller, policy, [bill_id])
+    except (ZidError, MachineError) as e:
+        out = await payables.bill_view(conn, bill_id)
+        out["agent_run"] = {"ran": False, "reason": e.code}
+        return out
+    run = runs[0] if runs else {}
+    out = await payables.bill_view(conn, bill_id)
+    out["agent_run"] = (
+        {"ran": False, "reason": run.get("error"), "codes": run.get("codes", [])}
+        if "error" in run
+        else {
+            "ran": True,
+            "approved": run.get("outcome") == "EXECUTED",
+            "sent_to_people": run.get("sent_to_people", False),
+            "run_id": run.get("run_id"),
+        }
+    )
+    return out
+
+
+READ_NEEDED = ("vendor", "reference", "amount", "currency")
+
+
+async def _add_read_bill(
+    conn: Any, tenant: str, doc: dict[str, Any], by: str
+) -> dict[str, Any] | None:
+    """CR-191: an upload becomes a bill at once only when the company asked for it and the reader found the supplier (already in the register), the
+    reference, the amount and the currency. Anything less, or any check that refuses it, leaves the upload as a suggestion for a person to finish."""
+    read = set(doc.get("read_fields") or [])
+    if doc.get("duplicate") or not all(k in read for k in READ_NEEDED):
+        return None
+    suggested = dict(doc.get("suggested") or {})
+    supplier = await store.find_supplier_by_name(conn, str(suggested.get("vendor") or ""))
+    if supplier is None:
+        return None
+    raw = {
+        k: v
+        for k, v in suggested.items()
+        if k
+        in (
+            "vendor",
+            "reference",
+            "amount",
+            "currency",
+            "subtotal",
+            "tax_amount",
+            "issue_date",
+            "due_date",
+        )
+    }
+    raw["supplier_id"] = str(supplier["supplier_id"])
+    try:
+        async with conn.begin_nested():
+            return await payables.add_bill(
+                conn, tenant, raw, by=by, source="UPLOAD", document_id=str(doc["document_id"])
+            )
+    except PayablesError:
+        return None
 
 
 def _id(value: str) -> str:
@@ -333,11 +414,16 @@ async def upload_bill(body: FileBody, request: Request, caller: CallerDep) -> di
 
     async def work(c: Any, t: str, d: str) -> dict[str, Any]:
         try:
-            return await payables_documents.upload(
+            doc = await payables_documents.upload(
                 c, t, content=content, file_name=body.file_name, page_image=page, by=by, scan=scan, seal_blob=seal_blob, ocr=ocr if url else None,
             )  # fmt: skip
         except OcrError as e:  # never raised past the reader; kept for safety
             raise PayablesError("DOCUMENT_NOT_SCANNED", str(e)) from e
+        policy, _ = await store.load_policy(c)
+        bill = await _add_read_bill(c, t, doc, by) if policy.add_read_bills else None
+        if bill is not None:
+            doc["bill"] = await _agent_on_ready(c, request, caller, bill)
+        return doc
 
     return await _run(request, caller, work, action="payables.bill.create", resource="invoice:*")
 

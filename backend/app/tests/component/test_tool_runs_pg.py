@@ -373,6 +373,90 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
             "ARGUMENT_INVALID",
         ]
 
+        # CR-191: with "run as soon as a bill is ready" on, adding a bill runs the agent in the same request, under the person who added it
+        current = http.get("/v1/machine/payables/policy", headers=headers).json()
+        assert current["auto_run_on_ready"] is False and current["add_read_bills"] is False
+        on = http.put(
+            "/v1/machine/payables/policy",
+            headers=headers,
+            json={"version": current["version"], "auto_run_on_ready": True},
+        )
+        assert on.status_code == 200 and on.json()["auto_run_on_ready"] is True, on.text
+        quick = http.post(
+            "/v1/machine/payables/bills",
+            headers=headers,
+            json={
+                "vendor": "Acme Supplies",
+                "reference": "INV-13",
+                "amount": "140.00",
+                "currency": "GBP",
+                "supplier_id": sup["supplier_id"],
+            },
+        )
+        assert quick.status_code == 201, quick.text
+        assert (
+            quick.json()["status"] == "APPROVED" and quick.json()["agent_run"]["approved"] is True
+        ), quick.json()
+        heavy = http.post(
+            "/v1/machine/payables/bills",
+            headers=headers,
+            json={
+                "vendor": "Acme Supplies",
+                "reference": "INV-14",
+                "amount": "4500.00",
+                "currency": "GBP",
+                "supplier_id": sup["supplier_id"],
+            },
+        )
+        assert heavy.status_code == 201, heavy.text
+        assert (
+            heavy.json()["status"] == "AWAITING_APPROVAL"
+            and heavy.json()["agent_run"]["sent_to_people"] is True
+        ), heavy.json()
+
+        # an upload becomes a bill only with every field read and a known supplier; otherwise it stays a suggestion
+        from zid_platform.modules.machine.api.payables import _add_read_bill
+
+        async def read_bills() -> list[Any]:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                part = {"document_id": uid(), "duplicate": False, "read_fields": ["amount", "currency", "vendor"],
+                        "suggested": {"vendor": "Acme Supplies", "amount": "10.00", "currency": "GBP"}}  # fmt: skip
+                stranger = {**part, "read_fields": ["amount", "currency", "reference", "vendor"],
+                            "suggested": {**part["suggested"], "vendor": "Nobody Ltd", "reference": "X-1"}}  # fmt: skip
+                twice = {**stranger, "duplicate": True}
+                return [await _add_read_bill(c, tenant, d, person) for d in (part, stranger, twice)]
+
+        assert asyncio.run(read_bills()) == [None, None, None]
+
+        # the daily summary: one event for the company with what its agent did, and the period moves on
+        from zid_platform.modules.machine.application.payables_summary import send_due
+
+        async def summarise(at: datetime) -> tuple[dict[str, Any], list[Any]]:
+            async with engine(owner_url) as eng, eng.begin() as c:
+                await c.execute(
+                    text(
+                        "UPDATE agent.payables_policy SET agent_summary_through = :s WHERE tenant_id = :t"
+                    ),
+                    {"s": at - timedelta(days=2), "t": t},
+                )
+                out = await send_due(c, at)
+                again = await send_due(c, at)  # the same period is never summarised twice
+                assert again["summaries"] == 0, again
+                rows = (
+                    await c.execute(
+                        text(
+                            "SELECT payload FROM events.outbox_event WHERE tenant_id = :t AND event_type LIKE '%payables.agent.daily_summary%'"
+                        ),
+                        {"t": t},
+                    )
+                ).all()
+                return out, [r.payload for r in rows]
+
+        result, events = asyncio.run(summarise(datetime.now(UTC) + timedelta(minutes=1)))
+        assert result["summaries"] >= 1 and len(events) == 1, (result, events)
+        assert events[0]["approved"] >= 3 and events[0]["sent_to_people"] >= 2, events[0]
+        assert events[0]["approved_totals"].startswith("GBP "), events[0]
+
         looked = start("evidence.lookup", {"target_type": "agent", "target_ref": agent})
         assert looked.status_code == 200 and looked.json()["outcome"] == "EXECUTED", looked.text
 
@@ -406,7 +490,7 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
 
         runs = http.get("/v1/machine/tool-runs", headers=headers).json()["runs"]
         assert (
-            len(runs) == 8
+            len(runs) == 10  # 8, plus the two automatic runs when bills were added (CR-191)
             and {r["agent_id"] for r in runs} == {agent}
             and {r["started_by"] for r in runs} == {person}
         )
