@@ -51,7 +51,7 @@ describe("a checklist item", () => {
     cleanup();
     render(<ul><ChecklistItem item={item({ key: "approvers", title: "Independent approvers", required: false, next_action: "Invite approvers, or appoint verified independent reviewers" })} /></ul>);
     expect(screen.getByText("Recommended")).toBeTruthy();
-    expect(screen.getByRole("link").getAttribute("href")).toBe("/admin/approvals/governance");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/admin/team");
   });
 
   it("offers the acceptance control passed to it for an item that needs one", () => {
@@ -77,7 +77,7 @@ describe("an inbox card", () => {
     render(<ul><RequestCard orgId="t1" r={card({ shortage: "Independent approvers required", next_action: "Invite or appoint independent approvers" })} /></ul>);
     const li = screen.getByRole("listitem");
     expect(within(li).getByText(/Independent approvers required\./)).toBeTruthy();
-    expect(within(li).getByRole("link", { name: "Invite or appoint independent approvers" }).getAttribute("href")).toBe("/admin/approvals/governance");
+    expect(within(li).getByRole("link", { name: "Invite or appoint independent approvers" }).getAttribute("href")).toBe("/admin/team");
     expect(within(li).getByText(/never waived or simulated/)).toBeTruthy();
   });
 
