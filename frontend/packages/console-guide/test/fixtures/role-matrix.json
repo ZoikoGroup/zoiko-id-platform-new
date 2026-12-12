@@ -674,6 +674,18 @@
      "rule": "Human checker only; cannot self-approve delegated tool grants."
     },
     {
+     "action": "e.manage-governance-signers-and-sign",
+     "feature": "Name agent governance signers and sign governance requests",
+     "permissions": {
+      "OWNER": "X",
+      "ADMIN": "X",
+      "APPROVER": "X",
+      "OPERATOR": "-",
+      "VIEWER": "-"
+     },
+     "rule": "Owner and Admin complete this between them. The service refuses self-appointment, and a change is never approved by its makers alone."
+    },
+    {
      "action": "e.inspect-assigned-api-event-metadata",
      "feature": "Inspect assigned API event metadata",
      "permissions": {

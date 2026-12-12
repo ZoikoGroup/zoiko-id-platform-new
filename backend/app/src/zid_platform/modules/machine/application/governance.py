@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -53,6 +54,12 @@ def configure(mode: str, commercial_enforcement: str = "shadow") -> None:
 
 def mode() -> str:
     return _MODE
+
+
+def two_person_mode() -> str:
+    """ZID_GOVERNANCE_TWO_PERSON: `strict` (default; the maker of a change never signs it) or `small_team` (an Owner and an Admin with nobody else:
+    the maker fills one slot and someone who did not make the change fills the other). Anything else reads as strict."""
+    return "small_team" if os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower() == "small_team" else "strict"
 
 
 class GovernanceError(MachineError):
@@ -852,6 +859,7 @@ async def decide_request(
         step_up_ok=True,
         evidence_available=evidence_ok,
         now=now,
+        small_team=two_person_mode() == "small_team",
     )
     if row["subject"] == "RESTORE":
         freeze = await store.load_freeze(

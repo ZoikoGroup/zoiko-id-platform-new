@@ -63,3 +63,16 @@ def test_the_administration_grant_never_carries_business_authority() -> None:
 
 def test_no_action_is_listed_twice() -> None:
     assert len(TENANT_ADMIN_ACTIONS) == len(set(TENANT_ADMIN_ACTIONS))
+
+
+def test_an_administrator_can_run_agent_governance_with_the_owner() -> None:
+    """Owner decision, 12 Dec 2026: an Owner and an Administrator complete agent governance between them, so the Administrator may set the baseline, request and simulate a policy, name signers and sign."""
+    needed = {
+        "agent.governance.manage",
+        "agent.governance.delegate",
+        "agent.policy.request",
+        "agent.policy.simulate",
+        "agent.approval.sign",
+        "agent.approval.apply",
+    }
+    assert needed <= set(TENANT_ADMIN_ACTIONS)

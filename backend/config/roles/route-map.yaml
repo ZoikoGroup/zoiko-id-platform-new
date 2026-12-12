@@ -263,8 +263,8 @@ rules:
   - {match: "POST /v1/machine/budgets", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/machine/budget-adjustments", gate: {action: e.approve-agent-authority-sensitive-tool-grant, mode: A}}
   - {match: "PUT /v1/machine/governance/baseline", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
-  - {match: "POST /v1/machine/governance/delegates*", gate: {action: e.approve-agent-authority-sensitive-tool-grant, mode: A}}
-  - {match: "POST /v1/machine/governance/requests/*", gate: {action: e.approve-agent-authority-sensitive-tool-grant, mode: A}}
+  - {match: "POST /v1/machine/governance/delegates*", gate: {action: e.manage-governance-signers-and-sign, mode: X}}
+  - {match: "POST /v1/machine/governance/requests/*", gate: {action: e.manage-governance-signers-and-sign, mode: X}}
   - {match: "POST /v1/machine/governance/pause", gate: {action: e.revoke-compromised-tenant-integration, mode: X}}
   - {match: "POST /v1/machine/governance/freezes/*:request-restore", gate: {action: e.request-scoped-ai-agent-capability-grant, mode: S}}
   - {match: "POST /v1/machine/blueprints", gate: {action: e.create-privileged-service-principal, mode: S}}
