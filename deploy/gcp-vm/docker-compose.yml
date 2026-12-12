@@ -3,7 +3,8 @@
 #   docker compose --profile edge up -d       # migrate runs first; add --profile events for the event relay and consumer
 # Keys live in PostgreSQL, wrapped by a master key file kept outside it (ZID_KEY_PROVIDER=db, CR-060). The database, OpenBao,
 # Kafka (Redpanda) and SpiceDB run on their own VMs (docker-compose.services.yml and README.md) and are reached by address.
-# Everything secret is a root-owned file in ./secrets (master_key, openbao_token, smtp_password), never an environment value.
+# Everything secret is a file in ./secrets (owner 10001, mode 400), never an environment value: master_key, openbao_token, smtp_password,
+# screening_pepper (required), and stripe_key / stripe_webhook_secret / tsa_roots.pem when those features are on (README step 5).
 name: zoiko-id-vm
 
 x-backend: &backend
@@ -25,6 +26,12 @@ x-backend: &backend
     # the access readiness agent (CR-091): off until enabled, and runs only in the cells named here (this cell).
     ZID_ACCESS_READINESS_ENABLED: ${ZID_ACCESS_READINESS_ENABLED:-false}
     ZID_ACCESS_READINESS_REGIONS: '["${ZID_CELL_ID}"]'
+    # inprocess: the worker runs a queued access readiness run itself. service: it is left for the separate runner (profile `runner`, below).
+    ZID_ACCESS_READINESS_RUNNER: ${ZID_ACCESS_READINESS_RUNNER:-inprocess}
+    # the worker runs each company's queued agent work AS the runtime role, so row-level security applies (grant: deploy/gcp/db/01_roles.sql). CR-142.
+    ZID_AGENT_RUN_ROLE: ${ZID_AGENT_RUN_ROLE:-zid_runtime}
+    # a mandate is active only after the person granting it confirms its exact terms with a passkey (CR-169)
+    ZID_MANDATE_SIGNING: ${ZID_MANDATE_SIGNING:-enforce}
     # keys in the database, wrapped by the master key file. A deployed environment refuses to start without the written acceptance,
     # so it has no default here: set ZID_KEY_PROVIDER_DB_ACK=accept-software-keys in .env only after the Security Lead signed CR-060.
     ZID_KEY_PROVIDER: db
@@ -38,14 +45,14 @@ x-backend: &backend
     ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
     ZID_TOKEN_AUDIENCE: ${ZID_TOKEN_AUDIENCE_URL:-https://api.${ZID_DOMAIN}}
     ZID_PUBLIC_BASE_URL: https://api.${ZID_DOMAIN}
-    ZID_CONSENT_URL: https://id.${ZID_DOMAIN}/consent
+    ZID_CONSENT_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/consent
     ZID_WEBAUTHN_RP_ID: ${ZID_DOMAIN}
     ZID_WEBAUTHN_RP_NAME: Zoiko iD
-    ZID_WEBAUTHN_ORIGINS: '["https://id.${ZID_DOMAIN}"]'
+    ZID_WEBAUTHN_ORIGINS: '["https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}"]'
     ZID_TENANT_SIGNUP_ENABLED: "true"
-    ZID_TENANT_CONSOLE_REDIRECT_URIS: '["https://id.${ZID_DOMAIN}/auth/callback"]'
+    ZID_TENANT_CONSOLE_REDIRECT_URIS: '["https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/auth/callback"]'
     ZID_REGISTRATION_TENANT_ID: ${ZID_REGISTRATION_TENANT_ID:-}
-    ZID_EMAIL_PUBLIC_BASE_URL: https://id.${ZID_DOMAIN}
+    ZID_EMAIL_PUBLIC_BASE_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
     ZID_EMAIL_ENABLED: "true"
     ZID_EMAIL_ENABLED_TEMPLATES: ${ZID_EMAIL_ENABLED_TEMPLATES:-["*"]}
     ZID_EMAIL_FROM: ${ZID_EMAIL_FROM}
@@ -55,6 +62,9 @@ x-backend: &backend
     ZID_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     # the malware scanner for company proof documents; unset, uploads are refused (nothing is stored unscanned)
     ZID_PROOF_SCANNER_ADDRESS: ${ZID_PROOF_SCANNER_ADDRESS:-}
+    # hashes fraud and velocity signals (a phone number, a device) so a short value cannot be guessed from its hash. The file is required:
+    # `openssl rand -hex 32 > secrets/screening_pepper` (README step 5); the cell refuses to start if it is missing or empty.
+    ZID_SCREENING_SIGNAL_PEPPER_FILE: /run/secrets/screening_pepper
     # where the cell reads the built-in global identity policy. Harmless on its own: the policy is used only when ZID_IDV_GLOBAL_POLICY_ACK is set in .env (env.example).
     ZID_IDV_GLOBAL_POLICY: /app/config/idv/global-policy.yaml
     ZID_KAFKA_BOOTSTRAP: ${ZID_SERVICES_HOST}:9092
@@ -105,6 +115,9 @@ services:
       # Only the hosts named here are ever contacted; anonymous access only (a private image is registered by the build pipeline instead).
       ZID_BUILD_REGISTRIES: '${ZID_BUILD_REGISTRIES:-["ghcr.io"]}'
       ZID_CELL_DATABASE_URL: ${ZID_RUNTIME_CELL_DATABASE_URL} # zid_runtime: row-level security applies
+      # believe X-Forwarded-For only from this VM's own compose network (Caddy and the workload listener). Unset, every visitor looks like
+      # Caddy, so the per-address sign-up and abuse limits treat everyone as one caller. `*` is refused in production.
+      ZID_FORWARDED_ALLOW_IPS: ${ZID_FORWARDED_ALLOW_IPS:-172.30.0.0/24}
     expose: ["8000"]
 
   worker:
@@ -130,12 +143,36 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
-      ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
+      ZID_PUBLIC_ORIGIN: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-web
-      ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/auth/callback
+      ZID_OAUTH_REDIRECT_URI: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     expose: ["3000"]
+
+  # The separate access readiness runner (profile `runner`, CR-179). Use it only with ZID_ACCESS_READINESS_RUNNER=service in .env; otherwise the worker runs
+  # the work itself. It has NO database setting and NOT the shared .env (none of the database or key passwords), and reaches the cell only over this
+  # network. Its one secret is the agent's access token in ./runner-secrets/token (not ./secrets, which the cell mounts), read again before every call:
+  # refresh it as the token expires. ZID_RUNNER_AGENT_ID is the access readiness agent's principal id.
+  access-readiness-runner:
+    profiles: ["runner"]
+    image: ${ZID_BACKEND_IMAGE}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      cell: {condition: service_started}
+    environment:
+      ZID_RUNNER_CELL_URL: http://cell:8000
+      ZID_RUNNER_TOKEN_FILE: /run/runner/token
+      ZID_RUNNER_AGENT_ID: ${ZID_RUNNER_AGENT_ID:-}
+      ZID_RUNNER_POLL_SECONDS: ${ZID_RUNNER_POLL_SECONDS:-15}
+    volumes:
+      - ./runner-secrets/token:/run/runner/token:ro
+    command: ["python", "-m", "zid_platform.entrypoints.access_readiness_runner"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: {disable: true}
 
   # The event platform's two processes (profile `events`): they need Kafka and SpiceDB on the services VM.
   outbox-relay:
@@ -176,11 +213,11 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
-      ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
+      ZID_PUBLIC_ORIGIN: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-operator
       # where a customer who opened the operator sign-in by mistake is sent (the company site). The company site never links to this one.
-      ZID_COMPANY_SIGN_IN_URL: https://id.${ZID_DOMAIN}/sign-in
-      ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/operator/auth/callback
+      ZID_COMPANY_SIGN_IN_URL: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/sign-in
+      ZID_OAUTH_REDIRECT_URI: https://${ZID_CONSOLE_HOST:-id}.${ZID_DOMAIN}/operator/auth/callback
       ZID_ENVIRONMENT: production
       ZID_VALKEY_URL: redis://:${ZID_VALKEY_PASSWORD}@valkey:6379
     expose: ["3000"]
@@ -236,6 +273,9 @@ services:
       ZID_DOMAIN: ${ZID_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
       OPERATOR_ALLOWED_CIDRS: ${OPERATOR_ALLOWED_CIDRS:-127.0.0.1/32}
+      # the console's host name under ZID_DOMAIN (default id -> id.<domain>), and other full host names that only redirect to it
+      ZID_CONSOLE_HOST: ${ZID_CONSOLE_HOST:-id}
+      ZID_CONSOLE_ALIASES: ${ZID_CONSOLE_ALIASES:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

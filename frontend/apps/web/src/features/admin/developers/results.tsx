@@ -184,7 +184,7 @@ function AtAGlance() {
         </p>
       </div>
       <Card title="Results" description="Verifications started per day, by how they ended" icon={Search}>
-        <DailyChart days={q.data.daily} caption="Verifications started per day, by how they ended" />
+        <DailyChart days={q.data.daily} range={w} caption="Verifications started per day, by how they ended" />
         <p className="mt-3 text-sm text-ink-muted">Search the verifications your applications started and open one to see how it was decided.</p>
       </Card>
     </section>
