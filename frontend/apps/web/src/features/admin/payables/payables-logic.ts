@@ -207,6 +207,20 @@ export function bankBody(f: BankForm): AP.BankIn {
     : { account_name: f.account_name.trim(), country, account_number: f.account_number.replace(/[\s-]/g, ""), bank_code: f.bank_code.trim().toUpperCase() };
 }
 
+/** The ways a person can have checked a supplier. One tap picks one; the detail is optional. */
+export const VERIFY_CHOICES = ["Company register entry", "Tax registration", "Signed contract", "Called the supplier"] as const;
+
+/** What is kept with the supplier as "what was checked": the choice, then the detail if there is one. */
+export function verifyReference(choice: string, detail: string): string {
+  const d = detail.trim();
+  return d ? `${choice}: ${d}` : choice;
+}
+
+/** True once any bank field beyond the pre-filled holder name and country has been typed, so an untouched optional section sends nothing. */
+export function bankTouched(f: BankForm): boolean {
+  return Boolean(f.iban.trim() || f.bic.trim() || f.account_number.trim() || f.bank_code.trim());
+}
+
 /** A bill picked for a payment batch must be approved, and every bill in one batch has one currency. */
 export function batchPickProblem(bills: AP.Bill[]): string | null {
   if (bills.length === 0) return "Pick at least one approved bill.";

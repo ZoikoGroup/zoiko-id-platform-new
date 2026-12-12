@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_BANK,
+  VERIFY_CHOICES,
+  bankTouched,
+  verifyReference,
   addedMessage,
   agentRunSummary,
   calendarDate,
@@ -187,5 +190,17 @@ describe("governance before the bill agent can work", () => {
     expect(governanceGap({ mode: "enforce", baselineConfigured: true, policyStates: ["SUPERSEDED", "ACTIVE"] })).toBeNull();
     expect(governanceGap({ mode: "off", baselineConfigured: false, policyStates: [] })).toBeNull();
     expect(governanceGap({})).toBeNull();
+  });
+});
+
+describe("easier supplier set-up", () => {
+  it("keeps the choice, and the detail only when there is one", () => {
+    expect(VERIFY_CHOICES.length).toBe(4);
+    expect(verifyReference("Signed contract", "  ")).toBe("Signed contract");
+    expect(verifyReference("Company register entry", " 09876543 ")).toBe("Company register entry: 09876543");
+  });
+  it("sends no bank details until an account is actually typed", () => {
+    expect(bankTouched({ ...EMPTY_BANK, account_name: "Acme", country: "GB" })).toBe(false);
+    expect(bankTouched({ ...EMPTY_BANK, iban: "GB29NWBK60161331926819" })).toBe(true);
   });
 });
