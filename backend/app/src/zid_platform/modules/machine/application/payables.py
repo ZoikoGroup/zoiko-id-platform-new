@@ -593,7 +593,7 @@ async def agent_decides(
         or Decimal(str(held.get("requested_value"))) != Decimal(bill["amount"])
     ):
         extra.append(pd.mandate_finding("MANDATE_NOT_HELD"))
-    r, _ = await route_for(conn, bill, now, tuple(extra))
+    r, policy = await route_for(conn, bill, now, tuple(extra))
     if r.blocked:
         await store.move_bill(
             conn,
@@ -609,6 +609,11 @@ async def agent_decides(
     if r.agent_may_approve:
         await _move(
             conn, tenant_id, bill, BillStatus.APPROVED, event="APPROVED", actor=agent_id, actor_type="AGENT", now=now, action_id=action_id,
+            reason=f"The agent approved it: every check passed and {bill['amount']} {bill['currency']} is inside the agent's limit of {policy.agent_limit} {policy.currency}.",
+            data={
+                "amount": str(bill["amount"]), "currency": bill["currency"], "agent_limit": str(policy.agent_limit), "findings": len(r.findings),
+                "mandate_id": str(action.get("mandate_id")), "on_behalf_of": on_behalf_of, "approvals_needed": r.approvals_needed,
+            },
             approved_by=agent_id, approved_on_behalf_of=on_behalf_of, approved_action_id=action_id, approved_at=now, approved_by_type="AGENT",
             checks=_checks(r), approvals_needed=r.approvals_needed, recommended_by=agent_id, recommended_action_id=action_id, recommended_at=now,
         )  # fmt: skip
