@@ -80,6 +80,7 @@ x-backend: &backend
     # email is sent through a real SMTP provider with TLS (production refuses a plaintext relay). The provider, sender and
     # login come from .env.smtp (gitignored; see rehearse.sh) and the password is a file on the secrets volume. There is no
     # test mail catcher: every email goes to its real recipient.
+    ZID_DOMAIN_AUTOVERIFY: "${ZID_DOMAIN_AUTOVERIFY:-}"  # local rehearsal only: domains accepted without a DNS check (set in .env)
     ZID_EMAIL_ENABLED: "true"
     ZID_EMAIL_ENABLED_TEMPLATES: '["*"]'
     ZID_EMAIL_FROM: "${ZID_EMAIL_FROM:?set ZID_EMAIL_FROM in .env.smtp}"

@@ -9,6 +9,7 @@ verification STALE and bumps the tenant's security revision; nothing is transfer
 
 from __future__ import annotations
 
+import os
 import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -153,7 +154,20 @@ async def start(
     return d
 
 
+def _auto_verified(domain: str) -> bool:
+    """ZID_DOMAIN_AUTOVERIFY: a comma-separated list of domains this deployment treats as proven without a DNS or HTTPS check. Unset (the default) means none.
+    It exists only so a local rehearsal can claim its own company domains; it is never set in a real deployment, and every verification is still audited."""
+    listed = {
+        x.strip().lower()
+        for x in os.environ.get("ZID_DOMAIN_AUTOVERIFY", "").split(",")
+        if x.strip()
+    }
+    return domain.lower() in listed
+
+
 async def _proves(d: Domain, checks: DomainChecks) -> bool:
+    if _auto_verified(d.domain):
+        return True
     if d.method is Method.DNS_TXT:
         return txt_proves(await checks.txt(f"{TXT_PREFIX}.{d.domain}"), d.challenge_token)
     body = await checks.https(f"https://{d.domain}{WELL_KNOWN}")
