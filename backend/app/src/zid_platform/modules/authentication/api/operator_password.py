@@ -3,7 +3,8 @@
     POST /authn/operator/password     {client_id, email, password} -> identity session + __Host- cookie
 
 The operators are the entries of ZID_OPERATOR_PASSWORD_LOGINS / ZID_OPERATOR_LOGINS_FILE (email -> principal id and a
-scrypt hash, see entrypoints/hash_operator_password.py); with none configured the route does not exist. It signs in
+scrypt hash, see entrypoints/hash_operator_password.py), each replaced by the login its operator has set on the profile page
+(authn.operator_login); with none configured the route does not exist. It signs in
 principals of the operator tenant through an operator client only, locks an email for 15 minutes after five wrong
 passwords, and records each outcome. The session is recorded at AAL-Z2 with the context `operator:password`, which the
 operator gate accepts without the five-minute passkey freshness it asks of any other session (operator.py).
@@ -25,6 +26,7 @@ from zid_outbox import emit
 
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.authentication.api.webauthn import _check_origin, _set_cookie, _settings
+from zid_platform.modules.authentication.application import operator_login
 from zid_platform.modules.authentication.domain.operator_password import (
     DECOY_HASH,
     Lockout,
@@ -85,7 +87,15 @@ async def operator_password_sign_in(
         raise ZidError("CLIENT_UNKNOWN", "Unknown client.", http_status=400)
 
     email = body.email.strip().lower()
-    lockout, entry, now_s = _lockout(request), logins.get(email), time.monotonic()
+    # The login an operator set on their profile page (authn.operator_login) wins over the configured one for the same principal.
+    async with tenant_transaction(request_engine(request), _ctx().with_identity(tenant, None)) as c:
+        credential = await operator_login.by_email(c, tenant, email, logins)
+    entry = (
+        {"principal_id": credential.principal_id, "password_hash": credential.password_hash}
+        if credential
+        else None
+    )
+    lockout, now_s = _lockout(request), time.monotonic()
     wait = lockout.locked_for(email, now_s) if entry else 0
     if wait:
         raise ZidError(

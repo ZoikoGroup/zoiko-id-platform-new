@@ -75,6 +75,14 @@ def create_app(
     if settings.dev_simulators and settings.environment not in ("local", "test"):
         raise RuntimeError("ZID_DEV_SIMULATORS is for local/test only")
     app.state.operator_password_logins = _operator_password_logins(settings)
+    from .modules.authentication.api.operator_google import google_settings
+
+    app.state.operator_google = google_settings(
+        settings.operator_google_client_id,
+        settings.operator_google_client_secret,
+        settings.operator_google_redirect_uri,
+        settings.operator_origin,
+    )
     app.state.operator_origins = _operator_origins(settings)
     app.state.registry_simulator = False
     app.state.registry_credential_override = None
@@ -923,6 +931,14 @@ def create_app(
             )
 
             app.include_router(operator_password_router)
+            from .modules.authentication.api.operator_google import (
+                router as operator_google_router,
+            )
+
+            app.include_router(operator_google_router)
+            from .modules.operator_access.api.profile import router as operator_profile_router
+
+            app.include_router(operator_profile_router)
     return app
 
 

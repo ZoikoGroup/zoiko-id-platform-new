@@ -114,17 +114,18 @@ def _same_uuid(a: str | None, b: str | None) -> bool:
 
 
 OPERATOR_PASSWORD_CONTEXT = "operator:password"  # authentication/api/operator_password.py
+OPERATOR_SIGN_IN_CONTEXTS = (OPERATOR_PASSWORD_CONTEXT, "operator:google")  # the second: authentication/api/operator_google.py
 
 
 async def _password_session(request: Request, caller: Caller) -> bool:
-    """An Operator Console password sign-in (AAL-Z2) stands in for the fresh passkey the gate asks of other sessions."""
+    """An Operator Console password or Google sign-in (AAL-Z2) stands in for the fresh passkey the gate asks of other sessions."""
     if caller.authn.level < 2 or not caller.session_id:
         return False
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         session = await load_session(conn, caller.session_id)
     return (
         session is not None
-        and session.authentication_context == OPERATOR_PASSWORD_CONTEXT
+        and session.authentication_context in OPERATOR_SIGN_IN_CONTEXTS
         and session.status is SessionStatus.ACTIVE
     )
 

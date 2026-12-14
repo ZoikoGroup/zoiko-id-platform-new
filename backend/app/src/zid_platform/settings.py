@@ -155,6 +155,12 @@ class Settings(ServiceSettings):
     # ZID_OPERATOR_BOOTSTRAP_PRINCIPAL_ID when set, otherwise one derived from the operator tenant and the email.
     operator_email: str | None = None
     operator_password: str | None = None
+    # Operator Console "Continue with Google" (authentication/api/operator_google.py): ZID_OPERATOR_GOOGLE_CLIENT_ID and ZID_OPERATOR_GOOGLE_CLIENT_SECRET are the
+    # Google OAuth web client; ZID_OPERATOR_GOOGLE_REDIRECT_URI defaults to <ZID_OPERATOR_ORIGIN>/operator/authn/operator/google/callback. Unset = no Google button.
+    # Only an existing operator whose sign-in email Google has verified can sign in this way; nobody is created.
+    operator_google_client_id: str | None = None
+    operator_google_client_secret: str | None = None
+    operator_google_redirect_uri: str | None = None
     # --- Onboarding approvals (CR-036) ---------------------------------------------------------------------------
     # ZID_ONBOARDING_APPROVAL: second_admin (default: approving a plan, starting a pilot, activating the company and
     # activating a pilot scope each need an independent second administrator) | owner (the company's OWNER approves

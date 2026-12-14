@@ -1,6 +1,7 @@
 """Public Protocol interface of the authentication module. Other modules import ONLY this."""
 
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -138,3 +139,20 @@ async def live_recovery_ticket(conn: AsyncConnection, ticket: str, now: datetime
 
     found = await peek_ticket(conn, ticket, now)
     return found.principal_id if found is not None and found.purpose == "RECOVERY" else None
+
+
+def operator_login() -> Any:
+    """The Operator Console login (its email and password, and how an operator changes them), plus the failed-attempt `Lockout`."""
+    from zid_platform.modules.authentication.application import operator_login as login
+    from zid_platform.modules.authentication.domain import operator_password as domain
+
+    return SimpleNamespace(
+        Lockout=domain.Lockout,
+        by_email=login.by_email,
+        for_principal=login.for_principal,
+        check_current=login.check_current,
+        spend_decoy=login.spend_decoy,
+        check_new_password=login.check_new_password,
+        change_password=login.change_password,
+        change_email=login.change_email,
+    )

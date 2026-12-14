@@ -53,6 +53,8 @@ export type BffConfig = {
   apiPathPrefixes: string[];
   /** Upstream path prefixes relayed by `passthrough`. */
   passthroughPrefixes: string[];
+  /** Extra cookies a relayed flow owns (by exact name): sent to the cell with the request and returned to the browser with the response. The cell session cookie is always relayed. */
+  passthroughCookies?: string[];
   store: SessionStore;
   /** Adds client authentication to token requests (e.g. a private_key_jwt assertion). */
   clientAuth?: (body: URLSearchParams) => Promise<void> | void;
@@ -393,8 +395,8 @@ export function createBff(config: BffConfig) {
         const v = req.headers.get(h);
         if (v) headers.set(h, v);
       }
-      const cellCookie = cellCookieOf(req);
-      if (cellCookie) headers.set("cookie", cellCookie);
+      const relayed = [cellCookieOf(req), ...(config.passthroughCookies ?? []).map((n) => cellCookieHeader(req, n))].filter((c): c is string => Boolean(c));
+      if (relayed.length) headers.set("cookie", relayed.join("; "));
       const device = deviceFor(req);
       applyDevice(headers, device);
       const method = req.method.toUpperCase();
@@ -416,7 +418,8 @@ export function createBff(config: BffConfig) {
         if (v) out.set(h, v);
       }
       for (const c of setCookieHeaders(res)) {
-        if (c.trim().startsWith(`${cellCookieName}=`)) out.append("set-cookie", c);
+        const name = c.trim().split("=")[0] ?? "";
+        if (name === cellCookieName || (config.passthroughCookies ?? []).includes(name)) out.append("set-cookie", c);
       }
       if (device.setCookie) out.append("set-cookie", device.setCookie);
       return new Response(res.body, { status: res.status, headers: out });
