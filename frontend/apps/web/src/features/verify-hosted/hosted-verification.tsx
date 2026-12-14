@@ -45,7 +45,8 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
       if (!res.ok) return { ok: false, data: json };
       const data = json?.data ?? json;
       const left = (data as { link_seconds_left?: unknown } | null)?.link_seconds_left;
-      if (typeof left === "number") setClock({ secondsLeft: left, receivedAt: Date.now() });
+      if ((data as { done?: unknown } | null)?.done === true) setClock(null); // the check is over: nothing left to warn about
+      else if (typeof left === "number") setClock({ secondsLeft: left, receivedAt: Date.now() });
       return { ok: true, data };
     },
     [token],

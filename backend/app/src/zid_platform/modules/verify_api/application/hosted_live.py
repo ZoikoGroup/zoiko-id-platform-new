@@ -304,11 +304,14 @@ async def consent(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now, sv)
-    out = await consent_for(
-        conn, row, sv, notice_version=notice_version, consented=consented, now=now
+    return await consent_for(
+        conn,
+        await _live_row(conn, token, now, sv),
+        sv,
+        notice_version=notice_version,
+        consented=consented,
+        now=now,
     )
-    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def consent_for(
@@ -438,10 +441,9 @@ async def capture(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    row = await _live_row(conn, token, now, sv)
-    out = await capture_for(
+    return await capture_for(
         conn,
-        row,
+        await _live_row(conn, token, now, sv),
         sv,
         nonce=nonce,
         captured_at=captured_at,
@@ -453,7 +455,6 @@ async def capture(
         liveness_frames=liveness_frames,
         now=now,
     )
-    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def capture_for(

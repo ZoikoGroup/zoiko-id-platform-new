@@ -937,7 +937,7 @@ def test_a_step_of_the_check_keeps_the_link_open_longer_and_opening_it_does_not(
         assert who.post(":open").json()["link_seconds_left"] <= 300
         answer = who.notice()
         assert answer.status_code == 200, answer.text
-        assert 1700 < answer.json()["link_seconds_left"] <= 1800
+        assert 1700 < who.post(":open").json()["link_seconds_left"] <= 1800  # the consent moved it
         shorten()
         assert 1700 < who.post("/nonce", {}).json()["link_seconds_left"] <= 1800
     finally:
