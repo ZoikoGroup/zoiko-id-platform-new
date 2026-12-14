@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -53,6 +54,16 @@ def configure(mode: str, commercial_enforcement: str = "shadow") -> None:
 
 def mode() -> str:
     return _MODE
+
+
+def two_person_mode() -> str:
+    """ZID_GOVERNANCE_TWO_PERSON: `strict` (default; the maker of a change never signs it) or `small_team` (an Owner and an Admin with nobody else:
+    the maker fills one slot and someone who did not make the change fills the other). Anything else reads as strict."""
+    return (
+        "small_team"
+        if os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower() == "small_team"
+        else "strict"
+    )
 
 
 class GovernanceError(MachineError):
@@ -852,6 +863,7 @@ async def decide_request(
         step_up_ok=True,
         evidence_available=evidence_ok,
         now=now,
+        small_team=two_person_mode() == "small_team",
     )
     if row["subject"] == "RESTORE":
         freeze = await store.load_freeze(
@@ -2188,14 +2200,19 @@ async def pause(
         cost_receipt={"generation": generation, "severity": severity},
         now=now,
     )
-    suspended = 0
+    # counted before anything stops: suspending a parent also suspends its sub-agents, which would then be missed
+    active = set()
+    for aid in agents:
+        agent = await machine_store.load_agent(conn, aid)
+        if agent is not None and agent.status is AgentStatus.ACTIVE:
+            active.add(aid)
+    suspended = len(active)
     for aid in agents:
         agent = await machine_store.load_agent(conn, aid)
         if agent is not None and agent.status is AgentStatus.ACTIVE:
             await agent_service.suspend(
                 conn, tenant_id, aid, reason="EMERGENCY_FROZEN", actor=actor
             )
-            suspended += 1
         for run in await store.running_runs(conn, aid):
             await store.finish_run(
                 conn, str(run["run_id"]), state="CANCELED", at=now, reason="EMERGENCY_FROZEN"

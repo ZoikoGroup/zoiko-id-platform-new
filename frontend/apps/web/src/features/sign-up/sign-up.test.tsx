@@ -58,15 +58,12 @@ afterEach(() => {
 });
 
 describe("the sign-up form", () => {
-  it("opens with the document's heading, nothing selected, and no extra personal fields", async () => {
+  it("opens with the document's heading, organization only, and no extra personal fields", async () => {
     render(wrap(<SignUp />));
     expect(screen.getByRole("heading", { name: "Create your Zoiko iD." })).toBeTruthy();
     expect(screen.getByText("Your secure starting point for digital trust.")).toBeTruthy();
-    expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent ?? "")).toEqual([
-      expect.stringContaining("For myself"),
-      expect.stringContaining("For an organization"),
-    ]);
-    expect(screen.getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
+    expect(screen.queryAllByRole("radio").length).toBe(0); // organization only: no "For myself" choice
+    expect(screen.queryByText(/For myself/)).toBeNull();
     expect((screen.getByLabelText(/Country or region where you live/) as HTMLSelectElement).value).toBe(""); // no default country
     const email = screen.getByLabelText(/Email address/) as HTMLInputElement;
     expect(email.getAttribute("autocomplete")).toBe("email");
@@ -97,7 +94,6 @@ describe("the sign-up form", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole("button", { name: "Continue securely" }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/Choose For myself or For an organization/);
     expect(alert.textContent).toMatch(/Choose the country you live in/);
     expect(alert.textContent).toMatch(/Enter a valid email address/);
     expect(calls.some((c) => c.url.includes("/intents"))).toBe(false);
@@ -106,7 +102,6 @@ describe("the sign-up form", () => {
   it("shows only the generic answer after submitting, and sends the server-issued nonce, notice version and an idempotency key", async () => {
     const user = userEvent.setup();
     render(wrap(<SignUp />));
-    await user.click(screen.getByRole("radio", { name: /For myself/ }));
     await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
     await waitFor(() => expect(screen.queryByText("Not available yet")).toBeNull());
     await user.type(screen.getByLabelText(/Email address/), "jane@example.com");
@@ -115,7 +110,7 @@ describe("the sign-up form", () => {
     expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
     expect(screen.getAllByText("If this address can be used, check your inbox for next steps.").length).toBeGreaterThan(0);
     const sent = calls.find((c) => c.url.includes("/intents"))!;
-    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ country: "GB", journey: "PERSONAL", email: "jane@example.com", notice_version: "2026-11-03", nonce: "nonce-1" });
+    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ country: "GB", journey: "ORGANIZATION", email: "jane@example.com", notice_version: "2026-11-03", nonce: "nonce-1" });
     expect((sent.init?.headers as Record<string, string>)["idempotency-key"]).toMatch(/[0-9a-f-]{36}/);
     expect(JSON.stringify(sent.init?.body)).not.toMatch(/tenant|role|assurance|home_cell/); // nothing the server derives is sent
     expect(screen.getByRole("button", { name: "Use a different email address" })).toBeTruthy();
@@ -130,7 +125,6 @@ describe("the sign-up form", () => {
           : { status: 404, body: {} };
     const user = userEvent.setup();
     render(wrap(<SignUp />));
-    await user.click(screen.getByRole("radio", { name: /For an organization/ }));
     await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
     await user.type(screen.getByLabelText(/Email address/), "kept@example.com");
     await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
@@ -138,7 +132,6 @@ describe("the sign-up form", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/privacy notice was updated/);
     expect((screen.getByLabelText(/Email address/) as HTMLInputElement).value).toBe("kept@example.com");
     expect((screen.getByLabelText(/Country or region where you live/) as HTMLSelectElement).value).toBe("GB");
-    expect((screen.getByRole("radio", { name: /For an organization/ }) as HTMLInputElement).checked).toBe(true);
   });
 });
 

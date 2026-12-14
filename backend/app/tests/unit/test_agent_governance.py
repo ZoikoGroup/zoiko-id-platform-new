@@ -821,3 +821,36 @@ def test_a_freeze_and_a_stopped_agent_are_still_reported_before_the_proof() -> N
         agent_already_running=False,
     )
     assert inactive.code is g.Code.AGENT_INACTIVE
+
+
+def test_small_team_the_maker_fills_one_slot_but_never_approves_alone():
+    """Owner and Admin only: the maker may sign one slot; the other slot, or the last open slot, needs someone who did not make the change."""
+    req, h = fresh_request()
+    both = frozenset({"SECURITY", "AUTHORITY"})
+    # strict: the maker never signs
+    assert "SEPARATION_OF_DUTIES" in blockers(req, h, signer="dev", slots=both)
+    # small team: the maker may fill the first of two slots
+    assert blockers(req, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True) == []
+    first = g.add_signature(req, g.Signature("AUTHORITY", "dev", NOW, h))
+    assert g.open_slots(first) == ("SECURITY",)
+    # ...but not the last open slot when only makers have signed
+    assert "SEPARATION_OF_DUTIES" in blockers(
+        first, h, signer="builder", slots=frozenset({"SECURITY"}), small_team=True
+    )
+    # someone who did not make the change fills it, and the request is approved
+    assert blockers(first, h, signer="sec", slots=frozenset({"SECURITY"}), small_team=True) == []
+    done = g.add_signature(first, g.Signature("SECURITY", "sec", NOW, h))
+    assert done.state is g.RequestState.APPROVED and g.is_effective_approval(
+        done, current_hash=h, now=NOW
+    )
+
+
+def test_small_team_an_independent_signer_first_lets_the_maker_fill_the_last_slot():
+    req, h = fresh_request()
+    first = g.add_signature(req, g.Signature("SECURITY", "sec", NOW, h))
+    assert blockers(first, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True) == []
+    # and the maker still cannot sign twice
+    again = g.add_signature(first, g.Signature("AUTHORITY", "dev", NOW, h))
+    assert "ALREADY_SIGNED" in blockers(
+        again, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True
+    )
