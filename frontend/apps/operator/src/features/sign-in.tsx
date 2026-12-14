@@ -1,6 +1,6 @@
 "use client";
 
-import { Banner, Button, Card, TextField } from "@zoiko/ui";
+import { Banner, Button, TextField } from "@zoiko/ui";
 import { useState } from "react";
 
 import { useRuntime } from "@/lib/runtime";
@@ -48,8 +48,8 @@ export function OperatorSignIn({ returnTo, reason, companyUrl }: { returnTo?: st
 
   return (
     <div className="space-y-5">
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Operator sign-in</h1>
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">Operator sign-in</h1>
         <p className="mt-1 text-sm text-ink-muted">Operator accounts only. Customer accounts cannot sign in here.</p>
       </div>
       {reason === "expired" && !failure ? <Banner tone="info" title="Your operator session ended">Sign in again to continue.</Banner> : null}
@@ -58,7 +58,7 @@ export function OperatorSignIn({ returnTo, reason, companyUrl }: { returnTo?: st
           {failure}
         </Banner>
       ) : null}
-      <Card>
+      <div>
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -72,7 +72,7 @@ export function OperatorSignIn({ returnTo, reason, companyUrl }: { returnTo?: st
             Sign in
           </Button>
         </form>
-      </Card>
+      </div>
       {companyHref ? (
         <p className="text-center text-sm text-ink-muted">
           Have a company account instead?{" "}

@@ -23,7 +23,7 @@ export const orgBase = (orgId: string) => `/organizations/${encodeURIComponent(o
 export const setupHref = (orgId: string) => `${orgBase(orgId)}/setup`;
 export const inboxHref = (orgId: string) => `${orgBase(orgId)}/approvals`;
 export const requestHref = (orgId: string, id: string) => `${inboxHref(orgId)}/${encodeURIComponent(id)}`;
-export const GOVERNANCE_HREF = "/admin/approvals/governance";
+export const GOVERNANCE_HREF = "/admin/team";
 
 /** `current` becomes the signed-in person's own organization once it is known; an explicit id is used as it is. */
 export function resolveOrgId(param: string, tenantId: string | null | undefined): string | null {

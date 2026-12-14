@@ -238,6 +238,7 @@ def test_an_issuer_recorded_in_the_ledger_is_trusted_by_a_live_claim_check_and_a
                 str(uuid.uuid4()),
                 claimed=license_claim(regulator=name),
                 gate=claim_gate(registry=registry),
+                now=NOW,  # the real clock: the revocation below is dated relative to today, not to the shared helper's fixed 2026-11-11
             )
             return r.assertion.decision.value + ":" + ",".join(r.assertion.reason_codes)
 
