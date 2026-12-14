@@ -40,10 +40,11 @@ def cells(row_id: str) -> dict[str, str]:
 # ---- the matrix is the document's -------------------------------------------------------------------------------------
 
 
-def test_the_matrix_has_the_documents_six_matrices_and_sixty_eight_actions() -> None:
-    assert M.version == "ZID-ENG-DEC-007-v1.0" and len(M.rows) == 68 and len(M.policy_hash) == 64
+def test_the_matrix_has_the_documents_six_matrices_and_its_actions() -> None:
+    # the document lists 68; agent governance signing (e.manage-governance-signers-and-sign) was added to matrix E since
+    assert M.version == "ZID-ENG-DEC-007-v1.0" and len(M.rows) == 69 and len(M.policy_hash) == 64
     counts = {k: sum(1 for r in M.rows.values() if r.matrix == k) for k in M.titles}
-    assert counts == {"A": 11, "B": 12, "C": 11, "D": 11, "E": 11, "F": 12}
+    assert counts == {"A": 11, "B": 12, "C": 11, "D": 11, "E": 12, "F": 12}
     assert tuple(sorted(M.rows[next(iter(M.rows))].cells)) == tuple(sorted(ROLES))
 
 

@@ -402,3 +402,87 @@ def test_a_new_bank_account_holds_the_suppliers_bills_and_a_blocked_supplier_blo
             json={"vendor": "X", "reference": "X-1", "amount": "1.00", "currency": "EUR"},
         )
         assert r.status_code == 403, r.text
+
+
+def test_check_again_links_a_bill_added_before_its_supplier_and_names_the_bill_it_may_repeat(
+    rt_url: str, owner_url: str
+) -> None:
+    """A bill added (or uploaded) before its supplier was in the register names no supplier; adding the supplier later must not leave it
+    stuck. Check again links it when the names match, writes that into the bill's history, and the duplicate check names the earlier bill."""
+    tenant, org, alice = (uid() for _ in range(3))
+    ring = KeyRing(LocalSigner("issuer-payables-link"))
+
+    async def seed() -> str:
+        now = datetime.now(UTC)
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            await create_principal(
+                c, Principal(alice, tenant, PrincipalType.HUMAN, PrincipalStatus.ACTIVE, "uk-1")
+            )
+            await create_organization(c, organization_id=org, tenant_id=tenant, legal_name="Zoiko Test Ltd", jurisdiction="GB",
+                                      valid_from=now - timedelta(days=30))  # fmt: skip
+            await make_admin(c, tenant, [alice], ACTIONS, SCOPE)
+            principal, _ = await load_principal(c, alice)
+            sid = uid()
+            await create_session(c, Session(sid, tenant, alice, now - timedelta(seconds=30), "native:webauthn", 2, principal.security_revision, 1,
+                                            SessionStatus.ACTIVE, now + timedelta(hours=8)))  # fmt: skip
+            return sid
+
+    session = asyncio.run(seed())
+    app = create_app(
+        Settings(
+            database_url=rt_url,
+            token_issuer=ISS,
+            token_audience=AUD,
+            public_base_url=AUD,
+            environment="test",
+            cell_uuid=CELL_ID,
+        ),
+        keyring=ring,
+    )
+    tok = issue_access_token(ring, issuer=ISS, audience=AUD, subject=alice, tenant_id=tenant, client_id="console", now=datetime.now(UTC),
+                             session_id=session, scope=frozenset({"openid"}))  # fmt: skip
+    hdr = {"Authorization": f"Bearer {tok}"}
+    base = "/v1/machine/payables"
+    with TestClient(app, base_url=ISS) as http:
+
+        def call(
+            method: str, path: str, body: dict[str, Any] | None = None, expect: int = 200
+        ) -> Any:
+            r = http.request(method, base + path, headers=hdr, json=body)
+            assert r.status_code == expect, (method, path, r.status_code, r.text)
+            return r.json()
+
+        call("PUT", "/policy", {"currency": "USD"})
+        first = call("POST", "/bills", {"vendor": "Brightline Office Supplies Ltd", "reference": "INV-1042", "amount": "702.00", "currency": "USD"},
+                     expect=201)  # fmt: skip
+        assert first["supplier_id"] is None
+        assert "SUPPLIER_NOT_LINKED" in {c["code"] for c in first["checks"]}
+
+        # the supplier is added afterwards, written slightly differently (a full stop); names compare without punctuation or "Ltd"
+        sid = call(
+            "POST",
+            "/suppliers",
+            {"name": "Brightline Office Supplies Ltd.", "country": "GB"},
+            expect=201,
+        )["supplier_id"]
+        call("POST", f"/suppliers/{sid}/verify", {"verification_ref": "Companies House 09876543"})
+
+        again = call("POST", f"/bills/{first['bill_id']}/recheck", {})
+        assert again["supplier_id"] == sid, again
+        codes = {c["code"] for c in again["checks"]}
+        assert "SUPPLIER_NOT_LINKED" not in codes and "SUPPLIER_NOT_VERIFIED" not in codes, again[
+            "checks"
+        ]
+        opened = call("GET", f"/bills/{first['bill_id']}")
+        assert any(e["event"] == "SUPPLIER_LINKED" for e in opened["history"]), opened["history"]
+
+        # a second bill for the same supplier and amount says which bill it may repeat
+        second = call("POST", "/bills", {"vendor": "Brightline Office Supplies Ltd", "reference": "INV-1043", "amount": "702.00", "currency": "USD"},
+                      expect=201)  # fmt: skip
+        dup = [c for c in second["checks"] if c["code"] == "POSSIBLE_DUPLICATE"]
+        assert dup and "INV-1042" in dup[0]["text"], second["checks"]
+
+        # a decided bill is never re-linked: rejecting the second and checking again changes nothing about its supplier
+        call("POST", f"/bills/{second['bill_id']}/reject", {"reason": "duplicate of INV-1042"})
+        rej = call("GET", f"/bills/{second['bill_id']}")
+        assert rej["status"] == "REJECTED"

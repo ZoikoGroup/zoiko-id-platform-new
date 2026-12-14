@@ -176,6 +176,11 @@ def main() -> int:
     if not url:
         print("set ZID_CELL_DATABASE_URL", file=sys.stderr)
         return 2
+    # issuing a grant writes an evidence record, which is signed: load the same signing keys the cell uses (a dry run writes nothing, but loading them is harmless)
+    from zid_platform.modules.evidence.ports import configure_runtime, runtime_from_settings
+    from zid_platform.settings import Settings
+
+    configure_runtime(runtime_from_settings(Settings(database_url=url)))
     return asyncio.run(refresh(args.workspace, url, apply=args.apply))
 
 
