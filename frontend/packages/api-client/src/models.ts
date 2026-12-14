@@ -5742,7 +5742,7 @@ export type DevFixturePlan = {
 };
 
 export type DevScopeChange = { change_id: string; version: number; kind: "ADD" | "REMOVE" | "REPLACE"; scopes: string[]; needs_approval: boolean; proposed_by: string; approved_by: string[]; effective_at: Iso; pending: boolean; reason: string };
-export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; changes: DevScopeChange[] };
+export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; single_approver: boolean; applies_at_once: boolean; changes: DevScopeChange[] };
 export type DevEndpointHealth = {
   endpoint_id: string;
   host: string;

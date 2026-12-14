@@ -19,12 +19,15 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.tenant.ports import owner_checker
 from zid_platform.modules.verify_api.api.sessions import _fail, _no_store, _origin
 from zid_platform.modules.verify_api.application import (
+    approval_policy,
     certification_service,
     diagnostics_service,
     onboarding_service,
@@ -102,6 +105,8 @@ async def scope_change_history(
         rows = await store.scope_changes(conn, str(application_id))
         return {
             "application_id": str(application_id), "environment": str(app["environment"]).lower(), "scopes_now": in_force if in_force is not None else list(app["scopes"]),
+            "single_approver": approval_policy.single_approver(),
+            "applies_at_once": approval_policy.single_approver() and await _caller_is_owner(conn, caller),
             "changes": [
                 {
                     "change_id": str(r["change_id"]), "version": r["version"], "kind": r["kind"], "scopes": list(r["resulting_scopes"]), "needs_approval": r["requires_approval"],
@@ -112,6 +117,20 @@ async def scope_change_history(
         }  # fmt: skip
 
 
+async def _caller_is_owner(conn: AsyncConnection, caller: Caller) -> bool:
+    return await owner_checker()(conn, caller.ctx.tenant_id or "", _me(caller))
+
+
+async def _settle(conn: AsyncConnection, caller: Caller, outcome: dict[str, Any]) -> dict[str, Any]:
+    return await service.apply_owners_change(
+        conn,
+        caller.ctx.tenant_id or "",
+        outcome,
+        _me(caller),
+        is_owner=await _caller_is_owner(conn, caller),
+    )
+
+
 @router.post("/v1/verify-api/applications/{application_id}/scope-changes", status_code=201)
 async def propose_scope_change(
     application_id: uuid.UUID, body: ScopeChangeBody, request: Request, caller: CallerDep
@@ -119,7 +138,7 @@ async def propose_scope_change(
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action=MANAGE, resource=RESOURCE)
         try:
-            return await service.change_scopes(
+            out = await service.change_scopes(
                 conn,
                 caller.ctx.tenant_id or "",
                 str(application_id),
@@ -128,6 +147,7 @@ async def propose_scope_change(
                 body.reason,
                 body.effective_at,
             )
+            return await _settle(conn, caller, out)
         except PartnerError as e:
             raise _fail(e) from e
 
@@ -146,7 +166,7 @@ async def rollback_scope_change(
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action=MANAGE, resource=RESOURCE)
         try:
-            return await service.rollback_scopes(
+            out = await service.rollback_scopes(
                 conn,
                 caller.ctx.tenant_id or "",
                 str(application_id),
@@ -154,6 +174,7 @@ async def rollback_scope_change(
                 body.to_version,
                 body.reason,
             )
+            return await _settle(conn, caller, out)
         except PartnerError as e:
             raise _fail(e) from e
 
@@ -162,7 +183,7 @@ async def rollback_scope_change(
 async def approve_scope_change(
     change_id: uuid.UUID, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
-    """A person other than the proposer approves widening a production application. The proposer is refused."""
+    """Approves widening a production application. The proposer is refused, except where this deployment accepts one approver."""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action=MANAGE, resource=RESOURCE)
         try:

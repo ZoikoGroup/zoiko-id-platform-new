@@ -61,11 +61,16 @@ export const SCOPE_WORDS: Record<string, string> = {
 export const scopeWords = (s: string): string => SCOPE_WORDS[s] ?? s;
 
 /** What a scope change is waiting for, in plain words. */
-export function scopeChangeState(c: Pick<DevScopeChange, "needs_approval" | "approved_by" | "pending" | "proposed_by">, me: string | null): { state: string; canApprove: boolean } {
+export function scopeChangeState(c: Pick<DevScopeChange, "needs_approval" | "approved_by" | "pending" | "proposed_by">, me: string | null, singleApprover = false): { state: string; canApprove: boolean } {
   if (c.pending) return { state: "Takes effect later. It is staged.", canApprove: false };
   if (!c.needs_approval) return { state: "In force.", canApprove: false };
   const others = c.approved_by.filter((a) => a !== c.proposed_by);
   if (others.length) return { state: "In force. A second person approved it.", canApprove: false };
+  if (singleApprover) {
+    return c.approved_by.length
+      ? { state: "In force. It was approved.", canApprove: false }
+      : { state: "Waiting for approval. It is not in force yet.", canApprove: me !== null };
+  }
   return { state: "Waiting for a second person. It is not in force yet.", canApprove: me !== null && me !== c.proposed_by };
 }
 
@@ -86,17 +91,17 @@ export type ScopeChangeRow = {
   state: "WAITING" | "STAGED" | "IN_FORCE";
   stateText: string;
 };
-export function describeScopeChanges(changes: DevScopeChange[]): ScopeChangeRow[] {
+export function describeScopeChanges(changes: DevScopeChange[], singleApprover = false): ScopeChangeRow[] {
   return changes.map((c, i) => {
     const before = changes[i + 1]?.scopes ?? null;
-    const st = scopeChangeState(c, "");
+    const st = scopeChangeState(c, "", singleApprover);
     const state: ScopeChangeRow["state"] = c.pending ? "STAGED" : st.state.startsWith("Waiting") ? "WAITING" : "IN_FORCE";
     return {
       change: c,
       added: before ? c.scopes.filter((s) => !before.includes(s)) : null,
       removed: before ? before.filter((s) => !c.scopes.includes(s)) : null,
       state,
-      stateText: state === "WAITING" ? "Waiting for a second person" : state === "STAGED" ? "Staged, takes effect later" : "In force",
+      stateText: state === "WAITING" ? (singleApprover ? "Waiting for approval" : "Waiting for a second person") : state === "STAGED" ? "Staged, takes effect later" : "In force",
     };
   });
 }
