@@ -1237,6 +1237,11 @@ def test_a_company_wide_stop_cuts_off_twenty_running_agents_inside_the_target(
 
     gv.w.run(more())
     gv.w.owner("UPDATE agent.agent_profile SET status = 'ACTIVE' WHERE tenant_id = :t")
+    # the parent is listed first (newest), so stopping it takes its sub-agent along before the loop reaches that one
+    gv.w.owner(
+        "UPDATE agent.agent_profile SET created_at = now() + interval '1 minute' WHERE agent_principal_id = :a",
+        a=uuid.UUID(gv.agent),
+    )  # fmt: skip
     for aid in ids:
         gv.w.owner(
             "INSERT INTO agent.run_ledger (run_id, tenant_id, agent_principal_id, state, idempotency_key, policy_hash, started_at, deadline_at) "

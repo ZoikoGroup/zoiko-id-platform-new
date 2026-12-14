@@ -34,7 +34,6 @@ import {
   TriangleAlert,
   // UserLock,
   Users,
-  Wallet,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -85,7 +84,6 @@ const NAV: NavGroup[] = [
       { id: "policies", label: "Access Policies", href: "/admin/policies", icon: ShieldCheck },
       { id: "authority", label: "Authority & Approvals", href: "/admin/authority", icon: Gavel },
       { id: "agents", label: "Agents & Mandates", href: "/admin/agents", icon: Bot },
-      { id: "credentials", label: "Credentials & Evidence", href: "/admin/credentials", icon: Wallet },
     ],
   },
   {

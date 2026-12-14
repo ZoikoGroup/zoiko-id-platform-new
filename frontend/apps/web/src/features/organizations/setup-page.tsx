@@ -21,9 +21,7 @@ import { useTenant } from "@/features/onboarding/shared";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import {
-  GOVERNANCE_HREF,
   READINESS_WORDS,
-  SOLO_MESSAGE,
   ackKey,
   blockerLines,
   // inboxHref,
@@ -221,7 +219,6 @@ function Checklist({
   const checklistRows: { item: OnboardingItem; kindLabel: string }[] = [
     ...d.trust.map((item) => ({ item, kindLabel: "Trust verification" })),
     ...d.required.map((item) => ({ item, kindLabel: "Required setup" })),
-    { item: d.approvers, kindLabel: "Recommended for sensitive (A1/A2) approvals" },
   ];
 
   return (
@@ -338,11 +335,6 @@ function Checklist({
                           )}
                         </p>
                       ) : null}
-                      {item.key === "approvers" && d.solo ? (
-                        <p className="mt-1.5 text-sm text-ink-muted" data-solo>
-                          {SOLO_MESSAGE} You will be told what is needed; no second user is created for you.
-                        </p>
-                      ) : null}
                     </div>
 
                     <div className="shrink-0">
@@ -412,19 +404,7 @@ function Checklist({
                 </p>
               </TimelineStep>
 
-              <TimelineStep step={3} title="Independent approvers">
-                <p className="text-sm text-ink-muted">Status: {d.approvers.status}</p>
-                {!d.approvers.done ? (
-                  <Link
-                    href={GOVERNANCE_HREF}
-                    className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-500"
-                  >
-                    Invite or appoint approvers
-                  </Link>
-                ) : null}
-              </TimelineStep>
-
-              <TimelineStep step={4} title="Activate organization" last>
+              <TimelineStep step={3} title="Activate organization" last>
                 {d.readiness === "ACTIVE" ? (
                   <div className="mt-2 inline-flex items-center gap-2 rounded-full bg-ok-bg px-3.5 py-1.5 text-sm font-semibold text-ok-fg">
                     <ShieldCheck aria-hidden className="size-4" />

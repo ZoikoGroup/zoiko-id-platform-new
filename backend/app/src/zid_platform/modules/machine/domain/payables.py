@@ -377,9 +377,23 @@ class BillFacts:
     duplicates: int = (
         0  # other live bills from the same supplier for the same amount inside the window
     )
+    duplicate_of: tuple[
+        str, ...
+    ] = ()  # their bill numbers, oldest first, so a person can tell which bill this may repeat
     subtotal: Decimal | None = None
     tax_amount: Decimal | None = None
     due_date: date | None = None
+
+
+def _duplicate_text(f: BillFacts, days: int) -> str:
+    """Name the earlier bill(s), so a person can tell which bill this one may repeat and decide which to keep."""
+    window = f"in the last {days} days"
+    if not f.duplicate_of:
+        return f"{f.duplicates} other bill(s) from this supplier for the same amount {window}."
+    shown = ", ".join(f.duplicate_of[:3])
+    more = f" and {len(f.duplicate_of) - 3} more" if len(f.duplicate_of) > 3 else ""
+    word = "bill" if len(f.duplicate_of) == 1 else "bills"
+    return f"Possible duplicate of {word} {shown}{more}: same supplier and amount {window}."
 
 
 def findings(f: BillFacts, policy: PayablesPolicy, now: datetime) -> list[Finding]:
@@ -429,7 +443,7 @@ def findings(f: BillFacts, policy: PayablesPolicy, now: datetime) -> list[Findin
             Finding(
                 "POSSIBLE_DUPLICATE",
                 Severity.PEOPLE,
-                f"{f.duplicates} other bill(s) from this supplier for the same amount in the last {policy.duplicate_window_days} days.",
+                _duplicate_text(f, policy.duplicate_window_days),
             )
         )
     if (

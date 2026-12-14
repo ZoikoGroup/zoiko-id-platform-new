@@ -8,7 +8,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 
 import { agentsFor, mandatesFor } from "../agents/tool-run-logic";
 
-import { EMPTY_BANK, bankBody, bankKind, bankProblems, cleanAmount, money, type BankForm } from "./payables-logic";
+import { EMPTY_BANK, bankBody, bankKind, bankProblems, cleanAmount, governanceGap, money, type BankForm } from "./payables-logic";
 import { ALL, KEYS } from "./shared";
 
 export function SettingsSection() {
@@ -102,6 +102,17 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
   const eligible = agentsFor(agents.data?.items ?? [], "invoices.approve");
   const usable = agentId ? mandatesFor(mandates.data?.items ?? [], agentId, "invoices.approve") : [];
   const chosen = usable.find((m) => m.mandate_id === mandateId);
+  // whether agent governance would refuse this agent: read only, so a person sees the missing step before pressing Run bill agent
+  const gov = useCellQuery(["agents", "governance", "overview"], (a) => a.agentGovernance.overview(), { enabled: Boolean(agentId) });
+  const baseline = useCellQuery(["agents", "governance", "baseline"], (a) => a.agentGovernance.baseline(), { enabled: Boolean(agentId) });
+  const versions = useCellQuery(["agents", "governance", "policy", agentId], (a) => a.agentGovernance.policyVersions(agentId), { enabled: Boolean(agentId) });
+  const gap = agentId
+    ? governanceGap({
+        mode: gov.data?.mode,
+        baselineConfigured: baseline.data?.configured,
+        policyStates: versions.data ? versions.data.items.map((p) => p.state) : undefined,
+      })
+    : null;
   const current = policy.auto_run;
   return (
     <Card
@@ -151,6 +162,11 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
           description="A bill the mandate cannot cover goes to people."
         />
       </div>
+      {gap ? (
+        <Banner tone={gov.data?.mode === "shadow" ? "info" : "warn"} title="One more step before the agent can work">
+          {gap}
+        </Banner>
+      ) : null}
       {current && !usable.some((m) => m.mandate_id === current.mandate_id) && mandates.data ? (
         <Banner tone="warn" title="The saved mandate is no longer active">
           Runs will send every bill to people until you choose an active mandate.

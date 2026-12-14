@@ -30,8 +30,8 @@ const caps = (country: RegistrationCapabilities["country"]): RegistrationCapabil
 });
 
 describe("the form's own checks", () => {
-  it("offers exactly the two journeys and none is preselected by the rules", () => {
-    expect(JOURNEYS.map((j) => j.label)).toEqual(["For myself", "For an organization"]);
+  it("offers only the organization journey; the rules still require one to be set", () => {
+    expect(JOURNEYS.map((j) => j.label)).toEqual(["For an organization"]);
     const errors = validate({ journey: null, country: "", email: "" }).map((e) => e.field);
     expect(errors).toEqual(["journey", "country", "email"]); // every field starts unanswered and must be answered
   });

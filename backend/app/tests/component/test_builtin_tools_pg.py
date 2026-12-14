@@ -636,6 +636,19 @@ def test_purchases_create_in_its_real_setting_spends_the_mandate_and_commits_the
             and bill.approved_by_type == "AGENT"
         )
         assert str(bill.approved_on_behalf_of) == person
+        why = asyncio.run(_approval_event(owner_url, held["bill"]))
+        assert why.actor_type == "AGENT" and "inside the agent's limit" in why.reason  # a reviewer can see why the agent approved
+        assert why.data["findings"] == 0 and why.data["agent_limit"] and why.data["mandate_id"] and why.data["amount"]
+
+
+async def _approval_event(owner_url: str, bill_id: str) -> Any:
+    async with engine(owner_url) as eng, eng.begin() as c:
+        return (
+            await c.execute(
+                text("SELECT actor_type, reason, data FROM agent.payable_bill_event WHERE bill_id = :b AND event = 'APPROVED'"),
+                {"b": uuid.UUID(bill_id)},
+            )
+        ).one()
 
 
 async def _requests(owner_url: str, t: uuid.UUID) -> list[Any]:

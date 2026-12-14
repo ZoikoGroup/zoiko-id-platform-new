@@ -231,6 +231,10 @@ matrices:
         feature: "Approve agent authority / sensitive tool grant"
         cells: {OWNER: 'A', ADMIN: '-', APPROVER: 'A', OPERATOR: '-', VIEWER: '-'}
         rule: "Human checker only; cannot self-approve delegated tool grants."
+      - id: e.manage-governance-signers-and-sign
+        feature: "Name agent governance signers and sign governance requests"
+        cells: {OWNER: 'X', ADMIN: 'X', APPROVER: 'X', OPERATOR: '-', VIEWER: '-'}
+        rule: "Owner and Admin complete this between them. The service refuses self-appointment, and a change is never approved by its makers alone."
       - id: e.inspect-assigned-api-event-metadata
         feature: "Inspect assigned API event metadata"
         cells: {OWNER: 'R', ADMIN: 'R', APPROVER: 'R', OPERATOR: 'R', VIEWER: '-'}

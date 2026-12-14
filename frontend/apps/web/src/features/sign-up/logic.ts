@@ -12,7 +12,6 @@ export const HOLD_MESSAGE = "We couldn't complete registration securely. Contact
 
 export type Journey = "PERSONAL" | "ORGANIZATION";
 export const JOURNEYS: { id: Journey; label: string; description: string }[] = [
-  { id: "PERSONAL", label: "For myself", description: "A personal workspace. You can be invited to an organization later." },
   { id: "ORGANIZATION", label: "For an organization", description: "You will start a provisional claim after your account is secure. Nothing is verified by signing up." },
 ];
 
@@ -61,7 +60,7 @@ export function emailLooksValid(raw: string): boolean {
 
 export function validate(v: FormValues): FieldError[] {
   const out: FieldError[] = [];
-  if (!v.journey) out.push({ field: "journey", message: "Choose For myself or For an organization." });
+  if (!v.journey) out.push({ field: "journey", message: "Choose For an organization." });
   if (!v.country || !COUNTRY_CODES.includes(v.country)) out.push({ field: "country", message: "Choose the country you live in." });
   if (!emailLooksValid(v.email)) out.push({ field: "email", message: "Enter a valid email address." });
   return out;
