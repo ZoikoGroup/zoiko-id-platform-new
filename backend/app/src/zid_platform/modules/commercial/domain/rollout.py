@@ -7,6 +7,8 @@ stage it was paused from, or ROLLED_BACK, after which it starts again from SANDB
 
 from __future__ import annotations
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 STAGES = ("SANDBOX", "STAGING", "PILOT", "CANARY", "PRODUCTION")
 HOLDS = ("PAUSED", "ROLLED_BACK")
 LIVE = ("CANARY", "PRODUCTION")
@@ -47,7 +49,7 @@ def check_move(
         wanted = STAGES[STAGES.index(current) + 1]
     if target != wanted:
         raise RolloutError("ROLLOUT_STAGE_SKIP", f"the next stage is {wanted}")
-    if last_decider is not None and decider == last_decider:
+    if last_decider is not None and decider == last_decider and not single_operator.enabled():
         raise RolloutError(
             "ROLLOUT_SAME_PERSON", "a stage is advanced by a different person than the last move"
         )

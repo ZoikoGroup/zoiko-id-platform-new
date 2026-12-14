@@ -22,6 +22,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
 from zid_platform.modules.verification.domain.countries import Availability
 
 APPROVER_ROLES = ("legal", "grc", "security", "business_owner")
@@ -160,9 +161,12 @@ def approve(pack: PolicyPack, *, role: str, approver: str, signed_hash: str) -> 
         raise PackError("PACK_APPROVER_ROLE_UNKNOWN", role)
     if pack.status is not PackStatus.DRAFT:
         raise PackError("PACK_NOT_DRAFT", pack.status.value)
-    if approver == pack.author:
+    if approver == pack.author and not single_operator.enabled():
         raise PackError("PACK_APPROVER_IS_AUTHOR", "the author cannot approve their own pack")
-    if any(a.approver == approver for r, a in pack.approvals.items() if r != role):
+    if (
+        any(a.approver == approver for r, a in pack.approvals.items() if r != role)
+        and not single_operator.enabled()
+    ):
         raise PackError("PACK_APPROVER_NOT_DISTINCT", "one person cannot hold two approvals")
     if signed_hash != pack_hash(pack):
         raise PackError("PACK_APPROVAL_HASH_MISMATCH", "the approval signs a different version")
@@ -185,10 +189,10 @@ def publish_problems(pack: PolicyPack, *, at: datetime) -> list[str]:
             problems.append(f"PACK_APPROVAL_MISSING:{role}")
         elif got.pack_hash != current:
             problems.append(f"PACK_APPROVAL_STALE:{role}")  # signed an earlier version (T03)
-        elif got.approver == pack.author:
+        elif got.approver == pack.author and not single_operator.enabled():
             problems.append(f"PACK_APPROVER_IS_AUTHOR:{role}")
     approvers = [a.approver for a in pack.approvals.values()]
-    if len(approvers) != len(set(approvers)):
+    if len(approvers) != len(set(approvers)) and not single_operator.enabled():
         problems.append("PACK_APPROVER_NOT_DISTINCT")
     return problems
 

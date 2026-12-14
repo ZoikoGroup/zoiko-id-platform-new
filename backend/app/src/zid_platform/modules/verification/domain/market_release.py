@@ -29,6 +29,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
 from zid_platform.modules.verification.domain.attestation import Decision as SupplierDecision
 from zid_platform.modules.verification.domain.attestation import Scope as SupplierScope
 
@@ -292,16 +293,19 @@ def approve_release(
         raise ReleaseError("RELEASE_APPROVER_ROLE_UNKNOWN", role)
     if release.status is not ReleaseStatus.FROZEN:
         raise ReleaseError("RELEASE_NOT_FROZEN", release.status.value)
-    if approver == release.author:
+    if approver == release.author and not single_operator.enabled():
         raise ReleaseError(
             "RELEASE_APPROVER_IS_AUTHOR", "the author of a release cannot approve it"
         )
-    if approver in {r.recorded_by for r in release.results}:
+    if approver in {r.recorded_by for r in release.results} and not single_operator.enabled():
         raise ReleaseError(
             "RELEASE_APPROVER_NOT_INDEPENDENT",
             "someone who recorded evidence for this release cannot approve it",
         )
-    if any(a.approver == approver for r, a in release.approvals.items() if r != role):
+    if (
+        any(a.approver == approver for r, a in release.approvals.items() if r != role)
+        and not single_operator.enabled()
+    ):
         raise ReleaseError("RELEASE_APPROVER_NOT_DISTINCT", "one person cannot hold two approvals")
     if signed_hash != release.release_hash:
         raise ReleaseError(

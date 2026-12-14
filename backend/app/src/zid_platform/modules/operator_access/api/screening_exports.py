@@ -21,7 +21,7 @@ from zid_errors import ZidError
 
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.api.screening_sources import sc
-from zid_platform.modules.operator_access.ports import require_operator
+from zid_platform.modules.operator_access.ports import direct_mode, require_operator
 from zid_platform.operator_actions import Actions
 
 REQUEST = "screening.evidence.request"
@@ -110,7 +110,7 @@ async def approve_export(export_id: IdPath, request: Request, op: OperatorDep) -
         tenant, _case = found
         async with in_tenant(conn, tenant):
             requester = await sc.evidence_exports.requester_of(conn, str(export_id))
-            if requester == str(op.principal_id):
+            if requester == str(op.principal_id) and not direct_mode():
                 raise sc.ScreeningError(
                     "REQUESTER_IS_THE_APPROVER",
                     "the person who asked for the package cannot approve its sensitive material",
@@ -121,6 +121,7 @@ async def approve_export(export_id: IdPath, request: Request, op: OperatorDep) -
                 approver=str(op.principal_id),
                 now=now,
                 max_age=_max_age(request),
+                single_approver=direct_mode(),
             )
         return out, str(export_id), {"state": out["state"], "manifest_hash": out["manifest_hash"]}
 

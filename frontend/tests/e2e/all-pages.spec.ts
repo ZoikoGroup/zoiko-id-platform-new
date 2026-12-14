@@ -39,7 +39,6 @@ const PAGES: [string, string][] = [
   ["Privacy (my account)", "/account/privacy"],
   ["Identity providers", "/admin/identity-providers"],
   ["Verification", "/admin/verification"],
-  ["Credentials & trust", "/admin/credentials"],
   ["Authority & approvals", "/admin/authority"],
   ["Mandates", "/admin/mandates"],
   ["Policies", "/admin/policies"],

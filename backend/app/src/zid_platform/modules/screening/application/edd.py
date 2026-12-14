@@ -151,10 +151,13 @@ async def review(
     accepted: bool,
     code: str | None,
     now: datetime,
+    single_reviewer: bool = False,
 ) -> dict[str, Any]:
     r = _request(await _load(conn, edd_id))
     try:
-        r = e.review(r, reviewer=reviewer, accepted=accepted, code=code)
+        r = e.review(
+            r, reviewer=reviewer, accepted=accepted, code=code, single_reviewer=single_reviewer
+        )
     except e.EddError as err:
         raise _fail(err) from err
     await _save(conn, r, now)

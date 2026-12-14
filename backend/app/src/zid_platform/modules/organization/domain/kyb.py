@@ -557,8 +557,16 @@ class Review:
 REVIEW_OUTCOMES = frozenset({KybStatus.VERIFIED, KybStatus.REJECTED, KybStatus.NEEDS_REVIEW})
 
 
-def check_review(current: KybStatus, review: Review, *, requester_id: str | None) -> None:
-    if current is not KybStatus.NEEDS_REVIEW:
+def check_review(
+    current: KybStatus,
+    review: Review,
+    *,
+    requester_id: str | None,
+    awaiting_document: bool = False,
+) -> None:
+    """`awaiting_document`: the company was found only as an LEI record and no uploaded certificate agrees with the claim, so only a person can
+    finish the check. Such a submitted claim may be ruled on although its stored status is VERIFIED."""
+    if current is not KybStatus.NEEDS_REVIEW and not awaiting_document:
         raise KybError("CASE_NOT_IN_REVIEW", f"the case is {current.value}")
     if review.outcome not in REVIEW_OUTCOMES:
         raise KybError("REVIEW_OUTCOME_INVALID", review.outcome.value)

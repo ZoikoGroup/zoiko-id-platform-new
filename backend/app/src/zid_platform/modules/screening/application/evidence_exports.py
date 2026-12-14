@@ -126,6 +126,7 @@ async def _build(
     ttl: timedelta,
     now: datetime,
     max_age: timedelta,
+    single_approver: bool = False,
 ) -> ex.Bundle:
     artifacts, chain = await _artifacts(conn, request_id, now=now, max_age=max_age)
     policy = await requests.case_policy_version(conn, request_id)
@@ -141,6 +142,7 @@ async def _build(
             now=now,
             ttl=ttl,
             include_sensitive=include_sensitive,
+            single_approver=single_approver,
         )
     except ex.ExportError as e:
         raise ScreeningError(e.code, e.detail) from e
@@ -241,7 +243,13 @@ async def requester_of(conn: AsyncConnection, export_id: str) -> str | None:
 
 
 async def approve_export(
-    conn: AsyncConnection, export_id: str, *, approver: str, now: datetime, max_age: timedelta
+    conn: AsyncConnection,
+    export_id: str,
+    *,
+    approver: str,
+    now: datetime,
+    max_age: timedelta,
+    single_approver: bool = False,
 ) -> dict[str, Any]:
     """A second person who is not the requester approves a package with sensitive material; it is then built, redacted to hashes."""
     row = (
@@ -266,6 +274,7 @@ async def approve_export(
         ttl=timedelta(seconds=int(row.ttl_seconds)),
         now=now,
         max_age=max_age,
+        single_approver=single_approver,
     )
     await conn.execute(
         text(

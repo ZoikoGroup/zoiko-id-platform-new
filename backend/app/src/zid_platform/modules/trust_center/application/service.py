@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.trust_center.domain import claims as cl
 from zid_platform.modules.trust_center.domain import disclosure as dz
 from zid_platform.modules.trust_center.domain import evidence as ev
@@ -72,6 +73,7 @@ async def record_evidence(
 async def confirm_evidence(
     conn: AsyncConnection, *, actor: str, evidence_id: str, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     cur = await store.evidence_by_id(conn, evidence_id)
     if cur is None:
         raise TrustError("EVIDENCE_NOT_FOUND")
@@ -213,6 +215,7 @@ async def detail(
 
 
 async def review(conn: AsyncConnection, *, actor: str, claim_id: str, revision: int, role: str, approve: bool, reason: str, evidence_digests: Sequence[str], now: datetime, effective_until: datetime | None = None) -> dict[str, Any]:  # fmt: skip
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     got = await store.load_revision(conn, claim_id, revision, lock=True)
     if got is None:
         raise TrustError("CLAIM_NOT_FOUND")
@@ -406,6 +409,7 @@ async def withdraw(
 async def review_withdrawal(
     conn: AsyncConnection, *, actor: str, withdrawal_id: str, note: str, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     if not note.strip():
         raise TrustError("REASON_REQUIRED", "A review says what it found.")
     if not await store.review_withdrawal(conn, withdrawal_id, actor=actor, note=note, now=now):
@@ -609,11 +613,12 @@ async def draft_advisory(
 async def approve_advisory(
     conn: AsyncConnection, *, actor: str, advisory_id: str, seq: int, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     vs = await store.versions(conn, advisory_id)
     v = next((x for x in vs if x["seq"] == seq), None)
     if v is None:
         raise TrustError("ADVISORY_NOT_FOUND")
-    if str(v["author"]) == actor:
+    if str(v["author"]) == actor and not single_operator.enabled():
         raise TrustError("SELF_APPROVAL", "The author of an advisory cannot approve it.")
     if not await store.approve_version(conn, advisory_id, seq, actor=actor, now=now):
         raise TrustError("ALREADY_APPROVED")
@@ -864,10 +869,11 @@ async def draft_disclosure(
 async def approve_disclosure(
     conn: AsyncConnection, *, actor: str, disclosure_id: str, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     d = await store.load_disclosure(conn, disclosure_id)
     if d is None:
         raise TrustError("DISCLOSURE_NOT_FOUND")
-    if str(d["author"]) == actor:
+    if str(d["author"]) == actor and not single_operator.enabled():
         raise TrustError("SELF_APPROVAL", "The author of a disclosure cannot approve it.")
     if d["status"] != "DRAFT":
         raise TrustError("DISCLOSURE_NOT_OPEN", f"This disclosure is {d['status'].lower()}.")
@@ -1058,6 +1064,7 @@ async def decide_access(
     max_downloads: int,
     now: datetime,
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     import secrets
     from datetime import timedelta
 

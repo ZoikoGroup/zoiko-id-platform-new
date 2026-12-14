@@ -11,9 +11,13 @@ import os
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
+
 
 def enabled() -> bool:
-    """The deployment's choice (ZID_VERIFY_SINGLE_APPROVER), read on each call so a restart is enough to change it."""
+    """The deployment's choice (ZID_VERIFY_SINGLE_APPROVER), read on each call so a restart is enough to change it. Always on when one operator runs the operator plane."""
+    if single_operator.enabled():
+        return True
     return os.environ.get("ZID_VERIFY_SINGLE_APPROVER", "").strip().lower() in {
         "on",
         "true",

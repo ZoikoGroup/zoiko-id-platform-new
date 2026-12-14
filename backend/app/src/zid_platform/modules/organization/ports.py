@@ -46,6 +46,9 @@ from zid_platform.modules.organization.application.kyb import (
     history as kyb_history,
 )
 from zid_platform.modules.organization.application.kyb import (
+    locate as kyb_locate,
+)
+from zid_platform.modules.organization.application.kyb import (
     open_claims as kyb_open_claims,
 )
 from zid_platform.modules.organization.application.kyb import (
@@ -59,6 +62,9 @@ from zid_platform.modules.organization.application.kyb import (
 )
 from zid_platform.modules.organization.application.kyb import (
     review as kyb_review,
+)
+from zid_platform.modules.organization.application.kyb import (
+    review_queue as kyb_review_queue,
 )
 from zid_platform.modules.organization.application.kyb import (
     search as kyb_search,
@@ -176,6 +182,7 @@ __all__ = [
     "kyb_gate_action",
     "kyb_get_case",
     "kyb_history",
+    "kyb_locate",
     "kyb_open_claims",
     "kyb_policy",
     "kyb_policy_rules",
@@ -183,6 +190,7 @@ __all__ = [
     "kyb_register_people",
     "kyb_request_verification",
     "kyb_review",
+    "kyb_review_queue",
     "kyb_routing",
     "kyb_search",
     "kyb_submit",

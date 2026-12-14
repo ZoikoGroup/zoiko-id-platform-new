@@ -1499,7 +1499,9 @@ export function createOperatorApi(t: Transport) {
       screening: (id: string) => get<M.ScreeningCaseDetail>(`/v1/reviews/screening-cases/${seg(id)}`),
       replay: (id: string, version: number) => get<M.ScreeningReplay>(`/v1/reviews/screening-cases/${seg(id)}/replay`, { version }),
       screeningRuling: (id: string, body: M.ScreeningRulingIn) => post<M.CaseRuling>(`/v1/reviews/screening-cases/${seg(id)}/rulings`, body),
-      kybRuling: (id: string, body: M.KybRulingIn) => post<M.CaseRuling>(`/v1/reviews/kyb-cases/${seg(id)}/rulings`, body),
+      kybQueue: () => get<M.KybReviewQueue>("/v1/kyb/review/queue"),
+      kybCase: (id: string) => get<M.KybReviewCase>(`/v1/kyb/review/cases/${seg(id)}`),
+      kybRuling: (id: string, body: M.KybRulingIn) => post<M.CaseRuling>(`/v1/kyb/review/cases/${seg(id)}/rulings`, body),
     },
 
     /** Commercial operator surface (ZID-COM-001). Reads are typed; every write goes through `call`, driven by the

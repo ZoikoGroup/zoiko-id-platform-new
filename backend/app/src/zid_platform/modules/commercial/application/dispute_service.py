@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import finance_service as finance
 from zid_platform.modules.commercial.application.adapters import RefundPort
 from zid_platform.modules.commercial.application.change_log import log_change
@@ -332,7 +333,7 @@ async def decide(
         raise fin.FinanceError(
             "NOT_A_DECIDER", "only an appointed Controller or CFO accepts or contests a dispute"
         )
-    if row["owner"] is not None and str(row["owner"]) == by:
+    if row["owner"] is not None and str(row["owner"]) == by and not single_operator.enabled():
         raise fin.FinanceError(
             "OWNER_CANNOT_DECIDE", "the person who owns the case does not also decide it"
         )

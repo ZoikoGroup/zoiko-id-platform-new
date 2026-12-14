@@ -634,6 +634,7 @@ def create_app(
             router as country_openings_router,
         )
         from .modules.operator_access.api.face_lab import router as face_lab_router
+        from .modules.operator_access.api.kyb_cases import router as kyb_cases_router
         from .modules.operator_access.api.kyb_policy import router as kyb_policy_router
         from .modules.operator_access.api.lockbox import router as lockbox_router
         from .modules.operator_access.api.operator import router as operator_router
@@ -903,6 +904,7 @@ def create_app(
             regulatory_issuers_router,
             regulatory_suspensions_router,
             kyb_policy_router,
+            kyb_cases_router,
             screening_sources_router,
             screening_providers_router,
             screening_exports_router,

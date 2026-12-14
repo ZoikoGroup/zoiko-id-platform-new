@@ -41,6 +41,7 @@ from sqlalchemy.exc import IntegrityError
 from zid_db import in_tenant, tenant_transaction
 from zid_errors import ErrorDetail, ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.commercial.ports import (
     PLAN_CODES,
@@ -615,7 +616,7 @@ async def move_rollout(body: RolloutBody, request: Request, op: OperatorDep) -> 
                 family=body.family,
                 country=body.country,
                 target=body.stage,
-                decider=str(op.principal_id),
+                decider=single_operator.counterparty(str(op.principal_id)),
                 reason=body.reason,
             )
             await log_change(
@@ -746,7 +747,7 @@ async def activate_partner(
             await partner_store.activate(
                 conn,
                 str(partner_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )
@@ -874,7 +875,7 @@ async def decide_partner_settlement(
             await partner_store.decide_settlement(
                 conn,
                 str(settlement_id),
-                decider=str(op.principal_id),
+                decider=single_operator.counterparty(str(op.principal_id)),
                 approve=body.approve,
                 reason=body.reason,
             )
@@ -1068,7 +1069,10 @@ async def activate_fx_set(set_id: uuid.UUID, request: Request, op: OperatorDep) 
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:finance")
         try:
             await fx_store.activate(
-                conn, str(set_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(set_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1159,7 +1163,10 @@ async def activate_family_text(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await family_text_store.activate(
-                conn, str(rev_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(rev_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1229,7 +1236,7 @@ async def advance_sales_lead(
                 str(lead_id),
                 to=body.status,
                 reason=body.reason,
-                decided_by=str(op.principal_id),
+                decided_by=single_operator.counterparty(str(op.principal_id)),
             )
         except CommercialError as e:
             raise _fail(e) from e
@@ -1310,7 +1317,10 @@ async def activate_public_notice(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await notice_store.activate(
-                conn, str(notice_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(notice_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1507,7 +1517,10 @@ async def approve_rate_card(
             )
         try:
             await family_rate_store.approve(
-                conn, str(card_id), role=body.role, approver=str(op.principal_id)
+                conn,
+                str(card_id),
+                role=body.role,
+                approver=single_operator.counterparty(str(op.principal_id)),
             )
             await log_change(
                 conn,
@@ -1538,7 +1551,7 @@ async def activate_rate_card(
             await family_rate_store.activate(
                 conn,
                 str(card_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )
@@ -1714,7 +1727,10 @@ async def approve_matrix(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await market_matrix_store.approve(
-                conn, str(matrix_id), role=body.role, approver=str(op.principal_id)
+                conn,
+                str(matrix_id),
+                role=body.role,
+                approver=single_operator.counterparty(str(op.principal_id)),
             )
             await log_change(
                 conn,
@@ -1758,7 +1774,7 @@ async def activate_matrix(
             await market_matrix_store.activate(
                 conn,
                 str(matrix_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )

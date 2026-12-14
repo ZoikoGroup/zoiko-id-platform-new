@@ -327,3 +327,51 @@ async def open_cases(conn: AsyncConnection) -> list[tuple[str, str]]:
         )
     ).all()
     return [(str(r.tenant_id), str(r.case_id)) for r in rows]
+
+
+async def locate_case(conn: AsyncConnection, case_id: str) -> str | None:
+    """The tenant a company-verification case belongs to, for the operator who reviews it: read across tenants with the reviewer's view, set
+    only for this one read. The caller then works under that tenant's own scope."""
+    try:
+        key = uuid.UUID(case_id)
+    except ValueError:
+        return None
+    await conn.execute(text("SELECT set_config('app.kyb_reviewer', 'on', true)"))
+    try:
+        row = (
+            await conn.execute(
+                text("SELECT tenant_id FROM org.kyb_case WHERE case_id = :c"), {"c": key}
+            )
+        ).first()
+    finally:
+        await conn.execute(text("SELECT set_config('app.kyb_reviewer', '', true)"))
+    return str(row.tenant_id) if row else None
+
+
+async def review_queue(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str, Any]]:
+    """Submitted, still open company claims across tenants, oldest first: what a reviewer may need to look at. Ids, codes and dates only."""
+    await conn.execute(text("SELECT set_config('app.kyb_reviewer', 'on', true)"))
+    try:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT case_id, jurisdiction, registration_number, status, review_reason, submitted_at "
+                    "FROM org.kyb_case WHERE submitted_at IS NOT NULL AND closed_at IS NULL "
+                    "ORDER BY submitted_at ASC LIMIT :n"
+                ),
+                {"n": limit},
+            )
+        ).all()
+    finally:
+        await conn.execute(text("SELECT set_config('app.kyb_reviewer', '', true)"))
+    return [
+        {
+            "case_id": str(r.case_id),
+            "jurisdiction": r.jurisdiction,
+            "registration_number": r.registration_number,
+            "status": r.status,
+            "review_reason": r.review_reason,
+            "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
+        }
+        for r in rows
+    ]

@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_outbox import emit
 
+from zid_platform import single_operator
 from zid_platform.modules.evidence.application import epassport
 from zid_platform.modules.evidence.application.csca_master_list import (
     MAX_BYTES,
@@ -232,6 +233,7 @@ async def approve(
     conn: AsyncConnection, *, tenant_id: str, actor: str, package_id: str, now: datetime
 ) -> dict[str, Any]:
     row = await _must(conn, package_id)
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     rules.require_approve(State(row["state"]), staged_by=str(row["staged_by"]), actor=actor)
     version = await store.update(
         conn,
@@ -287,6 +289,7 @@ async def activate(
 ) -> dict[str, Any]:
     """Make an approved package the active trust set. The previous active package becomes SUPERSEDED, in the same transaction."""
     row = await _must(conn, package_id)
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     rules.require_activate(State(row["state"]), staged_by=str(row["staged_by"]), actor=actor)
     current = await store.active(conn)
     if current is not None:

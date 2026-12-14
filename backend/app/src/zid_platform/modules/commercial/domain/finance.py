@@ -17,6 +17,8 @@ from decimal import ROUND_CEILING, Decimal
 from enum import StrEnum
 from typing import Any
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class FinanceError(ValueError):
     def __init__(self, code: str, detail: str = "") -> None:
@@ -227,6 +229,8 @@ def check_decision(
         raise FinanceError("ROLE_NOT_REQUIRED", f"{role} is not asked to sign this request")
     if role in decided:
         raise FinanceError("ROLE_ALREADY_DECIDED", f"{role} has already signed")
+    if single_operator.enabled():
+        return  # one operator signs every role of their own request; each signature is still recorded
     if approver == requester:
         raise FinanceError("SELF_APPROVAL", "the person who asked never signs their own request")
     if approver in decided.values():
@@ -252,7 +256,7 @@ def check_execution(
         raise FinanceError("NOT_APPROVED", f"a request that is {state.value} is not run")
     if approval_expires_at is None or approval_expires_at <= now:
         raise FinanceError("APPROVAL_EXPIRED", "the approval lapsed before the request was run")
-    if executor == requester or executor in approvers:
+    if (executor == requester or executor in approvers) and not single_operator.enabled():
         raise FinanceError(
             "EXECUTOR_NOT_INDEPENDENT", "whoever runs it neither asked for it nor signed it"
         )
