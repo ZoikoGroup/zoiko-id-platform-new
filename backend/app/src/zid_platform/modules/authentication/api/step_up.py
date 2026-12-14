@@ -42,6 +42,10 @@ log = logging.getLogger("zid.step_up")
 
 PROOF_HEADER = "X-Step-Up-Proof"
 OPERATOR_PASSWORD_CONTEXT = "operator:password"  # authentication/api/operator_password.py (not imported: it imports webauthn, which imports this module)
+OPERATOR_SIGN_IN_CONTEXTS = (
+    OPERATOR_PASSWORD_CONTEXT,
+    "operator:google",
+)  # the second: authentication/api/operator_google.py
 
 _STATUS = {
     "STEP_UP_ACTION_UNKNOWN": 422,
@@ -117,7 +121,7 @@ async def _operator_password_session(request: Request, conn: Any, caller: Caller
     session = await load_session(conn, caller.session_id)
     return (
         session is not None
-        and session.authentication_context == OPERATOR_PASSWORD_CONTEXT
+        and session.authentication_context in OPERATOR_SIGN_IN_CONTEXTS
         and session.status is SessionStatus.ACTIVE
     )
 

@@ -298,6 +298,11 @@ services:
       ZID_OPERATOR_ORIGIN: http://127.0.0.1:3100
       ZID_OPERATOR_EMAIL: "${ZID_OPERATOR_EMAIL:?set it in .env.operator}"
       ZID_OPERATOR_PASSWORD: "${ZID_OPERATOR_PASSWORD:?set it in .env.operator}"
+      # "Continue with Google" on the Operator Console: set the first two in .env.operator (a Google OAuth web client whose authorized redirect URI is
+      # http://localhost:3100/operator/authn/operator/google/callback). Empty = no Google button. Only an existing operator whose sign-in email Google has verified can use it.
+      ZID_OPERATOR_GOOGLE_CLIENT_ID: "${ZID_OPERATOR_GOOGLE_CLIENT_ID:-}"
+      ZID_OPERATOR_GOOGLE_CLIENT_SECRET: "${ZID_OPERATOR_GOOGLE_CLIENT_SECRET:-}"
+      ZID_OPERATOR_GOOGLE_REDIRECT_URI: "${ZID_OPERATOR_GOOGLE_REDIRECT_URI:-}"
       # People enter an image name (ghcr.io/acme/bot:1.4) and the console works the digest out from the registry, so nobody types a sha256.
       # Only the hosts named here are ever contacted; anonymous access only (a private image is registered by the build pipeline instead).
       ZID_BUILD_REGISTRIES: '${ZID_BUILD_REGISTRIES:-["ghcr.io"]}'

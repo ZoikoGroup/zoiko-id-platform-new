@@ -1477,6 +1477,14 @@ export function createOperatorApi(t: Transport) {
       cancel: (challengeId: string) => post<{ challenge_id: string; status: string; grants_nothing: boolean }>(`/v1/step-up/challenges/${seg(challengeId)}/cancel`),
     },
     capabilities: () => get<M.OperatorCapabilities>("/operator/capabilities"),
+    /** The signed-in operator's own profile. Both changes need the current password; the new email replaces the old one at once. */
+    profile: {
+      get: () => get<M.OperatorProfile>("/operator/profile"),
+      changePassword: (currentPassword: string, newPassword: string) =>
+        post<{ changed: true; password_changed_at: string }>("/operator/profile/password", { current_password: currentPassword, new_password: newPassword }),
+      changeEmail: (currentPassword: string, newEmail: string) =>
+        post<{ changed: true; email: string }>("/operator/profile/email", { current_password: currentPassword, new_email: newEmail }),
+    },
     requests: (view: "mine" | "pending" | "all" = "mine", state?: string) =>
       get<M.Items<M.JitGrant>>("/operator/access-requests", { view, state }),
     request: (id: string) => get<M.JitGrant>(`/operator/access-requests/${seg(id)}`),

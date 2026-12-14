@@ -5882,3 +5882,31 @@ export type FraudMetrics = { as_of: string; values: Record<string, number | stri
 export type TrustRoomCatalogue = { items: { evidence_id: string; scheme: string; kind: string; legal_entity: string; products: string[]; period_end: string; state: string }[]; terms_version: string };
 export type TrustRoomMine = { request_id: string; evidence_id: string; organization: string; purpose: string; status: string; created_at: string; decision_reason: string; grant_expires_at: string | null; downloads_left: number | null; revoked: boolean };
 export type TrustAdvisory = { advisory_id: string; incident_ref: string; versions: { seq: number; kind: string; title: string; body: string; published: boolean; created_at: string }[] };
+
+/* ---------------------------------------------------------------- operator profile (/operator/profile) */
+
+export type OperatorProfile = {
+  principal_id: string;
+  tenant_id: string;
+  /** The email this operator signs in with. */
+  email: string;
+  /** `console`: set by the operator on the profile page. `deployment`: still the login the deployment configured. */
+  credential_source: "console" | "deployment";
+  /** "Continue with Google" is on in this cell: it signs in with the sign-in email above once Google has verified it. */
+  google_sign_in: boolean;
+  /** When the operator last changed the password or email here; null while it is the configured login. */
+  password_changed_at: Iso | null;
+  status: string | null;
+  roles: string[];
+  jurisdiction: string | null;
+  mode: "governed" | "direct";
+  environment: string;
+  cell_id: string;
+  session: {
+    signed_in_at: Iso | null;
+    expires_at: Iso | null;
+    last_seen_at: Iso | null;
+    method: string;
+    assurance_level: number;
+  };
+};

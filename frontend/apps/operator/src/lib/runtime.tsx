@@ -213,7 +213,7 @@ function RuntimeInner({ clientId, children }: { clientId: string; children: Reac
       headers: csrfRef.current ? { "x-zid-csrf": csrfRef.current } : {},
     }).catch(() => undefined);
     queryClient.clear();
-    window.location.assign(withBase("/signed-out"));
+    window.location.assign(withBase("/sign-in"));
   }, [queryClient]);
 
   async function performStepUp() {
