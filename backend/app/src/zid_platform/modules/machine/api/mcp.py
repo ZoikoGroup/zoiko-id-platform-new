@@ -6,8 +6,8 @@ This decides NOTHING. A `tools/call` is turned into the same request the native 
 approval, the freeze and the one-use grant are exactly what they are for a native call. There is no second path: MCP and the native API cannot give different answers, and `tools/list` is only a convenience (it lists what the agent's
 chain names and the registry has ACTIVE; a tool being listed grants nothing).
 
-Authentication is the agent's own workload token, as for the native route; the agent is never a field of the request. Written against the MCP authorization revision named in the wireframe (2026-07-28) and tested with a scripted client,
-not a real MCP host: it is not claimed to interoperate with any particular client. Resources, prompts and sampling are not offered. A refusal comes back as a tool error that names the reasons; it is never dressed as success.
+Authentication is the agent's own workload token, as for the native route; the agent is never a field of the request. It speaks the handshake revisions of MCP (up to 2025-11-25), which the official Python client library connects with; the
+2026-07-28 revision named in the wireframe is not offered. No real MCP host has been tried (CR-194). Resources, prompts and sampling are not offered. A refusal comes back as a tool error that names the reasons; it is never dressed as success.
 """
 
 from __future__ import annotations
@@ -32,7 +32,9 @@ from zid_platform.protected import catalog
 router = APIRouter(prefix="/v1/machine", tags=["agent-tool-gateway"])
 metadata_router = APIRouter(tags=["agent-tool-gateway"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
-PROTOCOL = "2026-07-28"
+# The versions whose clients open with `initialize`. 2026-07-28 has no handshake (it discovers the server another way, which is not offered here), so answering with it makes a client give up.
+HANDSHAKE_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")
+PROTOCOL = HANDSHAKE_VERSIONS[-1]
 SERVER = {"name": "zoiko-id-tool-gateway", "version": "1"}
 OPTIONAL_CALL_FIELDS = (
     "represented_principal_id",
@@ -149,10 +151,11 @@ async def mcp(body: McpRequest, request: Request, caller: CallerDep) -> Response
         return Response(status_code=202)  # a notification has no answer
     method = body.method
     if method == "initialize":
+        asked = (body.params or {}).get("protocolVersion")
         return _result(
             rid,
             {
-                "protocolVersion": PROTOCOL,
+                "protocolVersion": asked if asked in HANDSHAKE_VERSIONS else PROTOCOL,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": SERVER,
                 "instructions": "Every tool call is decided at the Zoiko iD gateway. Listing a tool grants nothing.",
