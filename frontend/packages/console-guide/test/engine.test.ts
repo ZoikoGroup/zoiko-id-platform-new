@@ -98,7 +98,7 @@ describe("the questions people actually ask", () => {
     expect(ask("What is an Owner?", "VIEWER").text).toMatch(/not the company's legal signing authority/);
     const d = ask("What is the difference between admin and owner?", "VIEWER");
     expect(d.intent).toBe("ROLE_COMPARE");
-    expect(d.text).toMatch(/differ on \d+ of 68/);
+    expect(d.text).toMatch(/differ on \d+ of 69/);
   });
 
   it("where do I find a page", () => {

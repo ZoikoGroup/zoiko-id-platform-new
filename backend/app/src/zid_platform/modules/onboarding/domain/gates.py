@@ -158,6 +158,14 @@ TENANT_ADMIN_ACTIONS = (
     "access_readiness.manage",
     "access_readiness.approve",
     "access_readiness.review",
+    # agent governance, between the Owner and an Administrator (owner decision, 12 Dec 2026): an Administrator may set the company baseline, ask for and simulate an agent's
+    # policy, name signers and sign. The rules that keep two people apart live in the governance service (nobody names themselves; a maker never approves alone).
+    "agent.governance.manage",
+    "agent.governance.delegate",
+    "agent.policy.request",
+    "agent.policy.simulate",
+    "agent.approval.sign",
+    "agent.approval.apply",
 )
 
 # CR-137 (owner decision, 20 Nov 2026, widened the same day): a company's owner holds EVERY action in the catalogue by default, so the owner can also issue and delegate grants. It first left out what belongs to

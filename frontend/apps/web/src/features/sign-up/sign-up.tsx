@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { RegistrationCapabilities } from "@zoiko/api-client";
-import { Banner, Button, ButtonLink, Card, RadioCards, TextField } from "@zoiko/ui";
+import { Banner, Button, ButtonLink, Card, TextField } from "@zoiko/ui";
 import { Fingerprint, ShieldCheck } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 
@@ -16,7 +16,6 @@ import {
   countryState,
   filterCountries,
   GENERIC_MESSAGE,
-  JOURNEYS,
   serverMessage,
   validate,
   type FieldError,
@@ -48,7 +47,7 @@ export function SsoOptions({ providers }: { providers: string[] }) {
 /** WF-13A-01: country, journey and email, then one generic answer. The server derives everything else (region, tenant, role, status);
  * nothing on this page is an authorization decision. The default is unselected for the journey and the country. */
 function SignUpForm() {
-  const [journey, setJourney] = useState<Journey | null>(null);
+  const [journey] = useState<Journey | null>("ORGANIZATION");
   const [country, setCountry] = useState("");
   const [search, setSearch] = useState("");
   const [email, setEmail] = useState("");
@@ -171,14 +170,9 @@ function SignUpForm() {
 
       <Card>
         <form className="space-y-5" onSubmit={(e) => void submit(e)} noValidate>
-          <RadioCards
-            label="What are you creating this for?"
-            options={JOURNEYS.map((j) => ({ id: j.id, label: j.label, description: j.description }))}
-            value={journey}
-            onChange={(v) => setJourney(v as Journey)}
-            description="This only chooses what happens next. It does not make you an administrator or verify anything."
-          />
-          {errorFor("journey") ? <p className="text-xs font-medium text-danger-fg">{errorFor("journey")}</p> : null}
+          <p className="text-sm text-fg-muted">
+            You are creating an account for an organization. You will start a provisional claim after your account is secure. Nothing is verified by signing up.
+          </p>
 
           <div className="space-y-2">
             <TextField inputClassName="min-h-11" label="Search countries" type="search" value={search} onChange={setSearch} autoComplete="off" description="Type a country name or its two-letter code." />

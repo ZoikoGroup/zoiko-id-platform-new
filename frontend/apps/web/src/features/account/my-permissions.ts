@@ -32,3 +32,11 @@ export function expiryText(validTo: string | null, now: Date = new Date()): stri
 export function limitText(g: Pick<MyGrant, "value_limit">): string | null {
   return g.value_limit ? `Up to ${g.value_limit.amount} ${g.value_limit.currency}` : null;
 }
+
+/** Above this many actions a permission is summed up in one line, with the full list one press away: an owner's runs to some 190 actions. */
+export const SHOW_AT_ONCE = 12;
+
+/** The one line for a long permission: "180 actions" rather than 180 badges. */
+export function actionCountText(count: number): string {
+  return `You may do ${count} different actions for the company.`;
+}
