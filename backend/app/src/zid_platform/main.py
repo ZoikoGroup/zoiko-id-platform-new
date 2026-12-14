@@ -326,7 +326,7 @@ def create_app(
     async def _go_live_plan_ok(conn):  # type: ignore[no-untyped-def]
         """The company holds a paid plan (self-serve go-live): a paid platform plan, or a paid identity-verification plan on its own (a company that only needs identity checks buys no other plan)."""
         from .modules.commercial.ports import has_paid_plan as _has_paid_plan
-        from .modules.verify_api.infrastructure.people_subscription_store import (  # noqa: E501
+        from .modules.verify_api.infrastructure.people_subscription_store import (
             has_paid_active as _has_paid_identity_plan,
         )
 

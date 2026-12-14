@@ -59,7 +59,11 @@ def mode() -> str:
 def two_person_mode() -> str:
     """ZID_GOVERNANCE_TWO_PERSON: `strict` (default; the maker of a change never signs it) or `small_team` (an Owner and an Admin with nobody else:
     the maker fills one slot and someone who did not make the change fills the other). Anything else reads as strict."""
-    return "small_team" if os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower() == "small_team" else "strict"
+    return (
+        "small_team"
+        if os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower() == "small_team"
+        else "strict"
+    )
 
 
 class GovernanceError(MachineError):

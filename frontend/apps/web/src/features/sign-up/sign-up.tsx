@@ -47,7 +47,7 @@ export function SsoOptions({ providers }: { providers: string[] }) {
 /** WF-13A-01: country, journey and email, then one generic answer. The server derives everything else (region, tenant, role, status);
  * nothing on this page is an authorization decision. The default is unselected for the journey and the country. */
 function SignUpForm() {
-  const [journey, setJourney] = useState<Journey | null>("ORGANIZATION");
+  const [journey] = useState<Journey | null>("ORGANIZATION");
   const [country, setCountry] = useState("");
   const [search, setSearch] = useState("");
   const [email, setEmail] = useState("");
