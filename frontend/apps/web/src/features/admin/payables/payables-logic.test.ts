@@ -9,7 +9,6 @@ import {
   addedMessage,
   agentRunSummary,
   calendarDate,
-  governanceGap,
   runReasonText,
   EMPTY_BILL,
   approveBlocker,
@@ -171,25 +170,6 @@ describe("calendar dates", () => {
     expect(text).not.toMatch(/\d:\d\d/);
     expect(calendarDate("2026-12-01", "en-GB")).toContain("1");
     expect(calendarDate("not a date")).toBe("not a date");
-  });
-});
-
-describe("governance before the bill agent can work", () => {
-  it("names a missing baseline and a missing policy, and says runs are refused under enforce", () => {
-    const t = governanceGap({ mode: "enforce", baselineConfigured: false, policyStates: [] });
-    expect(t).toContain("no agent baseline");
-    expect(t).toContain("no approved governance policy");
-    expect(t).toContain("every run is refused");
-  });
-  it("says a pending policy is waiting for signers, and that shadow only records", () => {
-    const t = governanceGap({ mode: "shadow", baselineConfigured: true, policyStates: ["PENDING_APPROVAL"] });
-    expect(t).toContain("waiting for its signers");
-    expect(t).toContain("shadow mode");
-  });
-  it("is silent when all is in place, when governance is off, or when nothing could be read", () => {
-    expect(governanceGap({ mode: "enforce", baselineConfigured: true, policyStates: ["SUPERSEDED", "ACTIVE"] })).toBeNull();
-    expect(governanceGap({ mode: "off", baselineConfigured: false, policyStates: [] })).toBeNull();
-    expect(governanceGap({})).toBeNull();
   });
 });
 

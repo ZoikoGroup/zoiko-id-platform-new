@@ -760,6 +760,18 @@ def open_slots(req: ChangeRequest) -> tuple[str, ...]:
     return tuple(s for s in req.required if s not in filled)
 
 
+def maker_blocked(req: ChangeRequest, signer: str, *, small_team: bool) -> bool:
+    """Whether separation of duties stops this person. Strict (the default): whoever wrote or requested the change never signs it.
+    Small team (an Owner and an Admin with no third person): the maker may fill ONE slot, but a change is never approved by its
+    makers alone, so the last open slot needs someone who did not make it."""
+    makers = {req.requested_by, *req.authors}
+    if signer not in makers:
+        return False
+    if not small_team:
+        return True
+    return len(open_slots(req)) <= 1 and all(s.signer in makers for s in req.signatures)
+
+
 def sign_blockers(
     req: ChangeRequest,
     *,
@@ -783,14 +795,8 @@ def sign_blockers(
         problems.append("REQUEST_EXPIRED")
     if presented_hash != req.policy_hash:
         problems.append("SCOPE_HASH_MISMATCH")
-    if signer == req.requested_by or signer in req.authors:
-        # Strict (the default): whoever wrote or requested the change never signs it. Small team (an Owner and an Admin with no third person):
-        # the maker may fill ONE slot, but a change is never approved by its makers alone, so the last open slot needs someone who did not make it.
-        independent_signed = any(
-            s.signer != req.requested_by and s.signer not in req.authors for s in req.signatures
-        )
-        if not small_team or (not independent_signed and len(open_slots(req)) <= 1):
-            problems.append("SEPARATION_OF_DUTIES")
+    if maker_blocked(req, signer, small_team=small_team):
+        problems.append("SEPARATION_OF_DUTIES")
     if any(s.signer == signer for s in req.signatures):
         problems.append("ALREADY_SIGNED")
     if not signer_active:

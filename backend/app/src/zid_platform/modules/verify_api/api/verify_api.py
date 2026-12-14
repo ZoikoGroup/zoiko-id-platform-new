@@ -33,6 +33,12 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.commercial.ports import (
+    NEW_ENTITIES,
+    register_production_counter,
+    require_not_restricted,
+    require_production_environment,
+)
 from zid_platform.modules.verify_api.application import edge_cert, observe, service
 from zid_platform.modules.verify_api.application.service import VerifyApiCaller
 from zid_platform.modules.verify_api.application.throttle import FailureLimiter
@@ -136,12 +142,21 @@ async def list_applications(request: Request, caller: CallerDep) -> dict[str, An
         return {"items": await service.list_applications(conn)}
 
 
+register_production_counter("verify_api", store.count_production_applications)
+
+
 @router.post("/v1/verify-api/applications", status_code=201)
 async def create_application(
     body: ApplicationBody, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action=MANAGE, resource=RESOURCE)
+        await require_not_restricted(conn, NEW_ENTITIES)
+        if body.environment.upper() == "PRODUCTION":  # counted with the integration applications
+            await require_production_environment(
+                conn,
+                enforcement=getattr(request.app.state, "production_limit_enforcement", "shadow"),
+            )
         try:
             return await service.create_application(
                 conn,

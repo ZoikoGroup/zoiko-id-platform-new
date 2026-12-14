@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { ToolItem, ToolSideEffect } from "@zoiko/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Banner, Button, Card, Checkbox, CopyId, DataTable, Dialog, EmptyState, RiskBadge, Select, StatusBadge, TextField, useToast, type Column } from "@zoiko/ui";
@@ -102,9 +103,9 @@ export function ToolsSection() {
         title="Tool and capability registry"
         description="A tool must be registered and active before any agent can run it. Appearing in a server's tool list does not make it executable."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+          <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
             Register tool
-          </Button>
+          </LockedButton>
         }
       >
         <QueryView query={tools}>

@@ -10,12 +10,14 @@ Rules the client keeps, all from the API contract:
 
 from __future__ import annotations
 
+import base64
 import json
 import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from datetime import date, datetime, timezone
 from typing import Any
 from urllib.parse import urlencode
 
@@ -70,6 +72,10 @@ def _error(status: int, body: bytes) -> VerifyError:
         )
     except (ValueError, AttributeError):
         return VerifyError("ERROR", status, "The answer could not be read.", status >= 500)
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
 
 
 class VerifyClient:
@@ -156,6 +162,7 @@ class VerifyClient:
         *,
         idempotency_key: str | None = None,
         query: Mapping[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         url = f"{self._base}{PREFIX}{path}"
         if query:
@@ -170,7 +177,7 @@ class VerifyClient:
                 headers["Content-Type"] = "application/json"
             if idempotency_key:
                 headers["Idempotency-Key"] = idempotency_key
-            status, raw = self._transport(method, url, headers, data, self._timeout)
+            status, raw = self._transport(method, url, headers, data, timeout or self._timeout)
             if status == 401 and attempt == 0:
                 self._token = None  # renew once and retry that call once
                 continue
@@ -263,6 +270,60 @@ class VerifyClient:
     def recheck(self, session_id: str, *, idempotency_key: str) -> dict[str, Any]:
         """A new verification that follows a finished one. The original is left untouched."""
         return self._call("POST", f"/verification-sessions/{session_id}:recheck", {}, idempotency_key=idempotency_key)  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------ your own screens (scope verifications:capture, production only)
+    # For a partner that takes the photographs in its own page instead of sending the person the launch_url. In order: capture_requirements, capture_consent, capture_nonce, capture.
+
+    def capture_requirements(self, session_id: str) -> dict[str, Any]:
+        """The notice to show the person (`notice`, `notice_version`), `attempts_left`, whether head turns are asked for (`liveness`) and whose name is checked (`name`)."""
+        return self._call("GET", f"/verification-sessions/{session_id}/capture-requirements")  # type: ignore[no-any-return]
+
+    def capture_consent(
+        self, session_id: str, *, consented: bool, notice_version: str, notice_shown: bool
+    ) -> dict[str, Any]:
+        """Record the person's answer. `notice_shown` is your statement that they saw the whole notice before answering. A refusal ends the session."""
+        body = {"consented": consented, "notice_version": notice_version, "notice_shown": notice_shown}
+        return self._call("POST", f"/verification-sessions/{session_id}/capture-consent", body)  # type: ignore[no-any-return]
+
+    def capture_nonce(self, session_id: str) -> dict[str, Any]:
+        """The one-time `nonce` the next capture must carry, and when head turns are asked for, their order (`challenge`). Ask again before every attempt."""
+        return self._call("POST", f"/verification-sessions/{session_id}/capture-nonce", {})  # type: ignore[no-any-return]
+
+    def capture(
+        self,
+        session_id: str,
+        *,
+        nonce: str,
+        document: bytes,
+        selfie: bytes,
+        captured_at: datetime | None = None,
+        name: str | None = None,
+        number: str | None = None,
+        birth_date: date | None = None,
+        liveness_frames: Iterable[tuple[int, bytes]] | None = None,
+        timeout: float = 90.0,
+    ) -> dict[str, Any]:
+        """Send the two photographs (JPEG or PNG bytes) from your server. `liveness_frames` are (milliseconds from the start, picture bytes) recorded while the person turned their head.
+
+        `{"done": False, "retry": True, "reason": ...}` means take another: ask for a new nonce first. `{"done": True, ...}` means nothing more is needed from the person: read `get_decision` or wait for the webhook. It is not an approval."""
+        taken = captured_at or datetime.now(timezone.utc)
+        if taken.tzinfo is None:
+            raise ValueError("captured_at needs a time zone")
+        body: dict[str, Any] = {
+            "nonce": nonce,
+            "captured_at": taken.isoformat(),
+            "image_base64": _b64(document),
+            "selfie_base64": _b64(selfie),
+        }
+        if name is not None:
+            body["name"] = name
+        if number is not None:
+            body["number"] = number
+        if birth_date is not None:
+            body["birth_date"] = birth_date.isoformat()
+        if liveness_frames is not None:
+            body["liveness_frames"] = [{"t_ms": t, "image_base64": _b64(f)} for t, f in liveness_frames]
+        return self._call("POST", f"/verification-sessions/{session_id}/capture", body, timeout=timeout)  # type: ignore[no-any-return]
 
     # ------------------------------------------------------------------ sandbox only
 

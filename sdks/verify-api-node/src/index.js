@@ -107,6 +107,38 @@ export class VerifyClient {
   getDecision(sessionId) {
     return this.call("GET", `/verification-sessions/${encodeURIComponent(sessionId)}/decision`);
   }
+
+  // Your own screens (scope verifications:capture, production only): take the photographs in your own page instead of sending the person the launch_url.
+  // In order: captureRequirements, captureConsent, captureNonce, capture.
+
+  /** The notice to show the person (`notice`, `notice_version`), `attempts_left`, whether head turns are asked for (`liveness`) and whose name is checked (`name`). */
+  captureRequirements(sessionId) {
+    return this.call("GET", `/verification-sessions/${encodeURIComponent(sessionId)}/capture-requirements`);
+  }
+
+  /** Record the person's answer. `noticeShown` is your statement that they saw the whole notice before answering. A refusal ends the session. */
+  captureConsent(sessionId, { consented, noticeVersion, noticeShown }) {
+    const body = { consented, notice_version: noticeVersion, notice_shown: noticeShown };
+    return this.call("POST", `/verification-sessions/${encodeURIComponent(sessionId)}/capture-consent`, body);
+  }
+
+  /** The one-time `nonce` the next capture must carry, and when head turns are asked for, their order (`challenge`). Ask again before every attempt. */
+  captureNonce(sessionId) {
+    return this.call("POST", `/verification-sessions/${encodeURIComponent(sessionId)}/capture-nonce`, {});
+  }
+
+  /** Send the two photographs (JPEG or PNG Buffers) from your server. `livenessFrames` are `{ tMs, image }` recorded while the person turned their head.
+   *  `{ done: false, retry: true, reason }` means take another: ask for a new nonce first. `{ done: true }` means nothing more is needed from the person:
+   *  read getDecision or wait for the webhook. It is not an approval. */
+  capture(sessionId, { nonce, document, selfie, capturedAt = new Date(), name, number, birthDate, livenessFrames }) {
+    const b64 = (bytes) => Buffer.from(bytes).toString("base64");
+    const body = { nonce, captured_at: capturedAt.toISOString(), image_base64: b64(document), selfie_base64: b64(selfie) };
+    for (const [k, v] of [["name", name], ["number", number], ["birth_date", birthDate]]) {
+      if (v !== undefined && v !== null) body[k] = v;
+    }
+    if (livenessFrames) body.liveness_frames = livenessFrames.map((f) => ({ t_ms: f.tMs, image_base64: b64(f.image) }));
+    return this.call("POST", `/verification-sessions/${encodeURIComponent(sessionId)}/capture`, body);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ webhooks (RFC 9421 message signature, RFC 9530 content digest)

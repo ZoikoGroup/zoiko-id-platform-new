@@ -54,7 +54,14 @@ function RequestPanel({ req, onClose }: { req: GovRequest; onClose: () => void }
   const done = { invalidate: [GOV_KEY] };
   const decide = useCellMutation<"approve" | "reject" | "clarify", { state: string }>(
     (api, d) => api.agentGovernance.decide(req.request_id, d, { policy_hash: req.policy_hash, reason: d === "approve" ? undefined : reason }),
-    { ...done, onSuccess: (r) => setResult(r.state) },
+    {
+      ...done,
+      onSuccess: (r) => {
+        setResult(r.state);
+        // the last signature makes the version live at once; the cell checks the approval and the agent again, and the button below stays for a try that failed
+        if (r.state === "APPROVED" && req.subject === "POLICY") apply.mutate();
+      },
+    },
   );
   const apply = useCellMutation<void, { version: number }>((api) => api.agentGovernance.apply(req.request_id), { ...done, success: (r) => `Version ${r.version} is now live` });
 
@@ -97,13 +104,13 @@ function RequestPanel({ req, onClose }: { req: GovRequest; onClose: () => void }
               <Button variant="secondary" isDisabled={!avail.canReview || !reason} onPress={() => decide.mutate("clarify")}>Ask a question</Button>
               <Button variant="danger" isDisabled={!avail.canReview || !reason} onPress={() => decide.mutate("reject")}>Reject</Button>
             </div>
-            <p className="text-xs text-ink-subtle">Approving asks for a fresh passkey check. The server checks you again at the moment you sign.</p>
+            <p className="text-xs text-ink-subtle">Approving asks for a fresh passkey check. The server checks you again at the moment you sign. When the last signature is added, the version goes live.</p>
           </div>
         ) : null}
         {req.state === "APPROVED" && req.subject === "POLICY" ? (
           <Button pending={apply.isPending} onPress={() => apply.mutate()}>Make this version live</Button>
         ) : null}
-        {result ? <Banner tone="ok" title={`Recorded: ${result.toLowerCase()}`} live="polite">The server confirmed it. Approved is not live until applied.</Banner> : null}
+        {result ? <Banner tone="ok" title={`Recorded: ${result.toLowerCase()}`} live="polite">The server confirmed it.</Banner> : null}
         {decide.error ? <ApiErrorView error={decide.error} /> : null}
         {apply.error ? <ApiErrorView error={apply.error} /> : null}
         {decide.error ? <p className="text-xs text-ink-muted">{codeText((decide.error as { code?: string }).code)}</p> : null}
@@ -139,7 +146,7 @@ export function ApprovalCenter() {
       <PageHeader
         icon={Stamp}
         title="Agent change approvals"
-        description="Nothing an agent is allowed to do changes until independent people sign the exact version. Your own requests are visible here but you cannot approve them."
+        description="Nothing an agent is allowed to do changes until independent people sign the exact version. You can never approve your own request by yourself."
         breadcrumbs={[{ label: "Agents & tools", href: "/admin/agents" }, { label: "Governance", href: "/admin/agents/governance" }, { label: "Approvals" }]}
       />
       <GovernanceNav current="approvals" />

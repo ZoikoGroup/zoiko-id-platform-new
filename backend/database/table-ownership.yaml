@@ -49,6 +49,11 @@ tables:
     module: tenant
     tenant_scoped: true
     source: "plan feature advanced.multi-org-hierarchy-group-governance: who belongs to a unit"
+  commercial.shadow_refusal:
+    role: cell
+    module: commercial
+    tenant_scoped: true
+    source: "what shadow mode would have refused, so turning enforcement on is not a guess (plan-enforcement-design PE-1)"
   commercial.enforcement_policy:
     role: cell
     module: commercial

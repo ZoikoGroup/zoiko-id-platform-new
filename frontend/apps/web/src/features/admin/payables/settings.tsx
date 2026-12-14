@@ -8,7 +8,8 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 
 import { agentsFor, mandatesFor } from "../agents/tool-run-logic";
 
-import { EMPTY_BANK, bankBody, bankKind, bankProblems, cleanAmount, governanceGap, money, type BankForm } from "./payables-logic";
+import { bankBody, bankKind, bankProblems, billAgentPolicy, billAgentSteps, cleanAmount, EMPTY_BANK, money, type BankForm } from "./payables-logic";
+import { BillAgentSteps } from "./bill-agent-steps";
 import { ALL, KEYS } from "./shared";
 
 export function SettingsSection() {
@@ -106,14 +107,26 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
   const gov = useCellQuery(["agents", "governance", "overview"], (a) => a.agentGovernance.overview(), { enabled: Boolean(agentId) });
   const baseline = useCellQuery(["agents", "governance", "baseline"], (a) => a.agentGovernance.baseline(), { enabled: Boolean(agentId) });
   const versions = useCellQuery(["agents", "governance", "policy", agentId], (a) => a.agentGovernance.policyVersions(agentId), { enabled: Boolean(agentId) });
-  const gap = agentId
-    ? governanceGap({
-        mode: gov.data?.mode,
-        baselineConfigured: baseline.data?.configured,
-        policyStates: versions.data ? versions.data.items.map((p) => p.state) : undefined,
-      })
-    : null;
+  const delegates = useCellQuery(["agents", "governance", "delegates"], (a) => a.agentGovernance.delegates(), { enabled: Boolean(agentId) });
+  const requests = useCellQuery(["agents", "governance", "requests", agentId], (a) => a.agentGovernance.requests({ agent_id: agentId }), { enabled: Boolean(agentId), refetchInterval: 15000 });
   const current = policy.auto_run;
+  const region = baseline.data?.allowed_regions?.[0];
+  const [now] = useState(() => Date.now());
+  const off = gov.data?.mode === "off";
+  const unreadable = Boolean(gov.error || baseline.error || versions.error || requests.error);
+  const governance = baseline.data && versions.data && requests.data && !off
+    ? { baseline: baseline.data, delegates: delegates.data?.items ?? null, versions: versions.data.items, requests: requests.data.items }
+    : null;
+  const steps = agentId && (governance || off || unreadable)
+    ? billAgentSteps({ saved: current?.agent_id === agentId, autoRun: Boolean(policy.auto_run_on_ready), now, governance })
+    : null;
+  const ask = useCellMutation<void, unknown>(
+    async (a) => {
+      const draft = await a.agentGovernance.draftPolicy(agentId, billAgentPolicy(region!, Date.now(), versions.data?.items.find((v) => v.state === "ACTIVE")));
+      return a.agentGovernance.requestChange(agentId, { policy_id: draft.policy_id, reason_code: "ACCESS_REVIEW" });
+    },
+    { invalidate: [["agents", "governance"]], success: "Sent for approval" },
+  );
   return (
     <Card
       title="Bill agent"
@@ -162,11 +175,8 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
           description="A bill the mandate cannot cover goes to people."
         />
       </div>
-      {gap ? (
-        <Banner tone={gov.data?.mode === "shadow" ? "info" : "warn"} title="One more step before the agent can work">
-          {gap}
-        </Banner>
-      ) : null}
+      {steps ? <BillAgentSteps steps={steps} shadow={gov.data?.mode === "shadow"} asking={ask.isPending} onAsk={() => ask.mutate(undefined)} /> : null}
+      {ask.error ? <ApiErrorView error={ask.error} /> : null}
       {current && !usable.some((m) => m.mandate_id === current.mandate_id) && mandates.data ? (
         <Banner tone="warn" title="The saved mandate is no longer active">
           Runs will send every bill to people until you choose an active mandate.

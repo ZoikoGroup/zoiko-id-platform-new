@@ -1,7 +1,8 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { FederationIntegration } from "@zoiko/api-client";
-import { ActionMenu, Badge, Button, Card, CopyId, DataTable, DateTime, EmptyState, RevisionChip, StatusBadge, humanize, type Column } from "@zoiko/ui";
+import { ActionMenu, Badge, Card, CopyId, DataTable, DateTime, EmptyState, RevisionChip, StatusBadge, humanize, type Column } from "@zoiko/ui";
 import { Ban, KeyRound, Link2, LogIn, Pencil, Plus, Power, ToggleRight } from "lucide-react";
 import { useState } from "react";
 
@@ -161,9 +162,9 @@ export function IntegrationsSection() {
         title="Integrations"
         description="External OIDC and SAML providers users can sign in with. Every change here is R3."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setOpen({ kind: "create" })}>
+          <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setOpen({ kind: "create" })}>
             Add provider
-          </Button>
+          </LockedButton>
         }
       >
         <AdminQueryView query={integrations}>

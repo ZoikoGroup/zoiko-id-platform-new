@@ -19,7 +19,7 @@ import json
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -29,6 +29,9 @@ SESSION_TTL = timedelta(
     hours=24
 )  # how long a session can be finished in; a proposal until the owners ratify the launch policy (decision D09)
 LAUNCH_TTL = timedelta(minutes=30)  # how long a launch link works
+LAUNCH_MAX = timedelta(
+    hours=2
+)  # CR-192: a person who is still doing the check keeps the link, but never longer than this after it was issued
 IDEMPOTENCY_TTL = timedelta(hours=24)
 LAUNCH_PREFIX = "zvl_"
 MAX_LIST = 100
@@ -88,6 +91,21 @@ def check_transition(current: Status, target: Status) -> Status:
             f"A session that is {current.value.replace('_', ' ')} cannot become {target.value.replace('_', ' ')}.",
         )
     return target
+
+
+def launch_limit(now: datetime, session_expires: datetime) -> datetime:
+    """The latest a link issued now can ever be extended to."""
+    return min(now + LAUNCH_MAX, session_expires)
+
+
+def extended_expiry(
+    now: datetime, current: datetime, limit: datetime | None, session_expires: datetime
+) -> datetime | None:
+    """The new end of a link after the person took a step, or None when it does not move. Only a link that still works is extended, and it is never made shorter."""
+    if limit is None or current <= now:
+        return None
+    later = min(now + LAUNCH_TTL, limit, session_expires)
+    return later if later > current else None
 
 
 # The sandbox has no capture: a simulated outcome goes straight from a session that is ready, opened or waiting for review to its result. This is the only place the normal path is shortened, and only for SANDBOX.

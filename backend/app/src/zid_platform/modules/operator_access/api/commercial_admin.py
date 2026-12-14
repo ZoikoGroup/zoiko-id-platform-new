@@ -88,6 +88,7 @@ from zid_platform.modules.commercial.ports import (
     profitability_service,
     purchase_order_store,
     reconcile,
+    refusal_store,
     resolve_payment_event,
     rollout_store,
     run_rating,
@@ -2148,6 +2149,41 @@ class EnforcementBody(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+@router.get("/v1/commercial/shadow-refusals")
+async def get_shadow_refusals(
+    request: Request,
+    op: OperatorDep,
+    fmt: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+) -> Any:
+    """Who enforcement would refuse, from what shadow mode has seen (PE-1). Read before switching a company, or the deployment, to enforce."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        items = await refusal_store.every_company(conn)
+    if fmt == "json":
+        return {"items": items}
+    buf = io.StringIO()
+    columns = [
+        "tenant_id",
+        "kind",
+        "item",
+        "plan_code",
+        "reason",
+        "first_seen",
+        "last_seen",
+        "times",
+    ]
+    w = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
+    w.writeheader()
+    w.writerows(items)
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="shadow-refusals.csv"'},
+    )
+
+
 @router.get("/v1/commercial/tenants/{tenant_id}/enforcement")
 async def get_enforcement(
     tenant_id: uuid.UUID, request: Request, op: OperatorDep
@@ -2714,7 +2750,11 @@ async def dunning(tenant_id: uuid.UUID, request: Request, op: OperatorDep) -> di
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.billing.manage", tenant, f"tenant:{tenant}")
         async with in_tenant(conn, tenant):
-            moves = await invoicing.run_dunning(conn, tenant)
+            moves = await invoicing.run_dunning(
+                conn,
+                tenant,
+                default_policy=getattr(request.app.state, "dunning_default_policy", None),
+            )
             return {"moves": moves, "state": await invoicing.billing_state(conn)}
 
 

@@ -46,6 +46,32 @@ A created session is **not** an approval. Decide what to do for your customer on
 
 **Refused photographs.** When a photograph is refused the API answers `CAPTURE_REFUSED` with the reason. A refused photograph does not use up an attempt and the person can take another. After too many refused photographs the session ends and the same error says to ask for a new link: create a new session for them.
 
+## Your own screens instead of the Zoiko page
+
+Use this only if you want the person to stay on your page. It needs the `verifications:capture` scope (Developers, Application scopes) on a **production** application. Do not send the `launch_url`; make these four calls from your server, in order:
+
+1. **Requirements**: get the notice and its version. Show the person the whole notice.
+2. **Consent**: send their answer. A "no" ends the verification with nothing photographed.
+3. **Nonce**: get the one-time value just before taking the photographs. When `liveness` is on it also gives the head turns (`challenge`): record a few small frames while the person follows them.
+4. **Capture**: send the document photograph and the face photograph. If the answer says `retry`, ask for a new nonce and take them again.
+
+```python
+needs = client.capture_requirements(session_id)
+show_to_person(needs["notice"])  # all of it, before they answer
+client.capture_consent(session_id, consented=True, notice_version=needs["notice_version"], notice_shown=True)
+
+step = client.capture_nonce(session_id)
+document, selfie, frames = take_photographs(step.get("challenge"))  # your page; JPEG or PNG bytes
+result = client.capture(session_id, nonce=step["nonce"], document=document, selfie=selfie, liveness_frames=frames)
+
+if not result["done"]:
+    show_retry(result["reason"], result["attempts_left"])
+else:
+    decision = client.get_decision(session_id)  # or wait for the webhook
+```
+
+`liveness_frames` is a list of `(milliseconds_from_start, bytes)`; leave it out when `needs["liveness"]` is false. Send `name` only when `needs["name"]` is `person`. Do not keep the photographs longer than you have to.
+
 ## Check a webhook
 
 ```python

@@ -1577,6 +1577,8 @@ export function createOperatorApi(t: Transport) {
       /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
       verifySettlementRun: (month: string) => post<M.VerifySettlementRun>(`/operator/verify-api/settlements/${seg(month)}:run`, {}),
+      /** Who enforcement would refuse, from what shadow mode has seen (plan-enforcement-design, PE-1). */
+      shadowRefusals: () => get<{ items: { tenant_id: string; kind: string; item: string; plan_code: string; reason: string; first_seen: string; last_seen: string; times: number }[] }>("/v1/commercial/shadow-refusals"),
       /** Regulatory holds on review cases (CR-167): the operator plane places one, and a DIFFERENT operator releases it. */
       reviewCasesOpen: () => get<M.Items<M.ReviewCase & { tenant_id: string }>>("/operator/verify-api/review-cases"),
       reviewHold: (id: string, reasonCode: string) => post<{ case_id: string; on_hold: boolean }>(`/operator/verify-api/review-cases/${seg(id)}:hold`, { reason_code: reasonCode.trim() }),

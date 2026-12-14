@@ -93,7 +93,7 @@ function Body({ e, goto }: { e: EntitlementView; goto?: (tab: string) => void })
             ["State", e.state],
             ["Effective from", e.effective_from ? new Date(e.effective_from).toLocaleDateString("en-GB") : "—"],
             ["Support", l.support_level],
-            ["Production environments", count(l.production_environments)],
+            ["Production applications", count(l.production_environments)],
             ["People included", count(l.mah_included)],
             ["Sign-ins included", count(l.auth_events_included)],
             ["Access decisions included", count(l.policy_decisions_included)],

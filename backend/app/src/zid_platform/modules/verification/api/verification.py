@@ -35,7 +35,13 @@ from zid_outbox import emit
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.country_gate import enforce, enforce_packs
-from zid_platform.modules.commercial.ports import market_gate, require_feature, tenant_vendor_cost
+from zid_platform.modules.commercial.ports import (
+    METERED_EXTRAS,
+    market_gate,
+    require_feature,
+    require_not_restricted,
+    tenant_vendor_cost,
+)
 from zid_platform.modules.verification.application import privacy_gate, service
 from zid_platform.modules.verification.domain import privacy_overlay as po
 from zid_platform.modules.verification.domain import proofing
@@ -302,6 +308,11 @@ async def start(body: StartIn, request: Request, caller: CallerDep) -> dict[str,
             contact=str(body.subject_principal_id),
             **attempt_inputs(request),
         )
+    if (
+        str(body.subject_principal_id) != caller.ctx.principal_id
+    ):  # verifying yourself is never held back: it can be how a person recovers
+        async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+            await require_not_restricted(conn, METERED_EXTRAS)
     from zid_platform.modules.verification.application.identity_signal_feed import observe_request
 
     await observe_request(
@@ -378,6 +389,7 @@ async def start_bulk(body: BulkStartIn, request: Request, caller: CallerDep) -> 
     _country_gate(request, body.jurisdiction)
     basis = await _pack_gate(request, caller, body.jurisdiction)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await require_not_restricted(conn, METERED_EXTRAS)
         await require_feature(
             conn,
             "advanced.bulk-identity-company-verification",

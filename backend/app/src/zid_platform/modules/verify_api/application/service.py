@@ -138,8 +138,18 @@ async def create_application(
     return application_view(created)
 
 
-async def list_applications(conn: AsyncConnection) -> list[dict[str, Any]]:
-    return [application_view(a) for a in await store.list_applications(conn)]
+async def _view_now(conn: AsyncConnection, a: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The view with the scopes in force, not only those the application was created with."""
+    in_force = await store.scopes_in_force(conn, str(a["application_id"]), now)
+    view = application_view(a)
+    return view if in_force is None else {**view, "scopes": in_force}
+
+
+async def list_applications(
+    conn: AsyncConnection, now: datetime | None = None
+) -> list[dict[str, Any]]:
+    now = now or datetime.now(UTC)
+    return [await _view_now(conn, a, now) for a in await store.list_applications(conn)]
 
 
 async def application_detail(
@@ -150,7 +160,7 @@ async def application_detail(
     if a is None:
         raise m.PartnerError("NOT_FOUND", "No such application.")
     return {
-        **application_view(a),
+        **await _view_now(conn, a, now),
         "credentials": [
             credential_view(c, now) for c in await store.list_credentials(conn, application_id)
         ],
@@ -763,6 +773,21 @@ async def approve_scope_change(
         raise m.PartnerError("APPROVAL_STATE_INVALID", "You already approved this change.")
     await store.insert_scope_approval(conn, tenant_id, change_id, approver)
     return {"change_id": change_id, "approved": True, "approved_by": approver}
+
+
+async def apply_owners_change(
+    conn: AsyncConnection,
+    tenant_id: str,
+    outcome: dict[str, Any],
+    proposer: str,
+    *,
+    is_owner: bool,
+) -> dict[str, Any]:
+    """An owner's own change needs no second press where one approver is enough (CR-193). Anyone else's change, and every change where two people are required, still waits."""
+    if outcome["approved"] or not (is_owner and approval_policy.single_approver()):
+        return outcome
+    await approve_scope_change(conn, tenant_id, outcome["change_id"], proposer)
+    return {**outcome, "approved": True}
 
 
 async def rollback_scopes(

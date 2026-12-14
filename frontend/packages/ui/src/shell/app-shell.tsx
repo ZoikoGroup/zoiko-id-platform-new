@@ -20,6 +20,7 @@ import {
   Search,
   X,
   type LucideIcon,
+  Lock,
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -59,7 +60,7 @@ export function useUnsavedChanges(key: string, dirty: boolean) {
 
 /* ---------------------------------------------------------------------------------------------- */
 
-export type NavItem = { id: string; label: string; href: string; icon: LucideIcon; badge?: number; badgeTone?: "danger" | "warn" };
+export type NavItem = { id: string; label: string; href: string; icon: LucideIcon; badge?: number; badgeTone?: "danger" | "warn"; locked?: boolean };
 export type NavGroup = { label?: string; items: NavItem[] };
 export type TenantRef = { id: string; name: string };
 export type AlertItem = { id: string; title: string; href: string; severity: "CRITICAL" | "HIGH" | "MEDIUM" | "INFO"; age: string };
@@ -313,6 +314,12 @@ function SideNav({ nav, currentPath, collapsed }: { nav: NavGroup[]; currentPath
                       >
                         <Icon aria-hidden className="size-[1.125rem] shrink-0 opacity-90 group-aria-[current=page]:opacity-100" />
                         {collapsed ? null : <span className="min-w-0 flex-1 break-words leading-tight">{it.label}</span>}
+                        {it.locked && !collapsed ? (
+                          <>
+                            <Lock aria-hidden className="size-3.5 shrink-0 text-nav-muted" />
+                            <span className="sr-only"> (not in your plan)</span>
+                          </>
+                        ) : null}
                         {it.badge && !collapsed ? (
                           <span
                             className={cn(

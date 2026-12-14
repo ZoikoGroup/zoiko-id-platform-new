@@ -1465,3 +1465,21 @@ def test_one_companys_emergency_stop_never_reaches_another_companys_agents(
     assert (
         b.run(lambda c: svc.frozen_codes(c, [a.agent])) == []
     )  # B cannot see A's stop through its own scope either
+
+
+def test_a_live_permission_can_be_renewed_and_keeps_working_while_the_renewal_waits(
+    rt_url: str, owner_url: str
+) -> None:
+    gv = Gov(rt_url, owner_url)
+    gv.publish([gv.lease(valid_until=datetime.now(UTC) + timedelta(days=3))])
+
+    later = datetime.now(UTC) + timedelta(days=30)
+    r = gv.request(gv.draft([gv.lease(valid_until=later)])["policy_id"])
+    assert r["kind"] == "SCOPE_EXTENSION" and r["required_slots"] == ["SECURITY", "AUTHORITY"]
+    assert (
+        gv.call() == ()
+    )  # the current version still works while the renewal waits for its signers
+
+    gv.approve(r, ["sec", "auth"])
+    assert gv.apply(r["request_id"]).ok
+    assert gv.call() == ()

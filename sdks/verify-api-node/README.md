@@ -24,6 +24,30 @@ Rules it keeps: the secret never leaves your server (never put it in a web page 
 
 **Refused photographs.** When a photograph is refused the API answers `CAPTURE_REFUSED` with the reason. A refused photograph does not use up an attempt and the person can take another. After too many refused photographs the session ends and the same error says to ask for a new link: create a new session for them.
 
+## Your own screens instead of the Zoiko page
+
+Use this only if you want the person to stay on your page. It needs the `verifications:capture` scope (Developers, Application scopes) on a **production** application. Do not send the `launch_url`; make these four calls from your server, in order:
+
+1. **Requirements**: get the notice and its version. Show the person the whole notice.
+2. **Consent**: send their answer. A "no" ends the verification with nothing photographed.
+3. **Nonce**: get the one-time value just before taking the photographs. When `liveness` is on it also gives the head turns (`challenge`): record a few small frames while the person follows them.
+4. **Capture**: send the document photograph and the face photograph. If the answer says `retry`, ask for a new nonce and take them again.
+
+```js
+const needs = await client.captureRequirements(sessionId);
+showToPerson(needs.notice); // all of it, before they answer
+await client.captureConsent(sessionId, { consented: true, noticeVersion: needs.notice_version, noticeShown: true });
+
+const step = await client.captureNonce(sessionId);
+const { document, selfie, frames } = await takePhotographs(step.challenge); // your page; JPEG or PNG Buffers
+const result = await client.capture(sessionId, { nonce: step.nonce, document, selfie, livenessFrames: frames });
+
+if (!result.done) showRetry(result.reason, result.attempts_left);
+else await client.getDecision(sessionId); // or wait for the webhook
+```
+
+`livenessFrames` is a list of `{ tMs, image }`; leave it out when `needs.liveness` is false. Send `name` only when `needs.name` is `person`. Do not keep the photographs longer than you have to.
+
 ## Webhooks
 
 ```js

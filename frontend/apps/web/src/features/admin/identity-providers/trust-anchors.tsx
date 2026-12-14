@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { AnchorIn, TrustAnchorItem } from "@zoiko/api-client";
 import { Button, Card, CopyId, DataTable, DateTime, EmptyState, RevisionChip, StatusBadge, TextField, type Column } from "@zoiko/ui";
 import { Anchor, Plus } from "lucide-react";
@@ -145,9 +146,9 @@ export function TrustAnchorsSection() {
         title="OpenID Federation trust anchors"
         description="Pinned roots of trust for resolving OpenID providers through a federation. Every change here is R3."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+          <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
             Add trust anchor
-          </Button>
+          </LockedButton>
         }
       >
         <AdminQueryView query={anchors}>

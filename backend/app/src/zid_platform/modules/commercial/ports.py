@@ -12,18 +12,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_errors import ErrorDetail, ZidError
 
-from zid_platform.modules.commercial.application import activation_service as activations
-from zid_platform.modules.commercial.application import assurance_service as assurance
 from zid_platform.modules.commercial.application import (
+    account_restrictions,
     billing_gate,
     market_gate,
     pricing_governance,
     profitability_service,
     usage_reservations,
 )
+from zid_platform.modules.commercial.application import activation_service as activations
+from zid_platform.modules.commercial.application import assurance_service as assurance
 from zid_platform.modules.commercial.application import budget_service as budgets
 from zid_platform.modules.commercial.application import commitment_service as commitments
 from zid_platform.modules.commercial.application import dispute_service as disputes
@@ -127,7 +130,12 @@ from zid_platform.modules.commercial.domain.catalogue import (
 from zid_platform.modules.commercial.domain.commitment import CommitmentError
 from zid_platform.modules.commercial.domain.finance import FinanceError
 from zid_platform.modules.commercial.domain.finance import Kind as FinanceKind
-from zid_platform.modules.commercial.domain.invoicing import InvoicingError, verify_chain
+from zid_platform.modules.commercial.domain.invoicing import (
+    METERED_EXTRAS,
+    NEW_ENTITIES,
+    InvoicingError,
+    verify_chain,
+)
 from zid_platform.modules.commercial.domain.orders import OrderError, QuoteLine
 from zid_platform.modules.commercial.domain.payment_ops import OpsError
 from zid_platform.modules.commercial.domain.plan_requests import PlanRequestError
@@ -146,6 +154,7 @@ from zid_platform.modules.commercial.infrastructure import (
     notice_store,
     partner_store,
     purchase_order_store,
+    refusal_store,
     rollout_store,
     solution_store,
 )
@@ -155,6 +164,7 @@ from zid_platform.modules.commercial.infrastructure.plan_request_store import op
 
 record_vendor_check = vendors.record_check
 tenant_vendor_cost = vendors.tenant_cost_since
+require_not_restricted = account_restrictions.require_not_restricted
 configure_billing_gate = billing_gate.configure
 configure_commitment_authority = commitments.configure_authority
 configure_org_state = eligibility.configure_org_state
@@ -216,19 +226,58 @@ async def plan_request_limit(conn: AsyncConnection, base: int) -> int:
     return await request_limit(conn, base)
 
 
-async def require_production_environment(
-    conn: AsyncConnection, *, used: int, enforcement: Enforcement = "shadow"
+_enforce_new_companies = False
+
+
+def configure_new_company_enforcement(on: bool) -> None:
+    global _enforce_new_companies
+    _enforce_new_companies = on
+
+
+async def enforce_new_company(conn: AsyncConnection, tenant_id: str, *, actor: str) -> None:
+    """Where the deployment asks for it (PE-3), a company starts with its plan limits applied. The operator can set it back, as for any company.
+    `conn` is scoped to the new company."""
+    if not _enforce_new_companies:
+        return
+    from zid_platform.modules.commercial.infrastructure import enforcement_store
+    from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
+
+    async with operator_scope(conn):
+        await enforcement_store.write(
+            conn,
+            tenant_id,
+            mode="ENFORCE",
+            reason="New company: plan limits apply from the start.",
+            actor=actor,
+        )
+
+
+# Each module that has production applications says how many the company (the connection's row-level scope) holds. It registers itself, so commercial reads nobody's tables and no module depends on another.
+_production_counters: dict[str, Callable[[AsyncConnection], Awaitable[int]]] = {}
+
+
+def register_production_counter(
+    name: str, count: Callable[[AsyncConnection], Awaitable[int]]
 ) -> None:
-    """The plan's number of production environments: one more is refused (402) when the plan is full and enforcement is on."""
+    _production_counters[name] = count
+
+
+async def require_production_environment(
+    conn: AsyncConnection, *, enforcement: Enforcement = "shadow"
+) -> None:
+    """The plan's number of production applications, of every kind together: one more is refused (402) when the plan is full and enforcement is on."""
     from zid_platform.modules.commercial.application.service import production_environments_check
 
+    used = 0
+    for count in _production_counters.values():
+        used += await count(conn)
     allowed, plan, limit = await production_environments_check(
         conn, used=used, enforcement=enforcement
     )
     if not allowed:
         raise ZidError(
             "ENTITLEMENT_REQUIRED",
-            f"Your plan allows {limit} production environment{'' if limit == 1 else 's'}. Contact your account manager to change plan.",
+            f"Your plan allows {limit} production application{'' if limit == 1 else 's'}. Retire one, or contact your account manager to change plan.",
             http_status=402,
             details=[
                 ErrorDetail(field="production_environments", issue="PLAN_LIMIT"),
@@ -255,8 +304,10 @@ async def has_paid_plan(conn: AsyncConnection) -> bool:
 
 
 __all__ = [
+    "METERED_EXTRAS",
     "METERS",
     "MINOR_UNITS",
+    "NEW_ENTITIES",
     "PLAN_CODES",
     "BillableError",
     "CommercialError",
@@ -304,11 +355,13 @@ __all__ = [
     "configure_billing_gate",
     "configure_commitment_authority",
     "configure_ledger",
+    "configure_new_company_enforcement",
     "configure_org_state",
     "credential_usage_sink",
     "decide_feature_entitlement",
     "disputes",
     "eligibility",
+    "enforce_new_company",
     "enforcement_store",
     "entitled",
     "entitlement_changed",
@@ -367,8 +420,10 @@ __all__ = [
     "record_identity_merge",
     "record_vendor_check",
     "refunds",
+    "refusal_store",
     "require_entitlement",
     "require_feature",
+    "require_not_restricted",
     "require_production_environment",
     "resolve_payment_event",
     "rollout_store",

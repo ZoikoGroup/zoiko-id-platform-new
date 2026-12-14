@@ -48,6 +48,18 @@ async def refresh(workspace: str, database_url: str, *, apply: bool) -> int:
     engine = create_async_engine(database_url)
     try:
         async with engine.connect() as c:
+            # Tenant isolation hides every company from the application's own roles until one is named: the workspace directory gives the name's tenant first.
+            listed = (
+                await c.execute(
+                    text("SELECT tenant_id FROM platform.workspace_directory WHERE workspace = :s"),
+                    {"s": workspace},
+                )
+            ).first()
+            if listed is not None:
+                await c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(listed.tenant_id)},
+                )
             t = (
                 await c.execute(
                     text(

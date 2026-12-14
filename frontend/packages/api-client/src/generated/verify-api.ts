@@ -2052,7 +2052,7 @@ export interface paths {
         put?: never;
         /**
          * Approve Scope Change
-         * @description A person other than the proposer approves widening a production application. The proposer is refused.
+         * @description Approves widening a production application. The proposer is refused, except where this deployment accepts one approver.
          */
         post: operations["approve_scope_change_v1_verify_api_scope_changes__change_id__approve_post"];
         delete?: never;
