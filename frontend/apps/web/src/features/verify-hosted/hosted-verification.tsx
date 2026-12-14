@@ -4,6 +4,7 @@ import { Banner, Button } from "@zoiko/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { emitterFor } from "./embed-events";
+import { LinkClock } from "./link-clock";
 import { LiveCheck } from "./live-check";
 import { BAD_LINK, finishedText, OUTCOME, purposeText, safeReturn, safeSupport, themeClass, type HostedView } from "./logic";
 
@@ -29,6 +30,8 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
   const [step, setStep] = useState<Step>(token ? { kind: "loading" } : { kind: "bad" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // how long the link has left, as the server last said it (a step of the check can extend it)
+  const [clock, setClock] = useState<{ secondsLeft: number; receivedAt: number } | null>(null);
 
   const call = useCallback(
     async (body: unknown): Promise<{ ok: boolean; data?: unknown }> => {
@@ -40,7 +43,11 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
       });
       const json = (await res.json().catch(() => null)) as { data?: unknown } | null;
       if (!res.ok) return { ok: false, data: json };
-      return { ok: true, data: json?.data ?? json };
+      const data = json?.data ?? json;
+      const left = (data as { link_seconds_left?: unknown } | null)?.link_seconds_left;
+      if ((data as { done?: unknown } | null)?.done === true) setClock(null); // the check is over: nothing left to warn about
+      else if (typeof left === "number") setClock({ secondsLeft: left, receivedAt: Date.now() });
+      return { ok: true, data };
     },
     [token],
   );
@@ -121,6 +128,7 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
       <section className="space-y-5">
         <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
         {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
+        {clock ? <LinkClock {...clock} requestedBy={v.requested_by} /> : null}
         <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} nameSource={v.name === "company" || v.name === "none" ? v.name : "person"} call={call} onEvent={emit} />
         {safeSupport(v.support_url) ? (
           <p className="text-sm text-ink-muted">

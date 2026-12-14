@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.domain.catalogue import CommercialError
 from zid_platform.modules.commercial.domain.partner import BILL_TO, KINDS, Child, Partner
 from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
@@ -304,7 +305,7 @@ async def decide_settlement(
         raise CommercialError("SETTLEMENT_NOT_FOUND")
     if r["status"] != "PROPOSED":
         raise CommercialError("SETTLEMENT_ALREADY_DECIDED")
-    if str(r["proposed_by"]) == decider:
+    if str(r["proposed_by"]) == decider and not single_operator.enabled():
         raise CommercialError(
             "SETTLEMENT_SELF_APPROVAL", "the proposer cannot decide their own entry"
         )

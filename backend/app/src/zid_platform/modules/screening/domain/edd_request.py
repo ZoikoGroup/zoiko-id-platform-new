@@ -100,10 +100,17 @@ def receive(r: Request, provided: Iterable[str], *, now: datetime) -> Request:
     return replace(r, provided=have, state=State.RECEIVED if done else State.REQUESTED)
 
 
-def review(r: Request, *, reviewer: str, accepted: bool, code: str | None = None) -> Request:
+def review(
+    r: Request,
+    *,
+    reviewer: str,
+    accepted: bool,
+    code: str | None = None,
+    single_reviewer: bool = False,
+) -> Request:
     if r.state is not State.RECEIVED:
         raise EddError("NOTHING_TO_REVIEW", r.state.value)
-    if reviewer == r.requested_by:
+    if reviewer == r.requested_by and not single_reviewer:
         raise EddError(
             "REVIEWER_ASKED_FOR_IT", "someone other than the person who asked reviews the answer"
         )

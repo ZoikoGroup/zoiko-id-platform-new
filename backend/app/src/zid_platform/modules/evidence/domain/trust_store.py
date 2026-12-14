@@ -22,6 +22,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class TrustStoreError(ValueError):
     def __init__(self, code: str, detail: str = "") -> None:
@@ -93,7 +95,7 @@ def after_validation(
 def require_approve(state: State, *, staged_by: str, actor: str) -> None:
     if state is not State.VALIDATED:
         raise TrustStoreError("INVALID_STATE", f"{state.value} cannot be approved")
-    if actor == staged_by:
+    if actor == staged_by and not single_operator.enabled():
         raise TrustStoreError("SELF_APPROVAL", "the person who staged a package cannot approve it")
 
 
@@ -108,7 +110,7 @@ def require_activate(state: State, *, staged_by: str, actor: str) -> None:
         raise TrustStoreError(
             "INVALID_STATE", f"{state.value} cannot be activated; only an approved package can"
         )
-    if actor == staged_by:
+    if actor == staged_by and not single_operator.enabled():
         raise TrustStoreError(
             "SELF_ACTIVATION", "the person who staged a package cannot activate it"
         )

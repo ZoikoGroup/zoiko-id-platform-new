@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import invoicing_service as invoicing
 from zid_platform.modules.commercial.application.change_log import log_change
 from zid_platform.modules.commercial.domain import finance as rules
@@ -79,7 +80,7 @@ async def appoint(
     now = now or datetime.now(UTC)
     if role not in ROLES:
         raise FinanceError("ROLE_UNKNOWN", role)
-    if principal == appointed_by:
+    if principal == appointed_by and not single_operator.enabled():
         raise FinanceError(
             "SELF_APPOINTMENT", "nobody appoints themselves or raises their own limit"
         )
@@ -128,7 +129,10 @@ async def end_appointment(
 
 
 async def holds(conn: AsyncConnection, principal: str, role: str, now: datetime) -> bool:
-    """Does this person hold this role right now: appointed, started, not ended, not revoked,"""
+    """Does this person hold this role right now: appointed, started, not ended, not revoked. With one operator for the whole
+    operator plane, that operator holds every role: there is nobody else to appoint."""
+    if single_operator.enabled():
+        return True
     row = (
         await conn.execute(
             text(
@@ -203,33 +207,48 @@ async def sign_policy(
         raise FinanceError(
             "POLICY_CHANGED", "the policy is not the one you were shown; read it again"
         )
-    role = None
-    for candidate in ("FOUNDER", "CFO"):
-        if await holds(conn, signer, candidate, now):
-            role = candidate
-            break
-    if role is None:
+    roles: list[str] = []
+    if single_operator.enabled():
+        # The one operator is the Founder and the CFO: the policy needs both signatures, each recorded under their name.
+        already = {r["role"] for r in (await policy_state(conn))["signatures"]}
+        roles = [r for r in ("FOUNDER", "CFO") if r not in already]
+        if not roles:
+            raise FinanceError("ALREADY_SIGNED", "FOUNDER and CFO have signed this version already")
+    else:
+        for candidate in ("FOUNDER", "CFO"):
+            if await holds(conn, signer, candidate, now):
+                roles = [candidate]
+                break
+    if not roles:
         raise FinanceError(
             "NOT_A_SIGNATORY", "only an appointed Founder or CFO signs the finance policy"
         )
-    try:
-        await conn.execute(
-            text(
-                "INSERT INTO commercial.finance_policy_signature (content_hash, policy_version, signer_principal, signer_role, signed_at) VALUES (:h, :v, :p, :r, :n)"
-            ),
-            {"h": p.content_hash, "v": p.version, "p": uuid.UUID(signer), "r": role, "n": now},
+    for role in roles:
+        try:
+            async with conn.begin_nested():
+                await conn.execute(
+                    text(
+                        "INSERT INTO commercial.finance_policy_signature (content_hash, policy_version, signer_principal, signer_role, signed_at) VALUES (:h, :v, :p, :r, :n)"
+                    ),
+                    {
+                        "h": p.content_hash,
+                        "v": p.version,
+                        "p": uuid.UUID(signer),
+                        "r": role,
+                        "n": now,
+                    },
+                )
+        except Exception as e:
+            raise FinanceError("ALREADY_SIGNED", f"{role} has signed this version already") from e
+        await log_change(
+            conn,
+            kind="FINANCE_POLICY_SIGNED",
+            ref=p.content_hash,
+            tenant_id=None,
+            actor=signer,
+            reason=role,
+            detail={"version": p.version},
         )
-    except Exception as e:
-        raise FinanceError("ALREADY_SIGNED", f"{role} has signed this version already") from e
-    await log_change(
-        conn,
-        kind="FINANCE_POLICY_SIGNED",
-        ref=p.content_hash,
-        tenant_id=None,
-        actor=signer,
-        reason=role,
-        detail={"version": p.version},
-    )
     return await policy_state(conn)
 
 

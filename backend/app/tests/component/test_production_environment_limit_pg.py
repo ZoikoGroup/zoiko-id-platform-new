@@ -18,7 +18,7 @@ from zid_platform.main import create_app
 from zid_platform.settings import Settings
 
 
-def make_app(rt_url: str, o: Any, mode: str) -> Any:
+def make_app(rt_url: str, o: Any, mode: str, own: str = "inherit") -> Any:
     return create_app(
         Settings(
             database_url=rt_url,
@@ -28,6 +28,7 @@ def make_app(rt_url: str, o: Any, mode: str) -> Any:
             environment="test",
             cell_id="uk-1",
             commercial_enforcement=mode,
+            production_limit_enforcement=own,
         ),
         keyring=o.ring,
     )
@@ -52,7 +53,7 @@ def test_the_plan_limit_on_production_environments(rt_url: str) -> None:
         assert (
             second.status_code == 402 and second.json()["error"]["code"] == "ENTITLEMENT_REQUIRED"
         )
-        assert "1 production environment" in second.json()["error"]["message"]
+        assert "1 production application" in second.json()["error"]["message"]
         # other environments are not production environments
         for env in ("STAGE", "TEST", "DEV"):
             assert (
@@ -116,3 +117,31 @@ def test_a_higher_plan_allows_more(rt_url: str, owner_url: str) -> None:
             for n in range(3)
         ]
         assert codes == [201, 201, 402]  # BUSINESS has two production environments
+
+
+def test_its_own_switch_refuses_while_the_other_plan_checks_stay_in_shadow(
+    rt_url: str, owner_url: str
+) -> None:
+    o = onboard(rt_url)
+    h = o.bearer(o.owner)
+
+    async def add_verify_application() -> None:
+        async with engine(owner_url) as eng, eng.begin() as c:
+            await c.execute(
+                text(
+                    "INSERT INTO verify.api_application (application_id, tenant_id, name, environment, scopes, redirect_origins, created_by) VALUES (:i, :t, 'Checks', 'PRODUCTION', ARRAY['verifications:read'], '{}', :p)"
+                ),
+                {"i": uuid.uuid4(), "t": uuid.UUID(o.tenant), "p": uuid.UUID(o.owner)},
+            )
+
+    asyncio.run(add_verify_application())
+    with TestClient(make_app(rt_url, o, "shadow", "enforce"), base_url=ISS) as api:
+        # the Verify API application already fills the Developer plan's one place
+        r = api.post("/v1/integration/applications", json=body("Payroll", "PROD"), headers=h)
+        assert r.status_code == 402, r.text
+        assert (
+            api.post(
+                "/v1/integration/applications", json=body("App", "TEST"), headers=h
+            ).status_code
+            == 201
+        )

@@ -41,6 +41,7 @@ from sqlalchemy.exc import IntegrityError
 from zid_db import in_tenant, tenant_transaction
 from zid_errors import ErrorDetail, ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.commercial.ports import (
     PLAN_CODES,
@@ -88,6 +89,7 @@ from zid_platform.modules.commercial.ports import (
     profitability_service,
     purchase_order_store,
     reconcile,
+    refusal_store,
     resolve_payment_event,
     rollout_store,
     run_rating,
@@ -614,7 +616,7 @@ async def move_rollout(body: RolloutBody, request: Request, op: OperatorDep) -> 
                 family=body.family,
                 country=body.country,
                 target=body.stage,
-                decider=str(op.principal_id),
+                decider=single_operator.counterparty(str(op.principal_id)),
                 reason=body.reason,
             )
             await log_change(
@@ -745,7 +747,7 @@ async def activate_partner(
             await partner_store.activate(
                 conn,
                 str(partner_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )
@@ -873,7 +875,7 @@ async def decide_partner_settlement(
             await partner_store.decide_settlement(
                 conn,
                 str(settlement_id),
-                decider=str(op.principal_id),
+                decider=single_operator.counterparty(str(op.principal_id)),
                 approve=body.approve,
                 reason=body.reason,
             )
@@ -1067,7 +1069,10 @@ async def activate_fx_set(set_id: uuid.UUID, request: Request, op: OperatorDep) 
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:finance")
         try:
             await fx_store.activate(
-                conn, str(set_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(set_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1158,7 +1163,10 @@ async def activate_family_text(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await family_text_store.activate(
-                conn, str(rev_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(rev_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1228,7 +1236,7 @@ async def advance_sales_lead(
                 str(lead_id),
                 to=body.status,
                 reason=body.reason,
-                decided_by=str(op.principal_id),
+                decided_by=single_operator.counterparty(str(op.principal_id)),
             )
         except CommercialError as e:
             raise _fail(e) from e
@@ -1309,7 +1317,10 @@ async def activate_public_notice(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await notice_store.activate(
-                conn, str(notice_id), activator=str(op.principal_id), now=datetime.now(UTC)
+                conn,
+                str(notice_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                now=datetime.now(UTC),
             )
             await log_change(
                 conn,
@@ -1506,7 +1517,10 @@ async def approve_rate_card(
             )
         try:
             await family_rate_store.approve(
-                conn, str(card_id), role=body.role, approver=str(op.principal_id)
+                conn,
+                str(card_id),
+                role=body.role,
+                approver=single_operator.counterparty(str(op.principal_id)),
             )
             await log_change(
                 conn,
@@ -1537,7 +1551,7 @@ async def activate_rate_card(
             await family_rate_store.activate(
                 conn,
                 str(card_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )
@@ -1713,7 +1727,10 @@ async def approve_matrix(
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         try:
             await market_matrix_store.approve(
-                conn, str(matrix_id), role=body.role, approver=str(op.principal_id)
+                conn,
+                str(matrix_id),
+                role=body.role,
+                approver=single_operator.counterparty(str(op.principal_id)),
             )
             await log_change(
                 conn,
@@ -1757,7 +1774,7 @@ async def activate_matrix(
             await market_matrix_store.activate(
                 conn,
                 str(matrix_id),
-                activator=str(op.principal_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
                 effective_from=body.effective_from or now,
                 now=now,
             )
@@ -2146,6 +2163,41 @@ class EnforcementBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["ENFORCE", "SHADOW"]
     reason: str = Field(min_length=3, max_length=500)
+
+
+@router.get("/v1/commercial/shadow-refusals")
+async def get_shadow_refusals(
+    request: Request,
+    op: OperatorDep,
+    fmt: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+) -> Any:
+    """Who enforcement would refuse, from what shadow mode has seen (PE-1). Read before switching a company, or the deployment, to enforce."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        items = await refusal_store.every_company(conn)
+    if fmt == "json":
+        return {"items": items}
+    buf = io.StringIO()
+    columns = [
+        "tenant_id",
+        "kind",
+        "item",
+        "plan_code",
+        "reason",
+        "first_seen",
+        "last_seen",
+        "times",
+    ]
+    w = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
+    w.writeheader()
+    w.writerows(items)
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="shadow-refusals.csv"'},
+    )
 
 
 @router.get("/v1/commercial/tenants/{tenant_id}/enforcement")
@@ -2714,7 +2766,11 @@ async def dunning(tenant_id: uuid.UUID, request: Request, op: OperatorDep) -> di
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.billing.manage", tenant, f"tenant:{tenant}")
         async with in_tenant(conn, tenant):
-            moves = await invoicing.run_dunning(conn, tenant)
+            moves = await invoicing.run_dunning(
+                conn,
+                tenant,
+                default_policy=getattr(request.app.state, "dunning_default_policy", None),
+            )
             return {"moves": moves, "state": await invoicing.billing_state(conn)}
 
 

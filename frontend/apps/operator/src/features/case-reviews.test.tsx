@@ -12,21 +12,9 @@ if (typeof globalThis.CSS === "undefined" || typeof globalThis.CSS.escape !== "f
 }
 
 const CASE = "11111111-2222-4333-8444-555555555555";
-const detail = {
-  case_id: CASE,
-  status: "REVIEW_REQUIRED",
-  reasons: ["PEP_MATCH"],
-  versions: [
-    { version: 1, status: "REVIEW_REQUIRED", decided_by: null },
-    { version: 2, status: "REJECTED", decided_by: "reviewer-1" },
-  ],
-  alerts: [{ list_id: "PEP", score: 0.93, list_version: "v7", reasons: ["NAME_MATCH"] }],
-  appeals: [],
-  register: null,
-};
 
 const fake = vi.hoisted(() => ({
-  caseReviews: { screening: vi.fn(), replay: vi.fn(), screeningRuling: vi.fn(), kybRuling: vi.fn() },
+  caseReviews: { screening: vi.fn(), replay: vi.fn(), screeningRuling: vi.fn(), kybRuling: vi.fn(), kybQueue: vi.fn(), kybCase: vi.fn() },
 }));
 
 vi.mock("@/lib/runtime", () => ({
@@ -72,78 +60,66 @@ describe("rules in words", () => {
   });
 });
 
+const COMPANY = {
+  case_id: CASE,
+  status: "VERIFIED",
+  review_reason: null,
+  reasons: ["LEI_REFERENCE_ONLY"],
+  version: 3,
+  jurisdiction: "GB",
+  registration_number: "00445790",
+  legal_name: "TESCO PLC",
+  submitted_at: "2026-12-11T07:58:54Z",
+  closed_reason: null,
+};
+const WAITING = { case_id: CASE, jurisdiction: "GB", registration_number: "00445790", status: "VERIFIED", review_reason: null, submitted_at: "2026-12-11T07:58:54Z" };
+
 describe("the page", { timeout: 20_000 }, () => {
-  it("starts with no case open and will not open one without a proper id", async () => {
+  it("lists the companies waiting for a person and asks for no case id", async () => {
+    fake.caseReviews.kybQueue.mockResolvedValue({ items: [WAITING] });
     mount();
-    expect(screen.getByText("No case open")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Open case" }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.type(screen.getByLabelText(/Case id/), "nope");
-    expect(screen.getByText(/looks like 8-4-4-4-12/)).toBeTruthy();
-    expect(fake.caseReviews.screening).not.toHaveBeenCalled();
+    expect(await screen.findByText("GB · 00445790")).toBeTruthy();
+    expect(screen.queryByLabelText(/Case id/)).toBeNull();
+    expect(screen.queryByText("Kind of case")).toBeNull();
   });
 
-  it("shows the alerts and versions of a screening case and records a ruling with the reason", async () => {
-    fake.caseReviews.screening.mockResolvedValue(detail);
-    fake.caseReviews.screeningRuling.mockResolvedValue({ case_id: CASE, status: "REJECTED", version: 3 });
+  it("says plainly when nothing is waiting", async () => {
+    fake.caseReviews.kybQueue.mockResolvedValue({ items: [] });
     mount();
-    await userEvent.type(screen.getByLabelText(/Case id/), CASE);
-    await userEvent.click(screen.getByRole("button", { name: "Open case" }));
-    expect(await screen.findByText(/A match is a reason to look, not a finding/)).toBeTruthy();
-    expect(screen.getByText("PEP")).toBeTruthy();
-    expect(screen.getByText("0.93")).toBeTruthy();
-    expect(screen.getByText("person")).toBeTruthy();
-    expect(screen.getByText("automatic")).toBeTruthy();
-
-    const submit = screen.getByRole("button", { name: "Record ruling" }) as HTMLButtonElement;
-    expect(submit.disabled).toBe(true); // no reason yet
-    await userEvent.type(screen.getByLabelText(/Reason/), "Namesake: another birth year and country.");
-    await userEvent.click(submit);
-    await waitFor(() => expect(fake.caseReviews.screeningRuling).toHaveBeenCalled());
-    expect(fake.caseReviews.screeningRuling).toHaveBeenCalledWith(CASE, { outcome: "REJECTED", rationale: "Namesake: another birth year and country.", confirm_mandate: false });
-  });
-
-  it("decides a past version again and says whether it matches", async () => {
-    fake.caseReviews.screening.mockResolvedValue(detail);
-    fake.caseReviews.replay.mockResolvedValue({ replayable: true, version: 1, matches: false });
-    mount();
-    await userEvent.type(screen.getByLabelText(/Case id/), CASE);
-    await userEvent.click(screen.getByRole("button", { name: "Open case" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Decide version 1 again" }));
-    expect(await screen.findByText("Version 1 does not decide the same again")).toBeTruthy();
-    expect(fake.caseReviews.replay).toHaveBeenCalledWith(CASE, 1);
-  });
-
-  it("says a person's ruling is not replayed", async () => {
-    fake.caseReviews.screening.mockResolvedValue(detail);
-    fake.caseReviews.replay.mockResolvedValue({ replayable: false, version: 2, reason: "REVIEWER_RULING" });
-    mount();
-    await userEvent.type(screen.getByLabelText(/Case id/), CASE);
-    await userEvent.click(screen.getByRole("button", { name: "Open case" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Decide version 2 again" }));
-    expect(await screen.findByText("Version 2 cannot be decided again")).toBeTruthy();
-    expect(screen.getByText(/ruling is not replayed/)).toBeTruthy();
+    expect(await screen.findByText("Nothing waiting")).toBeTruthy();
   });
 
   it("says Withheld, not an empty list, to a role that may not review", async () => {
-    fake.caseReviews.screening.mockRejectedValue(new ApiError({ status: 403, code: "protected_action_denied", message: "no" }));
+    fake.caseReviews.kybQueue.mockRejectedValue(new ApiError({ status: 403, code: "protected_action_denied", message: "no" }));
     mount();
-    await userEvent.type(screen.getByLabelText(/Case id/), CASE);
-    await userEvent.click(screen.getByRole("button", { name: "Open case" }));
     expect(await screen.findByText("Withheld for your role")).toBeTruthy();
   });
 
-  it("offers a company verification ruling with its own outcomes and no mandate box", async () => {
-    fake.caseReviews.kybRuling.mockResolvedValue({ case_id: CASE, status: "VERIFIED", version: 2 });
+  it("opens one from the list, shows the company, and records a ruling with the reason", async () => {
+    fake.caseReviews.kybQueue.mockResolvedValue({ items: [WAITING] });
+    fake.caseReviews.kybCase.mockResolvedValue(COMPANY);
+    fake.caseReviews.kybRuling.mockResolvedValue({ case_id: CASE, status: "VERIFIED", version: 4 });
     mount();
-    await userEvent.click(screen.getByRole("button", { name: /Kind of case/ }));
-    await userEvent.click(await screen.findByRole("option", { name: /Company verification/ }));
-    await userEvent.type(screen.getByLabelText(/Case id/), CASE);
-    await userEvent.click(screen.getByRole("button", { name: "Open case" }));
+    await userEvent.click(await screen.findByText("GB · 00445790"));
     expect(await screen.findByText("Company verification case")).toBeTruthy();
+    expect(await screen.findByText("TESCO PLC")).toBeTruthy();
+    expect(screen.getByText("LEI_REFERENCE_ONLY")).toBeTruthy();
     expect(screen.queryByText(/delegated mandate/)).toBeNull();
+    await waitFor(() => expect(fake.caseReviews.kybCase).toHaveBeenCalledWith(CASE));
+    const submit = screen.getByRole("button", { name: "Record ruling" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true); // no reason yet
     await userEvent.type(screen.getByLabelText(/Reason/), "Register extract matches the claim.");
-    await userEvent.click(screen.getByRole("button", { name: "Record ruling" }));
+    await userEvent.click(submit);
     await waitFor(() => expect(fake.caseReviews.kybRuling).toHaveBeenCalledWith(CASE, { outcome: "REJECTED", rationale: "Register extract matches the claim." }));
+  });
+
+  it("goes back to the list", async () => {
+    fake.caseReviews.kybQueue.mockResolvedValue({ items: [WAITING] });
+    fake.caseReviews.kybCase.mockResolvedValue(COMPANY);
+    mount();
+    await userEvent.click(await screen.findByText("GB · 00445790"));
+    await userEvent.click(await screen.findByRole("button", { name: "Back to the list" }));
+    expect(await screen.findByText("GB · 00445790")).toBeTruthy();
   });
 });
 

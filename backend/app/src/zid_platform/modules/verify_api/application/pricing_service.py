@@ -124,12 +124,13 @@ async def reject(
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     r = await _load(conn, price_id)
-    if str(r["proposed_by"]) == operator:
+    if str(r["proposed_by"]) == operator and not approval_policy.single_approver():
         raise m.PartnerError(
             "PRICE_SELF_APPROVAL",
             "A price is decided by someone other than the person who proposed it.",
         )
     clean = p.check_note(note, required=True)
+    await single_approver.apply(conn, approval_policy.single_approver())
     await db.decide_price(conn, price_id, p.PriceStatus.REJECTED, operator, clean, now)
     observe.PRICES.inc(event="rejected")
     fresh = await db.get_price(conn, price_id)

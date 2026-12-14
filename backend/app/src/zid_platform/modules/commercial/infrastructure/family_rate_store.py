@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.domain.catalogue import CommercialError
 from zid_platform.modules.commercial.domain.family_rates import Rate
 
@@ -164,7 +165,7 @@ async def approve(conn: AsyncConnection, card_id: str, *, role: str, approver: s
         raise CommercialError("RATE_CARD_NOT_FOUND")
     if c["status"] != "DRAFT":
         raise CommercialError("RATE_CARD_NOT_DRAFT")
-    if str(c["created_by"]) == approver:
+    if str(c["created_by"]) == approver and not single_operator.enabled():
         raise CommercialError(
             "RATE_CARD_SELF_APPROVAL", "the author cannot approve their own rate card"
         )
@@ -209,7 +210,7 @@ async def activate(
         raise CommercialError("RATE_CARD_NOT_FOUND")
     if c["status"] != "DRAFT":
         raise CommercialError("RATE_CARD_NOT_DRAFT")
-    if str(c["created_by"]) == activator:
+    if str(c["created_by"]) == activator and not single_operator.enabled():
         raise CommercialError(
             "RATE_CARD_SELF_APPROVAL", "the author cannot activate their own rate card"
         )

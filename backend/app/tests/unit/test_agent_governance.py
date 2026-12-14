@@ -854,3 +854,14 @@ def test_small_team_an_independent_signer_first_lets_the_maker_fill_the_last_slo
     assert "ALREADY_SIGNED" in blockers(
         again, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True
     )
+
+
+def test_small_team_who_is_shown_as_able_to_review_matches_who_may_sign():
+    req, h = fresh_request()
+    assert g.maker_blocked(req, "dev", small_team=False)
+    assert not g.maker_blocked(req, "dev", small_team=True)
+    one_left = g.add_signature(req, g.Signature("AUTHORITY", "dev", NOW, h))
+    assert g.maker_blocked(one_left, "dev", small_team=True)
+    independent = g.add_signature(req, g.Signature("SECURITY", "sec", NOW, h))
+    assert not g.maker_blocked(independent, "dev", small_team=True)
+    assert not g.maker_blocked(one_left, "sec", small_team=True)

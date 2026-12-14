@@ -4772,6 +4772,22 @@ export type ScreeningReplay = { replayable: boolean; version: number; reason?: s
 export type ScreeningRulingIn = { outcome: "VERIFIED" | "REJECTED" | "REVIEW_REQUIRED"; rationale: string; confirm_mandate?: boolean };
 export type KybRulingIn = { outcome: "VERIFIED" | "REJECTED" | "NEEDS_REVIEW"; rationale: string };
 export type CaseRuling = { case_id: string; status: string; version: number; position?: string };
+/** A submitted company claim waiting for a reviewer (ids, codes and dates only). */
+export type KybReviewItem = { case_id: string; jurisdiction: string; registration_number: string; status: string; review_reason: string | null; submitted_at: string | null };
+export type KybReviewQueue = { items: KybReviewItem[] };
+/** One company claim as the reviewer reads it. */
+export type KybReviewCase = {
+  case_id: string;
+  status: string;
+  review_reason: string | null;
+  reasons: string[];
+  version: number;
+  jurisdiction: string;
+  registration_number: string;
+  legal_name: string;
+  submitted_at: string | null;
+  closed_reason: string | null;
+};
 
 /* ------------------------------------------------------------- supplier spend budget and usage (WF01-014) */
 
@@ -5742,7 +5758,7 @@ export type DevFixturePlan = {
 };
 
 export type DevScopeChange = { change_id: string; version: number; kind: "ADD" | "REMOVE" | "REPLACE"; scopes: string[]; needs_approval: boolean; proposed_by: string; approved_by: string[]; effective_at: Iso; pending: boolean; reason: string };
-export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; changes: DevScopeChange[] };
+export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; single_approver: boolean; applies_at_once: boolean; changes: DevScopeChange[] };
 export type DevEndpointHealth = {
   endpoint_id: string;
   host: string;

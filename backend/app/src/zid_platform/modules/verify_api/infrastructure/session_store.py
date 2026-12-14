@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 _SESSION = (
     "session_id, tenant_id, application_id, environment, customer_reference, workflow_id, workflow_version, country, region, purpose_code, locale, return_origin, "
-    "metadata, status, launch_expires_at, created_at, opened_at, completed_at, expires_at, recheck_of"
+    "metadata, status, launch_expires_at, launch_limit_at, created_at, opened_at, completed_at, expires_at, recheck_of"
 )
 _SESSION_S = ", ".join(
     "s." + c.strip() for c in _SESSION.split(",")
@@ -36,14 +36,15 @@ async def insert_session(
     status: str,
     token_hash: bytes,
     launch_expires_at: datetime,
+    launch_limit_at: datetime,
     expires_at: datetime,
     recheck_of: str | None = None,
 ) -> None:
     await conn.execute(
         text(
             "INSERT INTO verify.api_session (session_id, tenant_id, application_id, environment, customer_reference, workflow_id, workflow_version, country, region, "
-            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, expires_at, recheck_of, expected_name) "
-            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :x, :rc, :en)"
+            "purpose_code, locale, return_origin, metadata, status, launch_token_hash, launch_expires_at, launch_limit_at, expires_at, recheck_of, expected_name) "
+            "VALUES (:sid, :t, :a, :env, :ref, :wf, :wv, :c, :r, :p, :l, :o, CAST(:m AS jsonb), :st, :h, :lx, :ll, :x, :rc, :en)"
         ),
         {
             "sid": session_id,
@@ -62,6 +63,7 @@ async def insert_session(
             "st": status,
             "h": token_hash,
             "lx": launch_expires_at,
+            "ll": launch_limit_at,
             "x": expires_at,
             "rc": recheck_of,
             "en": clean.get("expected_name"),
@@ -126,13 +128,25 @@ async def list_sessions(
 
 
 async def set_launch(
-    conn: AsyncConnection, session_id: str, token_hash: bytes, expires_at: datetime
+    conn: AsyncConnection,
+    session_id: str,
+    token_hash: bytes,
+    expires_at: datetime,
+    limit_at: datetime,
 ) -> None:
     await conn.execute(
         text(
-            "UPDATE verify.api_session SET launch_token_hash = :h, launch_expires_at = :x WHERE session_id = :s"
+            "UPDATE verify.api_session SET launch_token_hash = :h, launch_expires_at = :x, launch_limit_at = :l WHERE session_id = :s"
         ),
-        {"s": session_id, "h": token_hash, "x": expires_at},
+        {"s": session_id, "h": token_hash, "x": expires_at, "l": limit_at},
+    )
+
+
+async def move_launch(conn: AsyncConnection, session_id: str, expires_at: datetime) -> None:
+    """The same link, working a little longer."""
+    await conn.execute(
+        text("UPDATE verify.api_session SET launch_expires_at = :x WHERE session_id = :s"),
+        {"s": session_id, "x": expires_at},
     )
 
 
@@ -140,7 +154,7 @@ async def end_launch(conn: AsyncConnection, session_id: str) -> None:
     """The link stops working: a finished or canceled session has nothing left to open."""
     await conn.execute(
         text(
-            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL, expected_name = NULL WHERE session_id = :s"
+            "UPDATE verify.api_session SET launch_token_hash = NULL, launch_expires_at = NULL, launch_limit_at = NULL, expected_name = NULL WHERE session_id = :s"
         ),
         {"s": session_id},
     )

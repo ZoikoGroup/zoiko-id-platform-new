@@ -136,27 +136,29 @@ export function ScopeHistorySection() {
       const now = q.data?.scopes_now ?? [];
       return api.verifyApi.proposeScopeChange(p.chosen, { scopes: mode === "add" ? [...now, pick] : now.filter((s) => s !== pick), reason: reason.trim() });
     },
-    { invalidate: [["developers", "scopes", p.chosen]], success: "Change requested", onSuccess: () => { setPick(""); setReason(""); } },
+    { invalidate: [["developers", "scopes", p.chosen]], success: "Change saved", onSuccess: () => { setPick(""); setReason(""); } },
   );
   const approve = useCellMutation((api, id: string) => api.verifyApi.approveScopeChange(id), { invalidate: [["developers", "scopes", p.chosen]], success: "Approved: it is in force now" });
   return (
-    <Card title="Application scopes" description="A scope is one thing an application is allowed to do. Pick an application, see what it can do, and ask for a change. Taking a scope away is immediate. Adding one to a production application needs a second person to approve it.">
+    <Card title="Application scopes" description="A scope is one thing an application is allowed to do. Pick an application, see what it can do, and ask for a change. Taking a scope away is immediate. Adding one to a production application needs an approval.">
       <div className="space-y-6">
         <AppPicker p={p} />
         {p.chosen ? (
           <QueryView query={q} loadingRows={3}>
             {(h) => {
-              const rows = describeScopeChanges(h.changes);
+              const rows = describeScopeChanges(h.changes, h.single_approver);
               const waiting = waitingForApproval(rows);
               const production = h.environment.toLowerCase() === "production";
               const choices = mode === "add" ? SCOPES.filter((s) => !h.scopes_now.includes(s.id)) : SCOPES.filter((s) => h.scopes_now.includes(s.id));
-              const needsSecond = mode === "add" && production;
+              const needsSecond = mode === "add" && production && !h.applies_at_once;
               return (
                 <>
                   {waiting.length ? (
                     <section aria-label="Waiting for approval" className="space-y-3">
                       <Banner tone="warn" title={waiting.length === 1 ? "1 change is waiting for approval" : `${waiting.length} changes are waiting for approval`}>
-                        It takes effect only after a person other than the one who asked approves it. If you asked for it yourself, ask a colleague to sign in and press Approve.
+                        {h.single_approver
+                          ? "It takes effect once an owner or admin presses Approve. You can approve your own request."
+                          : "It takes effect only after a person other than the one who asked approves it. If you asked for it yourself, ask a colleague to sign in and press Approve."}
                       </Banner>
                       {waiting.map((r) => (
                         <div key={r.change.change_id} className="rounded-lg border border-line p-4">
@@ -192,7 +194,7 @@ export function ScopeHistorySection() {
                     </div>
                     {pick ? <p className="text-sm text-ink-muted">{SCOPES.find((s) => s.id === pick)?.help}</p> : null}
                     <TextField label="Why" description="At least 3 characters. It is kept with the change." value={reason} onChange={setReason} />
-                    <p className="text-sm text-ink-muted">{needsSecond ? "This is a production application, so the change will wait for a second person to approve it." : mode === "remove" ? "Taking a scope away takes effect on the next call, even for a token already issued." : "This change needs no second approval."}</p>
+                    <p className="text-sm text-ink-muted">{needsSecond ? h.single_approver ? "This is a production application, so the change waits until it is approved. You can approve it yourself." : "This is a production application, so the change will wait for a second person to approve it." : mode === "remove" ? "Taking a scope away takes effect on the next call, even for a token already issued." : h.applies_at_once ? "This applies as soon as you press the button." : "This change needs no second approval."}</p>
                     <Button isDisabled={!pick || reason.trim().length < 3 || (mode === "remove" && h.scopes_now.length < 2)} pending={propose.isPending} onPress={() => propose.mutate(undefined)}>
                       {mode === "add" ? (needsSecond ? "Ask to add it" : "Add it") : "Take it away"}
                     </Button>

@@ -26,6 +26,7 @@ from zid_db import in_tenant
 from zid_outbox import emit
 
 from zid_platform.modules.authentication.ports import issue_enrollment_ticket
+from zid_platform.modules.commercial.ports import enforce_new_company
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, commitment, record_audit
 from zid_platform.modules.principal.ports import (
     Principal,
@@ -235,6 +236,7 @@ async def _provision(
             now=now,
         )
         await store.record_creation(conn, tenant, actor_principal_id=creator_principal_id, now=now)
+        await enforce_new_company(conn, new_tenant, actor=creator_principal_id)
         await create_principal(
             conn,
             Principal(owner, new_tenant, PrincipalType.HUMAN, PrincipalStatus.ACTIVE, home_cell_id),

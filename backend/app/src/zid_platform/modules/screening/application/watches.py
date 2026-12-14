@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.screening.application import screening_requests as requests
 from zid_platform.modules.screening.domain import coverage as cov
 from zid_platform.modules.screening.domain import eligibility as elig
@@ -119,10 +120,10 @@ async def _load(conn: AsyncConnection, watch_id: str, *, lock: bool = False) -> 
 async def approve_watch(conn: AsyncConnection, watch_id: str, *, approver: str) -> dict[str, Any]:
     """One person's approval. The person who created the watch cannot approve it, and one person approves once."""
     row = await _load(conn, watch_id, lock=True)
-    if approver == str(row.created_by):
+    if approver == str(row.created_by) and not single_operator.enabled():
         raise ScreeningError("APPROVER_CREATED_THE_WATCH")
     people = list(row.approved_by)
-    if approver in people:
+    if approver in people and not single_operator.enabled():
         raise ScreeningError("APPROVER_ALREADY_APPROVED")
     people.append(approver)
     await conn.execute(

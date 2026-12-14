@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.domain.catalogue import (
     CommercialError,
     Override,
@@ -373,7 +374,11 @@ async def approve(
         raise CommercialError("PRICE_BOOK_NOT_FOUND")
     if book["status"] != "DRAFT":
         raise CommercialError("PRICE_BOOK_NOT_DRAFT")
-    if book["created_by"] is not None and str(book["created_by"]) == approver:
+    if (
+        book["created_by"] is not None
+        and str(book["created_by"]) == approver
+        and not single_operator.enabled()
+    ):
         raise CommercialError(
             "PRICE_BOOK_SELF_APPROVAL", "the author cannot approve their own price book"
         )

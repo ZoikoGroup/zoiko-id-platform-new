@@ -141,7 +141,7 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
                     <Row label="Access decisions included" cells={plans.map((p) => included(p.limits.policy_decisions_included))} />
                     <Row label="Machine grants included" cells={plans.map((p) => included(p.limits.m2m_grants_included))} />
                     <Row label="Enterprise SSO connections included" cells={plans.map((p) => included(p.limits.sso_included))} />
-                    <Row label="Production environments" cells={plans.map((p) => included(p.limits.production_environments))} />
+                    <Row label="Production applications" cells={plans.map((p) => included(p.limits.production_environments))} />
                     <Row label="Support" cells={plans.map((p) => p.limits.support_level)} />
                   </tbody>
                 </table>
@@ -158,13 +158,16 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
                       <Item k="Access decisions included" v={included(p.limits.policy_decisions_included)} />
                       <Item k="Machine grants included" v={included(p.limits.m2m_grants_included)} />
                       <Item k="Enterprise SSO connections" v={included(p.limits.sso_included)} />
-                      <Item k="Production environments" v={included(p.limits.production_environments)} />
+                      <Item k="Production applications" v={included(p.limits.production_environments)} />
                       <Item k="Support" v={p.limits.support_level} />
                     </dl>
                   </details>
                 ))}
               </div>
               <p className="text-xs text-ink-muted">{ENTERPRISE_NOTE}</p>
+              <p className="text-xs text-ink-muted">
+                A production application is one registered for real users, including Verify API applications. They all share your company&apos;s people, roles and policies.
+              </p>
             </div>
 
             {priced ? (

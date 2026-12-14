@@ -86,7 +86,8 @@ def _refused(e: CaptureError) -> m.PartnerError:
 async def _live_row(
     conn: AsyncConnection, token: str, now: datetime, sv: PartnerServices | None = None
 ) -> dict[str, Any]:
-    return await ensure_live(conn, await ss._by_link(conn, token, now), now, sv)
+    row = await ss.keep_link_alive(conn, await ss._by_link(conn, token, now), now)
+    return await ensure_live(conn, row, now, sv)
 
 
 async def ensure_live(
@@ -384,7 +385,9 @@ async def nonce(
     conn: AsyncConnection, token: str, sv: PartnerServices, now: datetime | None = None
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    return await nonce_for(conn, await _live_row(conn, token, now, sv), sv, now)
+    row = await _live_row(conn, token, now, sv)
+    out = await nonce_for(conn, row, sv, now)
+    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def nonce_for(

@@ -908,3 +908,37 @@ def test_a_sandbox_application_refuses_a_name_and_an_invalid_name_is_refused(
         assert too_short.status_code in (400, 422)
     finally:
         co.close()
+
+
+def test_a_step_of_the_check_keeps_the_link_open_longer_and_opening_it_does_not(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CR-192: the page is told the seconds left, and only a step of the check moves the link's end."""
+    similarity(monkeypatch, 0.6)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        who = Customer(co, create(co, bearer).json())
+
+        async def move() -> None:
+            async with engine(owner_url) as eng, eng.begin() as c:
+                await c.execute(
+                    text(
+                        "UPDATE verify.api_session SET launch_expires_at = now() + interval '5 minutes' WHERE launch_token_hash IS NOT NULL"
+                    )
+                )
+
+        def shorten() -> None:
+            # as if the link was made a while ago: five minutes left, with room before its limit
+            asyncio.run(move())
+
+        shorten()
+        assert who.post(":open").json()["link_seconds_left"] <= 300
+        answer = who.notice()
+        assert answer.status_code == 200, answer.text
+        assert 1700 < who.post(":open").json()["link_seconds_left"] <= 1800  # the consent moved it
+        shorten()
+        assert 1700 < who.post("/nonce", {}).json()["link_seconds_left"] <= 1800
+    finally:
+        co.close()

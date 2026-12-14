@@ -1,7 +1,7 @@
 "use client";
 
-import { ApiError, type ScreeningCaseDetail, type ScreeningReplay } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, DataTable, EmptyState, PageHeader, Select, TextField, type Column } from "@zoiko/ui";
+import { ApiError, type KybReviewCase, type KybReviewItem } from "@zoiko/api-client";
+import { Banner, Button, Card, DataTable, EmptyState, PageHeader, Select, TextField, type Column } from "@zoiko/ui";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
@@ -127,111 +127,84 @@ function RulingForm({ kind, caseId, onDone }: { kind: CaseKind; caseId: string; 
   );
 }
 
-function ReplayView({ replay }: { replay: ScreeningReplay }) {
-  if (!replay.replayable) {
-    return (
-      <Banner tone="info" title={`Version ${replay.version} cannot be decided again`}>
-        {replay.reason === "REVIEWER_RULING" ? "It was a person's ruling, and a ruling is not replayed." : replay.reason === "LIST_VERSION_NOT_KEPT" ? "A list version it used was not kept." : String(replay.reason ?? "")}
-      </Banner>
-    );
-  }
-  return (
-    <Banner tone={replay.matches ? "ok" : "warn"} title={replay.matches ? `Version ${replay.version} decides the same again` : `Version ${replay.version} does not decide the same again`}>
-      {replay.matches ? "Decided again from exactly what it used, it gives the recorded answer." : "Decided again from what it used, it does not match the recorded answer. Look before relying on it."}
-    </Banner>
-  );
-}
-
-function ScreeningCase({ caseId }: { caseId: string }) {
-  const detail = useCellQuery(["operator", "case-reviews", "screening", caseId], (api) => api.caseReviews.screening(caseId));
-  const [replayVersion, setReplayVersion] = useState<number | null>(null);
-  const replay = useCellQuery(["operator", "case-reviews", "replay", caseId, replayVersion], (api) => api.caseReviews.replay(caseId, replayVersion ?? 0), { enabled: replayVersion !== null });
-  const alertCols: Column<ScreeningCaseDetail["alerts"][number]>[] = [
-    { key: "list", header: "List", pinned: true, render: (a) => a.list_id },
-    { key: "score", header: "Match", render: (a) => (typeof a.score === "number" ? a.score.toFixed(2) : "-") },
-    { key: "version", header: "List version", render: (a) => <span className="font-mono text-xs">{a.list_version ?? "-"}</span> },
-    { key: "reasons", header: "Why it matched", render: (a) => (a.reasons?.length ? a.reasons.join(", ") : "-") },
-  ];
+/** The company claim as the reviewer reads it: who it is about, where it stands and why. */
+function KybCaseSummary({ caseId }: { caseId: string }) {
+  const detail = useCellQuery(["operator", "case-reviews", "kyb", caseId], (api) => api.caseReviews.kybCase(caseId));
   if (detail.isError) return <CaseError error={detail.error} />;
   return (
     <QueryView query={detail}>
-      {(d: ScreeningCaseDetail) => (
-        <div className="space-y-6">
-          <Banner tone="info" title={`Status: ${d.status.replaceAll("_", " ").toLowerCase()}`}>
-            A match is a reason to look, not a finding. Only your ruling closes the case.
-            {d.reasons.length ? ` Reasons: ${d.reasons.join(", ")}.` : ""}
-          </Banner>
-          <Card title="Alerts" description="The alerts of the current decision, with the listed names. Restricted: do not copy them elsewhere.">
-            <DataTable<ScreeningCaseDetail["alerts"][number]> caption="Screening alerts" rows={d.alerts} rowKey={(a) => `${a.list_id}-${a.list_version ?? ""}-${a.score ?? ""}-${(a.reasons ?? []).join("|")}`} columns={alertCols} empty="No alerts." />
-          </Card>
-          <Card title="Versions" description="Every decision on this case. Decide a past one again from exactly what it used.">
-            {d.versions.length ? (
-              <ul className="space-y-2 text-sm">
-                {d.versions.map((v) => (
-                  <li key={v.version} className="flex items-center gap-3">
-                    <span>
-                      Version {v.version}: {v.status.replaceAll("_", " ").toLowerCase()} {v.decided_by ? <Badge tone="info">person</Badge> : <Badge tone="neutral">automatic</Badge>}
-                    </span>
-                    <Button variant="secondary" size="sm" onPress={() => setReplayVersion(v.version)}>
-                      {`Decide version ${v.version} again`}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-muted">No decisions yet.</p>
-            )}
-            {replayVersion !== null && replay.data ? <div className="mt-3"><ReplayView replay={replay.data} /></div> : null}
-            {replay.error ? <CaseError error={replay.error} /> : null}
-          </Card>
-          <Card title="Your ruling">
-            <RulingForm kind="SCREENING" caseId={caseId} onDone={() => void detail.refetch()} />
-          </Card>
-        </div>
+      {(c: KybReviewCase) => (
+        <Card title={c.legal_name} description={`${c.jurisdiction} · ${c.registration_number}`}>
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-ink-muted">Where it stands</dt>
+              <dd className="font-medium">{c.status}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted">Sent for review</dt>
+              <dd className="font-medium">{c.submitted_at ? new Date(c.submitted_at).toLocaleString() : "Not sent yet"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-ink-muted">What the platform found</dt>
+              <dd className="font-mono text-xs">{c.reasons.length ? c.reasons.join(", ") : "Nothing recorded"}</dd>
+            </div>
+          </dl>
+        </Card>
       )}
     </QueryView>
   );
 }
 
+/** Company claims people have sent for review, oldest first. Opening one fills in its id. */
+function KybQueue({ onOpen }: { onOpen: (id: string) => void }) {
+  const queue = useCellQuery(["operator", "case-reviews", "kyb-queue"], (api) => api.caseReviews.kybQueue());
+  if (queue.isError) return <CaseError error={queue.error} />;
+  const columns: Column<KybReviewItem>[] = [
+    { key: "company", header: "Company", pinned: true, render: (r) => `${r.jurisdiction} · ${r.registration_number}` },
+    { key: "status", header: "Where it stands", render: (r) => r.status },
+    { key: "sent", header: "Sent for review", render: (r) => (r.submitted_at ? new Date(r.submitted_at).toLocaleString() : "—") },
+  ];
+  return (
+    <QueryView query={queue}>
+      {(q) =>
+        q.items.length === 0 ? (
+          <EmptyState title="Nothing waiting">No company claim has been sent for review.</EmptyState>
+        ) : (
+          <Card title="Waiting for review" padded={false}>
+            <DataTable<KybReviewItem> caption="Company claims waiting for review" columns={columns} rows={q.items} rowKey={(r) => r.case_id} onRowAction={(r) => onOpen(r.case_id)} />
+          </Card>
+        )
+      }
+    </QueryView>
+  );
+}
+
 export function CaseReviewsPage() {
-  const [kind, setKind] = useState<CaseKind>("SCREENING");
-  const [draft, setDraft] = useState("");
-  const [open, setOpen] = useState<{ kind: CaseKind; id: string } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       <PageHeader
-        title="Case reviews"
-        description="A person rules on company screening and company verification cases. The system never decides one: a match, an upload or a payment never makes a company verified."
-        breadcrumbs={[{ label: "Case reviews" }]}
+        title="Company reviews"
+        description="Companies whose check needs a person. Pick one from the list, read what the platform found, and record your ruling. A match, an upload or a payment never makes a company verified: you decide."
+        breadcrumbs={[{ label: "Company reviews" }]}
       />
       <div className="space-y-6">
-        <form
-          aria-label="Open a case"
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (isCaseId(draft)) setOpen({ kind, id: draft.trim().toLowerCase() });
-          }}
-        >
-          <Select label="Kind of case" value={kind} onChange={(v) => setKind(v === "KYB" ? "KYB" : "SCREENING")} options={(Object.keys(KIND_LABEL) as CaseKind[]).map((k) => ({ id: k, label: KIND_LABEL[k] }))} />
-          <TextField label="Case id" description="The id of the case you were asked to review" value={draft} onChange={setDraft} isRequired />
-          <Button type="submit" isDisabled={!isCaseId(draft)}>
-            Open case
-          </Button>
-        </form>
-        {draft && !isCaseId(draft) ? <p className="text-sm text-ink-muted">A case id looks like 8-4-4-4-12 letters and digits.</p> : null}
-        {open?.kind === "SCREENING" ? <ScreeningCase caseId={open.id} /> : null}
-        {open?.kind === "KYB" ? (
+        {open ? (
           <div className="space-y-4">
+            <Button variant="secondary" onPress={() => setOpen(null)}>
+              Back to the list
+            </Button>
             <Banner tone="info" title="Company verification case">
-              Read the case and its documents where you were given them, then record your ruling here. A document proves nothing by itself: you decide what it is worth.
+              Read the case, then record your ruling here. A document proves nothing by itself: you decide what it is worth.
             </Banner>
+            <KybCaseSummary caseId={open} />
             <Card title="Your ruling">
-              <RulingForm kind="KYB" caseId={open.id} onDone={() => undefined} />
+              <RulingForm kind="KYB" caseId={open} onDone={() => setOpen(null)} />
             </Card>
           </div>
-        ) : null}
-        {!open ? <EmptyState title="No case open">Choose the kind of case, enter its id and open it.</EmptyState> : null}
+        ) : (
+          <KybQueue onOpen={setOpen} />
+        )}
       </div>
     </>
   );

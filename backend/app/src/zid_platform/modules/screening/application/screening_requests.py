@@ -443,6 +443,7 @@ async def decide(
     checker_role: disp.Role | None,
     now: datetime,
     kind: str = "DECISION",
+    single_reviewer: bool = False,
 ) -> dict[str, Any]:
     """Append one decision. Must run under the case's own tenant. The new revision cites the one before; the state follows the disposition."""
     row = await _row(conn, request_id)
@@ -451,7 +452,13 @@ async def decide(
     history = await chain(conn, request_id)
     try:
         out = disp.append(
-            history, proposal, checker=checker, checker_role=checker_role, at=now, kind=kind
+            history,
+            proposal,
+            checker=checker,
+            checker_role=checker_role,
+            at=now,
+            kind=kind,
+            single_reviewer=single_reviewer,
         )
     except disp.DispositionError as e:
         raise ScreeningError(e.code, e.detail) from e
@@ -854,7 +861,13 @@ async def pending(conn: AsyncConnection, request_id: str) -> list[dict[str, Any]
 
 
 async def finalise(
-    conn: AsyncConnection, proposal_id: str, *, checker: str, checker_role: disp.Role, now: datetime
+    conn: AsyncConnection,
+    proposal_id: str,
+    *,
+    checker: str,
+    checker_role: disp.Role,
+    now: datetime,
+    single_reviewer: bool = False,
 ) -> dict[str, Any]:
     """A second person finalises a stored proposal. The checker is not the maker and has the authority the decision needs; a case that has moved on since the proposal is refused (409)."""
     try:
@@ -875,7 +888,13 @@ async def finalise(
         raise ScreeningError("PROPOSAL_NOT_PENDING", row.state)
     proposal = _proposal_from_json(row.body)
     done = await decide(
-        conn, str(row.request_id), proposal, checker=checker, checker_role=checker_role, now=now
+        conn,
+        str(row.request_id),
+        proposal,
+        checker=checker,
+        checker_role=checker_role,
+        now=now,
+        single_reviewer=single_reviewer,
     )
     await conn.execute(
         text(

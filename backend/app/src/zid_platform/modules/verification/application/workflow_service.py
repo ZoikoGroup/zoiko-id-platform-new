@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.verification.domain import workflow as wf
 from zid_platform.modules.verification.domain import workflow_run as machine
@@ -150,6 +151,9 @@ async def approve(
     available_lines: frozenset[str],
     now: datetime,
 ) -> dict[str, Any]:
+    approver = single_operator.counterparty(
+        approver
+    )  # one operator: recorded as the direct approver
     row = await _version(conn, workflow_id, version)
     if row["status"] != "DRAFT":
         raise wf.WorkflowError("VERSION_NOT_A_DRAFT", row["status"])

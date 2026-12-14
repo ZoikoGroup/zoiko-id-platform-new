@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import os
 
+from zid_platform import single_operator
+
 
 def single_approver() -> bool:
+    if single_operator.enabled():  # one operator runs the operator plane
+        return True
     return os.environ.get("ZID_VERIFY_SINGLE_APPROVER", "").strip().lower() in {
         "on",
         "true",

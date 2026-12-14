@@ -68,6 +68,11 @@ def test_a_removed_scope_is_refused_on_the_next_call_even_for_a_token_issued_bef
         )
         assert out["kind"] == "REMOVE" and out["approved"] is True and out["version"] == 1
         assert "products:read" not in who(w, h)["scopes"]
+        # the console's application views show what is in force, not what it was created with
+        shown = run(rt_url, w.tenant, lambda c: service.application_detail(c, app_id))
+        assert "products:read" not in shown["scopes"]
+        listed = run(rt_url, w.tenant, lambda c: service.list_applications(c))
+        assert [a["scopes"] for a in listed if a["application_id"] == app_id] == [shown["scopes"]]
         denied = w.http.get("/v1/verify-api/products", headers=h)
         assert denied.status_code in (400, 403) and denied.json()["error"]["code"] in (
             "INVALID_SCOPE",
@@ -270,5 +275,47 @@ def test_a_rollback_restores_an_earlier_scope_set_as_a_new_version_and_keeps_eve
         run(rt_url, w.tenant, bad)
         history = run(rt_url, w.tenant, lambda c: store.scope_changes(c, app_id))
         assert [c["version"] for c in history] == [2, 1]  # history only grows
+    finally:
+        w.close()
+
+
+def test_an_owners_change_applies_at_once_only_where_one_approver_is_enough(
+    rt_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = World(rt_url)
+    try:
+        h = w.server(scopes=["products:read"])
+        app_id, person = who(w, h)["application_id"], str(uuid.uuid4())
+
+        def ask(scope: str, *, is_owner: bool) -> dict[str, Any]:
+            async def go(c: Any) -> dict[str, Any]:
+                # a change that needs approval, as widening a production application does
+                cid = await store.insert_scope_change(
+                    c,
+                    w.tenant,
+                    app_id,
+                    await store.next_scope_version(c, app_id),
+                    "ADD",
+                    ["products:read", scope],
+                    True,
+                    person,
+                    datetime.now(UTC),
+                    "needed now",
+                )
+                outcome = {"change_id": cid, "approved": False}
+                return await service.apply_owners_change(
+                    c, w.tenant, outcome, person, is_owner=is_owner
+                )
+
+            return run(rt_url, w.tenant, go)
+
+        monkeypatch.delenv("ZID_VERIFY_SINGLE_APPROVER", raising=False)
+        assert ask("workflows:read", is_owner=True)["approved"] is False
+        monkeypatch.setenv("ZID_VERIFY_SINGLE_APPROVER", "on")
+        assert ask("verifications:read", is_owner=False)["approved"] is False
+        assert ask("verifications:create", is_owner=True)["approved"] is True
+        # a token issued earlier never gains a scope, so read what a new one would be given
+        held = run(rt_url, w.tenant, lambda c: store.scopes_in_force(c, app_id, datetime.now(UTC)))
+        assert held == ["products:read", "verifications:create"]
     finally:
         w.close()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -230,3 +231,33 @@ def test_an_error_knows_its_documented_class_and_an_unknown_code_has_none() -> N
     assert VerifyError("INVALID_IDEMPOTENCY_REUSE", 409).error_class == "IDEMPOTENCY_CONFLICT"
     assert VerifyError("RATE_LIMITED", 429).error_class == "RATE_LIMITED"
     assert VerifyError("SOMETHING_NEW", 400).error_class is None
+
+
+def test_the_own_screens_calls_send_what_the_api_reads_and_encode_the_photographs() -> None:
+    fake = Fake()
+    c = secret_client(fake)
+    c.capture_requirements("vfs_1")
+    c.capture_consent("vfs_1", consented=True, notice_version="v1", notice_shown=True)
+    c.capture_nonce("vfs_1")
+    c.capture("vfs_1", nonce="n-12345678", document=b"doc", selfie=b"face", liveness_frames=[(0, b"f0"), (500, b"f1")])
+    calls = [x for x in fake.calls if x["url"] != TOKEN_URL]
+    root = f"{BASE}/v1/verify-api/verification-sessions/vfs_1"
+    assert [(x["method"], x["url"].removeprefix(root)) for x in calls] == [
+        ("GET", "/capture-requirements"),
+        ("POST", "/capture-consent"),
+        ("POST", "/capture-nonce"),
+        ("POST", "/capture"),
+    ]
+    assert calls[1]["body"] == {"consented": True, "notice_version": "v1", "notice_shown": True}
+    sent = calls[3]["body"]
+    assert set(sent) == {"nonce", "captured_at", "image_base64", "selfie_base64", "liveness_frames"}  # nothing the partner did not give
+    assert base64.b64decode(sent["image_base64"]) == b"doc" and base64.b64decode(sent["selfie_base64"]) == b"face"
+    assert sent["captured_at"].endswith("+00:00")
+    assert sent["liveness_frames"][1] == {"t_ms": 500, "image_base64": base64.b64encode(b"f1").decode()}
+
+
+def test_a_capture_time_without_a_zone_is_refused_before_anything_is_sent() -> None:
+    fake = Fake()
+    with pytest.raises(ValueError):
+        secret_client(fake).capture("vfs_1", nonce="n-12345678", document=b"d", selfie=b"s", captured_at=datetime(2026, 1, 1))
+    assert fake.calls == []

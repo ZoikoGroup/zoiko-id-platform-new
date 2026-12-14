@@ -642,6 +642,7 @@ def create_app(
             router as country_openings_router,
         )
         from .modules.operator_access.api.face_lab import router as face_lab_router
+        from .modules.operator_access.api.kyb_cases import router as kyb_cases_router
         from .modules.operator_access.api.kyb_policy import router as kyb_policy_router
         from .modules.operator_access.api.lockbox import router as lockbox_router
         from .modules.operator_access.api.operator import router as operator_router
@@ -911,6 +912,7 @@ def create_app(
             regulatory_issuers_router,
             regulatory_suspensions_router,
             kyb_policy_router,
+            kyb_cases_router,
             screening_sources_router,
             screening_providers_router,
             screening_exports_router,
@@ -1049,13 +1051,22 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
 
     The counters are wired here, at the composition root, so the commercial module never imports the modules
     whose rows it counts."""
-    from .modules.commercial.ports import configure_ledger, require_feature
+    from .modules.commercial.ports import (
+        configure_ledger,
+        configure_new_company_enforcement,
+        require_feature,
+    )
     from .modules.federation.ports import count_active_connections
     from .modules.provisioning.ports import count_active_sources
 
     configure_ledger(environment=settings.environment, region=settings.cell_id)
+    configure_new_company_enforcement(settings.enforce_new_companies)
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
+    app.state.production_limit_enforcement = settings.production_limit_mode
+    app.state.dunning_default_policy = (
+        settings.dunning_default_policy if settings.dunning_automatic else None
+    )
     app.state.activation_payment = settings.activation_payment
     app.state.step_up_enforcement = settings.step_up_enforcement
     from . import approval_wiring  # noqa: F401  (registers approval executors that need other modules)

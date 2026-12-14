@@ -568,26 +568,43 @@ async def review(
     sign: Signer,
     now: datetime,
     escalation_authorized: bool = False,
+    single_reviewer: bool = False,
 ) -> CaseView:
     """A reviewer's ruling on a case in review: a new signed evidence row with the rationale; history is kept. A case no authoritative source backs needs two independent
-    reviewers to be approved (domain/dual_review.py): the first approval is recorded and the case stays in review."""
+    reviewers to be approved (domain/dual_review.py): the first approval is recorded and the case stays in review.
+
+    `single_reviewer` (the platform runs one operator account that reviews everything): one reviewer's ruling is final, so the two-reviewer rule is not applied.
+    A submitted claim whose company was found only as an LEI record, with no uploaded certificate that agrees, may be ruled on too; a VERIFIED ruling on it
+    drops the LEI-only marker, because a person has now looked at the evidence."""
     case = await store.load_case(conn, tenant_id, case_id, lock=True)
     if case.closed_at is not None:
         raise KybError("CLAIM_CLOSED", case.closed_reason or "")
-    check_review(case.status, ruling, requester_id=case.requested_by)
     history = await store.evidence_history(conn, tenant_id, case_id)
     last = history[-1]
+    awaiting_document = (
+        case.status is KybStatus.VERIFIED
+        and case.submitted_at is not None
+        and "LEI_REFERENCE_ONLY" in last.reasons
+    )
+    check_review(
+        case.status, ruling, requester_id=case.requested_by, awaiting_document=awaiting_document
+    )
     applicant = _applicant(case)
     prior = last.body
     step = dual.next_step(
         [dual.Row(h.decided_by, h.decision_status, h.reasons) for h in history],
         reviewer=ruling.reviewer_id,
         outcome=ruling.outcome,
-        dual_required=dual.requires_dual(prior),
+        dual_required=dual.requires_dual(prior) and not single_reviewer,
         escalation_authorized=escalation_authorized,
     )
     carried = [
-        r for r in last.reasons if r not in dual.POSITION_MARKERS
+        r
+        for r in last.reasons
+        if r not in dual.POSITION_MARKERS
+        and not (
+            awaiting_document and step.outcome is KybStatus.VERIFIED and r == "LEI_REFERENCE_ONLY"
+        )
     ]  # where the review stands is restated by each step, never inherited
     # the ruling carries the facts the reviewer saw; the sources are those of the decision it answers
     decision = Decision(
@@ -655,3 +672,13 @@ async def open_claims(conn: AsyncConnection) -> list[tuple[str, str]]:
 
 async def drafts_before(conn: AsyncConnection, cutoff: datetime) -> list[tuple[str, str]]:
     return await store.draft_cases_before(conn, cutoff)
+
+
+async def locate(conn: AsyncConnection, case_id: str) -> str | None:
+    """The tenant a company claim belongs to, for the operator who reviews it."""
+    return await store.locate_case(conn, case_id)
+
+
+async def review_queue(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str, Any]]:
+    """Submitted, open company claims across tenants, oldest first, for the operator's review page."""
+    return await store.review_queue(conn, limit=limit)

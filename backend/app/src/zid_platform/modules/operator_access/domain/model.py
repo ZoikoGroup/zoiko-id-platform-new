@@ -850,6 +850,17 @@ CAPABILITIES: dict[str, Capability] = {
         ),
         *_release_capabilities(),
         *_kyb_policy_capabilities(),
+        _cap(
+            "kyb.case.review",
+            "Read and rule on a company-verification case in the operator console: the claim's company, document readings and evidence, and one ruling on it (single-operator review)",
+            risk=2,
+            evidence=2,
+            scope=Scope.PLATFORM,
+            customer_data=False,
+            two_person=False,
+            minutes=240,
+            break_glass=False,
+        ),
         *_screening_capabilities(),
         *_trust_capabilities(),
         _cap(

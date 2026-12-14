@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { Mandate, MandateStatus } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, CopyId, DataTable, DateTime, EmptyState, ListEmpty, StatusBadge, humanize, type Column } from "@zoiko/ui";
 import { CircleCheck, Hourglass, Layers, PauseCircle, Plus, Scale } from "lucide-react";
@@ -205,9 +206,9 @@ export function MandatesSection({ onViewAgents }: { onViewAgents?: () => void })
         actions={
           <div className="flex flex-wrap gap-2">
             {canCreate ? (
-              <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+              <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
                 Create mandate
-              </Button>
+              </LockedButton>
             ) : null}
             {onViewAgents ? (
               <Button size="sm" variant="secondary" onPress={onViewAgents}>

@@ -40,6 +40,7 @@ import type { ReactNode } from "react";
 
 import { PrivacySignal } from "@/components/privacy-signal";
 import { ConsoleGuide } from "@/components/console-guide";
+import { missingFeature } from "@/components/plan-notice-logic";
 import { ageOf } from "@/features/alerts/shared";
 import { RegionText } from "@/features/admin/residency/region-text";
 import { standing, useTenant } from "@/features/onboarding/shared";
@@ -178,11 +179,14 @@ export function ConsoleShell({
   // What the person's roles may do (the role matrix). Approvers, Operators and Viewers get the pages their role is for; a plain Member gets none.
   const permissions = useCellQuery(["tenant", "permissions", "shell"], (api) => api.tenant.myPermissions(), { enabled: Boolean(tenant) && !me.isAdmin });
   const roleKnown = !company.isLoading;
+  // Menu items whose screen needs a feature the plan does not include carry a lock. Silent for a person who may not read the plan.
+  const plan = useCellQuery(["billing", "effective"], (api) => api.billing.effective(), { enabled: Boolean(tenant) });
   const nav: NavGroup[] = (roleKnown ? visibleNav(NAV, { isAdmin: me.isAdmin, pendingOwner: me.pendingOwner && !me.personal, billingAccess, analyticsAccess, payablesAccess, rights: permissions.data?.rights, canVerifyIdentity: me.isOwner || me.pendingOwner || me.personal }) : NAV).map((g) => ({
     ...g,
-    items: g.items.map((i) =>
-      i.id === "alerts" && openCount > 0 ? { ...i, badge: openCount, badgeTone: criticalOpen.length ? ("danger" as const) : ("warn" as const) } : i,
-    ),
+    items: g.items.map((i) => {
+      if (i.id === "alerts" && openCount > 0) return { ...i, badge: openCount, badgeTone: criticalOpen.length ? ("danger" as const) : ("warn" as const) };
+      return missingFeature(i.href, plan.data) ? { ...i, locked: true } : i;
+    }),
   }));
   const status = health.data?.status;
   const healthState = status === "ready" || status === "ok" ? "HEALTHY" : status === "degraded" ? "DEGRADED" : status ? "OUTAGE" : "UNKNOWN";

@@ -231,7 +231,7 @@ async def take_slot(body: GovDelegateBody, request: Request, caller: CallerDep) 
         await protected_action(
             conn, caller, action="agent.governance.delegate", resource=f"agent:delegate:{body.slot}"
         )
-        await _governance_plan(conn, request)
+        # no plan check: taking a signer's slot away removes power, and a company that downgraded must still be able to
         return await svc.revoke_slot(
             conn, _tenant(caller), _actor(caller), body.principal_id, body.slot
         )
