@@ -332,7 +332,13 @@ async def _create(
         if s.Status(row["status"]) in (s.Status.READY, s.Status.OPENED):
             token = s.new_launch_token()
             expires = min(now + s.LAUNCH_TTL, row["expires_at"])
-            await db.set_launch(conn, row["session_id"], m.hash_secret(token), expires)
+            await db.set_launch(
+                conn,
+                row["session_id"],
+                m.hash_secret(token),
+                expires,
+                s.launch_limit(now, row["expires_at"]),
+            )
             return session_view(row, url=launch_url(origin, token), url_expires=expires), False
         return session_view(row), False
     session_id = s.new_session_id()
@@ -348,6 +354,7 @@ async def _create(
         status=s.Status.READY.value,
         token_hash=m.hash_secret(token),
         launch_expires_at=launch_expires,
+        launch_limit_at=s.launch_limit(now, now + s.SESSION_TTL),
         expires_at=now + s.SESSION_TTL,
         recheck_of=recheck_of,
     )
@@ -552,7 +559,9 @@ async def resume_token(
         )
     token = s.new_launch_token()
     expires = min(now + s.LAUNCH_TTL, row["expires_at"])
-    await db.set_launch(conn, session_id, m.hash_secret(token), expires)
+    await db.set_launch(
+        conn, session_id, m.hash_secret(token), expires, s.launch_limit(now, row["expires_at"])
+    )
     return session_view(row, url=launch_url(origin, token), url_expires=expires)
 
 
@@ -765,6 +774,25 @@ async def _by_link(conn: AsyncConnection, token: str, now: datetime) -> dict[str
     return row
 
 
+async def keep_link_alive(
+    conn: AsyncConnection, row: dict[str, Any], now: datetime
+) -> dict[str, Any]:
+    """CR-192: the person took a step of the check, so the link they are using stays open a while longer (up to its limit). A link nobody is using still ends on its first clock."""
+    later = s.extended_expiry(
+        now, row["launch_expires_at"], row["launch_limit_at"], row["expires_at"]
+    )
+    if later is None:
+        return row
+    await db.move_launch(conn, row["session_id"], later)
+    return {**row, "launch_expires_at": later}
+
+
+def seconds_left(row: dict[str, Any], now: datetime) -> int:
+    """How long the person's link has left, for the page to count down: a length, so a wrong clock on their device does not matter."""
+    ends = row.get("launch_expires_at")
+    return max(0, int((ends - now).total_seconds())) if ends else 0
+
+
 def _public(row: dict[str, Any]) -> dict[str, Any]:
     """What the person is told: who is asking, why, in which language, whether this is a test, and where things stand. Not the partner's reference for them, not the session id, nothing about anyone else."""
     branding = dict(row.get("branding") or {})
@@ -780,6 +808,7 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
         "live": row["environment"] == "PRODUCTION",
         "logo": bool(row.get("has_logo")),
         "link_expires_at": _iso(row["launch_expires_at"]),
+        "link_seconds_left": seconds_left(row, datetime.now(UTC)),
         "outcomes": [f.value for f in s.Fixture] if row["environment"] == "SANDBOX" else [],
     }
 

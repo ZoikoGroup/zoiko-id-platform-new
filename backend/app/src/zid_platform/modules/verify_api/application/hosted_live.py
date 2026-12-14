@@ -86,7 +86,8 @@ def _refused(e: CaptureError) -> m.PartnerError:
 async def _live_row(
     conn: AsyncConnection, token: str, now: datetime, sv: PartnerServices | None = None
 ) -> dict[str, Any]:
-    return await ensure_live(conn, await ss._by_link(conn, token, now), now, sv)
+    row = await ss.keep_link_alive(conn, await ss._by_link(conn, token, now), now)
+    return await ensure_live(conn, row, now, sv)
 
 
 async def ensure_live(
@@ -303,14 +304,11 @@ async def consent(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    return await consent_for(
-        conn,
-        await _live_row(conn, token, now, sv),
-        sv,
-        notice_version=notice_version,
-        consented=consented,
-        now=now,
+    row = await _live_row(conn, token, now, sv)
+    out = await consent_for(
+        conn, row, sv, notice_version=notice_version, consented=consented, now=now
     )
+    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def consent_for(
@@ -384,7 +382,9 @@ async def nonce(
     conn: AsyncConnection, token: str, sv: PartnerServices, now: datetime | None = None
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    return await nonce_for(conn, await _live_row(conn, token, now, sv), sv, now)
+    row = await _live_row(conn, token, now, sv)
+    out = await nonce_for(conn, row, sv, now)
+    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def nonce_for(
@@ -438,9 +438,10 @@ async def capture(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    return await capture_for(
+    row = await _live_row(conn, token, now, sv)
+    out = await capture_for(
         conn,
-        await _live_row(conn, token, now, sv),
+        row,
         sv,
         nonce=nonce,
         captured_at=captured_at,
@@ -452,6 +453,7 @@ async def capture(
         liveness_frames=liveness_frames,
         now=now,
     )
+    return {**out, "link_seconds_left": ss.seconds_left(row, now)}
 
 
 async def capture_for(
