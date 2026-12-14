@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import finance_service as finance
 from zid_platform.modules.commercial.application.change_log import log_change
 from zid_platform.modules.commercial.domain import finance as fin
@@ -585,7 +586,7 @@ async def approve_reopen(
         raise OpsError("NO_REOPEN_REQUESTED", "no reopen is waiting for approval")
     if role not in policy.reopen_roles or not await finance.holds(conn, approver, role, now):
         raise fin.FinanceError("NOT_A_SIGNATORY", f"the approver does not hold {role} today")
-    if str(row["reopen_requested_by"]) == approver:
+    if str(row["reopen_requested_by"]) == approver and not single_operator.enabled():
         raise fin.FinanceError("SELF_APPROVAL", "the person who asked to reopen never approves it")
     given = {
         r["role"]: str(r["principal_id"])
@@ -600,7 +601,7 @@ async def approve_reopen(
         .mappings()
         .all()
     }
-    if role in given or approver in given.values():
+    if role in given or (approver in given.values() and not single_operator.enabled()):
         raise fin.FinanceError(
             "ONE_PERSON_TWO_SLOTS", "each role signs once and one person fills one role"
         )

@@ -16,6 +16,7 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.verification.application import biometric_release
 from zid_platform.modules.verification.application.method_lifecycle import Lifecycle
 from zid_platform.modules.verification.domain import biometric_methods as bm
@@ -31,6 +32,7 @@ async def approve(
 ) -> tuple[bm.Proposal, bm.Record]:
     """The second person (CR-107), and the release attestation in the same transaction: the build and capture SDK this approval was signed for
     (CR-113, QA-041)."""
+    by = single_operator.counterparty(by)  # one operator: recorded as the direct approver
     p, rec = await LIFECYCLE.approve(conn, proposal_id, by=by, reason=reason, now=now)
     await biometric_release.attest(conn, rec, by=by, now=now)
     return p, rec

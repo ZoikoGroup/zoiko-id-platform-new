@@ -15,6 +15,8 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class OpsError(ValueError):
     def __init__(self, code: str, detail: str = "") -> None:
@@ -485,7 +487,7 @@ def check_close_signature(
         raise OpsError("ROLE_NOT_ALLOWED", f"{role} does not sign this")
     if role in already:
         raise OpsError("ROLE_ALREADY_SIGNED", f"{role} has already signed")
-    if signer in already.values():
+    if signer in already.values() and not single_operator.enabled():
         raise OpsError(
             "ONE_PERSON_TWO_SLOTS", "one person cannot be both the maker and the checker"
         )

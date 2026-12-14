@@ -21,6 +21,8 @@ from decimal import Decimal
 from enum import StrEnum
 from urllib.parse import urlsplit
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class ReleaseError(ValueError):
     def __init__(self, code: str, detail: str = "") -> None:
@@ -206,9 +208,12 @@ def approve(
     every flag by name: a general "yes" does not."""
     if release.state is not State.VALIDATED:
         raise ReleaseError("RELEASE_NOT_APPROVABLE", release.state.value)
-    if approver == release.staged_by:
+    if approver == release.staged_by and not single_operator.enabled():
         raise ReleaseError("APPROVER_STAGED_THE_RELEASE")
-    if any(a.approver == approver and a.kind == "PUBLISH" for a in release.approvals):
+    if (
+        any(a.approver == approver and a.kind == "PUBLISH" for a in release.approvals)
+        and not single_operator.enabled()
+    ):
         raise ReleaseError("APPROVER_ALREADY_APPROVED")
     missing = set(release.validation.flags) - set(acknowledged)
     if missing:
@@ -233,7 +238,8 @@ def publishable(release: Release, policy: ReleasePolicy | None = None) -> list[s
     if release.state is not State.VALIDATED:
         out.append(f"STATE_{release.state.value}")
     approvals = [a for a in release.approvals if a.kind == "PUBLISH"]
-    if len({a.approver for a in approvals}) < policy.required_approvers:
+    needed = 1 if single_operator.enabled() else policy.required_approvers
+    if len({a.approver for a in approvals}) < needed:
         out.append("TWO_APPROVERS_REQUIRED")
     for flag in release.validation.flags:
         if any(flag not in a.acknowledged for a in approvals):
@@ -270,9 +276,12 @@ def approve_rollback(release: Release, *, approver: str, at: datetime) -> Releas
     """One person's approval to reactivate an earlier release. Only a superseded release can be rolled back to, never by the person who staged it, and one person approves once."""
     if release.state is not State.SUPERSEDED:
         raise ReleaseError("ROLLBACK_TARGET_INVALID", release.state.value)
-    if approver == release.staged_by:
+    if approver == release.staged_by and not single_operator.enabled():
         raise ReleaseError("APPROVER_STAGED_THE_RELEASE")
-    if any(a.approver == approver and a.kind == "ROLLBACK" for a in release.approvals):
+    if (
+        any(a.approver == approver and a.kind == "ROLLBACK" for a in release.approvals)
+        and not single_operator.enabled()
+    ):
         raise ReleaseError("APPROVER_ALREADY_APPROVED")
     return _with(
         release,
@@ -293,9 +302,9 @@ def rollback(
     if target is None or target.state is not State.SUPERSEDED:
         raise ReleaseError("ROLLBACK_TARGET_INVALID")
     people = set(approvers)
-    if len(people) < 2:
+    if len(people) < (1 if single_operator.enabled() else 2):
         raise ReleaseError("TWO_APPROVERS_REQUIRED")
-    if target.staged_by in people:
+    if target.staged_by in people and not single_operator.enabled():
         raise ReleaseError("APPROVER_STAGED_THE_RELEASE")
     out: list[Release] = []
     for r in history:

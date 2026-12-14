@@ -327,6 +327,27 @@ def test_the_evidence_object_has_everything_ed03_asks_for_and_a_hash_that_covers
     assert changed["evidence_hash"] != body["evidence_hash"]
 
 
+def test_a_claim_waiting_for_a_readable_document_may_be_ruled_on_but_never_by_the_requester() -> (
+    None
+):
+    ok = Review("rev-1", KybStatus.VERIFIED, "Certificate checked by hand against the register.")
+    check_review(KybStatus.VERIFIED, ok, requester_id="req-1", awaiting_document=True)
+    with pytest.raises(KybError, match="REVIEWER_IS_REQUESTER"):
+        check_review(
+            KybStatus.VERIFIED,
+            Review("req-1", KybStatus.VERIFIED, "x" * 20),
+            requester_id="req-1",
+            awaiting_document=True,
+        )
+    with pytest.raises(KybError, match="RATIONALE_REQUIRED"):
+        check_review(
+            KybStatus.VERIFIED,
+            Review("rev-1", KybStatus.VERIFIED, "ok"),
+            requester_id="req-1",
+            awaiting_document=True,
+        )
+
+
 def test_a_review_needs_a_case_in_review_a_rationale_and_someone_other_than_the_requester() -> None:
     ok = Review(
         "rev-1",

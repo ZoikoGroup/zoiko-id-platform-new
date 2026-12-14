@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import activation_service as activations
 from zid_platform.modules.commercial.application import commitment_service as commitments
 from zid_platform.modules.commercial.application import events, vendor_service
@@ -97,6 +98,8 @@ async def account_of(conn: AsyncConnection, tenant_id: str) -> str | None:
 
 
 async def holds_role(conn: AsyncConnection, principal: str, role: str) -> bool:
+    if single_operator.enabled():
+        return True  # one operator holds every role
     return bool(
         (
             await conn.execute(

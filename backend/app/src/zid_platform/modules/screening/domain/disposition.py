@@ -208,8 +208,12 @@ def append(
     at: datetime,
     kind: str = "DECISION",
     subject_refs: Sequence[str] = (),
+    single_reviewer: bool = False,
 ) -> list[Revision]:
-    """Add one revision. The earlier ones are returned untouched. A decision that needs a checker without one is refused, so it can never be half-made."""
+    """Add one revision. The earlier ones are returned untouched. A decision that needs a checker without one is refused, so it can never be half-made.
+
+    `single_reviewer` (operator direct mode): the one operator is both maker and checker, so the checker is still
+    named and required but the "a different person, with this role" rules are not applied."""
     current = history[-1].revision if history else 0
     check_proposal(proposal, current_revision=current, subject_refs=subject_refs)
     if needs_checker(proposal):
@@ -217,14 +221,15 @@ def append(
             raise DispositionError(
                 "CHECKER_REQUIRED", "a second person must finalise this decision"
             )
-        check_checker(
-            proposal,
-            checker=checker,
-            checker_role=checker_role,
-            earlier_deciders=[h.maker for h in history if h.kind == "DECISION"]
-            if kind == "APPEAL"
-            else [],
-        )
+        if not single_reviewer:
+            check_checker(
+                proposal,
+                checker=checker,
+                checker_role=checker_role,
+                earlier_deciders=[h.maker for h in history if h.kind == "DECISION"]
+                if kind == "APPEAL"
+                else [],
+            )
     revision = Revision(
         case_id=proposal.case_id,
         revision=current + 1,

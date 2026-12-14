@@ -73,12 +73,18 @@ def test_direct_mode_gives_a_registered_operator_every_non_customer_data_capabil
 
 def test_direct_mode_never_opens_what_touches_customer_data(operator: None) -> None:
     service.configure_direct_mode(True)
-    customer_data = [n for n, c in CAPABILITIES.items() if c.customer_data]
+    # The screening case queue is the one exception: the single operator works it, and every read is audited.
+    customer_data = [
+        n
+        for n, c in CAPABILITIES.items()
+        if c.customer_data and n not in service.DIRECT_CUSTOMER_DATA_CAPABILITIES
+    ]
     assert customer_data  # the catalogue has some
     assert all(
         not check(n, tenant="t-1").allowed for n in customer_data
     )  # the customer's lockbox stays in force
     assert RECORDED == []
+    assert all(check(n).allowed for n in service.DIRECT_CUSTOMER_DATA_CAPABILITIES)
 
 
 def test_direct_mode_still_needs_a_registered_active_operator(

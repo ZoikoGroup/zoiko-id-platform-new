@@ -22,8 +22,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from zid_db import in_tenant, tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
-from zid_platform.modules.operator_access.ports import has_capability, require_operator
+from zid_platform.modules.operator_access.ports import (
+    direct_mode,
+    has_capability,
+    require_operator,
+)
 from zid_platform.operator_actions import Actions
 
 
@@ -119,6 +124,8 @@ async def _role(
     conn: Any, op: Any, resource: str, allowed: tuple[str, ...] = ("legal", "senior", "analyst")
 ) -> str:
     """The case role this operator works in, from the capability they hold. Nobody holds two (a conflict rule), so the answer is one or none."""
+    if direct_mode():
+        return "legal"  # the one operator works every case as Legal, which may do everything a case needs
     for role in ("legal", "senior", "analyst"):
         if role in allowed and await has_capability(
             conn, str(op.principal_id), ROLE_CAPABILITY[role], None, resource, datetime.now(UTC)
@@ -205,6 +212,16 @@ async def propose(
                 review_by=body.review_by,
             )
             out = await sc.screening_requests.propose(conn, str(request_id), proposal, now=now)
+            if direct_mode() and out.get("state") == "AWAITING_CHECKER":
+                # One operator: the decision is finalised in the same step, by the same person, on the record.
+                out = await sc.screening_requests.finalise(
+                    conn,
+                    out["proposal_id"],
+                    checker=str(op.principal_id),
+                    checker_role=sc.dispositions.Role(role),
+                    now=now,
+                    single_reviewer=True,
+                )
         return (
             out,
             str(request_id),
@@ -284,10 +301,11 @@ async def review_information(
             out = await sc.edd.review(
                 conn,
                 str(edd_id),
-                reviewer=str(op.principal_id),
+                reviewer=single_operator.counterparty(str(op.principal_id)),
                 accepted=body.accepted,
                 code=body.code,
                 now=now,
+                single_reviewer=direct_mode(),
             )
         return out, str(edd_id), {"accepted": body.accepted, "code": body.code, "role": role}
 
@@ -312,6 +330,7 @@ async def finalise(proposal_id: ProposalPath, request: Request, op: OperatorDep)
                 checker=str(op.principal_id),
                 checker_role=sc.dispositions.Role(role),
                 now=now,
+                single_reviewer=direct_mode(),
             )
         return (
             out,

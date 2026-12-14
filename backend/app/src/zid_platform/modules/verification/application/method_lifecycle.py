@@ -20,6 +20,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.verification.domain import biometric_methods as bm
 from zid_platform.modules.verification.infrastructure.method_store import MethodTables
 
@@ -83,6 +84,7 @@ class Lifecycle:
     async def approve(
         self, conn: AsyncConnection, proposal_id: str, *, by: str, reason: str, now: datetime
     ) -> tuple[bm.Proposal, bm.Record]:
+        by = single_operator.counterparty(by)  # one operator: recorded as the direct approver
         p = await self._open(conn, proposal_id)
         history = await self.tables.history(conn, p.scope_id, lock=True)
         decided, record = bm.approve(p, history=history, by=by, reason=reason, now=now)
@@ -93,6 +95,7 @@ class Lifecycle:
     async def reject(
         self, conn: AsyncConnection, proposal_id: str, *, by: str, reason: str, now: datetime
     ) -> bm.Proposal:
+        by = single_operator.counterparty(by)  # one operator: recorded as the direct approver
         decided = bm.reject(await self._open(conn, proposal_id), by=by, reason=reason, now=now)
         await self.tables.decide_proposal(conn, decided)
         return decided

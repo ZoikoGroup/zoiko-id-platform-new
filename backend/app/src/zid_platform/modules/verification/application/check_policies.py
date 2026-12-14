@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.verification.domain import address as ad
 from zid_platform.modules.verification.domain import check_methods as cm
 from zid_platform.modules.verification.domain import check_policy as cp
@@ -106,6 +107,7 @@ async def submit(conn: AsyncConnection, policy_id: str, *, by: str) -> cp.Policy
 async def decide(
     conn: AsyncConnection, policy_id: str, *, approve: bool, by: str, reason: str, now: datetime
 ) -> cp.Policy:
+    by = single_operator.counterparty(by)  # one operator: recorded as the direct approver
     p = cp.decide(await _load(conn, policy_id), approve=approve, by=by, reason=reason, now=now)
     if approve:
         await conn.execute(
