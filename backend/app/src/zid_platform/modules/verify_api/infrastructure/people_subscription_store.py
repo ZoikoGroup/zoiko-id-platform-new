@@ -33,7 +33,9 @@ async def has_paid_active(conn: AsyncConnection) -> bool:
     """Does this company (the connection's row-level scope) hold an ACTIVE identity-verification plan with a monthly minimum? A plan with a minimum becomes ACTIVE only after Stripe reports its payment,
     so this is the record that the plan was paid for. A plan with no minimum is free and answers False. Read only."""
     row = await conn.execute(
-        text("SELECT 1 FROM verify.people_subscription WHERE status = 'ACTIVE' AND minimum_monthly > 0 LIMIT 1")
+        text(
+            "SELECT 1 FROM verify.people_subscription WHERE status = 'ACTIVE' AND minimum_monthly > 0 LIMIT 1"
+        )
     )
     return row.first() is not None
 

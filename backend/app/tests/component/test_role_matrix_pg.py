@@ -92,7 +92,7 @@ def test_invitations_and_the_decision_evidence(rt_url: str) -> None:
             "VIEWER",
         ]
         assert [m["matrix"] for m in matrix["matrices"]] == list("ABCDEF")
-        assert sum(len(m["actions"]) for m in matrix["matrices"]) == 68
+        assert sum(len(m["actions"]) for m in matrix["matrices"]) == 69
         assert api.get("/v1/roles/matrix").status_code == 401
 
         # the caller's rights are a projection and say so

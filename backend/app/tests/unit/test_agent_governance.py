@@ -840,7 +840,9 @@ def test_small_team_the_maker_fills_one_slot_but_never_approves_alone():
     # someone who did not make the change fills it, and the request is approved
     assert blockers(first, h, signer="sec", slots=frozenset({"SECURITY"}), small_team=True) == []
     done = g.add_signature(first, g.Signature("SECURITY", "sec", NOW, h))
-    assert done.state is g.RequestState.APPROVED and g.is_effective_approval(done, current_hash=h, now=NOW)
+    assert done.state is g.RequestState.APPROVED and g.is_effective_approval(
+        done, current_hash=h, now=NOW
+    )
 
 
 def test_small_team_an_independent_signer_first_lets_the_maker_fill_the_last_slot():
@@ -849,4 +851,6 @@ def test_small_team_an_independent_signer_first_lets_the_maker_fill_the_last_slo
     assert blockers(first, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True) == []
     # and the maker still cannot sign twice
     again = g.add_signature(first, g.Signature("AUTHORITY", "dev", NOW, h))
-    assert "ALREADY_SIGNED" in blockers(again, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True)
+    assert "ALREADY_SIGNED" in blockers(
+        again, h, signer="dev", slots=frozenset({"AUTHORITY"}), small_team=True
+    )
