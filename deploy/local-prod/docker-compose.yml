@@ -72,6 +72,7 @@ x-backend: &backend
     ZID_AGENT_GOVERNANCE: ${ZID_AGENT_GOVERNANCE:-enforce} # enforce by default, as in production; a local .env may set shadow to test agents before their governance policy is signed (the emergency stop still blocks)
     ZID_GOVERNANCE_TWO_PERSON: ${ZID_GOVERNANCE_TWO_PERSON:-strict} # strict by default, as in production; a local .env may set small_team so an Owner and an Admin can approve agent governance between them (the maker fills one slot, someone else the other)
     ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: the plan check for agent features only. `enforce` makes agents plan-only (Business and above) without switching the rest of the platform's plan checks on
+    ZID_PRODUCTION_LIMIT_ENFORCEMENT: ${ZID_PRODUCTION_LIMIT_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: only the plan's number of production applications
     ZID_DAARA_ENABLED: "true"
     ZID_TENANT_CONSOLE_REDIRECT_URIS: '["http://127.0.0.1:3000/auth/callback"]'
     ZID_API_RATE_LIMIT_PER_MINUTE: "600"

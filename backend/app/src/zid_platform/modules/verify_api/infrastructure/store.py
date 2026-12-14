@@ -69,6 +69,18 @@ async def insert_application(
     )
 
 
+async def count_production_applications(conn: AsyncConnection) -> int:
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM verify.api_application WHERE status <> 'RETIRED' AND environment = 'PRODUCTION'"
+                )
+            )
+        ).scalar_one()
+    )
+
+
 async def count_live_applications(conn: AsyncConnection) -> int:
     return int(
         (

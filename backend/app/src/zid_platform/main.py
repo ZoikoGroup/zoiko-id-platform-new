@@ -1040,6 +1040,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     configure_ledger(environment=settings.environment, region=settings.cell_id)
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
+    app.state.production_limit_enforcement = settings.production_limit_mode
     app.state.activation_payment = settings.activation_payment
     app.state.step_up_enforcement = settings.step_up_enforcement
     from . import approval_wiring  # noqa: F401  (registers approval executors that need other modules)

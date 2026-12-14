@@ -27,7 +27,11 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.commercial.ports import require_feature, require_production_environment
+from zid_platform.modules.commercial.ports import (
+    register_production_counter,
+    require_feature,
+    require_production_environment,
+)
 from zid_platform.modules.integration.application import mapping, sandbox, service
 from zid_platform.modules.integration.domain.model import (
     AppStatus,
@@ -193,6 +197,18 @@ async def list_applications(request: Request, caller: CallerDep) -> dict[str, An
         return {"items": [app_view(a) for a in await store.list_applications(conn)]}
 
 
+async def _production_applications(conn: Any) -> int:
+    """This module's share of the plan's production applications: a retired one no longer counts."""
+    return sum(
+        1
+        for a in await store.list_applications(conn)
+        if a.environment == Environment.PROD.value and a.status != "RETIRED"
+    )
+
+
+register_production_counter("integration", _production_applications)
+
+
 @router.post(
     "/applications",
     status_code=201,
@@ -206,18 +222,10 @@ async def register_application(
         await protected_action(
             conn, caller, action=APP_ACTION, resource="integration_application:*"
         )
-        if (
-            body.environment == Environment.PROD
-        ):  # the plan's production environments (a retired application no longer counts)
-            live = [
-                a
-                for a in await store.list_applications(conn)
-                if a.environment == Environment.PROD.value and a.status != "RETIRED"
-            ]
+        if body.environment == Environment.PROD:  # the plan's limit on production applications
             await require_production_environment(
                 conn,
-                used=len(live),
-                enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
+                enforcement=getattr(request.app.state, "production_limit_enforcement", "shadow"),
             )
         try:
             a = await service.register_application(

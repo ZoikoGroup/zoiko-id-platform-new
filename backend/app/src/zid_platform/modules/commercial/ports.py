@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_errors import ErrorDetail, ZidError
 
@@ -216,19 +218,32 @@ async def plan_request_limit(conn: AsyncConnection, base: int) -> int:
     return await request_limit(conn, base)
 
 
-async def require_production_environment(
-    conn: AsyncConnection, *, used: int, enforcement: Enforcement = "shadow"
+# Each module that has production applications says how many the company (the connection's row-level scope) holds. It registers itself, so commercial reads nobody's tables and no module depends on another.
+_production_counters: dict[str, Callable[[AsyncConnection], Awaitable[int]]] = {}
+
+
+def register_production_counter(
+    name: str, count: Callable[[AsyncConnection], Awaitable[int]]
 ) -> None:
-    """The plan's number of production environments: one more is refused (402) when the plan is full and enforcement is on."""
+    _production_counters[name] = count
+
+
+async def require_production_environment(
+    conn: AsyncConnection, *, enforcement: Enforcement = "shadow"
+) -> None:
+    """The plan's number of production applications, of every kind together: one more is refused (402) when the plan is full and enforcement is on."""
     from zid_platform.modules.commercial.application.service import production_environments_check
 
+    used = 0
+    for count in _production_counters.values():
+        used += await count(conn)
     allowed, plan, limit = await production_environments_check(
         conn, used=used, enforcement=enforcement
     )
     if not allowed:
         raise ZidError(
             "ENTITLEMENT_REQUIRED",
-            f"Your plan allows {limit} production environment{'' if limit == 1 else 's'}. Contact your account manager to change plan.",
+            f"Your plan allows {limit} production application{'' if limit == 1 else 's'}. Retire one, or contact your account manager to change plan.",
             http_status=402,
             details=[
                 ErrorDetail(field="production_environments", issue="PLAN_LIMIT"),

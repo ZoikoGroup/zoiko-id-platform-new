@@ -250,6 +250,19 @@ class Settings(ServiceSettings):
             else self.agent_plan_enforcement
         )
 
+    # ZID_PRODUCTION_LIMIT_ENFORCEMENT: inherit (default) | off | shadow | enforce. The plan check for the number of PRODUCTION applications only (integration and Verify API together).
+    # `inherit` follows ZID_COMMERCIAL_ENFORCEMENT. Set `enforce` to hold companies to the number on the pricing page without switching the rest of the platform's plan checks on.
+    production_limit_enforcement: Literal["inherit", "off", "shadow", "enforce"] = "inherit"
+
+    @property
+    def production_limit_mode(self) -> Literal["off", "shadow", "enforce"]:
+        """The plan-check mode for production applications: its own switch when set, else the platform-wide one."""
+        return (
+            self.commercial_enforcement
+            if self.production_limit_enforcement == "inherit"
+            else self.production_limit_enforcement
+        )
+
     # ZID_ACTIVATION_PAYMENT (CR-062): REQUIRED (default) holds an activated order until the company has paid the first month's platform fee on Stripe;
     # OFF switches the plan on activation, as before. REQUIRED with no payment provider configured refuses the activation rather than switch without payment.
     activation_payment: Literal["REQUIRED", "OFF"] = "REQUIRED"

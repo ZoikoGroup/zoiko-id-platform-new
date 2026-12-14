@@ -9,7 +9,7 @@ const LIMITS: [Exclude<keyof CatalogPlan["limits"], "support_level">, string][] 
   ["policy_decisions_included", "Access decisions included"],
   ["m2m_grants_included", "Machine grants included"],
   ["sso_included", "SSO connections"],
-  ["production_environments", "Production environments"],
+  ["production_environments", "Production applications"],
 ];
 
 const show = (n: number | null | undefined): string => (n === null || n === undefined ? "Agreed per order" : n.toLocaleString("en-GB"));
