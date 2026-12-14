@@ -11,6 +11,13 @@ import { BaselineDialog } from "./baseline-dialog";
 import { AgentGovernanceHeader } from "./shell";
 import { GOV_KEY, codeText, govKey } from "./logic";
 
+// what each tool the platform runs itself is asked with at the gateway (the bill agent: bill-agent; the access review agent: access_posture_review)
+const KNOWN_REQUESTS: Record<string, { kind: string; purpose: string }> = {
+  "invoices.approve": { kind: "invoice", purpose: "bill-agent" },
+  read_mandate_metadata: { kind: "mandate", purpose: "access_posture_review" },
+  read_agent_identity_status: { kind: "agent", purpose: "access_posture_review" },
+};
+
 const toInput = (g: GovLease): GovLeaseInput => ({
   tool_id: g.tool_id,
   resource_kind: g.resource_kind,
@@ -32,6 +39,16 @@ function DraftDialog({ agentId, current, onClose }: { agentId: string; current: 
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
 
+  // a tool the platform runs itself always asks for the same resource and purpose: fill them in, so nobody has to know them
+  function chooseTool(next: string) {
+    setTool(next);
+    const known = KNOWN_REQUESTS[next];
+    if (!known) return;
+    setKind(known.kind);
+    setSelector(`${known.kind}:`);
+    setPurpose(known.purpose);
+  }
+
   const draft = useCellMutation<void, GovPolicy>(
     (api) => {
       const until = new Date(Date.now() + Number(days) * 86400000).toISOString();
@@ -44,7 +61,13 @@ function DraftDialog({ agentId, current, onClose }: { agentId: string; current: 
         risk_tier: current?.risk_tier ?? "LOW",
       });
     },
-    { invalidate: [GOV_KEY], onSuccess: (p) => setCreated(p.policy_id) },
+    {
+      invalidate: [GOV_KEY],
+      onSuccess: (p) => {
+        setCreated(p.policy_id);
+        request.mutate(p.policy_id);
+      },
+    },
   );
   const request = useCellMutation<string, { ref?: string }>((api, policy_id) => api.agentGovernance.requestChange(agentId, { policy_id, reason_code: "ACCESS_REVIEW" }), {
     invalidate: [GOV_KEY],
@@ -75,14 +98,14 @@ function DraftDialog({ agentId, current, onClose }: { agentId: string; current: 
           {created ? (
             <Button pending={request.isPending} onPress={() => request.mutate(created)}>Request approval</Button>
           ) : (
-            <Button pending={draft.isPending} onPress={save}>Save draft</Button>
+            <Button pending={draft.isPending} onPress={save}>Send for approval</Button>
           )}
         </>
       }
     >
       <div className="space-y-4">
         {current?.grants.length ? <p className="text-sm text-ink-muted">The {current.grants.length} permission(s) in force now stay in the new version.</p> : null}
-        <Select label="Tool" isRequired placeholder="Choose a tool this agent may use…" options={options} value={tool || null} onChange={setTool} />
+        <Select label="Tool" isRequired placeholder="Choose a tool this agent may use…" options={options} value={tool || null} onChange={chooseTool} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Resource kind" isRequired value={kind} onChange={setKind} description="Exact. No wildcard." />
           <TextField label="Resource selector" isRequired value={selector} onChange={setSelector} description="An exact id, or a class ending in a colon such as mandate:" />
@@ -91,7 +114,7 @@ function DraftDialog({ agentId, current, onClose }: { agentId: string; current: 
           <TextField label="Expires in (days, 1 to 90)" isRequired value={days} onChange={setDays} inputMode="numeric" description="An expiry is always required." />
         </div>
         {formError ? <Banner tone="danger" title="Check the form" live="polite">{formError}</Banner> : null}
-        {created ? <Banner tone="ok" title="Draft saved" live="polite">Now request approval to put it forward.</Banner> : null}
+        {request.error ? <Banner tone="info" title="Saved as a draft" live="polite">It was not sent. Fix the problem below and press Request approval.</Banner> : null}
         {draft.error ? <ApiErrorView error={draft.error} /> : null}
         {request.error ? <ApiErrorView error={request.error} /> : null}
       </div>

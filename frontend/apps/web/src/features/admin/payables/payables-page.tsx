@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { AuthorityNotice } from "../agents/pickers";
+import { BillAgentExpiry } from "./bill-agent-expiry";
 import { BillsSection } from "./bills";
 import { OrdersSection } from "./orders";
 import { PaymentsSection } from "./payments";
@@ -40,6 +41,7 @@ export function PayablesPage() {
           needs={["payables.read", "payables.bill.create", "invoice.approve", "payables.supplier.manage", "payables.supplier.bank.change", "payment.prepare", "payment.release"]}
           what="work with bills and payments"
         />
+        {tab === "settings" ? null : <BillAgentExpiry onRenew={() => setTab("settings")} />}
       </div>
       <div className="mt-4">
         <Tabs

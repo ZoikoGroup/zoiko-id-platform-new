@@ -1,4 +1,6 @@
-import type { Payables as AP } from "@zoiko/api-client";
+import type { GovDelegate, GovLease, GovLeaseInput, GovPolicy, GovRequest, GovSlot, Payables as AP } from "@zoiko/api-client";
+
+import { slotLabel } from "../agents/governance/logic";
 
 /** Pure rules for the Bills & payments screens (CR-190). The cell decides everything; these only explain it and catch typing mistakes early. */
 
@@ -329,20 +331,124 @@ export function calendarDate(value: string, locale?: string): string {
   return d.toLocaleDateString(locale, { dateStyle: "medium", timeZone: "UTC" });
 }
 
-/** What still stops the bill agent working, before anyone presses Run: agent governance needs a company baseline and an ACTIVE policy for
- * the agent. `null` when nothing is known to be missing (or the screen may not read governance): the cell still decides at every call. */
-export function governanceGap(g: { mode?: "off" | "shadow" | "enforce"; baselineConfigured?: boolean; policyStates?: string[] }): string | null {
-  if (g.mode === "off") return null;
-  const missing: string[] = [];
-  if (g.baselineConfigured === false) missing.push("the company has no agent baseline (Agents & Mandates, Governance, Company baseline)");
-  if (g.policyStates && !g.policyStates.includes("ACTIVE")) {
-    missing.push(
-      g.policyStates.includes("PENDING_APPROVAL")
-        ? "the agent's governance policy is waiting for its signers (Agents & Mandates, Governance, Approvals)"
-        : "the agent has no approved governance policy (open the agent under Agents & Mandates, Governance, Permissions)",
-    );
+/** The permission the bill agent needs, exactly as the gateway asks for it: nobody has to type a resource kind or a purpose. Thirty days, in the
+ * company's region. Whatever the live version already allows is kept, so asking again (to renew) never takes anything away. */
+export function billAgentPolicy(region: string, now: number, live?: GovPolicy) {
+  const mine = (l: GovLease) => l.tool_id === "invoices.approve" && l.resource_kind === "invoice" && l.purpose === "bill-agent";
+  const kept = (live?.grants ?? [])
+    .filter((l) => !mine(l) && Date.parse(l.valid_until) > now)
+    .map((l) => ({ tool_id: l.tool_id, resource_kind: l.resource_kind, resource_selector: l.resource_selector, purpose: l.purpose, region: l.region, data_class: l.data_class as GovLeaseInput["data_class"], valid_until: l.valid_until }));
+  return {
+    leases: [...kept, { tool_id: "invoices.approve", resource_kind: "invoice", resource_selector: "invoice:", purpose: "bill-agent", region, valid_until: new Date(now + 30 * 86_400_000).toISOString() }],
+    ...(live ? { quotas: live.quotas } : {}),
+    region,
+    ai_enabled: live?.ai_enabled ?? false,
+    risk_tier: live?.risk_tier ?? ("LOW" as const),
+  };
+}
+
+export type BillAgentStep = {
+  id: "agent" | "baseline" | "signers" | "ask" | "approve" | "bill";
+  title: string;
+  text: string;
+  state: "done" | "next" | "later";
+  action?: "ask" | { href: string; label: string };
+};
+
+/** How long before the permission ends people are warned: long enough for two signers to see it. */
+export const RENEW_DAYS = 7;
+
+/** The bill agent's permission in the live version, if it has ever had one: when it ends, and whether that has passed or is close. */
+export function billAgentPermission(versions: GovPolicy[], now: number): { until: string; ended: boolean; soon: boolean } | null {
+  const ends = (versions.find((v) => v.state === "ACTIVE")?.grants ?? [])
+    .filter((l) => l.tool_id === "invoices.approve" && l.resource_kind === "invoice" && l.purpose === "bill-agent")
+    .map((l) => l.valid_until)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  if (!ends) return null;
+  const left = Date.parse(ends) - now;
+  return { until: calendarDate(ends.slice(0, 10)), ended: left <= 0, soon: left <= RENEW_DAYS * 86_400_000 };
+}
+
+const APPROVALS = { href: "/admin/agents/governance/approvals", label: "Open Approvals" };
+
+/** Everything between choosing an agent and it approving its first bill, in order: what is done, what comes next and who does it.
+ * `governance: null` means it is switched off or this person may not read it (the cell still decides every call); `delegates: null`
+ * means the list of signers could not be read. Exactly the first unfinished step is "next". */
+export function billAgentSteps(g: {
+  saved: boolean;
+  autoRun: boolean;
+  now: number;
+  governance: null | {
+    baseline: { configured: boolean; allowed_tools?: string[]; allowed_regions?: string[] };
+    delegates: GovDelegate[] | null;
+    versions: GovPolicy[];
+    requests: GovRequest[];
+  };
+}): BillAgentStep[] {
+  const steps: (Omit<BillAgentStep, "state"> & { done: boolean })[] = [
+    { id: "agent", title: "Choose the agent and mandate", done: g.saved, text: g.saved ? "Saved." : "Choose both above, then press Save bill agent." },
+  ];
+  const gov = g.governance;
+  if (gov) {
+    const b = gov.baseline;
+    const allows = Boolean(b.configured && b.allowed_tools?.includes("invoices.approve") && b.allowed_regions?.length);
+    steps.push({
+      id: "baseline",
+      title: "Set the company limits",
+      done: allows,
+      text: allows ? "The company baseline allows approving bills." : "An admin sets the company baseline, allowing invoices.approve in your region.",
+      action: { href: "/admin/agents/governance", label: "Open Governance" },
+    });
+
+    if (gov.delegates) {
+      const holders = (slot: GovSlot) => gov.delegates!.filter((d) => d.slot === slot).map((d) => d.principal_id);
+      const two = holders("SECURITY").some((s) => holders("AUTHORITY").some((a) => a !== s));
+      steps.push({
+        id: "signers",
+        title: "Name two signers",
+        done: two,
+        text: two ? "Security and Authority signers are named." : "Two different people are needed: one for Security and one for Authority.",
+        action: { href: "/admin/agents/governance/signers", label: "Open Signers" },
+      });
+    }
+
+    const permission = billAgentPermission(gov.versions, g.now);
+    const live = permission && !permission.ended ? permission : null;
+    const renew = Boolean(live?.soon); // still working, but it ends within days: ask again now
+    // a version can still read PENDING_APPROVAL after its request ran out or was refused: only an open request counts as waiting
+    const open = gov.versions.some((v) => v.state === "PENDING_APPROVAL")
+      ? gov.requests.find((r) => r.subject !== "BUDGET" && r.subject !== "RESTORE" && !r.expired && (r.state === "PENDING" || r.state === "APPROVED"))
+      : undefined;
+    const asked = Boolean(open || (live && !renew));
+    let askText = "One press. It asks only to approve bills, for 30 days.";
+    if (asked) askText = "Asked.";
+    else if (renew) askText = `The permission ends on ${live!.until}. Renew it now: the agent keeps working while it is approved.`;
+    steps.push({
+      id: "ask",
+      title: renew ? "Renew the permission" : "Ask for permission",
+      done: asked,
+      text: askText,
+      action: allows ? "ask" : undefined,
+    });
+
+    let text = "Two people approve it. It goes live by itself after the second approval.";
+    if (live && !open && !renew) text = `Permission is live until ${live.until}.`;
+    else if (open?.state === "APPROVED") text = "Both have signed. Open Approvals and make the version live.";
+    else if (open) {
+      const signed = open.required_slots.length - open.open_slots.length;
+      const waiting = open.open_slots.map(slotLabel).join(" and ");
+      const who = open.can_review ? "You can approve now." : "Someone else needs to approve.";
+      text = `${signed} of ${open.required_slots.length} signed. Still needed: ${waiting}. ${who} The request ends on ${calendarDate(open.expires_at.slice(0, 10))}.`;
+    }
+    steps.push({ id: "approve", title: "Approve it", done: Boolean(live && !open && !renew), text, action: open ? APPROVALS : undefined });
   }
-  if (missing.length === 0) return null;
-  const tail = g.mode === "shadow" ? " Governance is in shadow mode, so runs go ahead and the gap is only recorded." : " Until then every run is refused.";
-  return `This agent cannot approve bills yet: ${missing.join("; and ")}.${tail}`;
+  steps.push({
+    id: "bill",
+    title: "Add a bill",
+    done: false,
+    text: g.autoRun ? "Add it on the Bills tab. The agent looks at it by itself." : "Add it on the Bills tab, then press Run bill agent.",
+  });
+
+  const next = steps.findIndex((s) => !s.done);
+  return steps.map(({ done, ...s }, i) => ({ ...s, state: done ? "done" : i === next ? "next" : "later" }));
 }

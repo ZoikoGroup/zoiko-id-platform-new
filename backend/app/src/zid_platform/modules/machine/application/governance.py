@@ -1036,15 +1036,16 @@ async def list_change_requests(
         assert loaded
         req = loaded[0]
         view = request_view(req, row, now)
-        own = viewer == req.requested_by or viewer in req.authors
+        # the same rule signing uses, so the screen never refuses what the server would accept
+        blocked = g.maker_blocked(req, viewer, small_team=two_person_mode() == "small_team")
         view["can_review"] = bool(
             req.state is g.RequestState.PENDING
-            and not own
+            and not blocked
             and (set(g.open_slots(req)) & slots)
             and not any(s.signer == viewer for s in req.signatures)
         )
         view["review_unavailable"] = (
-            "SEPARATION_OF_DUTIES" if own and req.state is g.RequestState.PENDING else None
+            "SEPARATION_OF_DUTIES" if blocked and req.state is g.RequestState.PENDING else None
         )
         out.append(view)
     return out
