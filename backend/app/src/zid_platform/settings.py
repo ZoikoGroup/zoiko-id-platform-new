@@ -266,6 +266,15 @@ class Settings(ServiceSettings):
     # ZID_ENFORCE_NEW_COMPANIES: true gives every company created from now on its plan limits for real (an ENFORCE row the operator can set back), while existing companies stay as they are.
     enforce_new_companies: bool = False
 
+    # Unpaid invoices (CR-027). ZID_DUNNING_AUTOMATIC=true makes the worker move companies with an overdue invoice along the ladder: past due after a day, restricted after
+    # ZID_DUNNING_RESTRICT_AFTER_DAYS. Rows in commercial.dunning_policy replace these two steps. Nobody is suspended automatically unless such a row says so.
+    dunning_automatic: bool = False
+    dunning_restrict_after_days: int = Field(default=14, ge=2, le=365)
+
+    @property
+    def dunning_default_policy(self) -> list[tuple[int, str]]:
+        return [(1, "PAST_DUE"), (self.dunning_restrict_after_days, "RESTRICTED")]
+
     # ZID_ACTIVATION_PAYMENT (CR-062): REQUIRED (default) holds an activated order until the company has paid the first month's platform fee on Stripe;
     # OFF switches the plan on activation, as before. REQUIRED with no payment provider configured refuses the activation rather than switch without payment.
     activation_payment: Literal["REQUIRED", "OFF"] = "REQUIRED"

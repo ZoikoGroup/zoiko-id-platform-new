@@ -2750,7 +2750,11 @@ async def dunning(tenant_id: uuid.UUID, request: Request, op: OperatorDep) -> di
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.billing.manage", tenant, f"tenant:{tenant}")
         async with in_tenant(conn, tenant):
-            moves = await invoicing.run_dunning(conn, tenant)
+            moves = await invoicing.run_dunning(
+                conn,
+                tenant,
+                default_policy=getattr(request.app.state, "dunning_default_policy", None),
+            )
             return {"moves": moves, "state": await invoicing.billing_state(conn)}
 
 

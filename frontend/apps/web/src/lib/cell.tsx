@@ -104,6 +104,14 @@ export function ApiErrorView({ error, title, onRetry }: { error: unknown; title?
         </Banner>
       );
     }
+    if (error.code === "ACCOUNT_RESTRICTED") {
+      return (
+        <Banner tone="warn" title="Your account can't add this right now" live="polite">
+          {error.message} <a className="font-medium underline" href="/admin/billing">Open billing</a>.
+          {error.correlationId ? <span className="mt-1 block text-xs">Support reference: <Code>{error.correlationId}</Code></span> : null}
+        </Banner>
+      );
+    }
     if (error.code === "ENTITLEMENT_REQUIRED") {
       return (
         <Banner tone="warn" title="This needs a different plan" live="polite">

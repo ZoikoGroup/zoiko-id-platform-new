@@ -17,15 +17,16 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_errors import ErrorDetail, ZidError
 
-from zid_platform.modules.commercial.application import activation_service as activations
-from zid_platform.modules.commercial.application import assurance_service as assurance
 from zid_platform.modules.commercial.application import (
+    account_restrictions,
     billing_gate,
     market_gate,
     pricing_governance,
     profitability_service,
     usage_reservations,
 )
+from zid_platform.modules.commercial.application import activation_service as activations
+from zid_platform.modules.commercial.application import assurance_service as assurance
 from zid_platform.modules.commercial.application import budget_service as budgets
 from zid_platform.modules.commercial.application import commitment_service as commitments
 from zid_platform.modules.commercial.application import dispute_service as disputes
@@ -129,7 +130,12 @@ from zid_platform.modules.commercial.domain.catalogue import (
 from zid_platform.modules.commercial.domain.commitment import CommitmentError
 from zid_platform.modules.commercial.domain.finance import FinanceError
 from zid_platform.modules.commercial.domain.finance import Kind as FinanceKind
-from zid_platform.modules.commercial.domain.invoicing import InvoicingError, verify_chain
+from zid_platform.modules.commercial.domain.invoicing import (
+    METERED_EXTRAS,
+    NEW_ENTITIES,
+    InvoicingError,
+    verify_chain,
+)
 from zid_platform.modules.commercial.domain.orders import OrderError, QuoteLine
 from zid_platform.modules.commercial.domain.payment_ops import OpsError
 from zid_platform.modules.commercial.domain.plan_requests import PlanRequestError
@@ -158,6 +164,7 @@ from zid_platform.modules.commercial.infrastructure.plan_request_store import op
 
 record_vendor_check = vendors.record_check
 tenant_vendor_cost = vendors.tenant_cost_since
+require_not_restricted = account_restrictions.require_not_restricted
 configure_billing_gate = billing_gate.configure
 configure_commitment_authority = commitments.configure_authority
 configure_org_state = eligibility.configure_org_state
@@ -297,8 +304,10 @@ async def has_paid_plan(conn: AsyncConnection) -> bool:
 
 
 __all__ = [
+    "METERED_EXTRAS",
     "METERS",
     "MINOR_UNITS",
+    "NEW_ENTITIES",
     "PLAN_CODES",
     "BillableError",
     "CommercialError",
@@ -414,6 +423,7 @@ __all__ = [
     "refusal_store",
     "require_entitlement",
     "require_feature",
+    "require_not_restricted",
     "require_production_environment",
     "resolve_payment_event",
     "rollout_store",

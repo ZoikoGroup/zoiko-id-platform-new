@@ -312,7 +312,6 @@ def test_the_management_routes_are_gated_and_the_safety_routes_never_are() -> No
     for handler in (
         "put_baseline",
         "give_slot",
-        "take_slot",
         "apply_request",
         "draft",
         "change_request",
@@ -320,7 +319,8 @@ def test_the_management_routes_are_gated_and_the_safety_routes_never_are() -> No
         "adjust",
     ):
         assert _calls(GOVERNANCE_SOURCE, handler, "_governance_plan"), handler
-    for safety in ("pause_agent", "pause_company", "request_restore"):
+    # take_slot is here too: a downgraded company can still remove a signer
+    for safety in ("pause_agent", "pause_company", "request_restore", "take_slot"):
         assert not _calls(GOVERNANCE_SOURCE, safety, "_governance_plan"), (
             f"{safety} must never be behind a plan"
         )

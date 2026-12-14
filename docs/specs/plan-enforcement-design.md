@@ -1,6 +1,6 @@
 # Plan restrictions in production
 
-Status: slices PE-1 to PE-5 built, 14 December 2026. Enforcement is not switched on anywhere by them. Written for the product owner, Commercial and the engineers who will build it.
+Status: slices PE-1 to PE-7 built, 14 December 2026. Enforcement is not switched on anywhere by them. Written for the product owner, Commercial and the engineers who will build it.
 
 ## 1. Goal
 
@@ -42,6 +42,20 @@ A company can use what its plan includes. It is told, before it tries, what need
 
 What was already made is kept and can be read, stopped, removed and exported. A feature the plan no longer includes stops accepting new work, including new runs by agents that rely on it. No route that removes, stops, revokes or exports is behind a plan check; `test_plan_gates_never_block_removal.py` holds this.
 
+#### Unpaid and held accounts (CR-027)
+
+| State | New paid extras | New applications, connectors, agents | New billable checks and credentials |
+|---|---|---|---|
+| Past due | Allowed | Allowed | Allowed |
+| Restricted | Refused | Allowed | Allowed |
+| Suspended, closing, or safety hold | Refused | Refused (`ACCOUNT_RESTRICTED`) | Refused (`ACCOUNT_RESTRICTED`) |
+
+These apply in every enforcement mode: an account reaches them only by an operator's action or a configured overdue policy. Never held back: sign-in, revocation, recovery, export, audit evidence, sandbox checks, a person verifying themselves, re-verification, and agent credential rotation.
+
+The worker moves overdue accounts only when `ZID_DUNNING_AUTOMATIC=true` (default off): past due after one day, restricted after `ZID_DUNNING_RESTRICT_AFTER_DAYS` (14). Rows in `commercial.dunning_policy` replace these. Suspension is never automatic unless such a row says so. Paying the overdue invoice returns the account to active.
+
+Not covered: the credential verification APIs that check a presented credential (`/v2/credentials/verify`, rooms, engagement and issuer checks), and configuration changes in a closing account.
+
 ### 4.3 Rollout
 
 The deployment stays in `shadow` until the last step.
@@ -73,6 +87,8 @@ A failure to read the plan must not stop sign-in or a safety action; no check si
 | PE-3 | Setting that marks new companies ENFORCE |
 | PE-4 | Tests that downgraded companies can still read, stop and remove |
 | PE-5 | Alert when a plan cannot be read |
+| PE-6 | Suspended and held accounts cannot start new work; overdue accounts move automatically when switched on |
+| PE-7 | Locks on gated menu items and buttons |
 
 PE-1 comes first: its data takes weeks to collect.
 

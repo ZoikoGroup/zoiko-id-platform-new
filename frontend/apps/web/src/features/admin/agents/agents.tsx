@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { AgentItem, AgentStatus } from "@zoiko/api-client";
 import { Badge, Button, Card, CopyId, DataTable, EmptyState, StatusBadge, type Column } from "@zoiko/ui";
 import { Bot, CircleCheck, FilePen, Layers, PauseCircle, Plus } from "lucide-react";
@@ -104,9 +105,9 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
         description="Discovered is not registered, and registered is not authorized."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+            <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
               Register agent
-            </Button>
+            </LockedButton>
             <Button size="sm" variant="secondary" onPress={() => setApiClient(true)}>
               Register API client
             </Button>
@@ -157,9 +158,9 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
                       icon={Bot}
                       title="No agents registered"
                       action={
-                        <Button size="sm" onPress={() => setCreating(true)}>
+                        <LockedButton size="sm" onPress={() => setCreating(true)}>
                           Register agent
-                        </Button>
+                        </LockedButton>
                       }
                     >
                       Register an agent after you have a blueprint release and the tools it may use. An agent without a container image (such as the access readiness agent) needs an API client registered and approved first: use Register API client, then make the release from it.

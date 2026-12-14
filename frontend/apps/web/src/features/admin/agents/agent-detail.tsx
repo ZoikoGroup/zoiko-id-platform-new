@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { AgentGate } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, CopyId, Dialog, KeyValues, Select, StatusBadge, TextField } from "@zoiko/ui";
 import { CheckCircle2, CircleDashed, X } from "lucide-react";
@@ -113,7 +114,7 @@ export function AgentDetailPanel({ agentId, onClose }: { agentId: string; onClos
                   {canSubmit ? <Button size="sm" onPress={() => setAction("submit")}>Submit for approval</Button> : null}
                   {canActivate ? <Button size="sm" onPress={() => setAction("activate")}>Activate</Button> : null}
                   {live && a.max_subagent_depth > 0 ? (
-                    <Button size="sm" variant="secondary" onPress={() => setAddingChild(true)}>Add sub-agent</Button>
+                    <LockedButton size="sm" variant="secondary" onPress={() => setAddingChild(true)}>Add sub-agent</LockedButton>
                   ) : null}
                   {live ? <Button size="sm" variant="danger-outline" onPress={() => setAction("suspend")}>Suspend</Button> : null}
                   {open ? <Button size="sm" variant="danger-outline" onPress={() => setAction("revoke")}>Revoke</Button> : null}

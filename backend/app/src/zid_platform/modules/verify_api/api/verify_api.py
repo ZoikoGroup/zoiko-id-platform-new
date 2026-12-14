@@ -34,7 +34,9 @@ from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.commercial.ports import (
+    NEW_ENTITIES,
     register_production_counter,
+    require_not_restricted,
     require_production_environment,
 )
 from zid_platform.modules.verify_api.application import edge_cert, observe, service
@@ -149,6 +151,7 @@ async def create_application(
 ) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action=MANAGE, resource=RESOURCE)
+        await require_not_restricted(conn, NEW_ENTITIES)
         if body.environment.upper() == "PRODUCTION":  # counted with the integration applications
             await require_production_environment(
                 conn,

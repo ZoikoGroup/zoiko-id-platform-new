@@ -20,6 +20,7 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.commercial.ports import METERED_EXTRAS, require_not_restricted
 from zid_platform.modules.credential.api.credentials import _issuer
 from zid_platform.modules.credential.application import pass_issuer as app
 from zid_platform.modules.credential.application import pass_requests as rq
@@ -55,6 +56,7 @@ def _scope(caller: Caller) -> None:
 async def create_offer(body: OfferIn, request: Request, caller: CallerDep) -> Response:
     _scope(caller)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await require_not_restricted(conn, METERED_EXTRAS)
         try:
             out = await app.create_offer(conn, _issuer(request), tenant_id=caller.ctx.tenant_id or "", principal_id=caller.ctx.principal_id or "",
                                          enrollment_id=str(body.enrollment_id), now=datetime.now(UTC))  # fmt: skip

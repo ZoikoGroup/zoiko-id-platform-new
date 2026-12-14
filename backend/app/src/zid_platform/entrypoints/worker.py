@@ -602,6 +602,16 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
         return {"purged": await purge_expired_uploads(conn, now)}  # type: ignore[no-untyped-call]
 
+    async def overdue_billing(conn: AsyncConnection, now: datetime) -> object:
+        """CR-027: move companies with an unpaid invoice past due along the billing ladder. Off unless ZID_DUNNING_AUTOMATIC is on."""
+        if not settings.dunning_automatic:
+            return "off"
+        from zid_platform.modules.commercial.ports import invoicing
+
+        return await invoicing.sweep_overdue(
+            conn, now, default_policy=settings.dunning_default_policy
+        )
+
     async def refunds(conn: AsyncConnection, now: datetime) -> object:
         """ZID-UX-COM-009 F03-A: send each approved refund once under its own idempotency key, then ask the processor what it holds for the ones still open."""
         from zid_platform.main import build_refund_port
@@ -717,6 +727,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("analytics_retention", analytics_retention),
         ("analytics_reports", analytics_reports),
         ("refunds", refunds),
+        ("overdue_billing", overdue_billing),
     ]
 
 

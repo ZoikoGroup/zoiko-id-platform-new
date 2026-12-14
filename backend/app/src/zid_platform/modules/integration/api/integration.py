@@ -28,8 +28,10 @@ from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.commercial.ports import (
+    NEW_ENTITIES,
     register_production_counter,
     require_feature,
+    require_not_restricted,
     require_production_environment,
 )
 from zid_platform.modules.integration.application import mapping, sandbox, service
@@ -222,6 +224,7 @@ async def register_application(
         await protected_action(
             conn, caller, action=APP_ACTION, resource="integration_application:*"
         )
+        await require_not_restricted(conn, NEW_ENTITIES)
         if body.environment == Environment.PROD:  # the plan's limit on production applications
             await require_production_environment(
                 conn,
@@ -320,6 +323,7 @@ async def register_oauth_client(
         await protected_action(
             conn, caller, action=APP_ACTION, resource="integration_application:*"
         )
+        await require_not_restricted(conn, NEW_ENTITIES)
         try:
             if body.purpose == "BUILD_PIPELINE":
                 assert body.jwks is not None  # the model checks it
@@ -440,6 +444,7 @@ async def register_connector(
         await protected_action(
             conn, caller, action=CONNECTOR_ACTION, resource="integration_connector:*"
         )
+        await require_not_restricted(conn, NEW_ENTITIES)
         try:
             c = await service.register_connector(
                 conn,

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 from zid_outbox import emit, next_version
 
+from zid_platform.modules.commercial.ports import METERED_EXTRAS, require_not_restricted
 from zid_platform.modules.verify_api.application import live_service, observe
 from zid_platform.modules.verify_api.application import usage_service as usage
 from zid_platform.modules.verify_api.application.service import VerifyApiCaller
@@ -341,6 +342,10 @@ async def _create(
             )
             return session_view(row, url=launch_url(origin, token), url_expires=expires), False
         return session_view(row), False
+    if (
+        caller.environment == "PRODUCTION"
+    ):  # a new billable check; a repeat of an earlier request was answered above, and the sandbox is free
+        await require_not_restricted(conn, METERED_EXTRAS)
     session_id = s.new_session_id()
     token = s.new_launch_token()
     launch_expires = now + s.LAUNCH_TTL

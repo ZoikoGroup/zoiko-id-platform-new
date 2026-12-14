@@ -14,7 +14,7 @@ export const SCREEN_FEATURE: [string, string][] = [
 /** The feature of this screen that the company's plan does not include, or null. A compliance hold is never answered with a plan. */
 export function missingFeature(path: string, view: EffectiveEntitlements | undefined): PlanFeature | null {
   const id = SCREEN_FEATURE.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1];
-  const f = view?.features.find((x) => x.feature === id);
+  const f = view?.features?.find((x) => x.feature === id);
   if (!f || f.available || f.reasons.some((r) => r === "NOT_AVAILABLE_IN_REGION" || r === "COVERAGE_UNKNOWN" || r === "PROVIDER_ROUTE_OUT_OF_COVERAGE")) return null;
   return f;
 }
