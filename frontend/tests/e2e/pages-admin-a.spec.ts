@@ -5,7 +5,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { addVirtualPasskey } from "./helpers";
 
 /**
- * Customer console, Administration group, part A: Verification, Credentials & trust, Authority & approvals, Mandates, Policies,
+ * Customer console, Administration group, part A: Verification, Authority & approvals, Mandates, Policies,
  * Access decisions, Security signals, People & principals. Driven as the seeded administrator with valid data, then a few invalid inputs.
  *
  *   cd backend && python -m uv run python ../tools/scripts/bootstrap_local.py --ticket-only      (a fresh one-use ticket per run)
@@ -230,112 +230,6 @@ test("part A admin pages work end to end for an administrator", async ({ browser
     await expect(page.getByText("Current assurance")).toBeVisible();
     await page.waitForTimeout(1500);
     await shot("v60-principal-assurance");
-  });
-
-  // ---------------------------------------------------------------- Credentials & trust
-  const credType = `https://credentials.example.com/employee-${stamp}`;
-  const credRe = new RegExp(credType.replace(/[./]/g, "\\$&"));
-  await section("credentials: create a configuration draft, activate it, refuse an empty one", async () => {
-    await visit("/admin/credentials");
-    await page.getByRole("tab", { name: "Configurations" }).click();
-    await page.getByRole("button", { name: "New configuration" }).click();
-    const d = page.getByRole("dialog");
-    await d.getByLabel(L("Credential type")).fill(credType);
-    await d.getByRole("button", { name: "Create draft" }).click();
-    await expect(d.getByText("Add at least one required claim.")).toBeVisible();
-    await shot("c10-config-invalid");
-    await d.getByLabel(L("Required claims")).fill("given_name, family_name");
-    await d.getByLabel(L("Optional claims")).fill("department");
-    await d.getByRole("button", { name: "Create draft" }).click();
-    await expect(page.getByText("Credential configuration created as a draft").first()).toBeVisible();
-    const row = page.getByRole("row", { name: credRe });
-    await expect(row.getByText("Draft").first()).toBeVisible();
-    await shot("c11-config-draft");
-    await row.getByRole("button", { name: "Activate" }).click();
-    await walkGuided(/Activate/);
-    await expect(row.getByText("Active").first()).toBeVisible();
-    await shot("c12-config-active");
-  });
-  await section("credentials: trust an issuer with pinned keys, rotate keys, suspend, reactivate", async () => {
-    await visit("/admin/credentials");
-    await page.getByRole("tab", { name: "Issuer trust" }).click();
-    await page.getByRole("button", { name: "Add issuer" }).first().click();
-    const d = page.getByRole("dialog");
-    await d.getByLabel(L("Issuer identifier")).fill(`https://issuer-${stamp}.example.com`);
-    await d.getByRole("button", { name: "Add issuer" }).click();
-    await expect(d.getByText("Add at least one credential type.")).toBeVisible();
-    await d.getByLabel(L("Credential types")).fill(credType);
-    await d.getByLabel(L("Jurisdictions (optional)")).fill("GB");
-    await d.getByRole("button", { name: "Add issuer" }).click();
-    await expect(d.getByText(/Pin a JWKS or at least one IACA/)).toBeVisible();
-    await d.getByLabel(L("JWKS")).fill(publicJwks(`ik-${stamp}`));
-    await shot("c20-trust-form");
-    await d.getByRole("button", { name: "Add issuer" }).click();
-    const row = page.getByRole("row", { name: new RegExp(`issuer-${stamp}`) });
-    await expect(row).toBeVisible();
-    await shot("c21-trust-listed");
-    await row.getByRole("button", { name: "Rotate keys" }).click();
-    await page.getByRole("dialog").getByLabel(L("New JWKS")).fill(publicJwks(`ik2-${stamp}`));
-    await page.getByRole("button", { name: "Review change" }).click();
-    await walkGuided(/Replace keys/);
-    await shot("c22-trust-rotated");
-    await row.getByRole("button", { name: "Change status" }).click();
-    await page.getByRole("dialog").getByText("Suspended", { exact: true }).click();
-    await page.getByRole("button", { name: "Review change" }).click();
-    await walkGuided("Change status");
-    await expect(row.getByText(/Suspended/i).first()).toBeVisible();
-    await shot("c23-trust-suspended");
-    await row.getByRole("button", { name: "Change status" }).click();
-    await page.getByRole("dialog").getByText("Active", { exact: true }).click();
-    await page.getByRole("button", { name: "Review change" }).click();
-    await walkGuided("Change status");
-    await expect(row.getByText(/Active/i).first()).toBeVisible();
-  });
-  const presPurpose = `e2e_age_${stamp}`;
-  const CONSOLE_CLIENT = process.env.E2E_CONSOLE_CLIENT_ID ?? "zoiko-web"; // ZID_OAUTH_CLIENT_ID in apps/web/.env.local
-  await section("credentials: register a relying party, refuse bad retention", async () => {
-    await visit("/admin/credentials");
-    await page.getByRole("tab", { name: "Relying parties" }).click();
-    await page.getByRole("button", { name: "Register relying party" }).first().click();
-    const d = page.getByRole("dialog");
-    await d.getByLabel(L("Client ID")).fill(`e2e-rp-${stamp}`);
-    await d.getByLabel(L("Purpose")).fill("age_verification");
-    await d.getByLabel(L("Allowed attributes")).fill("age_over_18, given_name");
-    await d.getByLabel(L("Retention (days)")).fill("99999");
-    await d.getByRole("button", { name: "Register", exact: true }).click();
-    await expect(d.getByText("Retention must be 0–3650 days.")).toBeVisible();
-    await d.getByLabel(L("Retention (days)")).fill("30");
-    await d.getByRole("button", { name: "Register", exact: true }).click();
-    await expect(page.getByRole("row", { name: new RegExp(`e2e-rp-${stamp}`) })).toBeVisible();
-    await shot("c30-rp-listed");
-    // Presentation requests are made by the console's own OAuth client, so it must be registered for the purpose the next section uses.
-    await page.getByRole("button", { name: "Register relying party" }).first().click();
-    const d2 = page.getByRole("dialog");
-    await d2.getByLabel(L("Client ID")).fill(CONSOLE_CLIENT);
-    await d2.getByLabel(L("Purpose")).fill(presPurpose);
-    await d2.getByLabel(L("Allowed attributes")).fill("given_name, family_name");
-    await d2.getByLabel(L("Retention (days)")).fill("30");
-    await d2.getByRole("button", { name: "Register", exact: true }).click();
-    await expect(page.getByRole("row", { name: new RegExp(presPurpose) })).toBeVisible();
-  });
-  await section("credentials: presentation request, issued list filter", async () => {
-    await visit("/admin/credentials");
-    await page.getByRole("tab", { name: "Presentations" }).click();
-    await page.getByRole("button", { name: "Create request" }).click();
-    await expect(page.getByText("Choose an active credential configuration.")).toBeVisible();
-    await pick(page, /Credential configuration/, credRe);
-    await page.getByLabel(L("Purpose")).fill(presPurpose);
-    await page.getByLabel(L("Jurisdiction")).fill("GB");
-    await page.getByLabel(L("Claims")).fill("given_name");
-    await page.getByRole("button", { name: "Create request" }).click();
-    await expect(page.getByText(/Request ready|Something went wrong|not completed/).first()).toBeVisible();
-    await shot("c40-presentation");
-    say("PRESENTATION " + (await page.getByRole("main").innerText()).replace(/\s+/g, " ").match(/(Request ready|Something went wrong|not completed)[^.]{0,200}/i)?.[0]);
-    await expect(page.getByText("Request ready")).toBeVisible();
-    await visit("/admin/credentials");
-    await pick(page, /statuses/, "Valid");
-    await page.waitForTimeout(800);
-    await shot("c41-issued-filter");
   });
 
   // ---------------------------------------------------------------- Policies

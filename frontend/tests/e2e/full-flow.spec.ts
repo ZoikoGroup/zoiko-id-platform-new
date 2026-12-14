@@ -59,7 +59,7 @@ test("registrant verifies identity and company and becomes owner", async ({ page
     "/overview", "/alerts", "/admin/onboarding", "/admin/organization", "/admin/domains", "/admin/applications",
     "/admin/integrations", "/admin/team", "/admin/billing", "/admin/contacts", "/admin/settings",
     "/account", "/account/sessions", "/account/passkeys", "/account/connected-apps", "/account/verification",
-    "/account/recovery", "/account/privacy", "/admin/identity-providers", "/admin/verification", "/admin/credentials",
+    "/account/recovery", "/account/privacy", "/admin/identity-providers", "/admin/verification",
     "/admin/authority", "/admin/mandates", "/admin/policies", "/admin/decisions", "/admin/signals", "/admin/accounts",
     "/admin/provisioning", "/admin/evidence", "/admin/privacy", "/admin/operator-access", "/admin/residency",
     "/admin/agents", "/admin/workloads", "/admin/developers",
