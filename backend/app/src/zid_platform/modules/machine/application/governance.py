@@ -2196,14 +2196,19 @@ async def pause(
         cost_receipt={"generation": generation, "severity": severity},
         now=now,
     )
-    suspended = 0
+    # counted before anything stops: suspending a parent also suspends its sub-agents, which would then be missed
+    active = set()
+    for aid in agents:
+        agent = await machine_store.load_agent(conn, aid)
+        if agent is not None and agent.status is AgentStatus.ACTIVE:
+            active.add(aid)
+    suspended = len(active)
     for aid in agents:
         agent = await machine_store.load_agent(conn, aid)
         if agent is not None and agent.status is AgentStatus.ACTIVE:
             await agent_service.suspend(
                 conn, tenant_id, aid, reason="EMERGENCY_FROZEN", actor=actor
             )
-            suspended += 1
         for run in await store.running_runs(conn, aid):
             await store.finish_run(
                 conn, str(run["run_id"]), state="CANCELED", at=now, reason="EMERGENCY_FROZEN"
