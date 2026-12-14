@@ -9182,6 +9182,54 @@
         ]
       }
     },
+    "/v1/commercial/shadow-refusals": {
+      "get": {
+        "description": "Who enforcement would refuse, from what shadow mode has seen (PE-1). Read before switching a company, or the deployment, to enforce.",
+        "operationId": "get_shadow_refusals_v1_commercial_shadow_refusals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Get Shadow Refusals V1 Commercial Shadow Refusals Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Shadow Refusals",
+        "tags": [
+          "commercial"
+        ]
+      }
+    },
     "/v1/commercial/tenants/{tenant_id}/adjustments": {
       "post": {
         "description": "Ask to correct a billable event. The original is never edited: an approved adjustment is a signed\ndelta in the window that is still open.",

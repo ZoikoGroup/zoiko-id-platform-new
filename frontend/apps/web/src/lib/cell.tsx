@@ -104,6 +104,14 @@ export function ApiErrorView({ error, title, onRetry }: { error: unknown; title?
         </Banner>
       );
     }
+    if (error.code === "ENTITLEMENT_REQUIRED") {
+      return (
+        <Banner tone="warn" title="This needs a different plan" live="polite">
+          {error.message} <a className="font-medium underline" href="/admin/billing">See plans and billing</a>.
+          {error.correlationId ? <span className="mt-1 block text-xs">Support reference: <Code>{error.correlationId}</Code></span> : null}
+        </Banner>
+      );
+    }
     if (error.code === "PROTECTED_ACTION_DENIED") {
       return (
         <Banner tone="warn" icon={ShieldOff} title="Not permitted" live="polite">

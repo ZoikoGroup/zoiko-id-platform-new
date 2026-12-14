@@ -51,7 +51,7 @@ from zid_platform.modules.commercial.domain.catalogue import (
 from zid_platform.modules.commercial.domain.catalogue import decide as estate_decide
 from zid_platform.modules.commercial.domain.invoicing import NEW_PAID_EXTRAS, restricted
 from zid_platform.modules.commercial.infrastructure import catalogue_store as store
-from zid_platform.modules.commercial.infrastructure import snapshot_store
+from zid_platform.modules.commercial.infrastructure import refusal_store, snapshot_store
 from zid_platform.modules.commercial.infrastructure.bands import band_matrix
 from zid_platform.modules.commercial.infrastructure.enforcement_store import company_mode
 
@@ -343,7 +343,10 @@ async def decide(
                     enforcement,
                 )
             ctx = await load_context(conn, now)
-    except Exception:  # noqa: BLE001 - an unreadable entitlement must not become a grant
+    except Exception:
+        log.exception(
+            "PLAN_UNREADABLE: the plan could not be read for %s (mode %s)", feature_id, enforcement
+        )
         d = FeatureDecision(
             feature_id, "HOLD", None, ("ENTITLEMENT_UNAVAILABLE",), None, False, None, m.version
         )
@@ -427,6 +430,10 @@ async def require_feature(
             http_status=503 if held else 402,
             details=[ErrorDetail(field=feature_id, issue=r) for r in d.reasons]
             + ([ErrorDetail(field="upgrade_band", issue=d.upgrade_band)] if d.upgrade_band else []),
+        )
+    if result.shadow_denied and result.decision.outcome == "DENY":
+        await refusal_store.record(
+            conn, kind="FEATURE", item=feature_id, reason=",".join(result.decision.reasons)
         )
     return result
 

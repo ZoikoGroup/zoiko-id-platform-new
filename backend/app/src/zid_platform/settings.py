@@ -263,6 +263,9 @@ class Settings(ServiceSettings):
             else self.production_limit_enforcement
         )
 
+    # ZID_ENFORCE_NEW_COMPANIES: true gives every company created from now on its plan limits for real (an ENFORCE row the operator can set back), while existing companies stay as they are.
+    enforce_new_companies: bool = False
+
     # ZID_ACTIVATION_PAYMENT (CR-062): REQUIRED (default) holds an activated order until the company has paid the first month's platform fee on Stripe;
     # OFF switches the plan on activation, as before. REQUIRED with no payment provider configured refuses the activation rather than switch without payment.
     activation_payment: Literal["REQUIRED", "OFF"] = "REQUIRED"

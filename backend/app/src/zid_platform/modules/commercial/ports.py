@@ -148,6 +148,7 @@ from zid_platform.modules.commercial.infrastructure import (
     notice_store,
     partner_store,
     purchase_order_store,
+    refusal_store,
     rollout_store,
     solution_store,
 )
@@ -216,6 +217,32 @@ async def plan_request_limit(conn: AsyncConnection, base: int) -> int:
     from zid_platform.modules.commercial.application.service import request_limit
 
     return await request_limit(conn, base)
+
+
+_enforce_new_companies = False
+
+
+def configure_new_company_enforcement(on: bool) -> None:
+    global _enforce_new_companies
+    _enforce_new_companies = on
+
+
+async def enforce_new_company(conn: AsyncConnection, tenant_id: str, *, actor: str) -> None:
+    """Where the deployment asks for it (PE-3), a company starts with its plan limits applied. The operator can set it back, as for any company.
+    `conn` is scoped to the new company."""
+    if not _enforce_new_companies:
+        return
+    from zid_platform.modules.commercial.infrastructure import enforcement_store
+    from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
+
+    async with operator_scope(conn):
+        await enforcement_store.write(
+            conn,
+            tenant_id,
+            mode="ENFORCE",
+            reason="New company: plan limits apply from the start.",
+            actor=actor,
+        )
 
 
 # Each module that has production applications says how many the company (the connection's row-level scope) holds. It registers itself, so commercial reads nobody's tables and no module depends on another.
@@ -319,11 +346,13 @@ __all__ = [
     "configure_billing_gate",
     "configure_commitment_authority",
     "configure_ledger",
+    "configure_new_company_enforcement",
     "configure_org_state",
     "credential_usage_sink",
     "decide_feature_entitlement",
     "disputes",
     "eligibility",
+    "enforce_new_company",
     "enforcement_store",
     "entitled",
     "entitlement_changed",
@@ -382,6 +411,7 @@ __all__ = [
     "record_identity_merge",
     "record_vendor_check",
     "refunds",
+    "refusal_store",
     "require_entitlement",
     "require_feature",
     "require_production_environment",

@@ -15,6 +15,7 @@ import { PlanOffersView } from "./plan-offers";
 import { PlansAndPrices } from "./plans-prices";
 import { DisputesView, ReconciliationView, RefundsView } from "./payments-page";
 import { AuditView, COMMERCIAL_KEY, ExceptionsView, PaymentEventsView, PlanRequestsView, PriceBooksView, ServiceRequestsView } from "./views";
+import { ShadowRefusalsView } from "./shadow-refusals";
 
 function Actions({ group }: { group: Action["group"] }) {
   const qc = useQueryClient();
@@ -115,6 +116,7 @@ export function CommercialPage() {
                         <PlanOffersView />
                         <ServiceRequestsView />
                         <Actions group="plans" />
+                        <ShadowRefusalsView />
                         <DataDeletionStatusCard />
                       </div>
                     ),

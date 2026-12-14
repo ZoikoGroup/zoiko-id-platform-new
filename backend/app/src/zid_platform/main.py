@@ -1033,11 +1033,16 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
 
     The counters are wired here, at the composition root, so the commercial module never imports the modules
     whose rows it counts."""
-    from .modules.commercial.ports import configure_ledger, require_feature
+    from .modules.commercial.ports import (
+        configure_ledger,
+        configure_new_company_enforcement,
+        require_feature,
+    )
     from .modules.federation.ports import count_active_connections
     from .modules.provisioning.ports import count_active_sources
 
     configure_ledger(environment=settings.environment, region=settings.cell_id)
+    configure_new_company_enforcement(settings.enforce_new_companies)
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
     app.state.production_limit_enforcement = settings.production_limit_mode

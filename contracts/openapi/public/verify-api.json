@@ -7716,7 +7716,7 @@
     },
     "/v1/verify-api/scope-changes/{change_id}:approve": {
       "post": {
-        "description": "A person other than the proposer approves widening a production application. The proposer is refused.",
+        "description": "Approves widening a production application. The proposer is refused, except where this deployment accepts one approver.",
         "operationId": "approve_scope_change_v1_verify_api_scope_changes__change_id__approve_post",
         "parameters": [
           {
