@@ -32,21 +32,30 @@ def run(rt_url: str, tenant: str, fn: Any) -> Any:
 
 def rows(rt_url: str, tenant: str) -> list[tuple[str, str, str, int]]:
     async def read(c: Any) -> Any:
-        r = await c.execute(text("SELECT kind, item, plan_code, times FROM commercial.shadow_refusal ORDER BY item"))
+        r = await c.execute(
+            text("SELECT kind, item, plan_code, times FROM commercial.shadow_refusal ORDER BY item")
+        )
         return [tuple(x) for x in r]
 
     return run(rt_url, tenant, read)  # type: ignore[no-any-return]
 
 
-def test_a_shadow_refusal_is_kept_once_a_minute_and_only_its_company_and_the_operator_see_it(rt_url: str) -> None:
-    a, b = onboard(rt_url), onboard(rt_url)  # no entitlement row: the Developer plan, which has no SCIM
+def test_a_shadow_refusal_is_kept_once_a_minute_and_only_its_company_and_the_operator_see_it(
+    rt_url: str,
+) -> None:
+    a, b = (
+        onboard(rt_url),
+        onboard(rt_url),
+    )  # no entitlement row: the Developer plan, which has no SCIM
 
     async def use(c: Any) -> None:
         assert (await require_feature(c, SCIM, enforcement="shadow")).allowed
 
     for tenant in (a.tenant, a.tenant, b.tenant):
         run(rt_url, tenant, use)
-    assert rows(rt_url, a.tenant) == [("FEATURE", SCIM, "DEVELOPER", 1)]  # the second use within a minute adds nothing
+    assert rows(rt_url, a.tenant) == [
+        ("FEATURE", SCIM, "DEVELOPER", 1)
+    ]  # the second use within a minute adds nothing
 
     async def everyone(c: Any) -> Any:
         async with operator_scope(c):

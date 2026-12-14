@@ -114,7 +114,10 @@ def _same_uuid(a: str | None, b: str | None) -> bool:
 
 
 OPERATOR_PASSWORD_CONTEXT = "operator:password"  # authentication/api/operator_password.py
-OPERATOR_SIGN_IN_CONTEXTS = (OPERATOR_PASSWORD_CONTEXT, "operator:google")  # the second: authentication/api/operator_google.py
+OPERATOR_SIGN_IN_CONTEXTS = (
+    OPERATOR_PASSWORD_CONTEXT,
+    "operator:google",
+)  # the second: authentication/api/operator_google.py
 
 
 async def _password_session(request: Request, caller: Caller) -> bool:
