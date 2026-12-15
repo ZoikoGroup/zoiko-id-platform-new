@@ -1368,6 +1368,23 @@ def build_refund_port(settings: Settings) -> Any:
     return RecordingRefunds() if settings.environment in ("local", "test") else None
 
 
+def build_payment_port(settings: Settings) -> Any:
+    """The processor that takes a charge off a saved card, for the worker's scheduled settlement. Stripe where a key is configured; local and test cells record what they were asked;
+    a deployed cell without a key has none (the settlement then waits, and says so)."""
+    from pathlib import Path
+
+    from .modules.commercial.ports import RecordingPayments, StripePayments
+
+    key = ""
+    if settings.stripe_secret_key_file:
+        key = Path(settings.stripe_secret_key_file).read_text(encoding="utf-8").strip()
+    elif settings.stripe_secret_key:
+        key = settings.stripe_secret_key.strip()
+    if key:
+        return StripePayments(key, base_url=settings.stripe_api_base)
+    return RecordingPayments() if settings.environment in ("local", "test") else None
+
+
 def _secret_broker(settings: Settings) -> object | None:
     """The cell's secrets broker (DEC-F5), or None where none is configured (adapters then report
     their source unavailable rather than falling back to anything)."""
