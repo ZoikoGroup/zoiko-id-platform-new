@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_context import uuid7
+from zid_outbox import emit, next_version
 
 from zid_platform.modules.authority.ports import (
     ANY,
@@ -217,7 +218,29 @@ async def give(
             "until": valid_to.date().isoformat(), "replaced": str(replaced),
         }, now=now,
     )  # fmt: skip
+    await _event(
+        conn, tenant_id, "tenant.approval_rights.granted", issued.grant_id,
+        {
+            "grantee_principal_id": grantee_principal_id, "kinds": ",".join(kinds_of(chosen.actions)),
+            "amount": str(chosen.amount), "currency": chosen.currency, "until": valid_to.date().isoformat(),
+        },
+    )  # fmt: skip
     return view(issued)
+
+
+async def _event(
+    conn: AsyncConnection, tenant_id: str, name: str, grant_id: str, data: dict[str, str]
+) -> None:
+    """The member hears of it by email: the event carries who, which kinds, the limit and the end date, never a bill."""
+    await emit(
+        conn,
+        name=name,
+        tenant_id=tenant_id,
+        aggregate_type="approval_rights",
+        aggregate_id=grant_id,
+        aggregate_version=await next_version(conn, "approval_rights", grant_id),
+        data=data,
+    )
 
 
 def _is_rights(g: Grant) -> bool:
@@ -262,6 +285,11 @@ async def take_back(
         conn, tenant_id, actor_id, event="tenant.approval_rights.taken_back", action="revoke", target=g.grantee_principal_id, outcome="SUCCESS", reason=None,
         details={"grant": grant_id, "kinds": ",".join(kinds_of(_actions(g) or ()))}, now=now,
     )  # fmt: skip
+    if g.status is GrantStatus.ACTIVE:  # nothing to tell when it had already ended
+        await _event(
+            conn, tenant_id, "tenant.approval_rights.taken_back", grant_id,
+            {"grantee_principal_id": g.grantee_principal_id, "kinds": ",".join(kinds_of(_actions(g) or ()))},
+        )  # fmt: skip
     return {"authority_grant_id": grant_id, "status": GrantStatus.REVOKED.value}
 
 

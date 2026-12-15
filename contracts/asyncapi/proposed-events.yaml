@@ -1180,6 +1180,18 @@ events:
     source: CR-190
     lane: domain
     source_status: "proposed"
+  tenant.approval_rights.granted:
+    cloudevents_type: com.zoiko.id.tenant.approval_rights.granted.v1
+    meaning: "An Owner gave a member the right to approve bills, purchases or payments up to a limit until a date; the member, the kinds, the limit and the end date only, never a bill."
+    source: CR-195
+    lane: domain
+    source_status: "proposed"
+  tenant.approval_rights.taken_back:
+    cloudevents_type: com.zoiko.id.tenant.approval_rights.taken_back.v1
+    meaning: "An Owner took back a member's right to approve bills, purchases or payments; the member and the kinds only."
+    source: CR-195
+    lane: domain
+    source_status: "proposed"
   payables.agent.daily_summary:
     cloudevents_type: com.zoiko.id.payables.agent.daily_summary.v1
     meaning: "Once a day per company: how many bills its agents approved and sent to people in the period, with per-currency totals; no supplier, bill or person."

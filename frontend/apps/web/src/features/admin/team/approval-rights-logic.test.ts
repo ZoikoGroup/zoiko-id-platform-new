@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from "vitest";
 
-import { describe, problem, stateOf, type Draft } from "./approval-rights-logic";
+import { describe, draftFromRequest, isApprovalRequest, problem, requestBody, stateOf, type Draft } from "./approval-rights-logic";
 
 const ok: Draft = { person: "p1", kinds: ["BILLS"], amount: "500", currency: "usd", days: "90" };
 
@@ -38,5 +38,27 @@ suite("when a right is in force", () => {
     expect(stateOf({ status: "ACTIVE", valid_to: "2026-12-14T00:00:00Z" }, now)).toBe("ENDED");
     expect(stateOf({ status: "REVOKED", valid_to: "2027-03-01T00:00:00Z" }, now)).toBe("ENDED");
     expect(stateOf({ status: "ACTIVE", valid_to: null }, now)).toBe("ACTIVE");
+  });
+});
+
+suite("answering a member's request", () => {
+  const ask = { actions: ["payment.release", "invoice.approve"], value_limit: { amount: "2500.00", currency: "EUR" }, requester_principal_id: "p9" };
+  it("starts the give form from what was asked", () => {
+    const d = draftFromRequest(ask, 90);
+    expect(d).toEqual({ person: "p9", kinds: ["BILLS", "PAYMENTS"], amount: "2500", currency: "EUR", days: "90" });
+    expect(problem(d, 365)).toBeNull();
+  });
+  it("leaves the limit empty when none was asked", () => {
+    expect(draftFromRequest({ ...ask, value_limit: null }, 30).amount).toBe("");
+  });
+  it("only treats requests for the three approvals as approval requests", () => {
+    expect(isApprovalRequest(ask)).toBe(true);
+    expect(isApprovalRequest({ actions: ["invoice.approve", "billing.grant.give"] })).toBe(false);
+    expect(isApprovalRequest({ actions: [] })).toBe(false);
+  });
+  it("builds the member's ask only when it is complete", () => {
+    expect(requestBody(["PAYMENTS", "BILLS"], "100", "eur", "I approve bills")).toEqual({ actions: ["invoice.approve", "payment.release"], value_amount: "100", value_currency: "EUR", reason: "I approve bills" });
+    expect(requestBody([], "100", "eur", "I approve bills")).toBeNull();
+    expect(requestBody(["BILLS"], "100", "eur", "no")).toBeNull();
   });
 });

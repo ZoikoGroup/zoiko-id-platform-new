@@ -2208,6 +2208,12 @@
         "tenant_activated": {
           "$ref": "#/components/messages/tenant_activated"
         },
+        "tenant_approval_rights_granted": {
+          "$ref": "#/components/messages/tenant_approval_rights_granted"
+        },
+        "tenant_approval_rights_taken_back": {
+          "$ref": "#/components/messages/tenant_approval_rights_taken_back"
+        },
         "tenant_closed": {
           "$ref": "#/components/messages/tenant_closed"
         },
@@ -6495,6 +6501,28 @@
         "title": "tenant.activated",
         "x-zid-source": "ZID-OVERLAY-001",
         "x-zid-status": "catalogued"
+      },
+      "tenant_approval_rights_granted": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.tenant.approval_rights.granted.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "An Owner gave a member the right to approve bills, purchases or payments up to a limit until a date; the member, the kinds, the limit and the end date only, never a bill.",
+        "title": "tenant.approval_rights.granted",
+        "x-zid-source": "CR-195",
+        "x-zid-status": "proposed"
+      },
+      "tenant_approval_rights_taken_back": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.tenant.approval_rights.taken_back.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "An Owner took back a member's right to approve bills, purchases or payments; the member and the kinds only.",
+        "title": "tenant.approval_rights.taken_back",
+        "x-zid-source": "CR-195",
+        "x-zid-status": "proposed"
       },
       "tenant_closed": {
         "contentType": "application/cloudevents+json",

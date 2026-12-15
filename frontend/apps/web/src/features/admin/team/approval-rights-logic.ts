@@ -1,4 +1,4 @@
-import type { ApprovalKind, ApprovalRight } from "@zoiko/api-client";
+import type { AccessRequest, ApprovalKind, ApprovalRight } from "@zoiko/api-client";
 
 /** The words for what a member may approve, in the order the Owner sees them. The server owns the list; this is only the fallback label. */
 export const KIND_LABEL: Record<ApprovalKind, string> = {
@@ -43,3 +43,38 @@ export function stateOf(r: Pick<ApprovalRight, "valid_to" | "status">, nowMs: nu
 
 export const NEVER_APPROVED =
   "Approval rights never cover role grants, ownership transfer or billing access. Those keep their own independent approval.";
+
+/** The authority actions behind each kind: the same three the server gives (domain/approval_rights.py). */
+export const KIND_ACTION: Record<ApprovalKind, string> = {
+  BILLS: "invoice.approve",
+  PURCHASES: "purchase.approve",
+  PAYMENTS: "payment.release",
+};
+
+export function kindsOfActions(actions: readonly string[]): ApprovalKind[] {
+  return KIND_ORDER.filter((k) => actions.includes(KIND_ACTION[k]));
+}
+
+/** A request is about approval rights when every action it asks for is one of the three. Other access requests are not shown here. */
+export function isApprovalRequest(r: Pick<AccessRequest, "actions">): boolean {
+  return r.actions.length > 0 && r.actions.every((a) => kindsOfActions([a]).length === 1);
+}
+
+/** What the Owner's give form starts with when they answer a member's request: the person, what they asked for, their limit, the usual length. */
+export function draftFromRequest(r: Pick<AccessRequest, "actions" | "value_limit" | "requester_principal_id">, defaultDays: number): Draft {
+  return {
+    person: r.requester_principal_id ?? "",
+    kinds: kindsOfActions(r.actions),
+    amount: r.value_limit ? String(Number(r.value_limit.amount)) : "",
+    currency: r.value_limit?.currency ?? "USD",
+    days: String(defaultDays),
+  };
+}
+
+/** The member's own ask, as the server takes it. Null when the form is not ready. */
+export function requestBody(kinds: ApprovalKind[], amount: string, currency: string, reason: string) {
+  const n = Number(amount);
+  if (kinds.length === 0 || amount.trim() === "" || !Number.isFinite(n) || n <= 0) return null;
+  if (!/^[A-Za-z]{3}$/.test(currency.trim()) || reason.trim().length < 5) return null;
+  return { actions: KIND_ORDER.filter((k) => kinds.includes(k)).map((k) => KIND_ACTION[k]), value_amount: amount.trim(), value_currency: currency.trim().toUpperCase(), reason: reason.trim() };
+}

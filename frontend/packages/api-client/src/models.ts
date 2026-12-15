@@ -1242,6 +1242,20 @@ export type ApprovalRights = {
 };
 export type ApprovalRightIn = { grantee_principal_id: string; kinds: ApprovalKind[]; amount: string; currency: string; days?: number };
 
+/** A person's ask for authority (CR-195 uses it for approval rights). Only the Owner's list carries requester_principal_id. */
+export type AccessRequest = {
+  request_id: string;
+  actions: string[];
+  value_limit: { amount: string; currency: string } | null;
+  reason: string;
+  status: "OPEN" | "FULFILLED" | "DECLINED" | "WITHDRAWN";
+  decision_note: string | null;
+  decided_at: string | null;
+  created_at: string;
+  requester_principal_id?: string;
+};
+export type AccessRequestBody = { actions: string[]; value_amount?: string; value_currency?: string; reason: string };
+
 export type DelegationTemplate = {
   template_id: string;
   name: string;

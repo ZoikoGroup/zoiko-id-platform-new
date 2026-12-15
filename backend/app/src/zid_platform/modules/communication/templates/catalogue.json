@@ -3022,6 +3022,38 @@
         "url_field": "trusted_payables_url"
       },
       "control": "Counts and totals only; no supplier, bill reference or bank detail."
+    },
+    {
+      "id": "ZID-EM-169",
+      "title": "You can now approve bills and payments",
+      "event": "tenant.approval_rights.granted",
+      "to": "The member who was given the right",
+      "class_label": "Security / approval",
+      "subject": "You can now approve {{approval_kinds}}",
+      "preheader": "Your company's Owner gave you the right to approve, up to a limit.",
+      "paragraphs": [
+        "Your company's Owner has given you the right to approve {{approval_kinds}}, up to {{approval_limit_formatted}} each, until {{approval_until}}.",
+        "Anything above that limit still needs an Owner. The Owner can take this right back at any time."
+      ],
+      "action": {
+        "label": "Open Bills & payments",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Kinds, limit and end date only; no bill, supplier or bank detail."
+    },
+    {
+      "id": "ZID-EM-170",
+      "title": "Your approval rights were taken back",
+      "event": "tenant.approval_rights.taken_back",
+      "to": "The member whose right ended",
+      "class_label": "Security / approval",
+      "subject": "Your right to approve {{approval_kinds}} was taken back",
+      "preheader": "You can no longer approve these.",
+      "paragraphs": [
+        "Your company's Owner has taken back your right to approve {{approval_kinds}}. You can no longer approve them.",
+        "If you think this is a mistake, ask your Owner."
+      ],
+      "control": "Kinds only; no bill, supplier or bank detail."
     }
   ]
 }

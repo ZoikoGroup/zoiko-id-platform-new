@@ -13,11 +13,16 @@ Source: owner instruction ("as the owner I give permission to member to approve 
 - **Audit**: `tenant.approval_rights.granted` and `tenant.approval_rights.taken_back` (ids, kinds, limit and end date; never a bill), besides the grant's own issuance record.
 - **Screen**: Team > Delegations > "Approval rights" (hidden from anyone who cannot read the company's authority grants).
 
+## Asking and telling
+
+- A member asks from the Team page (Delegations tab): kinds, largest amount, currency and a reason, sent as an ordinary access request. The Owner sees "Waiting requests" in the Approval rights card; "Give..." opens the give form already filled in from the request (and closes the request once the rights are given), "Decline" closes it. A member also sees the rights they hold and can withdraw an open ask.
+- The member gets an email when the right is given (ZID-EM-169: kinds, limit, end date) and when it is taken back (ZID-EM-170: kinds). Events `tenant.approval_rights.granted` / `.taken_back` carry no bill, supplier or bank data.
+- Route matrix: the shipped setting stays REPORT_ONLY (an Owner ruling). A deployment can turn enforcement on with `ZID_ROUTE_MATRIX_ENFORCEMENT=ENFORCED` (anything else is ignored). The three approval-rights routes are gated; a member's own routes (`/me`, asking, withdrawing) are exempt, so enforcement does not lock members out of asking.
+
 ## Not built
 
-- A member's request ("I need to approve bills") does not yet open the give form already filled in; the Owner uses the form directly.
-- No email to the member when the right is given or taken back.
-- The role matrix is still REPORT_ONLY for routes; this feature does not depend on it.
+- Flipping the shipped default to ENFORCED: needs the Owners to read what REPORT_ONLY has recorded first.
+- Browser test of the new request screens (types and logic tests only).
 
 ## Tests
 

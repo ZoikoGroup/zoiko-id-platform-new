@@ -284,6 +284,34 @@ async def _batch_prepared(c: BuildContext) -> Merge | None:
     }
 
 
+_KIND_WORDS = {"BILLS": "bills", "PURCHASES": "purchases", "PAYMENTS": "payments"}
+
+
+def _kinds_text(raw: object) -> str | None:
+    words = [_KIND_WORDS[k] for k in str(raw or "").split(",") if k in _KIND_WORDS]
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words) or None
+
+
+async def _approval_given(c: BuildContext) -> Merge | None:
+    """CR-195: kinds, limit and end date only."""
+    kinds = _kinds_text(c.data.get("kinds"))
+    limit = _money(c.data.get("amount"), c.data.get("currency"))
+    until = str(c.data.get("until") or "")[:10]
+    if kinds is None or limit is None or not until:
+        return None
+    return {
+        "approval_kinds": kinds,
+        "approval_limit_formatted": limit,
+        "approval_until": until,
+        "trusted_payables_url": None,
+    }
+
+
+async def _approval_taken_back(c: BuildContext) -> Merge | None:
+    kinds = _kinds_text(c.data.get("kinds"))
+    return None if kinds is None else {"approval_kinds": kinds}
+
+
 async def _agent_summary(c: BuildContext) -> Merge | None:
     """CR-191: counts and per-currency totals only."""
     approved, sent = c.data.get("approved"), c.data.get("sent_to_people")
@@ -520,6 +548,13 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
     ),
     "payables.agent.daily_summary": (
         Route("ZID-EM-168", "role:BILLING", _agent_summary, fallback="OWNER"),
+    ),
+    # Approval rights (CR-195): only the member concerned is told
+    "tenant.approval_rights.granted": (
+        Route("ZID-EM-169", "principal:grantee_principal_id", _approval_given),
+    ),
+    "tenant.approval_rights.taken_back": (
+        Route("ZID-EM-170", "principal:grantee_principal_id", _approval_taken_back),
     ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),

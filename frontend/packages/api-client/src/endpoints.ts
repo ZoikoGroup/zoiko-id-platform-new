@@ -562,6 +562,12 @@ export function createCellApi(t: Transport) {
       myApprovalRights: () => get<M.Items<M.ApprovalRight>>("/v1/tenant/approval-rights/me"),
       giveApprovalRights: (body: M.ApprovalRightIn) => post<M.ApprovalRight>("/v1/tenant/approval-rights", body),
       takeBackApprovalRights: (id: string) => post<{ authority_grant_id: string; status: string }>(`/v1/tenant/approval-rights/${seg(id)}:revoke`, {}),
+      myAccessRequests: () => get<M.Items<M.AccessRequest>>("/v1/access-requests/mine"),
+      askAccess: (body: M.AccessRequestBody) => post<M.AccessRequest>("/v1/access-requests", body),
+      withdrawAccessRequest: (id: string) => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:withdraw`, {}),
+      openAccessRequests: () => get<M.Items<M.AccessRequest>>("/v1/access-requests", { status: "OPEN" }),
+      fulfilAccessRequest: (id: string, note = "") => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:fulfil`, { note }),
+      declineAccessRequest: (id: string, note = "") => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:decline`, { note }),
       customRoles: () => get<M.Items<M.CustomRole>>("/v1/tenant/custom-roles"),
       customRoleActions: (base: string, kind: "NARROW" | "EXTEND" = "NARROW") =>
         get<{ base_role: string; kind: string; actions: M.CustomRoleAction[] }>(`/v1/tenant/custom-roles/actions?base_role=${seg(base)}&kind=${kind}`),
