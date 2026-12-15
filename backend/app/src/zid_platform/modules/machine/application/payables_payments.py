@@ -141,9 +141,12 @@ async def _bill_moves(conn: AsyncConnection, tenant_id: str, items: Sequence[Map
 
 async def release(
     conn: AsyncConnection, tenant_id: str, batch_id: str, raw: Mapping[str, Any], *, by: str, decision_id: str | None, now: datetime | None = None,
+    limit_check: Callable[[Decimal, str], Awaitable[str | None]] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     now = now or datetime.now(UTC)
     b = await _batch(conn, batch_id, raw)
+    if limit_check is not None and (over := await limit_check(Decimal(str(b["total"])), str(b["currency"]))):  # the person's own limit (CR-195)
+        raise PayablesError(over, "this batch is more than the amount you were given the right to release")
     pd.check_batch_move(b["status"], BatchStatus.RELEASED)
     items = [x for x in await store.batch_items(conn, batch_id) if x["live"]]
     lines, _ = await _lines(

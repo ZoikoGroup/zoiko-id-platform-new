@@ -39,6 +39,7 @@ from __future__ import annotations
 import base64
 import binascii
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -68,6 +69,7 @@ from zid_platform.modules.machine.application import (
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
+from zid_platform.modules.tenant.ports import approval_limit_check
 from zid_platform.protected import protected_action
 
 router = APIRouter(prefix="/v1/machine/payables", tags=["payables"])
@@ -76,7 +78,7 @@ SEALED_FOR_EVER = 100 * 365 * 24 * 3600  # bank details live as long as the row 
 
 _FORBIDDEN = {
     "APPROVER_ADDED_BILL", "APPROVER_ALREADY_APPROVED", "APPROVER_REQUESTED_ORDER", "RELEASER_PREPARED_BATCH", "RELEASER_APPROVED_BILL",
-    "BANK_CHANGE_SAME_PERSON", "BANK_CHANGE_NOT_YOURS", "AGENT_FORBIDDEN",
+    "BANK_CHANGE_SAME_PERSON", "BANK_CHANGE_NOT_YOURS", "AGENT_FORBIDDEN", "APPROVAL_LIMIT_EXCEEDED", "APPROVAL_LIMIT_CURRENCY",
 }  # fmt: skip
 
 
@@ -110,6 +112,15 @@ def _person(caller: Caller) -> str:
             http_status=403,
         )
     return caller.ctx.principal_id or ""
+
+
+def _limit(conn: Any, person: str, action: str) -> Any:
+    """The person's own approval limit, if the Owner gave them one (CR-195): an Owner's grant carries none, so it never refuses."""
+
+    async def check(amount: Decimal, currency: str) -> str | None:
+        return await approval_limit_check(conn, person, action, amount, currency)
+
+    return check
 
 
 class Body(BaseModel):
@@ -265,7 +276,9 @@ async def bill_action(
         return await _run(
             request,
             caller,
-            lambda c, t, d: payables.person_approve(c, t, bid, by=by, decision_id=d, raw=raw),
+            lambda c, t, d: payables.person_approve(
+                c, t, bid, by=by, decision_id=d, raw=raw, limit_check=_limit(c, by, "invoice.approve")
+            ),
             action="invoice.approve",
             resource=f"invoice:{bid}",
         )
@@ -689,7 +702,9 @@ async def batch_action(
         return await _run(
             request,
             caller,
-            lambda c, t, d: payables_payments.release(c, t, bid, raw, by=by, decision_id=d),
+            lambda c, t, d: payables_payments.release(
+                c, t, bid, raw, by=by, decision_id=d, limit_check=_limit(c, by, "payment.release")
+            ),
             action="payment.release",
             resource=f"payment:{bid}",
         )

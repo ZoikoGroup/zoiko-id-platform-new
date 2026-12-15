@@ -701,6 +701,7 @@ def create_app(
         from .modules.session.api.oauth import router as oauth_router
         from .modules.session.api.sessions import router as sessions_router
         from .modules.signals.api.signals import router as signals_router
+        from .modules.tenant.api.approval_rights import router as approval_rights_router
         from .modules.tenant.api.approvals import router as approval_cases_router
         from .modules.tenant.api.billing_access import router as billing_access_router
         from .modules.tenant.api.commitments import router as commitments_router
@@ -809,6 +810,7 @@ def create_app(
             approval_attachments_router,
             billing_access_router,
             custom_roles_router,
+            approval_rights_router,
             service_requests_router,
             activations_router,
             org_units_router,

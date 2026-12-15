@@ -24,6 +24,9 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.tenant.application.approval_rights import (
+    limit_check as approval_limit_check,
+)
 from zid_platform.modules.tenant.application.approvals import (
     CaseAccess,
     ExecContext,
@@ -141,6 +144,7 @@ from zid_platform.modules.tenant.infrastructure.org_unit_store import unit_princ
 
 __all__ = [
     "CATEGORY_CLASS",
+    "approval_limit_check",
     "ApprovalError",
     "BootstrapResult",
     "CaseAccess",

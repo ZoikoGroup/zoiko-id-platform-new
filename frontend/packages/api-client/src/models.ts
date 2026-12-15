@@ -1221,6 +1221,27 @@ export type CustomRoleIn = { name: string; description: string; base_role: "OPER
 export type CustomRoleAction = { action_id: string; feature: string; matrix: string; mode: string };
 export type CustomRoleMember = { principal_id: string; assigned_at: string };
 
+/** What an Owner can let a member approve (CR-195). */
+export type ApprovalKind = "BILLS" | "PURCHASES" | "PAYMENTS";
+export type ApprovalRight = {
+  authority_grant_id: string;
+  grantee_principal_id: string;
+  granted_by: string;
+  kinds: ApprovalKind[];
+  limit: { amount: string; currency: string } | null;
+  valid_from: Iso | null;
+  valid_to: Iso | null;
+  status: string;
+  issued_at: Iso;
+};
+export type ApprovalRights = {
+  items: ApprovalRight[];
+  kinds: { kind: ApprovalKind; label: string; action: string }[];
+  default_days: number;
+  max_days: number;
+};
+export type ApprovalRightIn = { grantee_principal_id: string; kinds: ApprovalKind[]; amount: string; currency: string; days?: number };
+
 export type DelegationTemplate = {
   template_id: string;
   name: string;

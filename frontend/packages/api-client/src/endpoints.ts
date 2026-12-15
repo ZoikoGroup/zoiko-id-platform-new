@@ -558,6 +558,10 @@ export function createCellApi(t: Transport) {
       addOrgUnit: (body: M.OrgUnitIn) => post<{ unit_id: string; depth: number }>("/v1/tenant/org-units", body),
       retireOrgUnit: (id: string) => post<{ unit_id: string }>(`/v1/tenant/org-units/${seg(id)}:retire`, {}),
       addOrgUnitMember: (id: string, principal_id: string, title: string) => post<{ unit_id: string }>(`/v1/tenant/org-units/${seg(id)}/members`, { principal_id, title }),
+      approvalRights: () => get<M.ApprovalRights>("/v1/tenant/approval-rights"),
+      myApprovalRights: () => get<M.Items<M.ApprovalRight>>("/v1/tenant/approval-rights/me"),
+      giveApprovalRights: (body: M.ApprovalRightIn) => post<M.ApprovalRight>("/v1/tenant/approval-rights", body),
+      takeBackApprovalRights: (id: string) => post<{ authority_grant_id: string; status: string }>(`/v1/tenant/approval-rights/${seg(id)}:revoke`, {}),
       customRoles: () => get<M.Items<M.CustomRole>>("/v1/tenant/custom-roles"),
       customRoleActions: (base: string, kind: "NARROW" | "EXTEND" = "NARROW") =>
         get<{ base_role: string; kind: string; actions: M.CustomRoleAction[] }>(`/v1/tenant/custom-roles/actions?base_role=${seg(base)}&kind=${kind}`),
