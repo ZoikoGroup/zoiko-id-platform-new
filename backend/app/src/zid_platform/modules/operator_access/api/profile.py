@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+import zid_platform.modules.authentication.ports as authn
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.authentication import ports as authn
 from zid_platform.modules.operator_access.api.operator import OperatorDep, operator_settings
 from zid_platform.modules.operator_access.application import service
 from zid_platform.modules.operator_access.application.service import Operator

@@ -1216,3 +1216,9 @@ events:
     source: CR-190
     lane: domain
     source_status: "proposed"
+  authentication.operator_login.changed:
+    cloudevents_type: com.zoiko.id.authentication.operator_login.changed.v1
+    meaning: "An operator changed their console email or password sign-in (principal id and which credential only, never the email or password)."
+    source: ZID-AUTH-001 §15, §28; operator console login
+    lane: domain
+    source_status: "proposed"
