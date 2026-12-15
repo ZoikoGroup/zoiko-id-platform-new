@@ -12,6 +12,7 @@ old one at once (the old one stops signing in), and a password the operator has 
 
 from __future__ import annotations
 
+import importlib
 import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -21,13 +22,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
-import zid_platform.modules.authentication.ports as authn
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.operator_access.api.operator import OperatorDep, operator_settings
 from zid_platform.modules.operator_access.application import service
 from zid_platform.modules.operator_access.application.service import Operator
 from zid_platform.modules.operator_access.infrastructure import store
 from zid_platform.modules.session.ports import load_session
+
+
+class _Authn:
+    """authentication's ports, imported on first use: an import at module load would close an import-time cycle."""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(importlib.import_module("zid_platform.modules.authentication.ports"), name)
+
+
+authn = _Authn()
 
 router = APIRouter(prefix="/operator/profile", tags=["operator-access"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
