@@ -75,6 +75,14 @@ def create_app(
     if settings.dev_simulators and settings.environment not in ("local", "test"):
         raise RuntimeError("ZID_DEV_SIMULATORS is for local/test only")
     app.state.operator_password_logins = _operator_password_logins(settings)
+    from .modules.authentication.api.operator_google import google_settings
+
+    app.state.operator_google = google_settings(
+        settings.operator_google_client_id,
+        settings.operator_google_client_secret,
+        settings.operator_google_redirect_uri,
+        settings.operator_origin,
+    )
     app.state.operator_origins = _operator_origins(settings)
     app.state.registry_simulator = False
     app.state.registry_credential_override = None
@@ -634,6 +642,7 @@ def create_app(
             router as country_openings_router,
         )
         from .modules.operator_access.api.face_lab import router as face_lab_router
+        from .modules.operator_access.api.kyb_cases import router as kyb_cases_router
         from .modules.operator_access.api.kyb_policy import router as kyb_policy_router
         from .modules.operator_access.api.lockbox import router as lockbox_router
         from .modules.operator_access.api.operator import router as operator_router
@@ -903,6 +912,7 @@ def create_app(
             regulatory_issuers_router,
             regulatory_suspensions_router,
             kyb_policy_router,
+            kyb_cases_router,
             screening_sources_router,
             screening_providers_router,
             screening_exports_router,
@@ -926,6 +936,14 @@ def create_app(
             )
 
             app.include_router(operator_password_router)
+            from .modules.authentication.api.operator_google import (
+                router as operator_google_router,
+            )
+
+            app.include_router(operator_google_router)
+            from .modules.operator_access.api.profile import router as operator_profile_router
+
+            app.include_router(operator_profile_router)
     return app
 
 
@@ -1033,13 +1051,22 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
 
     The counters are wired here, at the composition root, so the commercial module never imports the modules
     whose rows it counts."""
-    from .modules.commercial.ports import configure_ledger, require_feature
+    from .modules.commercial.ports import (
+        configure_ledger,
+        configure_new_company_enforcement,
+        require_feature,
+    )
     from .modules.federation.ports import count_active_connections
     from .modules.provisioning.ports import count_active_sources
 
     configure_ledger(environment=settings.environment, region=settings.cell_id)
+    configure_new_company_enforcement(settings.enforce_new_companies)
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
+    app.state.production_limit_enforcement = settings.production_limit_mode
+    app.state.dunning_default_policy = (
+        settings.dunning_default_policy if settings.dunning_automatic else None
+    )
     app.state.activation_payment = settings.activation_payment
     app.state.step_up_enforcement = settings.step_up_enforcement
     from . import approval_wiring  # noqa: F401  (registers approval executors that need other modules)

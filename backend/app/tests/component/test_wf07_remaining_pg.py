@@ -270,9 +270,12 @@ def test_the_mcp_front_gives_the_gateways_answers_and_offers_no_second_path(
                 body["params"] = params
             return http.post("/v1/machine/mcp", headers=headers or agent, json=body)
 
-        init = rpc("initialize", {"protocolVersion": "2026-07-28"}).json()["result"]
+        # a client that asks for a revision without a handshake is given the newest one that has it (CR-194)
+        newest = rpc("initialize", {"protocolVersion": "2026-07-28"}).json()["result"]
+        assert newest["protocolVersion"] == "2025-11-25"
+        init = rpc("initialize", {"protocolVersion": "2025-06-18"}).json()["result"]
         assert (
-            init["protocolVersion"] == "2026-07-28"
+            init["protocolVersion"] == "2025-06-18"
             and init["capabilities"] == {"tools": {"listChanged": False}}
             and "grants nothing" in init["instructions"]
         )

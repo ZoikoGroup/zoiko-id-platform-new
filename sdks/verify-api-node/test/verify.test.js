@@ -96,3 +96,19 @@ test("a 401 renews the token once and retries once, and an API error keeps its o
   const c2 = new VerifyClient("https://api.example.com", { clientId: "id", clientSecret: "s", fetch: bad.f, now: () => NOW });
   await assert.rejects(c2.getSession("vfs_1"), (e) => e instanceof VerifyError && e.code === "INVALID_IDEMPOTENCY_REUSE" && e.status === 409 && e.retryable === false);
 });
+
+test("the own-screens calls send what the API reads and encode the photographs", async () => {
+  const { f, calls } = fakeFetch((url) => (url.endsWith("/oauth2/token") ? { json: { access_token: "tok", expires_in: 900 } } : { json: {} }));
+  const c = new VerifyClient("https://api.example.com", { clientId: "id", clientSecret: "s", fetch: f, now: () => NOW });
+  await c.captureRequirements("vfs_1");
+  await c.captureConsent("vfs_1", { consented: true, noticeVersion: "v1", noticeShown: true });
+  await c.captureNonce("vfs_1");
+  await c.capture("vfs_1", { nonce: "n-12345678", document: Buffer.from("doc"), selfie: Buffer.from("face"), livenessFrames: [{ tMs: 0, image: Buffer.from("f0") }] });
+  const sent = calls.filter((x) => !x.url.endsWith("/oauth2/token"));
+  assert.deepEqual(sent.map((x) => [x.init.method, x.url.split("/vfs_1")[1]]), [["GET", "/capture-requirements"], ["POST", "/capture-consent"], ["POST", "/capture-nonce"], ["POST", "/capture"]]);
+  assert.deepEqual(JSON.parse(sent[1].init.body), { consented: true, notice_version: "v1", notice_shown: true });
+  const body = JSON.parse(sent[3].init.body);
+  assert.deepEqual(Object.keys(body).sort(), ["captured_at", "image_base64", "liveness_frames", "nonce", "selfie_base64"]);
+  assert.equal(Buffer.from(body.image_base64, "base64").toString(), "doc");
+  assert.equal(body.liveness_frames[0].t_ms, 0);
+});

@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.domain.catalogue import CommercialError
 from zid_platform.modules.commercial.domain.market_matrix import ROLES, Row
 from zid_platform.modules.commercial.infrastructure import rollout_store
@@ -233,7 +234,7 @@ async def approve(conn: AsyncConnection, matrix_id: str, *, role: str, approver:
         raise CommercialError("MARKET_MATRIX_NOT_FOUND")
     if m["status"] != "DRAFT":
         raise CommercialError("MARKET_MATRIX_NOT_DRAFT")
-    if str(m["created_by"]) == approver:
+    if str(m["created_by"]) == approver and not single_operator.enabled():
         raise CommercialError(
             "MARKET_MATRIX_SELF_APPROVAL", "the author cannot approve their own market matrix"
         )
@@ -281,7 +282,7 @@ async def activate(
         raise CommercialError("MARKET_MATRIX_NOT_FOUND")
     if m["status"] != "DRAFT":
         raise CommercialError("MARKET_MATRIX_NOT_DRAFT")
-    if str(m["created_by"]) == activator:
+    if str(m["created_by"]) == activator and not single_operator.enabled():
         raise CommercialError(
             "MARKET_MATRIX_SELF_APPROVAL", "the author cannot activate their own market matrix"
         )

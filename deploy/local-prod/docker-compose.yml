@@ -72,6 +72,10 @@ x-backend: &backend
     ZID_AGENT_GOVERNANCE: ${ZID_AGENT_GOVERNANCE:-enforce} # enforce by default, as in production; a local .env may set shadow to test agents before their governance policy is signed (the emergency stop still blocks)
     ZID_GOVERNANCE_TWO_PERSON: ${ZID_GOVERNANCE_TWO_PERSON:-strict} # strict by default, as in production; a local .env may set small_team so an Owner and an Admin can approve agent governance between them (the maker fills one slot, someone else the other)
     ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: the plan check for agent features only. `enforce` makes agents plan-only (Business and above) without switching the rest of the platform's plan checks on
+    ZID_PRODUCTION_LIMIT_ENFORCEMENT: ${ZID_PRODUCTION_LIMIT_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: only the plan's number of production applications
+    ZID_ENFORCE_NEW_COMPANIES: ${ZID_ENFORCE_NEW_COMPANIES:-false} # true: every company created from now on has its plan limits enforced; existing companies are unchanged
+    ZID_DUNNING_AUTOMATIC: ${ZID_DUNNING_AUTOMATIC:-false} # true: the worker moves companies with an overdue invoice to past due, then restricted
+    ZID_DUNNING_RESTRICT_AFTER_DAYS: ${ZID_DUNNING_RESTRICT_AFTER_DAYS:-14} # days after the due date before new paid extras are refused
     ZID_DAARA_ENABLED: "true"
     ZID_TENANT_CONSOLE_REDIRECT_URIS: '["http://127.0.0.1:3000/auth/callback"]'
     ZID_API_RATE_LIMIT_PER_MINUTE: "600"
@@ -294,6 +298,11 @@ services:
       ZID_OPERATOR_ORIGIN: http://127.0.0.1:3100
       ZID_OPERATOR_EMAIL: "${ZID_OPERATOR_EMAIL:?set it in .env.operator}"
       ZID_OPERATOR_PASSWORD: "${ZID_OPERATOR_PASSWORD:?set it in .env.operator}"
+      # "Continue with Google" on the Operator Console: set the first two in .env.operator (a Google OAuth web client whose authorized redirect URI is
+      # http://localhost:3100/operator/authn/operator/google/callback). Empty = no Google button. Only an existing operator whose sign-in email Google has verified can use it.
+      ZID_OPERATOR_GOOGLE_CLIENT_ID: "${ZID_OPERATOR_GOOGLE_CLIENT_ID:-}"
+      ZID_OPERATOR_GOOGLE_CLIENT_SECRET: "${ZID_OPERATOR_GOOGLE_CLIENT_SECRET:-}"
+      ZID_OPERATOR_GOOGLE_REDIRECT_URI: "${ZID_OPERATOR_GOOGLE_REDIRECT_URI:-}"
       # People enter an image name (ghcr.io/acme/bot:1.4) and the console works the digest out from the registry, so nobody types a sha256.
       # Only the hosts named here are ever contacted; anonymous access only (a private image is registered by the build pipeline instead).
       ZID_BUILD_REGISTRIES: '${ZID_BUILD_REGISTRIES:-["ghcr.io"]}'

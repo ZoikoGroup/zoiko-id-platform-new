@@ -40,7 +40,11 @@ from zid_errors import ZidError
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.country_gate import enforce_tenant
 from zid_platform.modules.authentication.ports import require_step_up
-from zid_platform.modules.commercial.ports import require_feature
+from zid_platform.modules.commercial.ports import (
+    METERED_EXTRAS,
+    require_feature,
+    require_not_restricted,
+)
 from zid_platform.modules.credential.application import issuer as issuing
 from zid_platform.modules.credential.application import verifier
 from zid_platform.modules.credential.domain import inventory
@@ -328,6 +332,7 @@ async def issue_credential(body: CredentialIn, request: Request, caller: CallerD
     if len(proofs) != 1:
         return JSONResponse({"error": "invalid_proof"}, status_code=400)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await require_not_restricted(conn, METERED_EXTRAS)
         try:
             # EDR-001: no credential is issued for an organization whose country is not enabled for it
             await enforce_tenant(

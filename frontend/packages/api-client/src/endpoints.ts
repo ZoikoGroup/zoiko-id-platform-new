@@ -1477,6 +1477,14 @@ export function createOperatorApi(t: Transport) {
       cancel: (challengeId: string) => post<{ challenge_id: string; status: string; grants_nothing: boolean }>(`/v1/step-up/challenges/${seg(challengeId)}/cancel`),
     },
     capabilities: () => get<M.OperatorCapabilities>("/operator/capabilities"),
+    /** The signed-in operator's own profile. Both changes need the current password; the new email replaces the old one at once. */
+    profile: {
+      get: () => get<M.OperatorProfile>("/operator/profile"),
+      changePassword: (currentPassword: string, newPassword: string) =>
+        post<{ changed: true; password_changed_at: string }>("/operator/profile/password", { current_password: currentPassword, new_password: newPassword }),
+      changeEmail: (currentPassword: string, newEmail: string) =>
+        post<{ changed: true; email: string }>("/operator/profile/email", { current_password: currentPassword, new_email: newEmail }),
+    },
     requests: (view: "mine" | "pending" | "all" = "mine", state?: string) =>
       get<M.Items<M.JitGrant>>("/operator/access-requests", { view, state }),
     request: (id: string) => get<M.JitGrant>(`/operator/access-requests/${seg(id)}`),
@@ -1499,7 +1507,9 @@ export function createOperatorApi(t: Transport) {
       screening: (id: string) => get<M.ScreeningCaseDetail>(`/v1/reviews/screening-cases/${seg(id)}`),
       replay: (id: string, version: number) => get<M.ScreeningReplay>(`/v1/reviews/screening-cases/${seg(id)}/replay`, { version }),
       screeningRuling: (id: string, body: M.ScreeningRulingIn) => post<M.CaseRuling>(`/v1/reviews/screening-cases/${seg(id)}/rulings`, body),
-      kybRuling: (id: string, body: M.KybRulingIn) => post<M.CaseRuling>(`/v1/reviews/kyb-cases/${seg(id)}/rulings`, body),
+      kybQueue: () => get<M.KybReviewQueue>("/v1/kyb/review/queue"),
+      kybCase: (id: string) => get<M.KybReviewCase>(`/v1/kyb/review/cases/${seg(id)}`),
+      kybRuling: (id: string, body: M.KybRulingIn) => post<M.CaseRuling>(`/v1/kyb/review/cases/${seg(id)}/rulings`, body),
     },
 
     /** Commercial operator surface (ZID-COM-001). Reads are typed; every write goes through `call`, driven by the
@@ -1577,6 +1587,8 @@ export function createOperatorApi(t: Transport) {
       /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
       verifySettlementRun: (month: string) => post<M.VerifySettlementRun>(`/operator/verify-api/settlements/${seg(month)}:run`, {}),
+      /** Who enforcement would refuse, from what shadow mode has seen (plan-enforcement-design, PE-1). */
+      shadowRefusals: () => get<{ items: { tenant_id: string; kind: string; item: string; plan_code: string; reason: string; first_seen: string; last_seen: string; times: number }[] }>("/v1/commercial/shadow-refusals"),
       /** Regulatory holds on review cases (CR-167): the operator plane places one, and a DIFFERENT operator releases it. */
       reviewCasesOpen: () => get<M.Items<M.ReviewCase & { tenant_id: string }>>("/operator/verify-api/review-cases"),
       reviewHold: (id: string, reasonCode: string) => post<{ case_id: string; on_hold: boolean }>(`/operator/verify-api/review-cases/${seg(id)}:hold`, { reason_code: reasonCode.trim() }),

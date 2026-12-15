@@ -61,7 +61,7 @@ function PlanCard({ plan, isCurrent, price, deal, notice, onBuy }: { plan: Catal
     ["Access decisions", count(l.policy_decisions_included)],
     ["Machine grants", count(l.m2m_grants_included)],
     ["SSO connections", count(l.sso_included)],
-    ["Production environments", count(l.production_environments)],
+    ["Production applications", count(l.production_environments)],
   ];
   return (
     <article

@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import finance_service as finance
 from zid_platform.modules.commercial.application import invoicing_service as invoicing
 from zid_platform.modules.commercial.application.adapters import (
@@ -431,7 +432,9 @@ async def execute(
             "NOT_AN_EXECUTOR", "only an appointed Finance Executor runs an approved request"
         )
     approvers = tuple(str(a["principal_id"]) for a in await _approvals(conn, refund_id))
-    if executor == str(row["requested_by"]) or executor in approvers:
+    if (
+        executor == str(row["requested_by"]) or executor in approvers
+    ) and not single_operator.enabled():
         raise fin.FinanceError(
             "EXECUTOR_NOT_INDEPENDENT", "whoever runs it neither asked for it nor signed it"
         )

@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { BlueprintRelease } from "@zoiko/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, Card, CopyId, DataTable, DateTime, Dialog, EmptyState, Select, StatusBadge, TextField, useToast, type Column } from "@zoiko/ui";
@@ -77,9 +78,9 @@ export function BlueprintsSection() {
         title="Blueprint releases"
         description="The immutable design an agent is built from. A release is approved by someone other than its publisher; revoking one stops everything running its artifact."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+          <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
             Draft release
-          </Button>
+          </LockedButton>
         }
       >
         {approve.error ? <ApiErrorView error={approve.error} /> : null}

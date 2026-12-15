@@ -310,7 +310,8 @@ def test_tenant_is_never_read_from_caller_input() -> None:
     assert not violations, "\n".join(violations)
 
 
-PURE_SUBMODULES = frozenset({"urllib.parse"})
+# zid_platform.single_operator is one boolean and its setter: no I/O, so a domain rule may ask it who runs the operator plane.
+PURE_SUBMODULES = frozenset({"urllib.parse", "zid_platform.single_operator"})
 IO_STDLIB = {
     "os",
     "io",

@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { DirectorySync, ProvisioningSourceItem } from "@zoiko/api-client";
 import {
   Button,
@@ -126,9 +127,9 @@ export function ProvisioningPage() {
                   </p>
                 </div>
               </div>
-              <Button icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+              <LockedButton icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
                 Add connection
-              </Button>
+              </LockedButton>
             </div>
 
             <QueryView query={sources} loadingRows={3}>
@@ -143,7 +144,7 @@ export function ProvisioningPage() {
                       Register a SCIM 2.0 connection to let an identity provider or HRIS manage accounts.
                     </p>
                     <div className="mt-4">
-                      <Button onPress={() => setCreating(true)}>Add connection</Button>
+                      <LockedButton onPress={() => setCreating(true)}>Add connection</LockedButton>
                     </div>
                   </div>
                 ) : (
@@ -277,9 +278,9 @@ export function ProvisioningPage() {
             title="Provisioning sources"
             description="SCIM 2.0 sources that create, update and deprovision users and groups from your HR system or identity provider."
             actions={
-              <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+              <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
                 Register source
-              </Button>
+              </LockedButton>
             }
           >
             <QueryView query={sources}>
@@ -294,9 +295,9 @@ export function ProvisioningPage() {
                       icon={Users}
                       title="No provisioning sources"
                       action={
-                        <Button size="sm" onPress={() => setCreating(true)}>
+                        <LockedButton size="sm" onPress={() => setCreating(true)}>
                           Register source
-                        </Button>
+                        </LockedButton>
                       }
                     >
                       Register a source to let an identity provider manage accounts through SCIM.

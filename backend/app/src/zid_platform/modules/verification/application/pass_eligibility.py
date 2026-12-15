@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.verification.application import idv_case as svc
 from zid_platform.modules.verification.domain import pass_eligibility as pe
 
@@ -55,6 +56,7 @@ async def propose(
 async def approve(
     conn: AsyncConnection, schema_id: str, version: int, *, actor: str, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     row = (await conn.execute(text(f"SELECT {_COLS}, proposed_by FROM verify.pass_claim_schema WHERE schema_id = :i AND version = :v FOR UPDATE"),
                               {"i": schema_id, "v": version})).first()  # fmt: skip
     if row is None:

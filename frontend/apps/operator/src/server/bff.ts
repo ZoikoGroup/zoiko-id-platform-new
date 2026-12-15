@@ -15,10 +15,10 @@ import { BASE_PATH } from "@/lib/base-path";
 
 /** The Operator Console is its own origin, OIDC client and session store (DEC-F4 §5, DEC-H1): it
  * reaches only the operator plane. Customer administration lives in the web app, never here. */
-const API_PATH_PREFIXES = ["/operator/", "/platform/", "/ops/", "/v1/commercial/", "/v1/regulatory/", "/v1/reviews/signals", "/v1/reviews/screening-cases/", "/v1/reviews/kyb-cases/", "/v1/kyb/market-policies", "/v1/screening/sources", "/v1/screening/releases", "/v1/screening/review/", "/v1/screening/providers", "/v1/screening/gates", "/v1/trust-center/"];
+const API_PATH_PREFIXES = ["/operator/", "/platform/", "/ops/", "/v1/commercial/", "/v1/regulatory/", "/v1/reviews/signals", "/v1/reviews/screening-cases/", "/v1/reviews/kyb-cases/", "/v1/kyb/market-policies", "/v1/kyb/review/", "/v1/screening/sources", "/v1/screening/releases", "/v1/screening/review/", "/v1/screening/providers", "/v1/screening/gates", "/v1/trust-center/"];
 
-/** Passkey sign-in and step-up, and the operator email + password sign-in, on this origin. */
-const PASSTHROUGH_PREFIXES = ["/authn/webauthn/", "/authn/operator/password", "/authn/step-up", "/oauth2/authorize", "/.well-known/webauthn"];
+/** Passkey sign-in and step-up, the operator email + password sign-in and "Continue with Google", on this origin. */
+const PASSTHROUGH_PREFIXES = ["/authn/webauthn/", "/authn/operator/password", "/authn/operator/google/", "/authn/step-up", "/oauth2/authorize", "/.well-known/webauthn"];
 
 type Globals = { __zidOperatorBff?: { bff: Bff; env: RuntimeEnv } };
 
@@ -54,6 +54,7 @@ export function server(): { bff: Bff; env: RuntimeEnv } {
     sessionTtlSeconds: 60 * 60, // short operator sessions; every action re-checks AAL-Z3 freshness
     apiPathPrefixes: API_PATH_PREFIXES,
     passthroughPrefixes: PASSTHROUGH_PREFIXES,
+    passthroughCookies: ["__Host-zid_operator_google"], // the signed state cookie of "Continue with Google" (backend: authentication/api/operator_google.py)
     store: sessionStore(),
   });
   g.__zidOperatorBff = { bff, env };

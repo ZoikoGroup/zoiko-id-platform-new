@@ -26,6 +26,7 @@ from zid_idempotency import Scope, begin, complete
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.country_gate import enforce_regulated
+from zid_platform.modules.commercial.ports import METERED_EXTRAS, require_not_restricted
 from zid_platform.modules.credential.api import claim_checks as v1
 from zid_platform.modules.credential.api.v2 import V2IssuerClaim, V2Jurisdiction
 from zid_platform.modules.credential.application import case_service as svc
@@ -114,6 +115,10 @@ async def open_case(
     now = datetime.now(UTC)
     environment = str(getattr(request.app.state, "environment", "production"))
     sub = body.jurisdiction.as_v1().subdivision
+
+    if subject != caller.ctx.principal_id:  # verifying yourself is never held back
+        async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+            await require_not_restricted(conn, METERED_EXTRAS)
 
     # every requested check must have a place to run: no pack or closed country means no case at all (never a positive result)
     packs: list[dict[str, Any]] = []

@@ -126,8 +126,9 @@ def build(
     now: datetime,
     ttl: timedelta = timedelta(days=7),
     include_sensitive: bool = False,
+    single_approver: bool = False,
 ) -> Bundle:
-    """The package. Refused without a purpose, for more than the cap, for an unknown kind, or with sensitive kinds requested without a second approver who is not the requester."""
+    """The package. Refused without a purpose, for more than the cap, for an unknown kind, or with sensitive kinds requested without a second approver who is not the requester (`single_approver`, operator direct mode: the one operator may be both, but an approver is still named)."""
     if len(purpose.strip()) < 10:
         raise ExportError("PURPOSE_REQUIRED", "say what the export is for")
     if not requester:
@@ -136,7 +137,7 @@ def build(
         raise ExportError("EXPORT_TOO_LARGE", f"at most {MAX_ARTIFACTS} items")
     if not timedelta(0) < ttl <= MAX_TTL:
         raise ExportError("EXPIRY_INVALID")
-    if include_sensitive and (approver is None or approver == requester):
+    if include_sensitive and (approver is None or (approver == requester and not single_approver)):
         raise ExportError(
             "SECOND_APPROVER_REQUIRED",
             "sensitive material needs a second person who is not the requester",

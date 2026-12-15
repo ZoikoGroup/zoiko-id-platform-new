@@ -4772,6 +4772,22 @@ export type ScreeningReplay = { replayable: boolean; version: number; reason?: s
 export type ScreeningRulingIn = { outcome: "VERIFIED" | "REJECTED" | "REVIEW_REQUIRED"; rationale: string; confirm_mandate?: boolean };
 export type KybRulingIn = { outcome: "VERIFIED" | "REJECTED" | "NEEDS_REVIEW"; rationale: string };
 export type CaseRuling = { case_id: string; status: string; version: number; position?: string };
+/** A submitted company claim waiting for a reviewer (ids, codes and dates only). */
+export type KybReviewItem = { case_id: string; jurisdiction: string; registration_number: string; status: string; review_reason: string | null; submitted_at: string | null };
+export type KybReviewQueue = { items: KybReviewItem[] };
+/** One company claim as the reviewer reads it. */
+export type KybReviewCase = {
+  case_id: string;
+  status: string;
+  review_reason: string | null;
+  reasons: string[];
+  version: number;
+  jurisdiction: string;
+  registration_number: string;
+  legal_name: string;
+  submitted_at: string | null;
+  closed_reason: string | null;
+};
 
 /* ------------------------------------------------------------- supplier spend budget and usage (WF01-014) */
 
@@ -5742,7 +5758,7 @@ export type DevFixturePlan = {
 };
 
 export type DevScopeChange = { change_id: string; version: number; kind: "ADD" | "REMOVE" | "REPLACE"; scopes: string[]; needs_approval: boolean; proposed_by: string; approved_by: string[]; effective_at: Iso; pending: boolean; reason: string };
-export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; changes: DevScopeChange[] };
+export type DevScopeHistory = { application_id: string; environment: string; scopes_now: string[]; single_approver: boolean; applies_at_once: boolean; changes: DevScopeChange[] };
 export type DevEndpointHealth = {
   endpoint_id: string;
   host: string;
@@ -5866,3 +5882,31 @@ export type FraudMetrics = { as_of: string; values: Record<string, number | stri
 export type TrustRoomCatalogue = { items: { evidence_id: string; scheme: string; kind: string; legal_entity: string; products: string[]; period_end: string; state: string }[]; terms_version: string };
 export type TrustRoomMine = { request_id: string; evidence_id: string; organization: string; purpose: string; status: string; created_at: string; decision_reason: string; grant_expires_at: string | null; downloads_left: number | null; revoked: boolean };
 export type TrustAdvisory = { advisory_id: string; incident_ref: string; versions: { seq: number; kind: string; title: string; body: string; published: boolean; created_at: string }[] };
+
+/* ---------------------------------------------------------------- operator profile (/operator/profile) */
+
+export type OperatorProfile = {
+  principal_id: string;
+  tenant_id: string;
+  /** The email this operator signs in with. */
+  email: string;
+  /** `console`: set by the operator on the profile page. `deployment`: still the login the deployment configured. */
+  credential_source: "console" | "deployment";
+  /** "Continue with Google" is on in this cell: it signs in with the sign-in email above once Google has verified it. */
+  google_sign_in: boolean;
+  /** When the operator last changed the password or email here; null while it is the configured login. */
+  password_changed_at: Iso | null;
+  status: string | null;
+  roles: string[];
+  jurisdiction: string | null;
+  mode: "governed" | "direct";
+  environment: string;
+  cell_id: string;
+  session: {
+    signed_in_at: Iso | null;
+    expires_at: Iso | null;
+    last_seen_at: Iso | null;
+    method: string;
+    assurance_level: number;
+  };
+};

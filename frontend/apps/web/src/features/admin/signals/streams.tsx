@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type { SsfStream } from "@zoiko/api-client";
 import { Badge, Button, Card, CopyId, DataTable, Dialog, EmptyState, StatusBadge, type Column } from "@zoiko/ui";
 import { Plus, RadioTower } from "lucide-react";
@@ -87,9 +88,9 @@ export function StreamsSection() {
         title="Shared Signals streams"
         description="Receivers accept pushed security events from trusted transmitters; transmitters publish this cell's events to receivers."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+          <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
             Create stream
-          </Button>
+          </LockedButton>
         }
       >
         <QueryView query={streams}>
@@ -102,7 +103,7 @@ export function StreamsSection() {
               onRowAction={setSelected}
               selectedKey={selected?.stream_id ?? null}
               empty={
-                <EmptyState icon={RadioTower} title="No streams yet" action={<Button size="sm" onPress={() => setCreating(true)}>Create stream</Button>}>
+                <EmptyState icon={RadioTower} title="No streams yet" action={<LockedButton size="sm" onPress={() => setCreating(true)}>Create stream</LockedButton>}>
                   Connect an external transmitter or publish this cell&apos;s events to a receiver.
                 </EmptyState>
               }

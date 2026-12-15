@@ -6,6 +6,7 @@ sequence and chain, which are platform rows holding numbers and digests only.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -26,7 +27,11 @@ from zid_platform.modules.commercial.domain import invoicing as inv
 from zid_platform.modules.commercial.domain.catalogue import CommercialError
 from zid_platform.modules.commercial.infrastructure import market_matrix_store, purchase_order_store
 
+log = logging.getLogger(__name__)
+
 ZERO = Decimal(0)
+# Row security already keeps the API to one company. The background worker bypasses it, so every billing-state statement says which company it means.
+_OWN = "tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid"
 
 
 def _d(v: Decimal | None) -> str | None:
@@ -42,7 +47,7 @@ def _q(v: Decimal) -> Decimal:
 
 async def billing_state(conn: AsyncConnection) -> dict[str, Any]:
     row = (
-        (await conn.execute(text("SELECT * FROM commercial.billing_account_state")))
+        (await conn.execute(text(f"SELECT * FROM commercial.billing_account_state WHERE {_OWN}")))
         .mappings()
         .first()
     )
@@ -72,7 +77,9 @@ async def transition(
     row = (
         (
             await conn.execute(
-                text("SELECT state, version FROM commercial.billing_account_state FOR UPDATE")
+                text(
+                    f"SELECT state, version FROM commercial.billing_account_state WHERE {_OWN} FOR UPDATE"
+                )
             )
         )
         .mappings()
@@ -94,7 +101,7 @@ async def transition(
         await conn.execute(
             text(
                 "UPDATE commercial.billing_account_state SET state = :s, reason_code = :r, since = :n, "
-                "version = :v"
+                f"version = :v WHERE {_OWN}"
             ),
             {"s": target, "r": reason, "n": now, "v": version},
         )
@@ -874,7 +881,7 @@ async def _unpaid_overdue(
                     "coalesce((SELECT sum(amount) FROM commercial.credit_note c WHERE c.invoice_id = i.invoice_id), 0) "
                     "+ coalesce((SELECT sum(amount) FROM commercial.payment_attempt p WHERE p.invoice_id = i.invoice_id "
                     "AND p.status = 'CAPTURED'), 0) AS settled "
-                    "FROM commercial.invoice i WHERE i.status = 'ISSUED' AND i.due_at < :n ORDER BY i.due_at"
+                    f"FROM commercial.invoice i WHERE i.status = 'ISSUED' AND i.due_at < :n AND i.{_OWN} ORDER BY i.due_at"
                 ),
                 {"n": now},
             )
@@ -890,10 +897,14 @@ async def _unpaid_overdue(
 
 
 async def run_dunning(
-    conn: AsyncConnection, tenant_id: str, now: datetime | None = None
+    conn: AsyncConnection,
+    tenant_id: str,
+    now: datetime | None = None,
+    *,
+    default_policy: list[tuple[int, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Move an account down the dunning ladder by the configured policy, one recorded step at a time.
-    With no policy rows nothing moves: grace periods are a commercial decision, not a code default."""
+    The `dunning_policy` table wins. With no rows in it, `default_policy` (from the deployment's settings) applies, and with neither nothing moves."""
     now = now or datetime.now(UTC)
     policy = [
         (int(r[0]), str(r[1]))
@@ -902,7 +913,7 @@ async def run_dunning(
                 text("SELECT days_after_due, target_state FROM commercial.dunning_policy")
             )
         ).all()
-    ]
+    ] or list(default_policy or [])
     overdue = await _unpaid_overdue(conn, now)
     if not overdue or not policy:
         return []
@@ -917,6 +928,43 @@ async def run_dunning(
         moves.append(await transition(conn, tenant_id, nxt, reason, actor=None, now=now))
         current = nxt
     return moves
+
+
+async def sweep_overdue(
+    conn: AsyncConnection,
+    now: datetime | None = None,
+    *,
+    default_policy: list[tuple[int, str]] | None = None,
+) -> dict[str, Any]:
+    """The worker's pass over every company with an unpaid invoice past its due date. One company failing never stops the others."""
+    now = now or datetime.now(UTC)
+    tenants = [
+        str(r[0])
+        for r in (
+            await conn.execute(
+                text(
+                    "SELECT DISTINCT tenant_id FROM commercial.invoice WHERE status = 'ISSUED' AND due_at < :n"
+                ),
+                {"n": now},
+            )
+        ).all()
+    ]
+    moved: dict[str, list[str]] = {}
+    failed: list[str] = []
+    scope = text("SELECT set_config('app.tenant_id', :t, true)")
+    for tenant in tenants:
+        await conn.execute(scope, {"t": tenant})
+        try:
+            async with conn.begin_nested():
+                steps = await run_dunning(conn, tenant, now, default_policy=default_policy)
+        except Exception:
+            log.exception("overdue billing: company %s could not be processed", tenant)
+            failed.append(tenant)
+            continue
+        if steps:
+            moved[tenant] = [step["to"] for step in steps]
+    await conn.execute(scope, {"t": ""})
+    return {"checked": len(tenants), "moved": moved, "failed": failed}
 
 
 async def view(conn: AsyncConnection, invoice_id: str) -> dict[str, Any]:

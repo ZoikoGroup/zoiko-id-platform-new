@@ -33,7 +33,12 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
-from zid_platform.modules.commercial.ports import require_entitlement, require_feature
+from zid_platform.modules.commercial.ports import (
+    NEW_ENTITIES,
+    require_entitlement,
+    require_feature,
+    require_not_restricted,
+)
 from zid_platform.modules.machine.application import agents as service
 from zid_platform.modules.machine.domain.agents import ATTESTABLE_GATES, MachineError
 from zid_platform.modules.machine.infrastructure import (
@@ -404,6 +409,7 @@ async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> 
     )
     await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
     if new_identity:
+        await require_not_restricted(conn, NEW_ENTITIES)
         await require_entitlement(
             conn,
             "agent_identity",

@@ -1,5 +1,6 @@
 "use client";
 
+import { LockedButton } from "@/components/plan-lock";
 import type {
   PolicyReleaseSummary,
   PolicySimulation,
@@ -560,9 +561,9 @@ export function PoliciesPage() {
         description="A release is tested, reviewed by someone other than its author, then published. Published releases never change."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
+            <LockedButton size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setCreating(true)}>
               Create policy
-            </Button>
+            </LockedButton>
             <Button
               size="sm"
               variant="secondary"

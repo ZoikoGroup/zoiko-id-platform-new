@@ -20,6 +20,7 @@ from zid_platform.modules.commercial.domain.catalogue import (
 )
 from zid_platform.modules.commercial.domain.invoicing import NEW_PAID_EXTRAS, restricted
 from zid_platform.modules.commercial.infrastructure import catalogue_store as store
+from zid_platform.modules.commercial.infrastructure import refusal_store
 from zid_platform.modules.commercial.infrastructure.enforcement_store import company_mode
 
 log = logging.getLogger("zid.commercial")
@@ -92,6 +93,9 @@ async def entitled(
             result.reason,
             plan_code,
         )
+        await refusal_store.record(
+            conn, kind="CAPABILITY", item=capability, reason=str(result.reason)
+        )
     return result
 
 
@@ -152,7 +156,7 @@ async def production_environments_check(
                 )
             ).scalar()
     except Exception:
-        log.exception("production environment limit lookup failed")
+        log.exception("PLAN_UNREADABLE: production environment limit lookup failed")
         return True, DEFAULT_PLAN, None
     if limit is None or used < int(limit):
         return True, plan_code, None if limit is None else int(limit)
@@ -163,6 +167,13 @@ async def production_environments_check(
             limit,
             plan_code,
         )
+        if enforcement == "shadow":
+            await refusal_store.record(
+                conn,
+                kind="PRODUCTION_APPLICATIONS",
+                item="production_applications",
+                reason="PLAN_LIMIT",
+            )
         return True, plan_code, int(limit)
     return False, plan_code, int(limit)
 

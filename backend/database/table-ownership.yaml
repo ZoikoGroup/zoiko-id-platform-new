@@ -49,6 +49,11 @@ tables:
     module: tenant
     tenant_scoped: true
     source: "plan feature advanced.multi-org-hierarchy-group-governance: who belongs to a unit"
+  commercial.shadow_refusal:
+    role: cell
+    module: commercial
+    tenant_scoped: true
+    source: "what shadow mode would have refused, so turning enforcement on is not a guess (plan-enforcement-design PE-1)"
   commercial.enforcement_policy:
     role: cell
     module: commercial
@@ -629,6 +634,11 @@ tables:
     module: authentication
     tenant_scoped: true
     source: "ZID-AUTH-001 §15, §28 (the password fallback: a salted hash, AAL-Z1; the sign-in email is the confirmed security contact)"
+  authn.operator_login:
+    role: cell
+    module: authentication
+    tenant_scoped: true
+    source: "Operator Console profile (the operator's own sign-in email and password hash; replaces the configured login for that principal)"
   authn.recovery_code:
     role: cell
     module: authentication

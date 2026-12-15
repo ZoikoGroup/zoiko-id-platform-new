@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_context import uuid7
 from zid_outbox import emit
 
+from zid_platform import single_operator
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.operator_access.domain.model import (
     CAPABILITIES,
@@ -62,7 +63,18 @@ OPERATOR_RISK_CLASS = 3  # operator-plane actions never act on a cached security
 # security-state checks, every action's evidence, and the customer's lockbox for anything that reads customer data.
 # Dual-control steps that need "another person" are recorded as approved by DIRECT_APPROVER, with the real operator
 # named in the change log, so nothing is attributed to someone who did not act.
-DIRECT_APPROVER = "00000000-0000-4000-8000-0000000000d1"
+DIRECT_APPROVER = single_operator.DIRECT_APPROVER
+# The one customer-data exception in direct mode: the screening case queue. Reading a case stays an audited act, and
+# the single operator works it as Legal (decides and finalises). Reading customer data, exporting it and the
+# break-glass session stay out of direct mode.
+DIRECT_CUSTOMER_DATA_CAPABILITIES = frozenset(
+    {
+        "screening.case.analyst",
+        "screening.case.senior",
+        "screening.case.legal",
+        "screening.evidence.approve",
+    }
+)
 # What a deployed cell must be told to run in direct mode (ZID_OPERATOR_DIRECT_ACK).
 DIRECT_MODE_ACK = "accept-no-dual-control"
 _direct_mode = False
@@ -80,6 +92,7 @@ def require_direct_mode_ack(mode: str, environment: str, ack: str | None) -> Non
 def configure_direct_mode(enabled: bool) -> None:
     global _direct_mode
     _direct_mode = enabled
+    single_operator.configure(enabled)
 
 
 def direct_mode() -> bool:
@@ -753,7 +766,9 @@ async def check_capability(
         return CapabilityCheck(False, "OPERATOR_SECURITY_STATE")
     if _direct_mode:
         known = CAPABILITIES.get(capability_name)
-        if known is not None and not known.customer_data:
+        if known is not None and (
+            not known.customer_data or capability_name in DIRECT_CUSTOMER_DATA_CAPABILITIES
+        ):
             await _record_direct_use(
                 conn, profile.tenant_id, operator_principal_id, capability_name, tenant_id, resource
             )

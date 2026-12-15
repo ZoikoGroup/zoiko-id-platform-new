@@ -8,6 +8,7 @@ export type HostedView = {
   status: string;
   sandbox: boolean;
   link_expires_at: string | null;
+  link_seconds_left?: number;
   outcomes: string[];
   /** One of the approved themes; the page maps it to a fixed colour, never to anything the partner typed. */
   theme?: string;
@@ -79,3 +80,14 @@ export const themeClass = (theme: string | undefined): { bar: string; link: stri
 
 /** The help link, only if it is a plain https address. */
 export const safeSupport = (url: string | null | undefined): string | null => safeReturn(url);
+
+/** From five minutes before a link ends, what to tell the person (CR-192). Nothing before that. */
+export function linkWarning(secondsLeft: number, requestedBy: string): { title: string; text: string } | null {
+  if (secondsLeft > 300) return null;
+  if (secondsLeft <= 0) return { title: "This link has ended", text: `Ask ${requestedBy} for a new link.` };
+  const minutes = Math.ceil(secondsLeft / 60);
+  return {
+    title: `About ${minutes} minute${minutes === 1 ? "" : "s"} left`,
+    text: `Carry on with the next step now. If the link ends first, ask ${requestedBy} for a new one.`,
+  };
+}

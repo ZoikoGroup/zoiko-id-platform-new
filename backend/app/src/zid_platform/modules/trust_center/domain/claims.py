@@ -18,6 +18,8 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class ClaimType(StrEnum):
     NUMERICAL = "numerical"
@@ -155,14 +157,14 @@ def approve(
     effective_until: datetime | None = None,
 ) -> Approval:
     """One reviewer's approval of this exact version. Refused: the author approving their own claim, a role the class does not need, the same person twice, and evidence that differs from what the claim names."""
-    if approver == c.author:
+    if approver == c.author and not single_operator.enabled():
         raise ApprovalError("SELF_APPROVAL", "The author of a claim cannot approve it.")
     needed = REQUIRED_ROLES[classify(c.exact_text, c.claim_type)]
     if role not in needed:
         raise ApprovalError("ROLE_NOT_REQUIRED", f"A {role} approval is not one this claim needs.")
     h = content_hash(c)
     live = [a for a in existing if a.claim_hash == h and not a.refused]
-    if any(a.approver == approver for a in live):
+    if any(a.approver == approver for a in live) and not single_operator.enabled():
         raise ApprovalError("ALREADY_APPROVED", "That person has already approved this version.")
     if any(a.role == role for a in live):
         raise ApprovalError(
@@ -184,7 +186,7 @@ def approve(
 
 
 def refuse(c: Claim, *, approver: str, role: Role, reason: str, now: datetime) -> Approval:
-    if approver == c.author:
+    if approver == c.author and not single_operator.enabled():
         raise ApprovalError("SELF_APPROVAL", "The author of a claim cannot review it.")
     if not reason.strip():
         raise ApprovalError("REASON_REQUIRED", "A refusal says why.")
@@ -209,10 +211,10 @@ def standing(c: Claim, approvals: Sequence[Approval], *, now: datetime) -> tuple
         return Status.DRAFT, ["A reviewer refused this version."]
     good = [
         a for a in approvals
-        if a.claim_hash == h and not a.refused and sorted(a.evidence_digests) == sorted(c.evidence_digests) and (a.effective_until is None or a.effective_until > now) and a.approver != c.author
+        if a.claim_hash == h and not a.refused and sorted(a.evidence_digests) == sorted(c.evidence_digests) and (a.effective_until is None or a.effective_until > now) and (a.approver != c.author or single_operator.enabled())
     ]  # fmt: skip
     covered = {a.role for a in good}
-    if len({a.approver for a in good}) < 2:
+    if len({a.approver for a in good}) < 2 and not single_operator.enabled():
         covered = set()  # one person cannot cover two roles: at least two distinct people are needed whatever the roles
     missing = sorted(str(r) for r in needed - covered)
     if missing:

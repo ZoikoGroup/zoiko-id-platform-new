@@ -44,6 +44,8 @@ describe("scope changes", () => {
     expect(scopeChangeState({ ...base, approved_by: ["a"] }, "b").canApprove).toBe(true); // a self-approval row does not count
     expect(scopeChangeState({ ...base, approved_by: ["b"] }, "c")).toEqual({ state: "In force. A second person approved it.", canApprove: false });
     expect(scopeChangeState({ ...base, needs_approval: false }, "b").state).toBe("In force.");
+    expect(scopeChangeState({ ...base, approved_by: ["a"] }, "a", true)).toEqual({ state: "In force. It was approved.", canApprove: false }); // one approver is enough when the deployment says so
+    expect(scopeChangeState(base, "a", true).canApprove).toBe(true);
     expect(scopeChangeState({ ...base, pending: true }, "b").state).toContain("staged");
   });
   it("describes scopes in words and falls back to the id", () => {

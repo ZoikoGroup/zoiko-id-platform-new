@@ -171,6 +171,9 @@
         "authentication_failed": {
           "$ref": "#/components/messages/authentication_failed"
         },
+        "authentication_operator_login_changed": {
+          "$ref": "#/components/messages/authentication_operator_login_changed"
+        },
         "authentication_password_removed": {
           "$ref": "#/components/messages/authentication_password_removed"
         },
@@ -2884,6 +2887,17 @@
         "title": "authentication.failed",
         "x-zid-source": "ZID-AUTH-001",
         "x-zid-status": "catalogued"
+      },
+      "authentication_operator_login_changed": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authentication.operator_login.changed.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "An operator changed their console email or password sign-in (principal id and which credential only, never the email or password).",
+        "title": "authentication.operator_login.changed",
+        "x-zid-source": "ZID-AUTH-001 \u00a715, \u00a728; operator console login",
+        "x-zid-status": "proposed"
       },
       "authentication_password_removed": {
         "contentType": "application/cloudevents+json",
