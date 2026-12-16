@@ -16,6 +16,7 @@ May create or alter **only** these tables (enforced by CI against `backend/datab
 - `platform.tenant_bootstrap_request`
 - `platform.tenant_domain`
 - `platform.workspace_directory`
+- `platform.established_company`
 - `platform.directory_publication`
 - `platform.tenant_registration`
 - `platform.tenant_member_no`

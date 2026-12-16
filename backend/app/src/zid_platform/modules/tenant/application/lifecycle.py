@@ -15,6 +15,7 @@ commitments only.
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -40,7 +41,9 @@ from zid_platform.modules.resilience.ports import cell_accepts_placement
 from zid_platform.modules.session.ports import OAuthClient, register_client
 from zid_platform.modules.tenant.application.routing import forget
 from zid_platform.modules.tenant.domain.lifecycle import (
+    GENERATED_WORKSPACE,
     MAX_OPEN_BOOTSTRAPS,
+    WORKSPACE_NAME_ROOM,
     Move,
     Role,
     RoleOrigin,
@@ -52,10 +55,28 @@ from zid_platform.modules.tenant.domain.lifecycle import (
     check_owner_removal,
     check_slug,
     plan_transition,
+    workspace_name_from,
 )
 from zid_platform.modules.tenant.infrastructure import registration_store
 from zid_platform.modules.tenant.infrastructure import tenant_store as store
 from zid_platform.modules.tenant.infrastructure.tenant_store import RoleAssignment, Tenant
+
+
+async def name_workspace_after_company(
+    conn: AsyncConnection, tenant_id: str, company_name: str
+) -> str | None:
+    """Once the company is known, the workspace is named after it, in lower case ("acme-widgets-ltd"), in place of the random name sign-up made. A taken name gets four more
+    characters after it. A name someone chose is never replaced. Returns the new name, or None when nothing changed."""
+    t = await store.load_tenant(conn, tenant_id)
+    base = workspace_name_from(company_name)
+    if t is None or base is None or not GENERATED_WORKSPACE.fullmatch(t.tenant_slug):
+        return None
+    for attempt in range(6):
+        name = base if attempt == 0 else f"{base[:WORKSPACE_NAME_ROOM]}-{secrets.token_hex(2)}"
+        if await store.rename_workspace(conn, tenant_id, name):
+            return name
+    return None
+
 
 ENROLLMENT_TTL = timedelta(hours=23)  # authn.enrollment_ticket caps tickets at 24 h from DB time
 # Moves that change tenant-wide security posture: security_revision++ (DATA §2.1 invariant)

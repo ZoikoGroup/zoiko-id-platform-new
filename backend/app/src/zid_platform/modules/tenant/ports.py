@@ -25,6 +25,9 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.tenant.application.approval_rights import (
+    covered_actions,
+)
+from zid_platform.modules.tenant.application.approval_rights import (
     limit_check as approval_limit_check,
 )
 from zid_platform.modules.tenant.application.approvals import (
@@ -53,6 +56,7 @@ from zid_platform.modules.tenant.application.lifecycle import (
     declared_registration,
     ensure_member,
     live_roles,
+    name_workspace_after_company,
     register_acceptance_hook,
     register_invitation_hook,
     role_holders,
@@ -102,7 +106,9 @@ from zid_platform.modules.tenant.infrastructure.tenant_store import (
     Tenant,
     active_owner_count,
     bump_configuration,
+    company_held_elsewhere,
     console_client_for,
+    hold_company,
     load_tenant,
     set_fields,
     workspace,
@@ -144,7 +150,6 @@ from zid_platform.modules.tenant.infrastructure.org_unit_store import unit_princ
 
 __all__ = [
     "CATEGORY_CLASS",
-    "approval_limit_check",
     "ApprovalError",
     "BootstrapResult",
     "CaseAccess",
@@ -166,6 +171,7 @@ __all__ = [
     "activate_bootstrap_owner",
     "active_owner_count",
     "advance_placement",
+    "approval_limit_check",
     "authorize_remote_access",
     "authorize_transfer",
     "billing_permission_checker",
@@ -178,11 +184,13 @@ __all__ = [
     "cell_catalog",
     "check_category_transfer",
     "check_dependency_locations",
+    "company_held_elsewhere",
     "configure_invitation_mailer",
     "configure_readiness_check",
     "configure_standing_check",
     "console_client_for",
     "contain",
+    "covered_actions",
     "create_case",
     "declared_registration",
     "effective_operator_jurisdictions",
@@ -191,6 +199,7 @@ __all__ = [
     "execute_case",
     "forget",
     "governance_status",
+    "hold_company",
     "home_cell",
     "legacy_path_gate",
     "live_roles",
@@ -198,6 +207,7 @@ __all__ = [
     "load_tenant",
     "matrix_gate",
     "minimize",
+    "name_workspace_after_company",
     "owner_checker",
     "placement",
     "register_acceptance_hook",

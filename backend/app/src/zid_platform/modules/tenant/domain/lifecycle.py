@@ -19,6 +19,7 @@ bootstrap gate or a protected, second-administrator-approved owner change.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -184,6 +185,18 @@ def check_slug(slug: str) -> str:
             "tenant_slug is 1-63 lower-case letters, digits and inner hyphens.",
         )
     return slug
+
+
+# A workspace name made by sign-up, before any company was known: "u-" and 20 hex digits. Only these are renamed after a company; a name a person chose stays.
+GENERATED_WORKSPACE = re.compile(r"^u-[0-9a-f]{20}$")
+WORKSPACE_NAME_ROOM = 55  # leaves room for "-" and four more characters when the plain name is taken
+
+
+def workspace_name_from(company: str) -> str | None:
+    """A workspace name from a company's name: lower-case letters and digits, one hyphen between words ("Acme Widgets Ltd." -> "acme-widgets-ltd"). None when nothing usable is left."""
+    plain = unicodedata.normalize("NFKD", company).encode("ascii", "ignore").decode().lower()
+    name = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:WORKSPACE_NAME_ROOM].strip("-")
+    return name if name and SLUG.fullmatch(name) else None
 
 
 def check_mode(mode: str) -> OverlaySplit:

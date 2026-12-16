@@ -118,6 +118,21 @@ def owner_url(pg_urls: tuple[str, str]) -> str:
 
 
 @pytest.fixture(autouse=True)
+def _own_companies(request: pytest.FixtureRequest) -> None:
+    """A registered company belongs to one workspace for good, and these tests establish the same sample companies over and over in different workspaces, so each of
+    them starts with no company held."""
+    if "org_claim" not in request.module.__name__:
+        return
+    owner = request.getfixturevalue("owner_url")
+
+    async def clear() -> None:
+        async with engine(owner) as eng, eng.begin() as c:
+            await c.execute(text("DELETE FROM platform.established_company"))
+
+    asyncio.run(clear())
+
+
+@pytest.fixture(autouse=True)
 def _own_sanction_lists(request: pytest.FixtureRequest) -> None:
     """The public lists are one set for the whole database, and a list that shrinks is refused. A test that loads its own
     lists must not meet the ones another test left, so the modules that load their own start each test with none."""

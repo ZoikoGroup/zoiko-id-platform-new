@@ -61,7 +61,7 @@ from zid_platform.modules.screening.ports import (
     screening_config,
 )
 from zid_platform.modules.screening.ports import review as screening_review
-from zid_platform.modules.tenant.ports import Mode, live_roles, matrix_gate
+from zid_platform.modules.tenant.ports import Mode, company_held_elsewhere, live_roles, matrix_gate
 from zid_platform.modules.tenant.ports import Role as TenantRole
 from zid_platform.modules.verification.ports import Capability
 from zid_platform.protected import protected_action
@@ -282,6 +282,12 @@ async def create_claim(
             contact=me,
             **attempt_inputs(request),
         )
+        if await company_held_elsewhere(conn, tenant, body.country, body.registration_number):
+            raise ZidError(
+                "COMPANY_ALREADY_ESTABLISHED",
+                "This company already has a workspace. Ask its Owner to invite you to it.",
+                http_status=409,
+            )
         try:
             view = await kyb_request_verification(
                 conn,
@@ -383,7 +389,8 @@ async def establish_claim(
         except OnboardingError as e:
             status = (
                 409
-                if e.code in ("CLAIM_NOT_VERIFIED", "TENANT_STATE_INVALID")
+                if e.code
+                in ("CLAIM_NOT_VERIFIED", "TENANT_STATE_INVALID", "COMPANY_ALREADY_ESTABLISHED")
                 else 503
                 if e.code == "SOURCE_UNAVAILABLE"
                 else 403
