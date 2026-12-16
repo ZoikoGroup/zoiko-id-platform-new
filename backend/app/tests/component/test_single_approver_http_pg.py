@@ -294,11 +294,17 @@ def test_one_operator_runs_governed_mode_end_to_end_and_the_customers_consent_st
         "operator_access.break_glass.activated",
         "operator_access.review.completed",
     } <= set(seen)
-    recorded = seen["operator_access.approval.recorded"]
+    # the audit table is shared with every other test in the run: look only at this test's two requests
+    mine = [gid, did]
+    recorded = [
+        r for r in seen["operator_access.approval.recorded"] if any(i in r.body for i in mine)
+    ]
+    requested = [r for r in seen["operator_access.requested"] if any(i in r.body for i in mine)]
+    assert recorded and requested, "this test's own events are on the record"
     assert all("self_approved" in r.body and "true" in r.body for r in recorded), (
         "an approval of one's own request is marked as such"
     )
     assert all(r.actor_handle for r in recorded), "the approval names the person who took it"
-    assert {r.actor_handle for r in recorded} == {
-        r.actor_handle for r in seen["operator_access.requested"]
-    }, "the same real operator took every step"
+    assert {r.actor_handle for r in recorded} == {r.actor_handle for r in requested}, (
+        "the same real operator took every step"
+    )
