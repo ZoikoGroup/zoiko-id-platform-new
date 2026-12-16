@@ -112,3 +112,10 @@ export const SOURCE_NAMES: Record<ScreeningSourceId, string> = {
   EU_CONSOLIDATED: "EU Consolidated Financial Sanctions",
   UN_SC: "UN Security Council Consolidated List",
 };
+
+/** Sources the console does not list. EU is hidden here by the operators' choice; screening still requires it, which is decided by the screening policy and not by this page. */
+export const HIDDEN_SOURCES: readonly ScreeningSourceId[] = ["EU_CONSOLIDATED"];
+
+export function visibleSources<T extends Pick<ScreeningSource, "source_id">>(items: readonly T[]): T[] {
+  return items.filter((s) => !HIDDEN_SOURCES.includes(s.source_id));
+}

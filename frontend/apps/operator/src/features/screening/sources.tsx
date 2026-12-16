@@ -9,7 +9,7 @@ import { QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 import { useSingleApprover } from "../commercial/mode";
 import { Mono, RegError } from "../regulatory/common";
 
-import { actionsFor, approvalCounts, approvalsRequired, codeText, flagsToAcknowledge, FRESHNESS, shortDigest, SOURCE_NAMES, sourceStatus, STATE, summarize } from "./source-logic";
+import { actionsFor, approvalCounts, approvalsRequired, codeText, flagsToAcknowledge, FRESHNESS, shortDigest, SOURCE_NAMES, sourceStatus, STATE, summarize, visibleSources } from "./source-logic";
 
 const KEY = ["screening", "sources"] as const;
 
@@ -231,8 +231,9 @@ export function ScreeningSourcesPage() {
       <div className="space-y-4">
         <QueryView query={list}>
           {(d) => {
-            const t = summarize(d.items);
-            const open = d.items.find((s) => s.source_id === openId) ?? null;
+            const items = visibleSources(d.items);
+            const t = summarize(items);
+            const open = items.find((s) => s.source_id === openId) ?? null;
             return (
               <>
                 <SummaryStrip
@@ -248,7 +249,7 @@ export function ScreeningSourcesPage() {
                   ]}
                 />
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {d.items.map((s) => <SourceCard key={s.source_id} s={s} selected={s.source_id === openId} onOpen={() => setOpenId(s.source_id)} />)}
+                  {items.map((s) => <SourceCard key={s.source_id} s={s} selected={s.source_id === openId} onOpen={() => setOpenId(s.source_id)} />)}
                 </div>
                 {open ? <SourceDetail source={open} /> : <p className="text-sm text-ink-muted">Open a source to see its release history, fetch a new file and approve or publish a staged one.</p>}
               </>
