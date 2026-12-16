@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
 from zid_platform.modules.screening.domain.coverage import Disposition
 
 
@@ -286,7 +287,10 @@ def open_appeal(
     """An appeal or a correction is a new revision by someone who did not decide the case before. The original decision stays in the history and in the evidence."""
     if len(appellant_note.strip()) < 20:
         raise DispositionError("STATEMENT_INVALID", "write at least a sentence")
-    if any(h.maker == reviewer or h.checker == reviewer for h in history):
+    if (
+        any(h.maker == reviewer or h.checker == reviewer for h in history)
+        and not single_operator.enabled()
+    ):
         raise DispositionError(
             "REVIEWER_CONFLICT",
             "an appeal is decided by someone who did not decide the case before",

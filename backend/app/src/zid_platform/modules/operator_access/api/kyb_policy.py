@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import CAPABILITIES, require_operator
 from zid_platform.operator_actions import Actions
@@ -142,7 +143,12 @@ async def approve(
     policy_hash: HashPath, body: ApproveIn, request: Request, op: OperatorDep
 ) -> dict[str, Any]:
     async def work(conn: Any, now: datetime) -> tuple[dict[str, Any], str, dict[str, Any]]:
-        await org.kyb_policy.approve(conn, policy_hash, person=str(op.principal_id), role=body.role)
+        await org.kyb_policy.approve(
+            conn,
+            policy_hash,
+            person=single_operator.for_role(str(op.principal_id), f"kyb.policy:{body.role}"),
+            role=body.role,
+        )
         return (
             {"policy_hash": policy_hash, "role": body.role, "approved": True},
             f"{policy_hash}:{body.role}",

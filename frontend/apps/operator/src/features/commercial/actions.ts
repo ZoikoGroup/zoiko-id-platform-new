@@ -15,6 +15,8 @@ export type Field = {
   options?: { id: string; label: string }[];
   placeholder?: string;
   help?: string;
+  /** Only names a second person. Not asked when one operator may take every side of an approval (CR-195): the cell records the approval itself. */
+  secondPerson?: boolean;
 };
 
 export type Action = {
@@ -571,7 +573,7 @@ export const ACTIONS: Action[] = [
       },
       { key: "extra_count", label: "Extra count", kind: "integer" },
       { key: "reason", label: "Reason", required: true },
-      { key: "approver_id", label: "Approver (another operator's principal ID)", required: true },
+      { key: "approver_id", label: "Approver (another operator's principal ID)", required: true, secondPerson: true },
       { key: "expires_at", label: "Expires at", kind: "datetime" },
     ],
   },

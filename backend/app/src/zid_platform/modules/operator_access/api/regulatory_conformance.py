@@ -21,6 +21,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import CAPABILITIES, require_operator
 from zid_platform.operator_actions import Actions
@@ -171,7 +172,7 @@ async def review_run(
             conn,
             m.Review(
                 run_id,
-                str(op.principal_id),
+                single_operator.counterparty(str(op.principal_id)),
                 body.signed_hash,
                 m.Decision(body.decision),
                 body.note_ref,

@@ -75,6 +75,7 @@ _FORBIDDEN = (
     "REMOTE_ACCESS_TRANSFER_REQUIRED",
     "LOCKBOX_APPROVAL_REQUIRED",
     "BREAK_GLASS_NOT_ALLOWED",
+    "BREAK_GLASS_LOCKBOX_REQUIRED",
 )
 
 
@@ -277,6 +278,7 @@ async def capabilities(request: Request, op: OperatorDep) -> dict[str, Any]:
         ],
         "break_glass_max_minutes": int(s.break_glass_max.total_seconds() // 60),
         "mode": "direct" if service.direct_mode() else "governed",
+        "single_approver": service.single_approver(),
     }
 
 
@@ -316,7 +318,10 @@ async def list_requests(
                     items = [
                         g
                         for g in items
-                        if g.requester_principal_id != op.principal_id
+                        if (
+                            g.requester_principal_id != op.principal_id
+                            or service.single_approver()  # CR-195: one operator approves their own requests
+                        )
                         and g.effective_state(now) is GrantState.REQUESTED
                     ]
     except OperatorAccessError as e:

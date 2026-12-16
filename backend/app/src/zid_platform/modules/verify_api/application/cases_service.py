@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform import single_operator
 from zid_platform.modules.verify_api.application import observe
 from zid_platform.modules.verify_api.domain import cases as c
 from zid_platform.modules.verify_api.domain import model as m
@@ -170,7 +171,11 @@ async def resolve(
     now = now or datetime.now(UTC)
     r = await _load(conn, case_id)
     c.check_transition(c.CaseStatus(r["status"]), c.CaseStatus.RESOLVED)
-    if r["reviewer_id"] is not None and str(r["reviewer_id"]) == operator:
+    if (
+        r["reviewer_id"] is not None
+        and str(r["reviewer_id"]) == operator
+        and not single_operator.enabled()
+    ):
         raise m.PartnerError(
             "CASE_SELF_RESOLVE", "The person who took the case into review cannot also resolve it."
         )

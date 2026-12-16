@@ -24,7 +24,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { useDirectMode } from "@/features/commercial/mode";
+import { useDirectMode, useSingleApprover } from "@/features/commercial/mode";
 import { PROFILE_KEY } from "@/features/profile";
 import { useRuntime, type Subject } from "@/lib/runtime";
 import { withBase } from "@/lib/base-path";
@@ -111,6 +111,7 @@ export function OperatorShell({ subject, environment, children }: { subject: Sub
   const router = useRouter();
   const { signOut, api } = useRuntime();
   const direct = useDirectMode();
+  const single = useSingleApprover();
   const nav = navFor(direct);
   const commands = COMMANDS.filter((c) => nav.some((g) => g.items.some((i) => i.id === c.id)));
   const health = useQuery({
@@ -138,7 +139,7 @@ export function OperatorShell({ subject, environment, children }: { subject: Sub
         <StatusBarItems
           items={[
             { label: "Cell", value: <StatusBadge state={healthState} kind="Cell API" size="xs" /> },
-            ...(direct ? [{ label: "Mode", value: <span>Single operator</span> }] : []),
+            ...(direct ? [{ label: "Mode", value: <span>Single operator</span> }] : single ? [{ label: "Mode", value: <span>Governed, single approver</span> }] : []),
             { label: "Operator tenant", value: <span className="font-mono">{subject.tenantId ?? "—"}</span> },
             {
               label: "Signed in",

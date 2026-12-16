@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+import zid_platform.single_operator as single_operator  # noqa: PLR0402
+
 
 class Trigger(StrEnum):
     LIST_UPDATE = "LIST_UPDATE"
@@ -58,7 +60,7 @@ def activation_problems(sub: Watch, *, gates_signed: bool) -> list[str]:
     out: list[str] = []
     if not gates_signed:
         out.append("RELEASE_GATES_NOT_SIGNED")
-    if len(set(sub.approved_by)) < 2:
+    if len(set(sub.approved_by)) < (1 if single_operator.enabled() else 2):
         out.append("TWO_APPROVERS_REQUIRED")
     if sub.providers and not sub.paid_authorised_by:
         out.append(

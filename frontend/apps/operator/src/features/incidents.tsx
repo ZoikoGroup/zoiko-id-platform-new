@@ -136,6 +136,7 @@ function IncidentDetail({ id }: { id: string }) {
             <KeyValues
               columns={3}
               items={[
+                ["Incident ID", <CopyId key="id" value={i.incident_id} label="incident" />],
                 ["Severity", <Badge key="s" tone={sevTone(i.severity)}>{i.severity}</Badge>],
                 ["Status", <StatusBadge key="t" state={i.status} kind="Incident" size="xs" />],
                 ["Security", i.security ? "Yes" : "No"],

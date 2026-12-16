@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/op";
 
+import { BREAK_GLASS_DESCRIPTION } from "./approval-copy";
 import { AccessRequestDialog, GRANTS_KEY, grantColumns } from "./shared";
 
 export function BreakGlassPage() {
@@ -15,7 +16,7 @@ export function BreakGlassPage() {
     <>
       <PageHeader
         title="Break-glass"
-        description="For emergencies only. Scope, duration, separation of duties, your security state, the cell and the tenant's operator jurisdiction rule still apply; approvals and the lockbox do not."
+        description={BREAK_GLASS_DESCRIPTION}
         actions={
           <Button variant="danger" icon={<Siren aria-hidden className="size-4" />} onPress={() => setOpen(true)}>
             Activate break-glass

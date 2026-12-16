@@ -9,7 +9,7 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
 import { COMMERCIAL_KEY } from "./keys";
-import { useDirectMode } from "./mode";
+import { useDirectMode, useSingleApprover } from "./mode";
 import { OFFER_DAYS, approvedBook, lineOf, offerProblem, offerSentence, parseAmount, planLabel, priceText, PRICE_ITEMS, reductionPercent } from "./plans-prices-logic";
 
 export type PlanRequestRow = PlanRequest & { tenant_id: string; company: string | null };
@@ -27,6 +27,7 @@ function useListPrice(plan: string): { list: string | null; currency: string } {
  * switches on only after that payment is confirmed. A price below the list price is a reduction and is held to the discount authority by the cell. */
 export function OfferDialog({ request, onClose }: { request: PlanRequestRow; onClose: () => void }) {
   const direct = useDirectMode();
+  const single = useSingleApprover();
   const qc = useQueryClient();
   const { list, currency } = useListPrice(request.plan);
   const [amount, setAmount] = useState("");
@@ -96,7 +97,7 @@ export function OfferDialog({ request, onClose }: { request: PlanRequestRow; onC
               ? "The list price needs no approval."
               : direct
                 ? "You approve this reduction yourself, so the company can buy at it straight away."
-                : "A different operator with the right role must approve this reduction before the company can buy at it."}
+                : single ? "You approve this reduction yourself in the next step, then the company can buy at it." : "A different operator with the right role must approve this reduction before the company can buy at it."}
           </Banner>
         ) : null}
         {save.isError ? <ApiErrorView error={save.error} title="The price was not sent" onRetry={() => save.reset()} /> : null}

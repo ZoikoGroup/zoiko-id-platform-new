@@ -7,9 +7,13 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
+import { reviewsDescription } from "./approval-copy";
+import { useSingleApprover } from "./commercial/mode";
+
 const REVIEWS_KEY = ["operator", "reviews"];
 
 export function ReviewsPage() {
+  const single = useSingleApprover();
   const [state, setState] = useState("REVIEW_PENDING");
   const reviews = useCellQuery([...REVIEWS_KEY, state], (api) => api.reviews(state));
   const [reviewing, setReviewing] = useState<BreakGlassReview | null>(null);
@@ -43,7 +47,7 @@ export function ReviewsPage() {
   ];
   return (
     <>
-      <PageHeader title="Post-reviews" description="Every break-glass is reviewed by someone other than the operator who used it." />
+      <PageHeader title="Post-reviews" description={reviewsDescription(single)} />
       <Card
         padded={false}
         title="Break-glass reviews"
