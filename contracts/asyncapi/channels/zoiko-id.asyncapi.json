@@ -231,6 +231,12 @@
     "authority.domain": {
       "address": "zid.{env}.{region}.authority.domain",
       "messages": {
+        "authority_access_request_created": {
+          "$ref": "#/components/messages/authority_access_request_created"
+        },
+        "authority_access_request_declined": {
+          "$ref": "#/components/messages/authority_access_request_declined"
+        },
         "authority_credential_status_changed": {
           "$ref": "#/components/messages/authority_credential_status_changed"
         },
@@ -2970,6 +2976,28 @@
         "title": "authenticator.revoked",
         "x-zid-source": "ZID-AUTH-001",
         "x-zid-status": "catalogued"
+      },
+      "authority_access_request_created": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.access_request.created.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "A person asked for the right to approve bills, purchases or payments up to an amount; the requester, the kinds and the amount only, never the reason.",
+        "title": "authority.access_request.created",
+        "x-zid-source": "CR-195",
+        "x-zid-status": "proposed"
+      },
+      "authority_access_request_declined": {
+        "contentType": "application/cloudevents+json",
+        "name": "com.zoiko.id.authority.access_request.declined.v1",
+        "payload": {
+          "$ref": "#/components/schemas/CloudEvent"
+        },
+        "summary": "An Owner or administrator declined a person's request for approval rights; the requester and the kinds only, never the note.",
+        "title": "authority.access_request.declined",
+        "x-zid-source": "CR-195",
+        "x-zid-status": "proposed"
       },
       "authority_chain_invalidated": {
         "contentType": "application/cloudevents+json",

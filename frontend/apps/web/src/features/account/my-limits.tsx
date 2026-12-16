@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { BalanceView } from "@/features/admin/mandates/mandate-detail";
 import { MANDATES_KEY, StatusChangeDialog, budgetSummary } from "@/features/admin/mandates/mandate-status";
+import { MemberApprovalRights } from "@/features/admin/team/approval-rights";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
 import { CheckAction } from "./check-action-card";
@@ -45,6 +46,9 @@ export function MyLimitsPage() {
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <MyPermissions />
         <CheckAction />
+      </div>
+      <div className="mt-4">
+        <MemberApprovalRights />
       </div>
       <QueryView query={mine}>
         {(data) =>

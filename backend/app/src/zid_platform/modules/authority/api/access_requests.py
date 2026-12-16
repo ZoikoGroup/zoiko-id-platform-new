@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from zid_db import tenant_transaction
 from zid_errors import ZidError
+from zid_outbox import emit, next_version
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.protected import protected_action
@@ -29,6 +30,28 @@ router = APIRouter(prefix="/v1/access-requests", tags=["authority"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
 
 MAX_OPEN_PER_PERSON = 5
+
+# Requests for these are about approval rights (CR-195): the Owner and the requester are emailed. Other requests stay as they were.
+_APPROVAL_ACTIONS = frozenset({"invoice.approve", "purchase.approve", "payment.release"})
+
+
+def _approval_kinds_only(actions: list[str]) -> bool:
+    return bool(actions) and set(actions) <= _APPROVAL_ACTIONS
+
+
+async def _event(
+    conn: Any, caller: Caller, name: str, request_id: uuid.UUID, data: dict[str, Any]
+) -> None:
+    """Emails go from the event: it carries the kinds and the amount, never the reason or the Owner's note."""
+    await emit(
+        conn,
+        name=name,
+        tenant_id=caller.ctx.tenant_id or "",
+        aggregate_type="access_request",
+        aggregate_id=str(request_id),
+        aggregate_version=await next_version(conn, "access_request", str(request_id)),
+        data=data,
+    )
 
 
 class AccessRequestBody(BaseModel):
@@ -119,6 +142,11 @@ async def ask(body: AccessRequestBody, request: Request, caller: CallerDep) -> d
                 },
             )
         ).one()
+        if _approval_kinds_only(body.actions) and amount is not None:
+            await _event(
+                conn, caller, "authority.access_request.created", row.request_id,
+                {"requester_principal_id": str(me), "actions": sorted(set(body.actions)), "amount": str(amount), "currency": body.value_currency},
+            )  # fmt: skip
     return _view(row, with_requester=False)
 
 
@@ -187,7 +215,7 @@ async def _decide(
         row = (
             await conn.execute(
                 text(
-                    "SELECT requester_id, status FROM authz.access_request WHERE request_id = :id FOR UPDATE"
+                    "SELECT requester_id, status, actions FROM authz.access_request WHERE request_id = :id FOR UPDATE"
                 ),
                 {"id": request_id},
             )
@@ -210,6 +238,11 @@ async def _decide(
             ),
             {"s": status, "me": me, "n": note.strip() or None, "id": request_id},
         )
+        if status == "DECLINED" and _approval_kinds_only(list(row.actions)):
+            await _event(
+                conn, caller, "authority.access_request.declined", request_id,
+                {"requester_principal_id": str(row.requester_id), "actions": sorted(row.actions)},
+            )  # fmt: skip
     return {"request_id": str(request_id), "status": status}
 
 

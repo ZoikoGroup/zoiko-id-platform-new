@@ -307,6 +307,30 @@ async def _approval_given(c: BuildContext) -> Merge | None:
     }
 
 
+def _kinds_of_actions(raw: object) -> str | None:
+    by = {
+        "invoice.approve": "BILLS",
+        "purchase.approve": "PURCHASES",
+        "payment.release": "PAYMENTS",
+    }
+    got = [by[a] for a in (raw if isinstance(raw, list) else []) if a in by]
+    return _kinds_text(",".join(dict.fromkeys(got)))
+
+
+async def _access_requested(c: BuildContext) -> Merge | None:
+    """CR-195: the kinds and the amount asked for. Not who, not why: the Owner reads that on the Team page."""
+    kinds = _kinds_of_actions(c.data.get("actions"))
+    limit = _money(c.data.get("amount"), c.data.get("currency"))
+    if kinds is None or limit is None:
+        return None
+    return {"approval_kinds": kinds, "approval_limit_formatted": limit, "trusted_team_url": None}
+
+
+async def _access_declined(c: BuildContext) -> Merge | None:
+    kinds = _kinds_of_actions(c.data.get("actions"))
+    return None if kinds is None else {"approval_kinds": kinds}
+
+
 async def _approval_taken_back(c: BuildContext) -> Merge | None:
     kinds = _kinds_text(c.data.get("kinds"))
     return None if kinds is None else {"approval_kinds": kinds}
@@ -555,6 +579,10 @@ EVENT_ROUTES: Mapping[str, tuple[Route, ...]] = {
     ),
     "tenant.approval_rights.taken_back": (
         Route("ZID-EM-170", "principal:grantee_principal_id", _approval_taken_back),
+    ),
+    "authority.access_request.created": (Route("ZID-EM-171", "role:OWNER", _access_requested),),
+    "authority.access_request.declined": (
+        Route("ZID-EM-172", "principal:requester_principal_id", _access_declined),
     ),
     "recovery.started": (Route("ZID-EM-013", "principal:principal_id", _recovery),),
     "recovery.completed": (Route("ZID-EM-015", "principal:principal_id", _recovery),),

@@ -1192,6 +1192,18 @@ events:
     source: CR-195
     lane: domain
     source_status: "proposed"
+  authority.access_request.created:
+    cloudevents_type: com.zoiko.id.authority.access_request.created.v1
+    meaning: "A person asked for the right to approve bills, purchases or payments up to an amount; the requester, the kinds and the amount only, never the reason."
+    source: CR-195
+    lane: domain
+    source_status: "proposed"
+  authority.access_request.declined:
+    cloudevents_type: com.zoiko.id.authority.access_request.declined.v1
+    meaning: "An Owner or administrator declined a person's request for approval rights; the requester and the kinds only, never the note."
+    source: CR-195
+    lane: domain
+    source_status: "proposed"
   payables.agent.daily_summary:
     cloudevents_type: com.zoiko.id.payables.agent.daily_summary.v1
     meaning: "Once a day per company: how many bills its agents approved and sent to people in the period, with per-currency totals; no supplier, bill or person."

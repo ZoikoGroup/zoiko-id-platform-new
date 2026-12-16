@@ -227,7 +227,7 @@ function AskDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
 }
 
 /** What a member sees: the approval rights they hold, a way to ask for them, and their own asks. Hidden when the cell offers none of this. */
-function MemberApprovalRights() {
+export function MemberApprovalRights() {
   const mine = useCellQuery(MINE, (api) => api.tenant.myApprovalRights());
   const asks = useCellQuery([...MINE, "requests"], (api) => api.tenant.myAccessRequests());
   const [asking, setAsking] = useState(false);
