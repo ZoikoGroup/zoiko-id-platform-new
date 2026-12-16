@@ -269,6 +269,22 @@ def test_failover_runbook_gates_epochs_quarantine_and_exercises(
         )
         assert r.status_code == 200, r.text
 
+        # --- a server that does not exist is never a target, even with a readiness report ----
+        api.put(
+            "/platform/cells/no-such-server/readiness",
+            headers=as_(alice),
+            json={"replica_lag_s": 1, "recovery_keys_ready": True, "one_az_loss_headroom": 0.9},
+        )
+        r = api.post(
+            f"/platform/tenants/{customer}:failover",
+            json={"target_cell_id": "no-such-server"},
+            headers=as_(alice),
+        )
+        assert r.status_code == 422 and code(r) == "RECOVERY_TARGET_INVALID", r.text
+        r = api.get("/platform/recovery-options", headers=as_(alice))
+        assert r.status_code == 200 and r.json()["companies"] == [], r.text
+        assert "eu-1-dr" in {s["cell_id"] for s in r.json()["servers"]}
+
         # --- residency: a prohibited target is blocked at ASSESS, and the block is on record --
         r = api.post(
             f"/platform/tenants/{customer}:failover",

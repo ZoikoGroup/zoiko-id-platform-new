@@ -110,6 +110,7 @@ from zid_platform.modules.tenant.infrastructure.tenant_store import (
     console_client_for,
     hold_company,
     load_tenant,
+    search_workspaces,
     set_fields,
     workspace,
 )
@@ -216,6 +217,7 @@ __all__ = [
     "role_holders",
     "roles_of_principal",
     "route_guard",
+    "search_workspaces",
     "self_signup",
     "set_fields",
     "tenant_roles",

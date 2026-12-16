@@ -635,6 +635,26 @@ async def workspace(conn: AsyncConnection, name: str) -> dict[str, str] | None:
     }
 
 
+async def search_workspaces(
+    conn: AsyncConnection, query: str, limit: int = 8
+) -> list[dict[str, str]]:
+    """Companies whose name or workspace name contains the words typed, for an operator's company picker: id and names only."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT tenant_id, workspace, display_name FROM platform.workspace_directory "
+                "WHERE strpos(lower(display_name), :q) > 0 OR strpos(workspace, :q) > 0 "
+                "ORDER BY display_name, workspace LIMIT :n"
+            ),
+            {"q": query.strip().lower(), "n": limit},
+        )
+    ).all()
+    return [
+        {"tenant_id": str(r.tenant_id), "workspace": r.workspace, "name": r.display_name}
+        for r in rows
+    ]
+
+
 async def console_client_for(conn: AsyncConnection, tenant_id: str) -> str | None:
     """The opaque first-party console client of a tenant (what a sign-in link needs), never its name."""
     row = (
