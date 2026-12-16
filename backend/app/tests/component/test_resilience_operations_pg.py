@@ -226,6 +226,22 @@ def test_failover_runbook_gates_epochs_quarantine_and_exercises(
             ).all()
             return {r.event_type[len("com.zoiko.id.") : -len(".v1")] for r in rows}
 
+    async def list_company() -> None:
+        async with engine(owner_url) as eng, eng.begin() as c:
+            await c.execute(
+                text("DELETE FROM platform.workspace_directory WHERE tenant_id = :t"),
+                {"t": uuid.UUID(customer)},
+            )
+            await c.execute(
+                text(
+                    "INSERT INTO platform.workspace_directory (workspace, tenant_id, console_client_id, display_name) "
+                    "VALUES (:w, :t, :c, 'Recovery Picker Ltd')"
+                ),
+                {"w": f"picker-{customer[:8]}", "t": uuid.UUID(customer), "c": f"picker-{customer}"},
+            )
+
+    asyncio.run(list_company())
+
     with TestClient(app) as api:
 
         def grant(
@@ -269,6 +285,13 @@ def test_failover_runbook_gates_epochs_quarantine_and_exercises(
         )
         assert r.status_code == 200, r.text
 
+        r = api.get(
+            "/platform/recovery-options", params={"q": "recovery picker"}, headers=as_(alice)
+        )
+        assert r.status_code == 200, r.text
+        (found,) = [x for x in r.json()["companies"] if x["tenant_id"] == customer]
+        assert found["home_cell_id"] == "eu-1" and found["recovery_cells"] == ["eu-1-dr"]
+
         # --- a server that does not exist is never a target, even with a readiness report ----
         api.put(
             "/platform/cells/no-such-server/readiness",
@@ -284,6 +307,8 @@ def test_failover_runbook_gates_epochs_quarantine_and_exercises(
         r = api.get("/platform/recovery-options", headers=as_(alice))
         assert r.status_code == 200 and r.json()["companies"] == [], r.text
         assert "eu-1-dr" in {s["cell_id"] for s in r.json()["servers"]}
+        r = api.get("/platform/recovery-options", params={"q": "a"}, headers=as_(alice))
+        assert r.status_code == 200 and r.json()["companies"] == [], r.text  # two letters at least
 
         # --- residency: a prohibited target is blocked at ASSESS, and the block is on record --
         r = api.post(

@@ -1690,7 +1690,7 @@ export function createOperatorApi(t: Transport) {
         post<{ cell_id: string; previous_status: string; status: string }>(`/platform/cells/${seg(id)}:restore`, { reason }),
       reportReadiness: (id: string, body: M.ReadinessReport) => t.request<M.CellReadiness>("PUT", `/platform/cells/${seg(id)}/readiness`, { body }),
       recoveryOptions: (q: string) =>
-        get<{ companies: { tenant_id: string; workspace: string; name: string }[]; servers: { cell_id: string; name: string }[] }>("/platform/recovery-options", { q }),
+        get<{ companies: { tenant_id: string; workspace: string; name: string; home_cell_id: string | null; recovery_cells: string[] }[]; servers: { cell_id: string; name: string }[] }>("/platform/recovery-options", { q }),
       operations: () => get<{ operations: M.RecoveryOperation[] }>("/platform/operations"),
       operation: (id: string) => get<M.RecoveryOperation>(`/platform/operations/${seg(id)}`),
       declare: (kind: "FAILOVER" | "MIGRATION" | "FAILBACK", tenantId: string, targetCellId: string) =>

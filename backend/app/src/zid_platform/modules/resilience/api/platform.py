@@ -31,7 +31,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_context import RequestContext
-from zid_db import tenant_transaction
+from zid_db import in_tenant, tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import request_engine
@@ -46,7 +46,7 @@ from zid_platform.modules.resilience.domain.runbooks import (
 )
 from zid_platform.modules.resilience.infrastructure import store
 from zid_platform.modules.resilience.infrastructure.store import Operation
-from zid_platform.modules.tenant.ports import cell_catalog, search_workspaces
+from zid_platform.modules.tenant.ports import cell_catalog, load_residency, search_workspaces
 
 router = APIRouter(prefix="/platform", tags=["resilience"])
 OperatorDep = Annotated[Any, Depends(require_operator)]
@@ -295,10 +295,19 @@ async def recovery_options(
     """What the declare form offers: the servers that exist and the companies matching `q`."""
     _settings(request)
     _, ctx = _actor(request, op)
-    companies: list[dict[str, str]] = []
+    companies: list[dict[str, Any]] = []
     if len(q.strip()) >= 2:
         async with tenant_transaction(request_engine(request), ctx) as conn:
-            companies = await search_workspaces(conn, q)
+            for found in await search_workspaces(conn, q):
+                async with in_tenant(conn, found["tenant_id"]):
+                    r = await load_residency(conn, found["tenant_id"])
+                companies.append(
+                    {
+                        **found,
+                        "home_cell_id": r.home_cell_id if r else None,
+                        "recovery_cells": list(r.permitted_recovery_cells) if r else [],
+                    }
+                )
     return {
         "companies": companies,
         "servers": [

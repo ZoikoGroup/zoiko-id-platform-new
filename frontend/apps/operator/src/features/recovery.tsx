@@ -35,7 +35,14 @@ const KINDS: { id: RecoveryKind; label: string; description: string }[] = [
   { id: "RESTORE", label: "Data was lost", description: "Follow the checklist for restoring from a backup." },
 ];
 
-type Company = { tenant_id: string; workspace: string; name: string };
+type Company = { tenant_id: string; workspace: string; name: string; home_cell_id: string | null; recovery_cells: string[] };
+
+/** The servers this choice can actually use: a failover goes only to the company's backup servers, a move never to the server it is already on. */
+function usable<T extends { cell_id: string }>(kind: RecoveryKind, company: Company | null, servers: T[]): T[] {
+  if (kind === "RESTORE" || !company) return servers;
+  if (kind === "FAILOVER") return servers.filter((s) => company.recovery_cells.includes(s.cell_id) && s.cell_id !== company.home_cell_id);
+  return servers.filter((s) => s.cell_id !== company.home_cell_id);
+}
 
 export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclared: (op: RecoveryOperation) => void }) {
   const [kind, setKind] = useState<RecoveryKind>("FAILOVER");
@@ -44,12 +51,15 @@ export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclar
   const [server, setServer] = useState("");
   const q = company ? "" : search.trim();
   const options = useCellQuery(["platform", "recovery-options", q], (api) => api.platform.recoveryOptions(q));
+  const servers = usable(kind, company, options.data?.servers ?? []);
+  const chosen = servers.some((s) => s.cell_id === server) ? server : "";
   const declare = useCellMutation(
-    (api) => (kind === "RESTORE" ? api.platform.restore(server, company?.tenant_id ?? null) : api.platform.declare(kind, company?.tenant_id ?? "", server)),
+    (api) => (kind === "RESTORE" ? api.platform.restore(chosen, company?.tenant_id ?? null) : api.platform.declare(kind, company?.tenant_id ?? "", chosen)),
     { invalidate: [OPS_KEY], success: "Started", onSuccess: (op) => onDeclared(op) },
   );
   const optional = kind === "RESTORE";
-  const valid = (optional || company !== null) && server !== "";
+  const valid = (optional || company !== null) && chosen !== "";
+  const home = options.data?.servers.find((s) => s.cell_id === company?.home_cell_id)?.name ?? company?.home_cell_id;
   return (
     <Dialog
       isOpen
@@ -76,7 +86,7 @@ export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclar
             <div className="mt-1 flex items-center justify-between gap-3 rounded-card border border-border p-3">
               <div>
                 <div className="text-sm text-ink">{company.name}</div>
-                <div className="text-xs text-ink-muted">{company.workspace}</div>
+                <div className="text-xs text-ink-muted">{home ? `Now on ${home}` : company.workspace}</div>
               </div>
               <Button size="sm" variant="ghost" onPress={() => setCompany(null)}>
                 Change
@@ -106,14 +116,20 @@ export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclar
             ) : null}
           </div>
         )}
-        {options.data ? (
+        {!optional && !company ? null : options.data ? (
+          servers.length === 0 ? (
+            <Banner tone="info" title={kind === "FAILOVER" ? `${company?.name} has no backup server` : "There is no other server"}>
+              {kind === "FAILOVER" ? "There is nowhere to switch this company to. A backup server has to be set up for it first." : "There is nowhere to move this company to."}
+            </Banner>
+          ) : (
           <RadioCards
             label={kind === "RESTORE" ? "Which server" : "To which server"}
-            value={server}
+            value={chosen}
             onChange={setServer}
             columns={2}
-            options={options.data.servers.map((s) => ({ id: s.cell_id, label: s.name, description: s.cell_id }))}
+            options={servers.map((s) => ({ id: s.cell_id, label: s.name, description: s.cell_id }))}
           />
+          )
         ) : options.error ? (
           <ApiErrorView error={options.error} title="The server list could not be loaded" />
         ) : null}

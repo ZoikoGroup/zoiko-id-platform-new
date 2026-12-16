@@ -4,13 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const calls: unknown[][] = [];
+let backups: string[] = [];
 vi.mock("@/lib/op", () => ({
   ApiErrorView: () => null,
   QueryView: () => null,
   useCellQuery: () => ({
     data: {
-      companies: [{ tenant_id: "t-1", workspace: "tesco-plc", name: "TESCO PLC" }],
-      servers: [{ cell_id: "uk-1", name: "United Kingdom (London)" }],
+      companies: [{ tenant_id: "t-1", workspace: "tesco-plc", name: "TESCO PLC", home_cell_id: "uk-1", recovery_cells: backups }],
+      servers: [{ cell_id: "uk-1", name: "United Kingdom (London)" }, { cell_id: "eu-1-dr", name: "Ireland (Dublin)" }],
     },
   }),
   useCellMutation: (fn: (api: unknown) => unknown) => ({
@@ -22,19 +23,35 @@ vi.mock("@/lib/op", () => ({
 
 import { Declare } from "./recovery";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  calls.length = 0;
+  backups = [];
+});
+
+async function pickTesco() {
+  const user = userEvent.setup();
+  render(<Declare onClose={() => {}} onDeclared={() => {}} />);
+  await user.type(screen.getByRole("textbox"), "tes");
+  await user.click(screen.getByText("TESCO PLC"));
+  return user;
+}
 
 describe("starting a recovery", () => {
-  it("needs a company picked by name and a server picked from the list", async () => {
-    const user = userEvent.setup();
-    render(<Declare onClose={() => {}} onDeclared={() => {}} />);
+  it("says so when the company has no backup server, and cannot be started", async () => {
+    await pickTesco();
+    expect(screen.getByText("TESCO PLC has no backup server")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("offers only the company's backup server, and starts with it", async () => {
+    backups = ["eu-1-dr"];
+    const user = await pickTesco();
+    expect(screen.queryByText("uk-1")).toBeNull();
     const start = screen.getByRole("button", { name: "Start" });
     expect(start.hasAttribute("disabled")).toBe(true);
-    await user.type(screen.getByRole("textbox"), "tes");
-    await user.click(screen.getByText("TESCO PLC"));
-    expect(start.hasAttribute("disabled")).toBe(true);
-    await user.click(screen.getByText("United Kingdom (London)"));
+    await user.click(screen.getByText("Ireland (Dublin)"));
     await user.click(start);
-    expect(calls).toEqual([["FAILOVER", "t-1", "uk-1"]]);
+    expect(calls).toEqual([["FAILOVER", "t-1", "eu-1-dr"]]);
   });
 });
