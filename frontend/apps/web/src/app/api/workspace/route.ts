@@ -10,7 +10,8 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return errorJson(403, "CSRF_REJECTED", "The request could not be verified.");
   const body = (await req.json().catch(() => ({}))) as { workspace?: unknown; email?: unknown };
   const { env } = server();
-  let name = typeof body.workspace === "string" ? body.workspace.trim().toLowerCase() : "";
+  // People type the company name ("TESCO PLC"); the workspace name is the same words in lower case joined by hyphens.
+  let name = typeof body.workspace === "string" ? body.workspace.trim().toLowerCase().replace(/\s+/g, "-") : "";
   if (typeof body.email === "string" && body.email.trim()) {
     // Sign-in from an email address: the cell says which workspace that account lives in. The person still needs their own passkey there.
     let found: Response;
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
 
 /** Is a workspace name free? (registration) Answers only taken/free, sets no cookie. */
 export async function GET(req: Request) {
-  const name = (new URL(req.url).searchParams.get("name") ?? "").trim().toLowerCase();
+  const name = (new URL(req.url).searchParams.get("name") ?? "").trim().toLowerCase().replace(/\s+/g, "-");
   if (!NAME.test(name)) return errorJson(422, "VALIDATION_FAILED", "Lower-case letters, digits and inner hyphens.");
   const { env } = server();
   let res: Response;

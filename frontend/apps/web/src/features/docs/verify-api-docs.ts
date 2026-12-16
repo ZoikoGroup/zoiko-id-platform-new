@@ -325,7 +325,7 @@ export const SECTIONS: Section[] = [
     id: "webhooks",
     title: "Webhooks",
     blocks: [
-      { kind: "p", text: "Register and verify an HTTPS endpoint under Developers, Webhooks, and subscribe it to these events. Each is a CloudEvents 1.0 JSON message with the details in data." },
+      { kind: "p", text: "Register an HTTPS address in the console (Developers, Webhooks) and subscribe it to these events. Each is a CloudEvents 1.0 JSON message with the details in data. The full webhook guide, with the address rules, a complete signature check and the retry steps, is at /docs/webhooks." },
       { kind: "table", head: ["Event type", "When"], rows: [
         ["com.zoiko.id.verification.api.session_decided.v1", "A verification got a decision. data has session_id, application_id, customer_reference, status, outcome, decision_id, decision_version, supersedes_decision_id, reason_codes, policy_version and sandbox."],
         ["com.zoiko.id.verification.api.session_closed.v1", "A verification ended without a decision: canceled or expired. data has session_id, application_id, customer_reference, status and sandbox."],
@@ -353,7 +353,7 @@ export const SECTIONS: Section[] = [
           "  // 1. the body must match the digest that was signed",
           "  const digest = 'sha-256=:' + crypto.createHash('sha256').update(body).digest('base64') + ':';",
           "  if (req.headers['content-digest'] !== digest) { res.writeHead(400).end(); return; }",
-          "  // 2. verify Signature / Signature-Input with the key named by keyid (RFC 9421, Ed25519) here",
+          "  // 2. verify Signature / Signature-Input with the key named by keyid (Ed25519): full code at /docs/webhooks",
           "",
           "  const event = JSON.parse(body.toString('utf8'));",
           "  if (seen.has(event.id)) { res.writeHead(200).end(); return; }   // a repeat",
