@@ -306,3 +306,49 @@ def test_a_claim_whose_company_check_came_from_a_certificate_reading_establishes
                 )
 
     asyncio.run(run())
+
+
+def test_a_second_workspace_cannot_establish_a_company_another_workspace_already_holds(
+    rt_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def run() -> None:
+        first, first_owner = await sign_up(rt_url)
+        second, second_owner = await sign_up(rt_url)
+        register = Register()
+        async with engine(rt_url) as eng:
+            verified(monkeypatch, first_owner)
+            async with tenant_transaction(eng, ctx(first)) as c:
+                done = await org.establish_from_verified_claim(
+                    c,
+                    first,
+                    uid(),
+                    adapters={"companies-house": register},
+                    catalog=catalog(),
+                    now=NOW,
+                )
+                assert done.root is not None
+            verified(
+                monkeypatch, second_owner
+            )  # the same company number, claimed by someone else's workspace
+            with pytest.raises(OnboardingError) as refused:
+                async with tenant_transaction(eng, ctx(second)) as c:
+                    await org.establish_from_verified_claim(
+                        c,
+                        second,
+                        uid(),
+                        adapters={"companies-house": register},
+                        catalog=catalog(),
+                        now=NOW,
+                    )
+            assert refused.value.code == "COMPANY_ALREADY_ESTABLISHED"
+            async with tenant_transaction(
+                eng, ctx(second)
+            ) as c:  # nothing was created or activated for it
+                after = await tenant_ports.load_tenant(c, second)
+                assert not after.organization_id and after.display_name == "Personal workspace"
+                roles = await tenant_ports.live_roles(c, second_owner)
+                assert not any(
+                    a.role.value == "OWNER" and a.status.value == "ACTIVE" for a in roles
+                )
+
+    asyncio.run(run())

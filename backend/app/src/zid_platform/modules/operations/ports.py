@@ -11,6 +11,7 @@ endpoints of this module (`/ops/...`).
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,25 @@ async def public_incidents(
     return out
 
 
+async def service_notices(
+    conn: AsyncConnection, *, cell_id: str | None, now: datetime
+) -> list[dict[str, Any]]:
+    """The notices to show users of the product: problems an operator reported with "show a notice", and for a day afterwards the fact that they were solved.
+    Only the text the operator wrote for users leaves; never a security incident, a timeline, a role or an internal note."""
+    from zid_platform.modules.operations.infrastructure.store import notices
+
+    return [
+        {
+            "id": str(r.incident_id),
+            "message": r.note,
+            "solved": r.resolved_at is not None,
+            "at": (r.resolved_at or r.at).isoformat(),
+        }
+        for r in await notices(conn, since=now - timedelta(hours=24), limit=5)
+        if not (r.cells and cell_id and cell_id not in r.cells)
+    ]
+
+
 async def incident_summary(conn: AsyncConnection, incident_id: str) -> dict[str, Any] | None:
     """One incident's id, severity, status, services and whether it is a security incident, for a module that publishes about it (the Trust Center's advisories). None if there is no such incident."""
     from zid_platform.modules.operations.infrastructure.store import load_incident
@@ -76,4 +96,5 @@ __all__ = [
     "incident_summary",
     "public_incidents",
     "service_catalogue",
+    "service_notices",
 ]

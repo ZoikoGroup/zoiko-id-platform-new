@@ -27,32 +27,45 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op
 import { CapabilityHint, KIND_CAPABILITY, PROBES, seconds } from "./recovery-shared";
 
 const OPS_KEY = ["platform", "operations"];
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CELL = /^[a-z0-9-]{1,40}$/;
 
 const KINDS: { id: RecoveryKind; label: string; description: string }[] = [
-  { id: "FAILOVER", label: "Disaster failover", description: "The tenant's cell is lost: promote its approved recovery cell." },
-  { id: "MIGRATION", label: "Planned migration", description: "Move a tenant to another permitted cell under a single writer." },
-  { id: "FAILBACK", label: "Failback", description: "Return a tenant to its rebuilt original cell after a failover." },
-  { id: "RESTORE", label: "Restore", description: "Restore a backup / point in time into an isolated environment." },
+  { id: "FAILOVER", label: "Server is down", description: "Switch the company to its backup server." },
+  { id: "MIGRATION", label: "Move a company", description: "Move the company to another server on purpose." },
+  { id: "FAILBACK", label: "Move it back", description: "The old server is fixed. Return the company to it." },
+  { id: "RESTORE", label: "Data was lost", description: "Follow the checklist for restoring from a backup." },
 ];
 
-function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclared: (op: RecoveryOperation) => void }) {
+type Company = { tenant_id: string; workspace: string; name: string; home_cell_id: string | null; recovery_cells: string[] };
+
+/** The servers this choice can actually use: a failover goes only to the company's backup servers, a move never to the server it is already on. */
+function usable<T extends { cell_id: string }>(kind: RecoveryKind, company: Company | null, servers: T[]): T[] {
+  if (kind === "RESTORE" || !company) return servers;
+  if (kind === "FAILOVER") return servers.filter((s) => company.recovery_cells.includes(s.cell_id) && s.cell_id !== company.home_cell_id);
+  return servers.filter((s) => s.cell_id !== company.home_cell_id);
+}
+
+export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclared: (op: RecoveryOperation) => void }) {
   const [kind, setKind] = useState<RecoveryKind>("FAILOVER");
-  const [tenant, setTenant] = useState("");
-  const [target, setTarget] = useState("");
+  const [search, setSearch] = useState("");
+  const [company, setCompany] = useState<Company | null>(null);
+  const [server, setServer] = useState("");
+  const q = company ? "" : search.trim();
+  const options = useCellQuery(["platform", "recovery-options", q], (api) => api.platform.recoveryOptions(q));
+  const servers = usable(kind, company, options.data?.servers ?? []);
+  const chosen = servers.some((s) => s.cell_id === server) ? server : "";
   const declare = useCellMutation(
-    (api) => (kind === "RESTORE" ? api.platform.restore(target.trim(), tenant.trim() || null) : api.platform.declare(kind, tenant.trim(), target.trim())),
-    { invalidate: [OPS_KEY], success: "Operation declared", onSuccess: (op) => onDeclared(op) },
+    (api) => (kind === "RESTORE" ? api.platform.restore(chosen, company?.tenant_id ?? null) : api.platform.declare(kind, company?.tenant_id ?? "", chosen)),
+    { invalidate: [OPS_KEY], success: "Started", onSuccess: (op) => onDeclared(op) },
   );
-  const tenantOk = kind === "RESTORE" ? !tenant.trim() || UUID.test(tenant.trim()) : UUID.test(tenant.trim());
-  const valid = tenantOk && CELL.test(target.trim());
+  const optional = kind === "RESTORE";
+  const valid = (optional || company !== null) && chosen !== "";
+  const home = options.data?.servers.find((s) => s.cell_id === company?.home_cell_id)?.name ?? company?.home_cell_id;
   return (
     <Dialog
       isOpen
       onOpenChange={(o) => !o && !declare.isPending && onClose()}
-      title="Declare a recovery operation"
-      description="The runbook then runs strictly in order. Nothing is skipped and a failed gate blocks rather than risk two writers."
+      title="What happened?"
+      description="Starting only opens a checklist. Nothing moves until you go through its steps."
       size="lg"
       footer={
         <>
@@ -60,39 +73,69 @@ function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclared: (op
             Cancel
           </Button>
           <Button variant={kind === "FAILOVER" ? "danger" : "primary"} pending={declare.isPending} isDisabled={!valid} onPress={() => declare.mutate(undefined)}>
-            Declare
+            Start
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
-        <RadioCards label="Kind" value={kind} onChange={(v) => setKind(v as RecoveryKind)} columns={2} options={KINDS} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={kind === "RESTORE" ? "Tenant ID (optional)" : "Tenant ID"}
-            isRequired={kind !== "RESTORE"}
-            mono
-            value={tenant}
-            onChange={setTenant}
-            errorMessage={tenant && !tenantOk ? "A tenant UUID." : undefined}
+      <div className="space-y-5">
+        <RadioCards label="I need to" value={kind} onChange={(v) => setKind(v as RecoveryKind)} columns={2} options={KINDS} />
+        {company ? (
+          <div>
+            <div className="text-sm font-medium text-ink">Company</div>
+            <div className="mt-1 flex items-center justify-between gap-3 rounded-card border border-border p-3">
+              <div>
+                <div className="text-sm text-ink">{company.name}</div>
+                <div className="text-xs text-ink-muted">{home ? `Now on ${home}` : company.workspace}</div>
+              </div>
+              <Button size="sm" variant="ghost" onPress={() => setCompany(null)}>
+                Change
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <TextField label={optional ? "Company (leave empty for the whole server)" : "Company"} isRequired={!optional} value={search} onChange={setSearch} placeholder="Type the company name" />
+            {q.length >= 2 && options.data ? (
+              options.data.companies.length ? (
+                <ul className="divide-y divide-border rounded-card border border-border">
+                  {options.data.companies.map((c) => (
+                    <li key={c.tenant_id}>
+                      <button type="button" className="w-full p-3 text-left hover:bg-surface-muted" onClick={() => setCompany(c)}>
+                        <span className="block text-sm text-ink">{c.name}</span>
+                        <span className="block text-xs text-ink-muted">{c.workspace}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p role="status" className="text-sm text-ink-muted">
+                  No company has that name.
+                </p>
+              )
+            ) : null}
+          </div>
+        )}
+        {!optional && !company ? null : options.data ? (
+          servers.length === 0 ? (
+            <Banner tone="info" title={kind === "FAILOVER" ? `${company?.name} has no backup server` : "There is no other server"}>
+              {kind === "FAILOVER" ? "There is nowhere to switch this company to. A backup server has to be set up for it first." : "There is nowhere to move this company to."}
+            </Banner>
+          ) : (
+          <RadioCards
+            label={kind === "RESTORE" ? "Which server" : "To which server"}
+            value={chosen}
+            onChange={setServer}
+            columns={2}
+            options={servers.map((s) => ({ id: s.cell_id, label: s.name, description: s.cell_id }))}
           />
-          <TextField
-            label={kind === "RESTORE" ? "Cell to restore" : "Target cell"}
-            isRequired
-            mono
-            value={target}
-            onChange={setTarget}
-            placeholder="eu-1-dr"
-            errorMessage={target && !CELL.test(target.trim()) ? "Lowercase letters, digits and hyphens." : undefined}
-          />
-        </div>
-        <p className="text-xs text-ink-muted">
-          Needs an ACTIVE <span className="font-mono">{KIND_CAPABILITY[kind]}</span> grant for{" "}
-          <span className="font-mono">{kind === "RESTORE" && !tenant.trim() ? `cell:${target || "<cell>"}` : `tenant:${tenant || "<tenant>"}`}</span>.
-        </p>
+          )
+        ) : options.error ? (
+          <ApiErrorView error={options.error} title="The server list could not be loaded" />
+        ) : null}
         {declare.error ? (
           <>
-            <ApiErrorView error={declare.error} title="Not declared" />
+            <ApiErrorView error={declare.error} title="Not started" />
             <CapabilityHint error={declare.error} capability={KIND_CAPABILITY[kind] ?? ""} />
           </>
         ) : null}
@@ -292,10 +335,10 @@ export function RecoveryPage() {
       <PageHeader
         icon={LifeBuoy}
         title="Recovery operations"
-        description="Failover, migration, failback and restore as enforced runbooks: strictly ordered, gated, evidenced."
+        description="Move a company to another server, or follow the checklist when a server is down or data is lost."
         actions={
           <Button icon={<Plus aria-hidden className="size-4" />} onPress={() => setDeclaring(true)}>
-            Declare operation
+            Start recovery
           </Button>
         }
       />
@@ -305,8 +348,8 @@ export function RecoveryPage() {
             r.operations.length ? (
               <DataTable caption="Recovery operations" columns={columns} rows={r.operations} rowKey={(o) => o.operation_id} />
             ) : (
-              <EmptyState title="No recovery operations" icon={LifeBuoy}>
-                Declared operations and their step logs appear here.
+              <EmptyState title="Nothing to recover" icon={LifeBuoy}>
+                When you start a move or a recovery, its checklist appears here.
               </EmptyState>
             )
           }

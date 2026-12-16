@@ -194,6 +194,11 @@ tables:
     module: tenant
     tenant_scoped: false
     source: "proposed (workspace name -> console client, looked up before a tenant is known; CR-015)"
+  platform.established_company:
+    role: cell
+    module: tenant
+    tenant_scoped: false
+    source: "proposed (which workspace holds a registered company, hashed, checked across workspaces; CR-195 follow-up)"
   platform.directory_publication:
     role: cell
     module: tenant

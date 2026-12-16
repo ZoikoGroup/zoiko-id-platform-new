@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -237,6 +237,88 @@ def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(
         async with tenant_transaction(eng, ctx(tenant)) as c:  # the company sees its own settlement
             mine = (await plans.offer(c, tenant, payable=True))["settlements"]
             assert [(s["month"], s["status"]) for s in mine] == [(month.isoformat()[:7], "PAID")]
+
+    run(rt_url, owner_url, work)
+
+
+async def scheduled(
+    eng: Any, month: date, payments: Any, now: datetime, max_attempts: int = 3
+) -> dict[str, Any]:
+    """The worker's run: the system principal, and a failed charge that waits a day and is tried a limited number of times."""
+    async with eng.begin() as c, operator_scope(c):
+        return await settle.run_month(
+            c,
+            month,
+            payments=payments,
+            operator=settle.SCHEDULER,
+            now=now,
+            auto=settle.AutoPolicy(retry_after=timedelta(hours=24), max_attempts=max_attempts),
+        )
+
+
+def mine(done: dict[str, Any], tenant: str) -> dict[str, Any]:
+    return next(i for i in done["items"] if i["tenant_id"] == tenant)
+
+
+def test_the_month_a_scheduled_run_settles_is_the_one_before_this_one() -> None:
+    assert settle.previous_month(datetime(2026, 12, 15, tzinfo=UTC)) == date(2026, 11, 1)
+    assert settle.previous_month(datetime(2027, 1, 2, tzinfo=UTC)) == date(2026, 12, 1)
+
+
+def test_a_scheduled_run_waits_before_trying_a_declined_charge_again_and_then_gives_up(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = previous_month()
+    tenant = uid()
+    payments = Payments(decline_next=5)
+    start = datetime.now(UTC)
+
+    async def work(eng: Any, oeng: Any) -> None:
+        await buy(eng, oeng, tenant, "business", at(month))
+        fake_counts(monkeypatch, {tenant: 5000})
+        first = await scheduled(eng, month, payments, start, max_attempts=2)
+        assert mine(first, tenant)["status"] == "FAILED" and mine(first, tenant)["attempts"] == 1
+        # ten seconds later (the worker's next pass): not charged again
+        again = await scheduled(eng, month, payments, start + timedelta(seconds=10), max_attempts=2)
+        assert mine(again, tenant)["attempts"] == 1 and again["waiting_to_retry"] >= 1
+        # a day later: the second and last try, which is declined too
+        second = await scheduled(eng, month, payments, start + timedelta(hours=25), max_attempts=2)
+        assert mine(second, tenant)["attempts"] == 2 and mine(second, tenant)["status"] == "FAILED"
+        # a day after that: it has used its tries and waits for an operator
+        third = await scheduled(eng, month, payments, start + timedelta(hours=60), max_attempts=2)
+        assert mine(third, tenant)["attempts"] == 2 and third["waiting_to_retry"] >= 1
+        assert len(payments.captured) == 0
+        # an operator can still run it by hand, which has no such limit, and it is paid
+        payments.decline_next = 0
+        manual = await settle_month(eng, month, payments)
+        assert mine(manual, tenant)["status"] == "PAID" and mine(manual, tenant)["attempts"] == 3
+
+    run(rt_url, owner_url, work)
+
+
+def test_a_scheduled_run_charges_once_and_is_recorded_under_the_system_principal(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = previous_month()
+    tenant = uid()
+    payments = Payments()
+    now = datetime.now(UTC)
+
+    async def work(eng: Any, oeng: Any) -> None:
+        await buy(eng, oeng, tenant, "essentials", at(month))
+        fake_counts(monkeypatch, {tenant: 3000})
+        first = await scheduled(eng, month, payments, now)
+        assert mine(first, tenant)["status"] == "PAID" and len(payments.captured) == 1
+        second = await scheduled(eng, month, payments, now + timedelta(minutes=5))
+        assert mine(second, tenant)["skipped"] is True and len(payments.captured) == 1
+        async with oeng.begin() as owner:
+            by = (
+                await owner.execute(
+                    text("SELECT created_by FROM verify.people_settlement WHERE tenant_id = :t"),
+                    {"t": uuid.UUID(tenant)},
+                )
+            ).scalar()
+        assert str(by) == settle.SCHEDULER
 
     run(rt_url, owner_url, work)
 

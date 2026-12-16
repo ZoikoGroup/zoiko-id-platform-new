@@ -281,6 +281,14 @@ class Settings(ServiceSettings):
     dunning_automatic: bool = False
     dunning_restrict_after_days: int = Field(default=14, ge=2, le=365)
 
+    # ZID_VERIFY_SETTLEMENT_AUTOMATIC: true makes the worker settle the month that has just ended for identity-verification plans (charge what each company's checks came to beyond the
+    # minimum it paid up front), once the month's day ZID_VERIFY_SETTLEMENT_DAY has come. Off by default: money moves only when Finance has confirmed the prices. A declined charge is tried
+    # again after ZID_VERIFY_SETTLEMENT_RETRY_HOURS, at most ZID_VERIFY_SETTLEMENT_MAX_ATTEMPTS times; after that it waits for an operator. The worker needs the Stripe key (ZID_STRIPE_SECRET_KEY[_FILE]).
+    verify_settlement_automatic: bool = False
+    verify_settlement_day: int = Field(default=2, ge=1, le=28)
+    verify_settlement_retry_hours: int = Field(default=24, ge=1, le=720)
+    verify_settlement_max_attempts: int = Field(default=3, ge=1, le=10)
+
     @property
     def dunning_default_policy(self) -> list[tuple[int, str]]:
         return [(1, "PAST_DUE"), (self.dunning_restrict_after_days, "RESTRICTED")]

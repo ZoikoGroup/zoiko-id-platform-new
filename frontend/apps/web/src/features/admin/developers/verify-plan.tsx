@@ -277,6 +277,12 @@ export function VerifyPlanSection() {
           },
         },
       );
+      return;
+    }
+    // Opened without Stripe's return (the browser was closed, or the redirect never arrived): a plan still waiting for payment is checked once, so a payment already made at Stripe is found.
+    if (offer.data.waiting?.subscription_id) {
+      returned.current = true;
+      confirm.mutate({ subscription_id: offer.data.waiting.subscription_id });
     }
   }, [offer.data, confirm, qc]);
 

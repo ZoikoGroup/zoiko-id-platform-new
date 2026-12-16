@@ -127,7 +127,7 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
         <Panel className="col-span-2 flex items-center gap-3 p-3.5 sm:col-span-3 sm:p-4 xl:col-span-1">
           <Tile icon={Building2} />
           <div className="min-w-0 flex-1 border-s border-border ps-4">
-            <p className="text-sm text-ink-muted">Tenant</p>
+            <p className="text-sm text-ink-muted">Workspace</p>
             <p className="truncate text-lg font-bold uppercase text-ink">{tenant.display_name}</p>
             <p className="hidden text-sm text-ink-muted sm:block">{ENV_LABEL[environment] ?? environment}</p>
             <EnvPill environment={environment} className="mt-1.5 sm:hidden" />
@@ -341,8 +341,8 @@ export function OverviewPage({ welcome, carry, environment }: { welcome: boolean
             <>
               <PageHero
                 icon={Building2}
-                title={me.isAdmin ? "Company Overview" : t.display_name}
-                description={me.isAdmin ? "Your company, onboarding progress and what to do next." : `Workspace ${t.tenant_slug}`}
+                title={me.isAdmin ? "Company Overview" : "Overview"}
+                description={me.isAdmin ? "Your company, onboarding progress and what to do next." : `${t.display_name} workspace`}
               />
               <PendingInvitation autoJoin={welcome} />
               {/* Administrators see it inside the overview, under the company summary, as the design places it. */}

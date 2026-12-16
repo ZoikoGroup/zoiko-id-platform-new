@@ -403,13 +403,28 @@ async def recheck(
     return await bill_view(conn, bill_id)
 
 
+LimitCheck = Callable[
+    [Decimal, str], Awaitable[str | None]
+]  # (amount, currency) -> None when the person may approve that much, else the refusal code
+LIMIT_DETAIL = {
+    "APPROVAL_LIMIT_EXCEEDED": "this is more than the amount you were given the right to approve",
+    "APPROVAL_LIMIT_CURRENCY": "you were given an approval limit in a different currency",
+}
+
+
 async def person_approve(
     conn: AsyncConnection, tenant_id: str, bill_id: str, *, by: str, decision_id: str | None, raw: Mapping[str, Any] | None = None, now: datetime | None = None,
+    limit_check: LimitCheck | None = None,
 ) -> dict[str, Any]:  # fmt: skip
-    """One person's approval. Below the two-person band it approves the bill; above it, the second different person does."""
+    """One person's approval. Below the two-person band it approves the bill; above it, the second different person does.
+    `limit_check` is the person's own approval limit, when they were given one by the Owner (CR-195)."""
     now = _now(now)
     bill = await _bill(conn, bill_id)
     _expect(bill, raw or {})
+    if limit_check is not None and (
+        over := await limit_check(Decimal(str(bill["amount"])), str(bill["currency"]))
+    ):
+        raise PayablesError(over, LIMIT_DETAIL.get(over, ""))
     r, _ = await route_for(conn, bill, now)
     round_no = bill["approval_round"]
     done = [a["approver"] for a in await store.approvals(conn, bill_id, round_no)]

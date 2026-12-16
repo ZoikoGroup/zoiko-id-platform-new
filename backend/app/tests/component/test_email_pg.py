@@ -840,7 +840,7 @@ def test_payables_approvers_are_told_what_waits_and_the_owner_when_there_is_no_f
 
 def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
     rows_ = dispatch.coverage()
-    assert len(rows_) == 168
+    assert len(rows_) == 172
     wired = sorted(str(r["template"]) for r in rows_ if r["wired"])
     assert wired == [
         "ZID-EM-013",
@@ -875,6 +875,10 @@ def test_coverage_says_which_templates_an_emitted_event_can_trigger() -> None:
         "ZID-EM-164",
         "ZID-EM-165",
         "ZID-EM-168",
+        "ZID-EM-169",
+        "ZID-EM-170",
+        "ZID-EM-171",
+        "ZID-EM-172",
     ]
     assert dispatch.event_name("com.zoiko.id.mandate.revoked.v1") == "mandate.revoked"
     assert make_cfg().allows(CATALOGUE.get("ZID-EM-130"))
@@ -1036,6 +1040,10 @@ def test_account_recovery_proofing_membership_evidence_and_agent_events_send_the
                 ("agent.registered", {"agent_principal_id": uid()}),
                 ("machine.workload.registered", {"logical_principal_id": uid()}),
                 ("governance.approval.case_created", {"case_id": "0194a2b3-aaaa-7bbb-8ccc-ddddeeeeffff", "action_id": "billing.grant.give", "reason": "private reason", "payload": {"secret": "x"}}),
+                ("tenant.approval_rights.granted", {"grantee_principal_id": o.owner, "kinds": "BILLS,PAYMENTS", "amount": "2500.00", "currency": "EUR", "until": "2027-03-15"}),
+                ("tenant.approval_rights.taken_back", {"grantee_principal_id": o.owner, "kinds": "BILLS"}),
+                ("authority.access_request.created", {"requester_principal_id": o.owner, "actions": ["invoice.approve", "payment.release"], "amount": "2500.00", "currency": "EUR"}),
+                ("authority.access_request.declined", {"requester_principal_id": o.owner, "actions": ["invoice.approve"]}),
                 ("recovery.started", {"recovery_id": "no-principal"}),  # no recipient: nothing
             ):  # fmt: skip
                 await handle(event(name, data))
@@ -1056,6 +1064,10 @@ def test_account_recovery_proofing_membership_evidence_and_agent_events_send_the
             ("own@example.com", "ZID-EM-077"),
             ("own@example.com", "ZID-EM-074"),
             ("sec@example.com", "ZID-EM-074"),
+            ("owner@example.com", "ZID-EM-169"),
+            ("owner@example.com", "ZID-EM-170"),
+            ("own@example.com", "ZID-EM-171"),
+            ("owner@example.com", "ZID-EM-172"),
         ]
         by = {r.template_id: r for _, r, _ in sender.sent}
         assert "rec-1" in by["ZID-EM-016"].text and "pkg-9" in by["ZID-EM-115"].text
@@ -1065,5 +1077,9 @@ def test_account_recovery_proofing_membership_evidence_and_agent_events_send_the
         ].text  # the change by its public label and a short reference, never its reason or payload
         assert "Billing grant give" in approval and "0194a2b3" in approval
         assert "private reason" not in approval and "secret" not in approval
+        assert "bills and payments" in by["ZID-EM-169"].text and "2,500.00" in by["ZID-EM-169"].text
+        assert "2027-03-15" in by["ZID-EM-169"].text and "bills" in by["ZID-EM-170"].text
+        assert "bills and payments" in by["ZID-EM-171"].text and "2,500.00" in by["ZID-EM-171"].text
+        assert "/r/trusted_team_url" in by["ZID-EM-171"].text and "bills" in by["ZID-EM-172"].text
 
     asyncio.run(run())

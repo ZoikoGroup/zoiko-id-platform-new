@@ -1,4 +1,6 @@
-import type { BillingBundle, BillingGrant, CommitmentDelegate, MyPermissions, RoleMatrix, RoleMatrixRow, RoleMode } from "@zoiko/api-client";
+import type { ApprovalRight, BillingBundle, BillingGrant, CommitmentDelegate, MyPermissions, RoleMatrix, RoleMatrixRow, RoleMode } from "@zoiko/api-client";
+
+import { describe as describeRight } from "./approval-rights-logic";
 
 /** The Team and roles screen (ZID-UX-COM-010, C00). The role gallery reads the published matrix from the server, so it never claims more
  * than the policy says; it is a catalogue for navigation and the server decides every request. */
@@ -73,7 +75,8 @@ export function myCounts(p: MyPermissions): Record<RoleMode, number> {
 
 export type Delegation =
   | { kind: "BILLING_ACCESS"; id: string; principal: string; what: string; why: string; until: string | null; revoked: boolean; by: string }
-  | { kind: "COMMITMENT_LIMIT"; id: string; principal: string; what: string; why: string; until: string | null; revoked: boolean; by: string };
+  | { kind: "COMMITMENT_LIMIT"; id: string; principal: string; what: string; why: string; until: string | null; revoked: boolean; by: string }
+  | { kind: "APPROVAL_RIGHTS"; id: string; principal: string; what: string; why: string; until: string | null; revoked: boolean; by: string };
 
 export function fromBillingGrant(g: BillingGrant): Delegation {
   return {
@@ -99,6 +102,26 @@ export function fromCommitmentDelegate(d: CommitmentDelegate): Delegation {
     revoked: d.revoked_at !== null,
     by: "",
   };
+}
+
+export function fromApprovalRight(r: ApprovalRight): Delegation {
+  return {
+    kind: "APPROVAL_RIGHTS",
+    id: r.authority_grant_id,
+    principal: r.grantee_principal_id,
+    what: `May approve: ${describeRight(r)}`,
+    why: "Approves bills, purchase orders or payments within this limit; larger ones still need two different people.",
+    until: r.valid_to,
+    revoked: r.status !== "ACTIVE",
+    by: r.granted_by,
+  };
+}
+
+/** People who hold both an approval right and a commitment limit that is still in force: two routes to approve spend, with separate limits and end dates. An Owner should know. */
+export function holdBoth(rows: readonly (Delegation & { state: string })[]): string[] {
+  const live = (k: Delegation["kind"]) => new Set(rows.filter((r) => r.kind === k && (r.state === "ACTIVE" || r.state === "ENDING_SOON")).map((r) => r.principal));
+  const commitments = live("COMMITMENT_LIMIT");
+  return [...live("APPROVAL_RIGHTS")].filter((p) => commitments.has(p));
 }
 
 /** Active first, then by soonest end; a lapsed one is shown as ended, not hidden, so the evidence stays visible. */

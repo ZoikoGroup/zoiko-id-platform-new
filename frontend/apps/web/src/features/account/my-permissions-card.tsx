@@ -45,7 +45,7 @@ export function MyPermissions() {
       {grants.data ? (
         grants.data.items.length === 0 ? (
           <EmptyState icon={ShieldCheck} title="No extra permissions">
-            You can use your own account: sign in, manage your passkeys and sessions, and check your own identity. If you need to do more, ask an owner or administrator.
+            No permission has been given to you directly. You can use your own account: sign in, manage your passkeys and sessions, and check your own identity. A spending limit you were given is listed below, and approval rights can be asked for on this page. For anything else, ask an owner or administrator.
           </EmptyState>
         ) : (
           <ul className="space-y-3" aria-label="My permissions">

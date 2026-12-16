@@ -60,8 +60,10 @@ from zid_platform.modules.tenant.ports import (
     RoleStatus,
     TenantStatus,
     activate_bootstrap_owner,
+    hold_company,
     live_roles,
     load_tenant,
+    name_workspace_after_company,
     set_fields,
     transition,
 )
@@ -341,6 +343,11 @@ async def establish_from_verified_claim(
             "CLAIM_NOT_VERIFIED", "The claim is not verified: every check must be complete first."
         )
     case = await kyb_get_case(conn, tenant_id, claim_id, now=now)
+    if not await hold_company(conn, tenant_id, case.jurisdiction, case.registration_number):
+        raise OnboardingError(
+            "COMPANY_ALREADY_ESTABLISHED",
+            "This company already has a workspace. Ask its Owner to invite you to it.",
+        )
     pending = [
         a
         for a in await live_roles(conn, case.requested_by)
@@ -369,6 +376,7 @@ async def establish_from_verified_claim(
             conn, tenant_id, holder_principal_id=case.requested_by, legal_name=name, now=now
         )
         await set_fields(conn, tenant_id, display_name=name)
+        await name_workspace_after_company(conn, tenant_id, name)
         return await _seed_and_advance(
             conn,
             tenant_id,
@@ -421,6 +429,7 @@ async def establish_from_verified_claim(
             jurisdiction=case.jurisdiction, identifier=case.registration_number, claim_id=claim_id, now=now,
         )  # fmt: skip
         await set_fields(conn, tenant_id, display_name=name)
+        await name_workspace_after_company(conn, tenant_id, name)
         return await _seed_and_advance(
             conn,
             tenant_id,
@@ -457,6 +466,7 @@ async def establish_from_verified_claim(
         now=now,
     )
     await set_fields(conn, tenant_id, display_name=facts.legal_name)
+    await name_workspace_after_company(conn, tenant_id, facts.legal_name)
     return await _seed_and_advance(
         conn,
         tenant_id,
@@ -497,6 +507,11 @@ async def auto_establish_pass(
                     conn, tenant, claim, adapters={}, catalog=catalog, now=now
                 )
             out[tenant] = out.get(tenant, 0) + 1
+        except OnboardingError as e:
+            if e.code != "COMPANY_ALREADY_ESTABLISHED":
+                log.exception("could not establish the organization for claim %s", claim)
+            else:  # another workspace holds this company: it stays unestablished until its people ask that workspace's Owner for an invitation
+                log.warning("claim %s: the company already has a workspace", claim)
         except Exception:
             log.exception("could not establish the organization for claim %s", claim)
     return out
