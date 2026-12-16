@@ -11,7 +11,6 @@ import {
   KeyRound,
   LifeBuoy,
   ListChecks,
-  Megaphone,
   Receipt,
   ScanFace,
   Server,
@@ -69,7 +68,6 @@ const NAV: NavGroup[] = [
   {
     label: "Trust Center",
     items: [
-      { id: "trust-claims", label: "Public claims", href: "/trust-center/claims", icon: Megaphone },
       { id: "trust-ops", label: "Trust operations", href: "/trust-center/operations", icon: ListChecks },
     ],
   },
