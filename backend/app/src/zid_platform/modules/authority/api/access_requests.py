@@ -13,6 +13,7 @@ A request grants nothing. The permission is still issued as an ordinary authorit
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 
@@ -24,6 +25,7 @@ from zid_errors import ZidError
 from zid_outbox import emit, next_version
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.notification.ports import resolve_access_request_alert
 from zid_platform.protected import protected_action
 
 router = APIRouter(prefix="/v1/access-requests", tags=["authority"])
@@ -176,6 +178,10 @@ async def withdraw(request_id: uuid.UUID, request: Request, caller: CallerDep) -
             ),
             {"id": request_id, "me": me},
         )
+        if res.rowcount == 1:
+            await resolve_access_request_alert(
+                conn, caller.ctx.tenant_id or "", str(request_id), actor=str(me), now=datetime.now(UTC)
+            )
     if res.rowcount != 1:  # someone else's request is reported as missing, not as theirs
         raise ZidError(
             "ACCESS_REQUEST_NOT_FOUND", "No such open request of yours.", http_status=404
@@ -238,6 +244,9 @@ async def _decide(
             ),
             {"s": status, "me": me, "n": note.strip() or None, "id": request_id},
         )
+        await resolve_access_request_alert(
+            conn, caller.ctx.tenant_id or "", str(request_id), actor=str(me), now=datetime.now(UTC)
+        )  # the Owner's task is done, whichever way it was answered
         if status == "DECLINED" and _approval_kinds_only(list(row.actions)):
             await _event(
                 conn, caller, "authority.access_request.declined", request_id,

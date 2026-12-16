@@ -151,6 +151,20 @@ async def summary(conn: AsyncConnection) -> dict[str, Any]:
     }
 
 
+async def resolve_by_key(
+    conn: AsyncConnection, tenant_id: str, correlation_key: str, *, actor: str, now: datetime
+) -> int:
+    """Close the live alert with this key (none is fine). Returns how many were closed."""
+    res = await conn.execute(
+        text(
+            "UPDATE platform.notification_request SET state = 'RESOLVED', resolved_by = :by, resolved_at = :now "
+            "WHERE tenant_id = :t AND correlation_key = :k AND state <> 'RESOLVED'"
+        ),
+        {"by": uuid.UUID(actor), "now": now, "t": uuid.UUID(tenant_id), "k": correlation_key},
+    )
+    return int(res.rowcount or 0)
+
+
 async def move(
     conn: AsyncConnection, alert_id: str, *, to: AlertState, actor: str, now: datetime
 ) -> dict[str, Any]:
