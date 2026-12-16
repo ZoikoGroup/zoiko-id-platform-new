@@ -1447,9 +1447,19 @@ def _configure_phase_f(app: FastAPI, settings: Settings) -> None:
     from .modules.operator_access.ports import configure_direct_mode, require_direct_mode_ack
 
     require_direct_mode_ack(
-        settings.operator_mode, settings.environment, settings.operator_direct_ack
+        settings.operator_mode,
+        settings.environment,
+        settings.operator_direct_ack,
+        single_approver=settings.operator_single_approver,
     )
-    configure_direct_mode(settings.operator_mode == "direct")
+    configure_direct_mode(
+        settings.operator_mode == "direct", single_approver=settings.operator_single_approver
+    )
+    if settings.operator_single_approver and settings.operator_mode != "direct":
+        logging.getLogger("zid.operator").warning(
+            "ZID_OPERATOR_SINGLE_APPROVER=true: one operator may request, approve, activate and review their own operator-plane actions (environment=%s)",
+            settings.environment,
+        )
     if settings.operator_mode == "direct":
         logging.getLogger("zid.operator").warning(
             "ZID_OPERATOR_MODE=direct: operators hold every non-customer-data capability without access requests or "

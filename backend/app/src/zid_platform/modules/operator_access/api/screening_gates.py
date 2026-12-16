@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.api.screening_sources import READERS, sc
 from zid_platform.modules.operator_access.domain.model import SCREENING_GATE_ROLES
@@ -121,7 +122,7 @@ async def sign(
             module,
             gate=body.gate,
             role=role,
-            signer=str(op.principal_id),
+            signer=single_operator.for_role(str(op.principal_id), f"screening.gate:{role}"),
             evidence_ref=body.evidence_ref,
             valid_days=body.valid_days,
             now=now,
@@ -150,7 +151,7 @@ async def rescind(record_id: IdPath, request: Request, op: OperatorDep) -> dict[
 
     async def work(conn: Any, now: datetime) -> tuple[dict[str, Any], str, dict[str, Any]]:
         owner = await sc.gates.signer_of(conn, str(record_id))
-        if owner is not None and owner != str(op.principal_id):
+        if owner is not None and owner != str(op.principal_id) and not single_operator.enabled():
             raise sc.ScreeningError(
                 "ONLY_THE_SIGNER_RESCINDS", "a signature is withdrawn by the person who gave it"
             )

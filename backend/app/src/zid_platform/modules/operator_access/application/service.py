@@ -80,23 +80,44 @@ DIRECT_MODE_ACK = "accept-no-dual-control"
 _direct_mode = False
 
 
-def require_direct_mode_ack(mode: str, environment: str, ack: str | None) -> None:
-    """A deployed cell runs direct mode only when told so in so many words; local, test and dev need nothing."""
-    if mode == "direct" and environment not in ("local", "test", "dev") and ack != DIRECT_MODE_ACK:
+def require_direct_mode_ack(
+    mode: str, environment: str, ack: str | None, single_approver: bool = False
+) -> None:
+    """A deployed cell runs direct mode, or governed mode with one approver, only when told so in so many words; local, test and dev need nothing."""
+    if (
+        (mode == "direct" or single_approver)
+        and environment not in ("local", "test", "dev")
+        and ack != DIRECT_MODE_ACK
+    ):
         raise RuntimeError(
             "ZID_OPERATOR_MODE=direct removes dual control on the operator plane; outside local/test/dev it needs "
             f"ZID_OPERATOR_DIRECT_ACK={DIRECT_MODE_ACK}"
         )
 
 
-def configure_direct_mode(enabled: bool) -> None:
+def configure_direct_mode(enabled: bool, single_approver: bool = False) -> None:
+    """`enabled`: direct mode (every non-customer-data capability held, no requests). `single_approver` (CR-195): governed mode
+    keeps its request, approve and activate steps but one operator may take every side of them. Either one turns the
+    "a different person" rules off for the operator plane; only direct mode skips the access request."""
     global _direct_mode
     _direct_mode = enabled
-    single_operator.configure(enabled)
+    single_operator.configure(enabled or single_approver)
 
 
 def direct_mode() -> bool:
     return _direct_mode
+
+
+def single_approver() -> bool:
+    """True when one operator may take every side of an approval (direct mode, or governed mode with the single-approver setting)."""
+    return single_operator.enabled()
+
+
+def _second_person(actor: str, requester: str) -> str:
+    """Who the database records as the other person where it insists the approver or reviewer differs from the requester.
+    A real different person is always recorded as themselves; only the requester acting on their own request is recorded
+    as the fixed `DIRECT_APPROVER`, and the real operator stays named in the audit record and the event."""
+    return single_operator.counterparty(actor) if actor == requester else actor
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,7 +389,9 @@ async def request_access(
     duration = bounded_duration(inp.duration, s.ceiling(cap))
     profile = await operator_profile(conn, op, OperatorRole.REQUESTER)
     check_sod(
-        cap.name, await store.held_capabilities(conn, op.principal_id, now, include_pending=True)
+        cap.name,
+        await store.held_capabilities(conn, op.principal_id, now, include_pending=True),
+        single_operator=single_operator.enabled(),
     )
     policy = await _target_policy(conn, inp.target_tenant_id)
     if policy is not None:
@@ -399,7 +422,7 @@ async def request_access(
         risk_class=cap.risk_class,
         evidence_class=cap.evidence_class,
         duration=duration,
-        required_approvals=cap.required_approvals,
+        required_approvals=1 if single_operator.enabled() else cap.required_approvals,
         lockbox_required=lockbox_required,
         lockbox_request_id=lockbox_id,
         break_glass=False,
@@ -450,27 +473,42 @@ async def approve(
         already_approved={a for a, _ in prior},
         approver_active_capabilities=await store.held_capabilities(conn, op.principal_id, now),
         requested_capability=g.capability,
+        single_operator=single_operator.enabled(),
     )
     # SRP-2/3: the tenant's operator jurisdiction rule is re-checked at approval time
     policy = await _target_policy(conn, g.target_tenant_id)
     if policy is not None:
         check_jurisdiction(g.requester_jurisdiction, policy.allowed_operator_jurisdictions)
-    await store.insert_approval(conn, g, approver=op.principal_id, verdict="APPROVE", now=now)
-    approvers = [a for a, v in prior if v == "APPROVE"] + [op.principal_id]
+    recorded = _second_person(op.principal_id, g.requester_principal_id)
+    await store.insert_approval(conn, g, approver=recorded, verdict="APPROVE", now=now)
+    approvers = [a for a, v in prior if v == "APPROVE"] + [recorded]
     await _emit_grant(
         conn,
         "operator_access.approval.recorded",
         g,
         aggregate=("operator_access_approval", f"{g.jit_grant_id}:{op.principal_id}"),
         approver_principal_id=op.principal_id,
+        recorded_approver_principal_id=recorded,
+        self_approved=op.principal_id == g.requester_principal_id,
         approvals_received=len(approvers),
-        required_approvals=g.required_approvals,
+        required_approvals=1 if single_operator.enabled() else g.required_approvals,
     )
-    if len(approvers) >= g.required_approvals:
+    if len(approvers) >= (1 if single_operator.enabled() else g.required_approvals):
         g = await store.update_grant(
             conn, g, state=transition(g.state, GrantState.APPROVED), approved_at=now
         )
-        await _emit_grant(conn, "operator_access.approved", g, approver_principal_ids=approvers)
+        # With one operator the approval list holds the stand-in the database needs; the record names the real approver.
+        named: dict[str, Any] = (
+            {
+                "approver_principal_id": op.principal_id,
+                "self_approved": op.principal_id == g.requester_principal_id,
+            }
+            if single_operator.enabled()
+            else {}
+        )
+        await _emit_grant(
+            conn, "operator_access.approved", g, approver_principal_ids=approvers, **named
+        )
     return g
 
 
@@ -527,7 +565,11 @@ async def activate(
         raise OperatorAccessError("OPERATOR_NOT_REQUESTER", "Only the requester activates.")
     _live(g, now, GrantState.APPROVED)
     profile = await operator_profile(conn, op, OperatorRole.REQUESTER)
-    check_sod(g.capability, await store.held_capabilities(conn, op.principal_id, now))
+    check_sod(
+        g.capability,
+        await store.held_capabilities(conn, op.principal_id, now),
+        single_operator=single_operator.enabled(),
+    )
     policy = await _target_policy(conn, g.target_tenant_id)
     if policy is not None:
         check_jurisdiction(profile.jurisdiction, policy.allowed_operator_jurisdictions)
@@ -603,10 +645,21 @@ async def break_glass(
     _region(s, inp.environment, inp.cell_id)
     duration = bounded_duration(inp.duration, min(s.ceiling(cap), s.break_glass_max))
     profile = await operator_profile(conn, op, OperatorRole.REQUESTER)
-    check_sod(cap.name, await store.held_capabilities(conn, op.principal_id, now))
+    check_sod(
+        cap.name,
+        await store.held_capabilities(conn, op.principal_id, now),
+        single_operator=single_operator.enabled(),
+    )
     policy = await _target_policy(conn, inp.target_tenant_id)
     if policy is not None:
         check_jurisdiction(profile.jurisdiction, policy.allowed_operator_jurisdictions)
+    if cap.customer_data and policy is not None and policy.lockbox_required:
+        # CR-195: the customer's consent is never skipped, not even in an emergency. Reading a company's data through the lockbox
+        # needs that company's approval, so this goes through the normal request, which asks the customer.
+        raise OperatorAccessError(
+            "BREAK_GLASS_LOCKBOX_REQUIRED",
+            f"{cap.name} reads customer data and the customer has not approved it: request it as normal access so the customer can approve.",
+        )
     g = Grant(
         jit_grant_id=str(uuid7()),
         tenant_id=op.tenant_id,
@@ -644,7 +697,7 @@ async def break_glass(
         severity="HIGH",
         notify=["security"],
         review_id=review_id,
-        lockbox_bypassed=bool(cap.customer_data and policy is not None and policy.lockbox_required),
+        lockbox_bypassed=False,
     )
     return g, review_id
 
@@ -660,10 +713,18 @@ async def complete_review(
     r = await store.load_review(conn, review_id)
     profile = await operator_profile(conn, op, OperatorRole.REVIEWER)
     check_reviewer(
-        reviewer=op.principal_id, requester=r.requester_principal_id, reviewer_roles=profile.roles
+        reviewer=op.principal_id,
+        requester=r.requester_principal_id,
+        reviewer_roles=profile.roles,
+        single_operator=single_operator.enabled(),
     )
     r = await store.complete_review(
-        conn, r, reviewer=op.principal_id, outcome=outcome, notes=notes, now=now
+        conn,
+        r,
+        reviewer=_second_person(op.principal_id, r.requester_principal_id),
+        outcome=outcome,
+        notes=notes,
+        now=now,
     )
     review_event = await emit(
         conn,

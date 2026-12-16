@@ -115,6 +115,7 @@ from zid_platform.modules.operator_access.ports import (
     has_capability,
     is_active_operator,
     require_operator,
+    single_approver,
 )
 
 router = APIRouter(tags=["commercial"])
@@ -210,10 +211,13 @@ def _fail(e: CommercialError) -> ZidError:
     )
 
 
-def _approver(op: Any) -> str:
-    """Who is recorded as the second person: the operator in governed mode, the direct approver in direct mode (the
-    real operator is the actor in the change log either way)."""
-    return DIRECT_APPROVER if direct_mode() else str(op.principal_id)
+def _approver(op: Any, role: str | None = None) -> str:
+    """Who is recorded as the second person: the operator in governed mode, the direct approver when one operator runs the
+    plane (the real operator is the actor in the change log either way). A rule that says one person never fills two roles
+    (a quote's approvals) gets one stand-in per role."""
+    if not single_approver():
+        return str(op.principal_id)
+    return single_operator.for_role(str(op.principal_id), role) if role else DIRECT_APPROVER
 
 
 def _iso(d: datetime | None) -> str | None:
@@ -1520,7 +1524,7 @@ async def approve_rate_card(
                 conn,
                 str(card_id),
                 role=body.role,
-                approver=single_operator.counterparty(str(op.principal_id)),
+                approver=_approver(op, f"rate.card:{body.role}"),
             )
             await log_change(
                 conn,
@@ -1730,7 +1734,7 @@ async def approve_matrix(
                 conn,
                 str(matrix_id),
                 role=body.role,
-                approver=single_operator.counterparty(str(op.principal_id)),
+                approver=_approver(op, f"market.matrix:{body.role}"),
             )
             await log_change(
                 conn,
@@ -2006,7 +2010,7 @@ async def approve_plan_offer(
             approved = await plan_offers.approve_offer(
                 conn,
                 str(request_id),
-                approver_id=str(op.principal_id),
+                approver_id=_approver(op),
                 policy_lock=_policy_lock(request),
             )
         except (OfferError, PlanRequestError) as e:
@@ -2319,7 +2323,7 @@ async def add_override(
         raise ZidError(
             "VALIDATION_FAILED", "A grant mode or an extra count is required.", http_status=422
         )
-    if direct_mode():
+    if single_approver():
         approver_id = DIRECT_APPROVER
     else:
         if body.approver_id is None:
@@ -2331,7 +2335,7 @@ async def add_override(
             )
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "tenant.config.change", tenant, f"tenant:{tenant}")
-        if not direct_mode() and not await is_active_operator(conn, op.tenant_id, approver_id):
+        if not single_approver() and not await is_active_operator(conn, op.tenant_id, approver_id):
             raise ZidError(
                 "APPROVER_INVALID", "The approver must be an active operator.", http_status=403
             )
@@ -2462,7 +2466,7 @@ async def decide_adjustment(
                 raise ZidError(
                     "ADJUSTMENT_FINAL", "A decided adjustment is final.", http_status=409
                 )
-            if not direct_mode() and str(adj["requested_by"]) == op.principal_id:
+            if not single_approver() and str(adj["requested_by"]) == op.principal_id:
                 raise ZidError(
                     "SELF_APPROVAL", "An adjustment needs a different approver.", http_status=403
                 )
@@ -3033,7 +3037,7 @@ async def approve_quote(
                 conn,
                 str(quote_id),
                 role=body.role,
-                approver=_approver(op),
+                approver=_approver(op, f"quote.approve:{body.role}"),
                 direct=direct_mode(),
                 policy_lock=str(getattr(request.app.state, "environment", "production"))
                 not in ("local", "test"),

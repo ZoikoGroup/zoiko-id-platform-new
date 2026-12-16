@@ -28,6 +28,7 @@ from zid_platform.modules.operator_access.ports import (
     direct_mode,
     has_capability,
     require_operator,
+    single_approver,
 )
 from zid_platform.operator_actions import Actions
 
@@ -305,7 +306,7 @@ async def review_information(
                 accepted=body.accepted,
                 code=body.code,
                 now=now,
-                single_reviewer=direct_mode(),
+                single_reviewer=single_approver(),
             )
         return out, str(edd_id), {"accepted": body.accepted, "code": body.code, "role": role}
 
@@ -330,7 +331,7 @@ async def finalise(proposal_id: ProposalPath, request: Request, op: OperatorDep)
                 checker=str(op.principal_id),
                 checker_role=sc.dispositions.Role(role),
                 now=now,
-                single_reviewer=direct_mode(),
+                single_reviewer=single_approver(),
             )
         return (
             out,

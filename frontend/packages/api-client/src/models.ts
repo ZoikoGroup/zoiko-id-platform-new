@@ -927,6 +927,8 @@ export type OperatorCapabilities = {
   break_glass_max_minutes: number;
   /** `direct`: a registered operator needs no access request or second approver for non-customer-data work. */
   mode: "governed" | "direct";
+  /** True when one operator may take every side of an approval: direct mode, or governed mode with the single-approver setting. */
+  single_approver?: boolean;
 };
 export type JitGrantState = "REQUESTED" | "APPROVED" | "ACTIVE" | "DENIED" | "CANCELLED" | "REVOKED" | "EXPIRED";
 export type JitGrant = {
@@ -5935,6 +5937,7 @@ export type OperatorProfile = {
   roles: string[];
   jurisdiction: string | null;
   mode: "governed" | "direct";
+  single_approver?: boolean;
   environment: string;
   cell_id: string;
   session: {

@@ -7,9 +7,12 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
+import { separationOfDutiesText } from "./approval-copy";
+import { useSingleApprover } from "./commercial/mode";
 import { AccessRequestDialog, GRANTS_KEY, grantColumns, useCapabilities } from "./shared";
 
 export function MyAccessPage() {
+  const single = useSingleApprover();
   const grants = useCellQuery([...GRANTS_KEY, "mine"], (api) => api.requests("mine"));
   const caps = useCapabilities();
   const [requesting, setRequesting] = useState(false);
@@ -88,7 +91,7 @@ export function MyAccessPage() {
         </Card>
         <QueryView query={caps}>
           {(c) => (
-            <Card title="Separation of duties" description="You may hold at most one capability of each set at a time, and never approve a request that conflicts with your own access.">
+            <Card title="Separation of duties" description={separationOfDutiesText(single)}>
               <ul className="space-y-2 text-sm">
                 {c.separation_of_duties.map((r) => (
                   <li key={r.rule}>

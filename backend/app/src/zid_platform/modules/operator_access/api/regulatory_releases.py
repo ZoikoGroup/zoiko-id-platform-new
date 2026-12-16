@@ -29,6 +29,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import require_operator
 from zid_platform.operator_actions import Actions
@@ -401,7 +402,7 @@ async def attest_gate(
             status=v.release_model.GateStatus(body.status),
             evidence_ref=body.evidence_ref,
             role=body.role,
-            by=str(op.principal_id),
+            by=single_operator.for_role(str(op.principal_id), f"release.gate:{body.role}"),
             now=now,
         )
 
@@ -468,7 +469,9 @@ async def approve_release(
                 release_id,
                 version,
                 role=body.role,
-                approver=str(op.principal_id),
+                approver=single_operator.for_role(
+                    str(op.principal_id), f"release.approve:{body.role}"
+                ),
                 signed_hash=body.signed_hash,
                 now=now,
             )

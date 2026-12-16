@@ -33,6 +33,7 @@ from sqlalchemy.exc import DBAPIError
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.operator_access.ports import has_capability, require_operator
@@ -495,7 +496,7 @@ async def approve(
             pack_id,
             version,
             role=body.role,
-            approver=str(op.principal_id),
+            approver=single_operator.for_role(str(op.principal_id), f"pack.sign:{body.role}"),
             signed_hash=body.signed_hash,
             now=now,
         )

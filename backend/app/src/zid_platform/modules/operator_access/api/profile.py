@@ -128,6 +128,7 @@ async def my_profile(request: Request, op: OperatorDep, caller: CallerDep) -> di
         "roles": sorted(profile.roles) if profile else [],
         "jurisdiction": profile.jurisdiction if profile else None,
         "mode": "direct" if service.direct_mode() else "governed",
+        "single_approver": service.single_approver(),
         "environment": s.environment,
         "cell_id": s.cell_id,
         "session": {

@@ -291,6 +291,7 @@ services:
       <<: *backend-env
       ZID_ROLES: cell
       ZID_SERVE_GLOBAL_PLANE: "true"  # locator + discovery are served on this same port, from the same database
+      ZID_TRUST_REPORT_SALT: "rehearsal-only-salt-0f3a9c71d84b4e5a9b27c6d1e8f04a35"  # the public vulnerability-report form stays closed on a production cell until a salt of 32+ characters is set; this value is for the local rehearsal only
       # Operator Console sign-in (email and password, no passkey): the account is created by the migrate step from these.
       ZID_OPERATOR_MODE: direct
       ZID_OPERATOR_DIRECT_ACK: accept-no-dual-control  # one operator account, so no second approver exists (CR-035); remove both lines to require two people
