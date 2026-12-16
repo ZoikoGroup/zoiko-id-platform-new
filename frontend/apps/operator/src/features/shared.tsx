@@ -6,6 +6,9 @@ import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/op";
 
+import { approvalsNeededText, BREAK_GLASS_HINT } from "./approval-copy";
+import { useSingleApprover } from "./commercial/mode";
+
 export const GRANTS_KEY = ["operator", "grants"];
 export const CAPS_KEY = ["operator", "capabilities"];
 
@@ -63,7 +66,9 @@ export function AccessRequestDialog({
   breakGlass?: boolean;
 }) {
   const caps = useCapabilities();
-  const options = (caps.data?.items ?? []).filter((c) => !breakGlass || c.break_glass_allowed);
+  const single = useSingleApprover();
+  // Break-glass never skips the customer's lockbox, so a capability that reads customer data is requested as normal access instead (the cell refuses it here too).
+  const options = (caps.data?.items ?? []).filter((c) => !breakGlass || (c.break_glass_allowed && !c.customer_data));
   const [capability, setCapability] = useState<string>("");
   const [tenant, setTenant] = useState("");
   const [scope, setScope] = useState("");
@@ -115,7 +120,7 @@ export function AccessRequestDialog({
       title={breakGlass ? "Emergency break-glass access" : "Request just-in-time access"}
       description={
         breakGlass
-          ? "Active at once without approvals or the customer lockbox. Security is alerted immediately and an independent post-review is mandatory."
+          ? BREAK_GLASS_HINT
           : `No standing privilege: access is approved by someone else, bounded in time and audited. ${CELL_HINT}`
       }
       size="lg"
@@ -142,7 +147,7 @@ export function AccessRequestDialog({
             columns={3}
             items={[
               ["Risk", <RiskBadge key="r" risk={selected.risk_class as "R2" | "R3"} />],
-              ["Approvals", selected.required_approvals === 2 ? "Two people" : "One independent approver"],
+              ["Approvals", approvalsNeededText(selected.required_approvals, single)],
               ["Maximum", `${selected.max_duration_minutes} min`],
               ["Customer data", selected.customer_data ? "Yes: lockbox where required" : "No"],
               ["Scope", selected.scope],

@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
 import { COMMERCIAL_KEY } from "./keys";
-import { useDirectMode } from "./mode";
+import { useDirectMode, useSingleApprover } from "./mode";
 import {
   PRICE_ITEMS,
   PLAN_LABEL,
@@ -73,7 +73,7 @@ function HowItWorks() {
  * the waiting draft's monthly fees, lets the operator correct them, says whether the list is complete, and approves it with one button. The cell still decides:
  * in governed mode the author cannot approve their own list, and an incomplete list is refused. */
 function FirstPrices({ books, live }: { books: PriceBookSummary[]; live: PriceBookSummary | undefined }) {
-  const direct = useDirectMode();
+  const single = useSingleApprover();
   const qc = useQueryClient();
   const draft = useMemo(() => books.filter((b) => b.status === "DRAFT").sort((a, b) => b.version - a.version)[0], [books]);
   const id = draft?.price_book_id ?? "none";
@@ -172,7 +172,7 @@ function FirstPrices({ books, live }: { books: PriceBookSummary[]; live: PriceBo
             )}
           </Banner>
         ) : null}
-        {!direct ? (
+        {!single ? (
           <Banner tone="warn" title="A second operator must publish this">
             This cell asks for two people: the one who prepared the list cannot publish it. Ask a second operator to open this page and press Publish.
           </Banner>
@@ -307,6 +307,7 @@ function WhatYouCharge({ live, book }: { live: PriceBookSummary | undefined; boo
 
 function ChangePrice({ live, book }: { live: PriceBookSummary | undefined; book: PriceBookDetail | undefined }) {
   const direct = useDirectMode();
+  const single = useSingleApprover();
   const qc = useQueryClient();
   const [itemId, setItemId] = useState<PriceItemId>("ZID-BASE");
   const [plan, setPlan] = useState<string | null>(null);
@@ -402,7 +403,7 @@ function ChangePrice({ live, book }: { live: PriceBookSummary | undefined; book:
             <Banner tone="info" title="What will happen">
               {changeSentence(item, plan, current, parsed.value, currency)} This is the same in every region and applies to new purchases only. Companies that already have the plan keep
               the price they signed.{" "}
-              {direct ? "You approve it yourself, so it goes live as soon as you save." : "A second operator must approve it before it goes live."}
+              {direct ? "You approve it yourself, so it goes live as soon as you save." : single ? "You approve it yourself in the next step, then it goes live." : "A second operator must approve it before it goes live."}
             </Banner>
             {same ? <Banner tone="warn" title="This is the same as today's price">Nothing would change.</Banner> : null}
             {swing === "much-higher" ? (

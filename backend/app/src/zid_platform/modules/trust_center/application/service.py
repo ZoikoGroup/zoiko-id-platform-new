@@ -215,7 +215,9 @@ async def detail(
 
 
 async def review(conn: AsyncConnection, *, actor: str, claim_id: str, revision: int, role: str, approve: bool, reason: str, evidence_digests: Sequence[str], now: datetime, effective_until: datetime | None = None) -> dict[str, Any]:  # fmt: skip
-    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
+    actor = single_operator.for_role(
+        actor, f"claim.review:{role}"
+    )  # one operator, one stand-in per role
     got = await store.load_revision(conn, claim_id, revision, lock=True)
     if got is None:
         raise TrustError("CLAIM_NOT_FOUND")
@@ -504,6 +506,7 @@ async def record_snapshot(
 async def validate_snapshot(
     conn: AsyncConnection, *, actor: str, snapshot_id: str, now: datetime
 ) -> dict[str, Any]:
+    actor = single_operator.counterparty(actor)  # one operator: recorded as the direct approver
     row = await store.validate_snapshot(conn, snapshot_id, actor=actor, now=now)
     if row is None:
         raise TrustError("SNAPSHOT_NOT_OPEN", "No such figure, or it was already validated.")

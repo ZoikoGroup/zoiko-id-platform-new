@@ -33,6 +33,7 @@ from zid_telemetry.slo import (
     evaluate,
 )
 
+from zid_platform import single_operator
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.operations.domain.catalogue import Catalogue, Service
 from zid_platform.modules.operations.domain.incidents import (
@@ -394,7 +395,7 @@ async def verify_action_item(
 ) -> None:
     await _responder(conn, actor)
     for iid, item in await store.action_items(conn, incident_id):
-        if iid == item_id and item.owner == actor.principal_id:
+        if iid == item_id and item.owner == actor.principal_id and not single_operator.enabled():
             raise OperationsError(
                 "PIR_VERIFICATION_NOT_INDEPENDENT", "An item is never verified by its owner."
             )

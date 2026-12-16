@@ -7,13 +7,15 @@ import { ApiErrorView, useCellMutation } from "@/lib/op";
 
 import { CapabilityHint } from "../recovery-shared";
 import { buildRequest, type Action } from "./actions";
-import { useDirectMode } from "./mode";
+import { useDirectMode, useSingleApprover } from "./mode";
 
 /** One operator write, rendered from its catalogue entry. The cell authorizes and validates it again; this
  * form only gathers values, asks for a confirmation sentence where the action is hard to undo, and shows
  * exactly what the cell answered. */
 export function ActionForm({ action, onDone }: { action: Action; onDone?: () => void }) {
   const direct = useDirectMode();
+  const single = useSingleApprover();
+  const fields = single ? action.fields.filter((f) => !f.secondPerson) : action.fields;
   const [values, setValues] = useState<Record<string, string | boolean>>({});
   const [confirmText, setConfirmText] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function ActionForm({ action, onDone }: { action: Action; onDone?: () => 
     e.preventDefault();
     setLocalError(null);
     try {
-      run.mutate(buildRequest(action, values));
+      run.mutate(buildRequest({ ...action, fields }, values));
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : "The form is not valid.");
     }
@@ -40,7 +42,7 @@ export function ActionForm({ action, onDone }: { action: Action; onDone?: () => 
   return (
     <Card title={action.title} description={direct && action.directDescription ? action.directDescription : action.description}>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" aria-label={action.title}>
-        {action.fields.map((f) => {
+        {fields.map((f) => {
           const kind = f.kind ?? "text";
           if (kind === "boolean") {
             return (

@@ -233,7 +233,8 @@ async def sign_policy(
                     {
                         "h": p.content_hash,
                         "v": p.version,
-                        "p": uuid.UUID(signer),
+                        # one operator signs both roles: each is recorded under its own stand-in (the key is per signer)
+                        "p": uuid.UUID(single_operator.for_role(signer, f"finance.policy:{role}")),
                         "r": role,
                         "n": now,
                     },
@@ -503,7 +504,7 @@ async def decide(
         raise FinanceError("REASON_REQUIRED", "say why it is rejected")
     await conn.execute(
         text("INSERT INTO commercial.finance_approval (request_id, role, principal_id, decision, snapshot_hash, reason, decided_at) VALUES (:r, :ro, :p, :d, :h, :why, :n)"),
-        {"r": uuid.UUID(request_id), "ro": role, "p": uuid.UUID(approver), "d": decision, "h": presented_hash, "why": reason, "n": now},
+        {"r": uuid.UUID(request_id), "ro": role, "p": uuid.UUID(single_operator.for_role(approver, f"finance.request:{role}")), "d": decision, "h": presented_hash, "why": reason, "n": now},
     )  # fmt: skip
     decided[role] = approver
     if decision == "REJECT":

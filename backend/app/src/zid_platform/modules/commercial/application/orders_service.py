@@ -538,7 +538,7 @@ async def activate(
         return {**(await order_view(conn, order_id)), "already_active": True}
     if o["status"] not in ("SIGNED", "AWAITING_PAYMENT"):
         raise rules.OrderError("ORDER_NOT_SIGNED")
-    if not direct and str(o["created_by"]) == actor:
+    if not direct and not single_operator.enabled() and str(o["created_by"]) == actor:
         raise rules.OrderError("ORDER_SELF_ACTIVATION", "a second person activates the order")
     tenant = str(o["tenant_id"])
     mode = finance_policy().commitment.enforcement
