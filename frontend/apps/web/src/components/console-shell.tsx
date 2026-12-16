@@ -48,6 +48,8 @@ import { useCellQuery } from "@/lib/cell";
 import { holdsPayables, visibleNav } from "@/lib/nav-access";
 import { useRuntime, type Subject } from "@/lib/runtime";
 
+import { ServiceNotices } from "./service-notices";
+
 /** Navigation mirrors the cell's real API surface. What a person is shown follows their role (`visibleNav`: a Member
  * sees no administration, UX-02); the cell still decides every call by authority grants, assurance and approvals,
  * so a hidden page is a courtesy and never the protection (UX-03). */
@@ -200,11 +202,14 @@ export function ConsoleShell({
       alertsHref="/alerts"
       helpHref="/help"
       banners={
-        criticalOpen.length ? (
-          <Banner tone="danger" title={`${criticalOpen.length} critical alert${criticalOpen.length === 1 ? "" : "s"} need attention`} live="polite">
-            {criticalOpen[0]?.title}. <a className="font-medium underline" href="/alerts">Open alerts &amp; tasks</a>
-          </Banner>
-        ) : null
+        <>
+          <ServiceNotices />
+          {criticalOpen.length ? (
+            <Banner tone="danger" title={`${criticalOpen.length} critical alert${criticalOpen.length === 1 ? "" : "s"} need attention`} live="polite">
+              {criticalOpen[0]?.title}. <a className="font-medium underline" href="/alerts">Open alerts &amp; tasks</a>
+            </Banner>
+          ) : null}
+        </>
       }
       currentPath={pathname}
       // The tenant must always be visible (UX §3.1). The ID token does not carry it, so prefer the company record.

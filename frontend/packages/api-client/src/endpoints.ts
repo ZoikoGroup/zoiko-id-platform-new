@@ -1724,7 +1724,7 @@ export function createOperatorApi(t: Transport) {
       incident: (id: string) => get<M.Incident>(`/ops/incidents/${seg(id)}`),
       declareIncident: (body: M.IncidentCreate) => post<M.Incident>("/ops/incidents", body),
       updateIncident: (id: string, body: M.IncidentUpdate) => t.request<M.Incident>("PATCH", `/ops/incidents/${seg(id)}`, { body }),
-      addEntry: (id: string, body: { kind: "ACTION" | "DECISION" | "COMMUNICATION"; note: string }) =>
+      addEntry: (id: string, body: { kind: "ACTION" | "DECISION" | "COMMUNICATION"; note: string; data?: Record<string, unknown> }) =>
         post<{ incident_id: string; seq: number }>(`/ops/incidents/${seg(id)}/actions`, body),
       resolve: (id: string, validation: string) => post<M.Incident>(`/ops/incidents/${seg(id)}:resolve`, { validation }),
       addActionItem: (id: string, body: { title: string; owner?: string | null; due?: string | null }) =>

@@ -5,6 +5,7 @@ a projection of what the staff register approved. The one write is a vulnerabili
     GET  /public/trust/v1/certifications         what was assessed, by whom, for which entity, product and period; history kept separate
     GET  /public/trust/v1/advisories             incident advisories, every version, corrections marked, none erased
     GET  /public/status/v1/availability          measured availability, validated by a second person; "not yet reported" when there is none, never 100%
+    GET  /public/status/v1/notices               problems operators chose to tell users about, and for a day afterwards that they were solved
     GET  /.well-known/security.txt               RFC 9116, served only when a contact is configured and the file has not lapsed
     POST /public/trust/v1/vulnerability-reports  a report to the security team: a reference and a response target come back, never the text
 """
@@ -24,7 +25,7 @@ from zid_errors import ZidError
 from zid_outbox import emit
 
 from zid_platform.api_auth import request_engine
-from zid_platform.modules.operations.ports import service_catalogue
+from zid_platform.modules.operations.ports import service_catalogue, service_notices
 from zid_platform.modules.trust_center.application import service as svc
 from zid_platform.modules.trust_center.domain import security_txt as stx
 
@@ -59,6 +60,15 @@ async def availability(request: Request) -> JSONResponse:
     names = sorted(service_catalogue().services)
     async with request_engine(request).connect() as conn:
         return _json(await svc.public_availability(conn, names, now=datetime.now(UTC)))
+
+
+@router.get("/public/status/v1/notices")
+async def notices(request: Request) -> JSONResponse:
+    async with request_engine(request).connect() as conn:
+        items = await service_notices(
+            conn, cell_id=getattr(request.app.state, "cell_id", None), now=datetime.now(UTC)
+        )
+    return _json({"items": items})
 
 
 def _security_txt(request: Request) -> tuple[str, str]:

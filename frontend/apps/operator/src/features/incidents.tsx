@@ -102,6 +102,76 @@ function Declare({ onClose, onDone }: { onClose: () => void; onDone: (i: Inciden
   );
 }
 
+/** The everyday path: say what is wrong in one sentence. It opens a minor incident, and by default users see the sentence as a notice until it is marked solved. */
+function ReportProblem({ onClose }: { onClose: () => void }) {
+  const [message, setMessage] = useState("");
+  const [notify, setNotify] = useState(true);
+  const report = useCellMutation(
+    async (api) => {
+      const text = message.trim();
+      const i = await api.ops.declareIncident({ title: text, severity: "SEV3", security: false, services: [], cells: [] });
+      if (notify) await api.ops.addEntry(i.incident_id, { kind: "COMMUNICATION", note: text, data: { notice: true } });
+      return i;
+    },
+    { invalidate: [KEY], success: "Problem reported", onSuccess: onClose },
+  );
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(o) => !o && !report.isPending && onClose()}
+      title="Report a problem"
+      footer={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" pending={report.isPending} isDisabled={message.trim().length < 4 || message.trim().length > 200} onPress={() => report.mutate(undefined)}>
+            Report
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <TextField
+          label="What is the problem?"
+          isRequired
+          multiline
+          rows={3}
+          value={message}
+          onChange={setMessage}
+          placeholder="Sign-in is slow today. We are working on a fix."
+          description={`${message.trim().length}/200. ${notify ? "Users will see these words exactly as you write them." : "Only operators will see this."}`}
+        />
+        <Switch isSelected={notify} onChange={setNotify}>
+          Show a notice to users
+        </Switch>
+        <p className="text-xs text-ink-muted">For a security problem or a major outage, use Advanced instead.</p>
+        {report.error ? <ApiErrorView error={report.error} title="Not reported" /> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+/** One press for a minor incident: resolve it and close it. Major and security incidents keep their full checks, so they have no such button. */
+function MarkSolved({ incident }: { incident: Incident }) {
+  const solve = useCellMutation(
+    async (api) => {
+      if (incident.status !== "RESOLVED") await api.ops.resolve(incident.incident_id, "Marked as solved by the operator.");
+      return api.ops.close(incident.incident_id, null);
+    },
+    { invalidate: [KEY], success: "Marked as solved" },
+  );
+  if (incident.status === "CLOSED" || incident.security || incident.severity === "SEV0" || incident.severity === "SEV1") return null;
+  return (
+    <>
+      <Button size="xs" pending={solve.isPending} onPress={() => solve.mutate(undefined)}>
+        Mark as solved
+      </Button>
+      {solve.error ? <ApiErrorView error={solve.error} title="Not solved" /> : null}
+    </>
+  );
+}
+
 function IncidentDetail({ id }: { id: string }) {
   const key = [...KEY, id];
   const q = useCellQuery(key, (api) => api.ops.incident(id), { refetchInterval: 15_000 });
@@ -271,6 +341,7 @@ export function IncidentsPage() {
   const [openOnly, setOpenOnly] = useState(true);
   const list = useCellQuery([...KEY, openOnly], (api) => api.ops.incidents(openOnly), { refetchInterval: 15_000 });
   const [declaring, setDeclaring] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const columns: Column<Incident>[] = [
     { key: "sev", header: "Severity", render: (i) => <Badge tone={sevTone(i.severity)}>{i.severity}</Badge>, sortValue: (i) => i.severity },
@@ -283,9 +354,12 @@ export function IncidentsPage() {
       header: "",
       align: "end",
       render: (i) => (
-        <Button size="xs" variant="secondary" onPress={() => setOpen(i.incident_id)}>
-          Open
-        </Button>
+        <span className="inline-flex items-center justify-end gap-2">
+          <MarkSolved incident={i} />
+          <Button size="xs" variant="secondary" onPress={() => setOpen(i.incident_id)}>
+            Open
+          </Button>
+        </span>
       ),
     },
   ];
@@ -294,11 +368,16 @@ export function IncidentsPage() {
       <PageHeader
         icon={Siren}
         title="Incidents"
-        description="Declare, run and close incidents. Every change is timestamped; SEV0/SEV1 close only with a verified post-incident review."
+        description="Report a problem in one sentence, and mark it as solved when it is fixed. Use Advanced for a major outage or a security incident."
         actions={
-          <Button variant="danger" icon={<Plus aria-hidden className="size-4" />} onPress={() => setDeclaring(true)}>
-            Declare incident
-          </Button>
+          <span className="flex gap-2">
+            <Button variant="secondary" onPress={() => setDeclaring(true)}>
+              Advanced
+            </Button>
+            <Button variant="danger" icon={<Plus aria-hidden className="size-4" />} onPress={() => setReporting(true)}>
+              Report a problem
+            </Button>
+          </span>
         }
       />
       <Card
@@ -319,6 +398,7 @@ export function IncidentsPage() {
           }
         </QueryView>
       </Card>
+      {reporting ? <ReportProblem onClose={() => setReporting(false)} /> : null}
       {declaring ? (
         <Declare
           onClose={() => setDeclaring(false)}
