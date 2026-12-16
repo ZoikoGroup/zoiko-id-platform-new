@@ -48,7 +48,7 @@ import { useCellQuery } from "@/lib/cell";
 import { holdsPayables, visibleNav } from "@/lib/nav-access";
 import { useRuntime, type Subject } from "@/lib/runtime";
 
-import { ServiceNotices } from "./service-notices";
+import { useNoticeAlertItems } from "./service-notices";
 
 /** Navigation mirrors the cell's real API surface. What a person is shown follows their role (`visibleNav`: a Member
  * sees no administration, UX-02); the cell still decides every call by authority grants, assurance and approvals,
@@ -164,7 +164,8 @@ export function ConsoleShell({
     age: ageOf(a.last_seen_at),
   }));
   const criticalOpen = (openAlerts.data?.items ?? []).filter((a) => a.severity === "CRITICAL" && a.state !== "RESOLVED");
-  const openCount = openAlerts.data?.items.length ?? 0;
+  const noticeItems = useNoticeAlertItems();
+  const openCount = (openAlerts.data?.items.length ?? 0) + noticeItems.length;
   const me = standing(tenant);
   // A person the Owner gave billing access (Billing Admin, Billing Viewer, Invoice reader) is not an administrator but needs the Billing page.
   const billing = useCellQuery(["billing", "access", "shell"], (api) => api.billing.access(), { enabled: Boolean(tenant) && !me.isAdmin });
@@ -198,18 +199,15 @@ export function ConsoleShell({
       surface="Identity & trust"
       homeHref="/overview"
       nav={nav}
-      alerts={alertItems}
+      alerts={[...noticeItems, ...alertItems]}
       alertsHref="/alerts"
       helpHref="/help"
       banners={
-        <>
-          <ServiceNotices />
-          {criticalOpen.length ? (
-            <Banner tone="danger" title={`${criticalOpen.length} critical alert${criticalOpen.length === 1 ? "" : "s"} need attention`} live="polite">
-              {criticalOpen[0]?.title}. <a className="font-medium underline" href="/alerts">Open alerts &amp; tasks</a>
-            </Banner>
-          ) : null}
-        </>
+        criticalOpen.length ? (
+          <Banner tone="danger" title={`${criticalOpen.length} critical alert${criticalOpen.length === 1 ? "" : "s"} need attention`} live="polite">
+            {criticalOpen[0]?.title}. <a className="font-medium underline" href="/alerts">Open alerts &amp; tasks</a>
+          </Banner>
+        ) : null
       }
       currentPath={pathname}
       // The tenant must always be visible (UX §3.1). The ID token does not carry it, so prefer the company record.

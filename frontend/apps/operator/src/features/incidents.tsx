@@ -6,7 +6,6 @@ import {
   Banner,
   Button,
   Card,
-  Checkbox,
   CopyId,
   DataTable,
   DateTime,
@@ -23,7 +22,7 @@ import {
 import { Plus, Siren } from "lucide-react";
 import { useState } from "react";
 
-import { ApiErrorView, QueryView, listInput, useCellMutation, useCellQuery } from "@/lib/op";
+import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
 const KEY = ["ops", "incidents"];
 const SEVERITIES: { id: IncidentSeverity; label: string; description: string }[] = [
@@ -44,62 +43,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function sevTone(s: IncidentSeverity) {
   return s === "SEV0" || s === "SEV1" ? "danger" : s === "SEV2" ? "warn" : "neutral";
-}
-
-function Declare({ onClose, onDone }: { onClose: () => void; onDone: (i: Incident) => void }) {
-  const services = useCellQuery(["ops", "services"], (api) => api.ops.services());
-  const [title, setTitle] = useState("");
-  const [severity, setSeverity] = useState<IncidentSeverity>("SEV2");
-  const [security, setSecurity] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [cells, setCells] = useState("");
-  const declare = useCellMutation(
-    (api) => api.ops.declareIncident({ title: title.trim(), severity, security, services: chosen, cells: listInput(cells) }),
-    { invalidate: [KEY], success: "Incident declared", onSuccess: onDone },
-  );
-  return (
-    <Dialog
-      isOpen
-      onOpenChange={(o) => !o && !declare.isPending && onClose()}
-      title="Declare an incident"
-      description="Any active operator may declare at once; there is no approval step. You become incident commander unless you assign someone."
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" onPress={onClose}>
-            Cancel
-          </Button>
-          <Button variant="danger" pending={declare.isPending} isDisabled={title.trim().length < 4} onPress={() => declare.mutate(undefined)}>
-            Declare
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <TextField label="What is happening" isRequired value={title} onChange={setTitle} description="No customer data: ids and symptoms only." />
-        <Select label="Severity" value={severity} onChange={(v) => setSeverity(v as IncidentSeverity)} options={SEVERITIES} />
-        <Switch isSelected={security || severity === "SEV0"} isDisabled={severity === "SEV0"} onChange={setSecurity}>
-          Security incident (needs a Security Lead; preserves forensic evidence)
-        </Switch>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-ink">Affected services</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(services.data?.services ?? []).map((s) => (
-              <Checkbox
-                key={s.service_id}
-                isSelected={chosen.includes(s.service_id)}
-                onChange={() => setChosen((l) => (l.includes(s.service_id) ? l.filter((x) => x !== s.service_id) : [...l, s.service_id]))}
-              >
-                {s.name}
-              </Checkbox>
-            ))}
-          </div>
-        </fieldset>
-        <TextField label="Affected cells" mono value={cells} onChange={setCells} placeholder="uk-1, eu-1" />
-        {declare.error ? <ApiErrorView error={declare.error} title="Not declared" /> : null}
-      </div>
-    </Dialog>
-  );
 }
 
 /** The everyday path: say what is wrong in one sentence. It opens a minor incident, and by default users see the sentence as a notice until it is marked solved. */
@@ -145,7 +88,6 @@ function ReportProblem({ onClose }: { onClose: () => void }) {
         <Switch isSelected={notify} onChange={setNotify}>
           Show a notice to users
         </Switch>
-        <p className="text-xs text-ink-muted">For a security problem or a major outage, use Advanced instead.</p>
         {report.error ? <ApiErrorView error={report.error} title="Not reported" /> : null}
       </div>
     </Dialog>
@@ -340,7 +282,6 @@ function IncidentDetail({ id }: { id: string }) {
 export function IncidentsPage() {
   const [openOnly, setOpenOnly] = useState(true);
   const list = useCellQuery([...KEY, openOnly], (api) => api.ops.incidents(openOnly), { refetchInterval: 15_000 });
-  const [declaring, setDeclaring] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const columns: Column<Incident>[] = [
@@ -368,16 +309,11 @@ export function IncidentsPage() {
       <PageHeader
         icon={Siren}
         title="Incidents"
-        description="Report a problem in one sentence, and mark it as solved when it is fixed. Use Advanced for a major outage or a security incident."
+        description="Report a problem in one sentence, and mark it as solved when it is fixed."
         actions={
-          <span className="flex gap-2">
-            <Button variant="secondary" onPress={() => setDeclaring(true)}>
-              Advanced
-            </Button>
-            <Button variant="danger" icon={<Plus aria-hidden className="size-4" />} onPress={() => setReporting(true)}>
-              Report a problem
-            </Button>
-          </span>
+          <Button variant="danger" icon={<Plus aria-hidden className="size-4" />} onPress={() => setReporting(true)}>
+            Report a problem
+          </Button>
         }
       />
       <Card
@@ -399,15 +335,6 @@ export function IncidentsPage() {
         </QueryView>
       </Card>
       {reporting ? <ReportProblem onClose={() => setReporting(false)} /> : null}
-      {declaring ? (
-        <Declare
-          onClose={() => setDeclaring(false)}
-          onDone={(i) => {
-            setDeclaring(false);
-            setOpen(i.incident_id);
-          }}
-        />
-      ) : null}
       {open ? (
         <Dialog isOpen onOpenChange={(o) => !o && setOpen(null)} title="Incident" size="lg" footer={<Button onPress={() => setOpen(null)}>Close</Button>}>
           <IncidentDetail id={open} />

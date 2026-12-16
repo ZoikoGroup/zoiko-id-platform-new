@@ -1,14 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Banner, Button } from "@zoiko/ui";
-import { useState } from "react";
+import { Badge, type AlertItem } from "@zoiko/ui";
+
+import { ageOf } from "@/features/alerts/shared";
 
 type Notice = { id: string; message: string; solved: boolean; at: string };
 
-/** Problems the platform team chose to tell users about: a warning while one is open, and "solved" for a day afterwards, which the person can dismiss for this visit (nothing is written to browser storage). */
-export function ServiceNotices() {
-  const [dismissed, setDismissed] = useState<string[]>([]);
+/** Problems the platform team chose to tell users about: open ones, and for a day afterwards the ones that were solved. */
+function useServiceNotices(): Notice[] {
   const q = useQuery({
     queryKey: ["service-notices"],
     queryFn: async (): Promise<Notice[]> => {
@@ -19,24 +19,37 @@ export function ServiceNotices() {
     refetchInterval: 60_000,
     retry: false,
   });
+  return q.data ?? [];
+}
+
+/** The open ones as entries for the bell; each leads to Alerts & Tasks. */
+export function useNoticeAlertItems(): AlertItem[] {
+  return useServiceNotices()
+    .filter((n) => !n.solved)
+    .map((n) => ({ id: `notice:${n.id}`, title: n.message, href: "/alerts", severity: "HIGH", age: ageOf(n.at) }));
+}
+
+/** The section on Alerts & Tasks. Draws nothing when the platform team has nothing to say. */
+export function ServiceNotices() {
+  const notices = useServiceNotices();
+  if (!notices.length) return null;
   return (
-    <>
-      {(q.data ?? []).map((n) =>
-        !n.solved ? (
-          <Banner key={n.id} tone="warn" title="We are looking into an issue" live="polite">
-            {n.message}
-          </Banner>
-        ) : dismissed.includes(n.id) ? null : (
-          <Banner key={n.id} tone="ok" title="Issue solved" live="polite">
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              <span>{n.message}</span>
-              <Button size="xs" variant="secondary" onPress={() => setDismissed((d) => [...d, n.id])}>
-                Dismiss
-              </Button>
+    <section className="rounded-xl border border-border bg-surface p-4 shadow-card sm:p-5" aria-labelledby="service-notices-h">
+      <h2 id="service-notices-h" className="font-display text-base font-semibold text-ink sm:text-lg">
+        From the Zoiko iD team
+      </h2>
+      <ul className="mt-2 divide-y divide-border">
+        {notices.map((n) => (
+          <li key={n.id} className="flex flex-wrap items-center gap-3 py-3">
+            <Badge tone={n.solved ? "ok" : "warn"}>{n.solved ? "Solved" : "Issue"}</Badge>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-ink">{n.solved ? "This issue is solved" : "We are looking into an issue"}</span>
+              <span className="block break-words text-xs text-ink-muted sm:text-sm">{n.message}</span>
             </span>
-          </Banner>
-        ),
-      )}
-    </>
+            <span className="text-xs text-ink-subtle">{ageOf(n.at)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

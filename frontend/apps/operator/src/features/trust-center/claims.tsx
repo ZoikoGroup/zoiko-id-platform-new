@@ -12,39 +12,6 @@ import { blockerText, offers, ROLES, shortHash, STATUS } from "./logic";
 import { AddClaim, TakeDown } from "./simple-claim";
 
 const KEY = ["trust", "claims"] as const;
-const TYPES = ["third_party_assessment", "certification", "numerical", "sla", "functionality", "legal", "customer_endorsement", "roadmap"].map((t) => ({ id: t, label: t.replaceAll("_", " ") }));
-
-function NewClaim({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ exact_text: "", claim_type: "third_party_assessment", entity_id: "", service: "", markets: "US", channels: "trust_center", digests: "", valid_until: "" });
-  const draft = useCellMutation(
-    (api, v: typeof f) =>
-      api.trustCenter.draft({
-        exact_text: v.exact_text, locale: "en-US", claim_type: v.claim_type, entity_id: v.entity_id, service: v.service,
-        markets: v.markets.split(/[ ,]+/).filter(Boolean), channels: v.channels.split(/[ ,]+/).filter(Boolean),
-        evidence_digests: v.digests.split(/[ ,\n]+/).filter(Boolean), valid_until: v.valid_until || null,
-      }),
-    { invalidate: [KEY as never], success: "Draft saved", onSuccess: onDone },
-  );
-  return (
-    <Card title="Draft a claim" description="Write the exact sentence a visitor would read. Evidence is linked by digest. Nothing is public until two reviewers in different roles approve this exact text and a third person publishes it.">
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); draft.mutate(f); }}>
-        <TextField label="Exact sentence" multiline rows={3} isRequired value={f.exact_text} onChange={(v) => setF({ ...f, exact_text: v })} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select label="Kind of claim" options={TYPES} value={f.claim_type} onChange={(v) => setF({ ...f, claim_type: v })} description="A sentence that sounds like a certification is treated as one whatever you pick." />
-          <TextField label="Legal entity" isRequired value={f.entity_id} onChange={(v) => setF({ ...f, entity_id: v })} />
-          <TextField label="Service" isRequired value={f.service} onChange={(v) => setF({ ...f, service: v })} />
-          <TextField label="Markets (two-letter codes)" value={f.markets} onChange={(v) => setF({ ...f, markets: v })} />
-          <TextField label="Where it appears" value={f.channels} onChange={(v) => setF({ ...f, channels: v })} description="For example trust_center, website, sales_deck." />
-          <TextField label="Valid until" type="date" value={f.valid_until} onChange={(v) => setF({ ...f, valid_until: v })} />
-        </div>
-        <TextField label="Evidence digests" multiline rows={2} mono value={f.digests} onChange={(v) => setF({ ...f, digests: v })} description="One SHA-256 digest per line, from the Evidence screen." />
-        {draft.error ? <RegError error={draft.error} /> : null}
-        <Button type="submit" pending={draft.isPending}>Save draft</Button>
-      </form>
-    </Card>
-  );
-}
-
 function Detail({ id, revision, onChanged }: { id: string; revision: number; onChanged: () => void }) {
   const q = useCellQuery<TrustClaim>([...KEY, id, revision], (api) => api.trustCenter.claim(id, revision));
   return <QueryView query={q}>{(c) => <DetailBody c={c} onChanged={onChanged} />}</QueryView>;
@@ -107,7 +74,6 @@ function DetailBody({ c, onChanged }: { c: TrustClaim; onChanged: () => void }) 
 export function TrustClaimsPage() {
   const q = useCellQuery([...KEY, "list"], (api) => api.trustCenter.claims());
   const [sel, setSel] = useState<{ id: string; revision: number } | null>(null);
-  const [adding, setAdding] = useState(false);
   const [simple, setSimple] = useState(false);
   const [takingDown, setTakingDown] = useState<TrustClaimRow | null>(null);
   const cols: Column<TrustClaimRow>[] = [
@@ -133,17 +99,11 @@ export function TrustClaimsPage() {
         description="What you promise customers on your Trust Center page. Write the sentence, attach the proof, publish. A claim comes down by itself when its proof runs out."
         breadcrumbs={[{ label: "Trust Center" }, { label: "Claims" }]}
         actions={
-          <span className="flex gap-2">
-            <Button variant="secondary" onPress={() => setAdding((v) => !v)}>
-              {adding ? "Close" : "Advanced"}
-            </Button>
-            <Button onPress={() => setSimple(true)}>Add a claim</Button>
-          </span>
+          <Button onPress={() => setSimple(true)}>Add a claim</Button>
         }
       />
       {simple ? <AddClaim onClose={() => setSimple(false)} /> : null}
       {takingDown ? <TakeDown claimId={takingDown.claim_id} revision={takingDown.revision} text={takingDown.exact_text} onClose={() => setTakingDown(null)} /> : null}
-      {adding ? <NewClaim onDone={() => setAdding(false)} /> : null}
       <QueryView query={q}>
         {(d) => (
           <DataTable
