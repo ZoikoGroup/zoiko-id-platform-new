@@ -4,7 +4,7 @@ const LANG_LABEL: Record<Example["lang"], string> = { curl: "curl", node: "Node.
 
 function Code({ children }: { children: string }) {
   return (
-    <pre className="overflow-x-auto rounded-lg border border-border bg-surface-sunken p-3 text-xs leading-relaxed">
+    <pre className="overflow-x-auto rounded-lg border border-border bg-sunken p-3 text-xs leading-relaxed">
       <code>{children}</code>
     </pre>
   );
