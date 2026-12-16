@@ -114,14 +114,14 @@ def test_only_a_child_grant_of_approval_actions_is_an_approval_right() -> None:
 def test_the_limit_is_the_widest_in_the_same_currency_and_a_grant_without_one_allows_any_amount() -> (
     None
 ):
-    eur = Cover(Decimal("500"), "EUR")
-    assert limit_problem([eur], Decimal("500"), "EUR") is None
+    eur = Cover(Decimal(500), "EUR")
+    assert limit_problem([eur], Decimal(500), "EUR") is None
     assert limit_problem([eur], Decimal("500.01"), "EUR") == "APPROVAL_LIMIT_EXCEEDED"
-    assert limit_problem([eur], Decimal("1"), "GBP") == "APPROVAL_LIMIT_CURRENCY"
-    assert limit_problem([eur, Cover(Decimal("2000"), "EUR")], Decimal("1500"), "EUR") is None
-    assert limit_problem([eur, Cover(None, None)], Decimal("99999"), "EUR") is None
+    assert limit_problem([eur], Decimal(1), "GBP") == "APPROVAL_LIMIT_CURRENCY"
+    assert limit_problem([eur, Cover(Decimal(2000), "EUR")], Decimal(1500), "EUR") is None
+    assert limit_problem([eur, Cover(None, None)], Decimal(99999), "EUR") is None
     assert (
-        limit_problem([], Decimal("99999"), "EUR") is None
+        limit_problem([], Decimal(99999), "EUR") is None
     )  # nothing to limit: the decision point decides
 
 
@@ -210,7 +210,9 @@ def test_an_owner_lets_a_member_approve_bills_up_to_a_limit(rt_url: str, owner_u
         # a member approves nothing until an Owner gives them the right
         r = http.post(approve.format(small), headers=h(bob), json={})
         assert r.status_code == 403, r.text
-        assert http.get("/v1/machine/payables/bills", headers=h(bob)).status_code == 403  # and sees nothing of the payables either
+        assert (
+            http.get("/v1/machine/payables/bills", headers=h(bob)).status_code == 403
+        )  # and sees nothing of the payables either
         assert call("GET", RIGHTS + "/me", bob)["items"] == []
 
         # the Owner gives it: bills only, up to 500 EUR
@@ -225,12 +227,22 @@ def test_an_owner_lets_a_member_approve_bills_up_to_a_limit(rt_url: str, owner_u
         assert call("GET", RIGHTS + "/me", carol)["items"] == []  # nobody else's
 
         # the right lets the member see what they approve, and nothing else
-        assert {x["bill_id"] for x in call("GET", "/v1/machine/payables/bills", bob)["bills"]} >= {small, large}
+        assert {x["bill_id"] for x in call("GET", "/v1/machine/payables/bills", bob)["bills"]} >= {
+            small,
+            large,
+        }
         assert call("GET", f"/v1/machine/payables/bills/{small}", bob)["bill_id"] == small
         call("GET", "/v1/machine/payables/policy", bob)
-        for path in ("suppliers", "orders", "batches", "bank-changes"):  # bills only: not suppliers, purchases, payments or bank changes
+        for path in (
+            "suppliers",
+            "orders",
+            "batches",
+            "bank-changes",
+        ):  # bills only: not suppliers, purchases, payments or bank changes
             assert http.get(f"/v1/machine/payables/{path}", headers=h(bob)).status_code == 403, path
-        assert http.get("/v1/machine/payables/bills", headers=h(carol)).status_code == 403  # a member with no right still sees nothing
+        assert (
+            http.get("/v1/machine/payables/bills", headers=h(carol)).status_code == 403
+        )  # a member with no right still sees nothing
 
         # inside the limit it works; above it, it does not, and the bill is left as it was
         assert call("POST", approve.format(small), bob, {})["status"] == "APPROVED"

@@ -180,7 +180,11 @@ async def withdraw(request_id: uuid.UUID, request: Request, caller: CallerDep) -
         )
         if res.rowcount == 1:
             await resolve_access_request_alert(
-                conn, caller.ctx.tenant_id or "", str(request_id), actor=str(me), now=datetime.now(UTC)
+                conn,
+                caller.ctx.tenant_id or "",
+                str(request_id),
+                actor=str(me),
+                now=datetime.now(UTC),
             )
     if res.rowcount != 1:  # someone else's request is reported as missing, not as theirs
         raise ZidError(

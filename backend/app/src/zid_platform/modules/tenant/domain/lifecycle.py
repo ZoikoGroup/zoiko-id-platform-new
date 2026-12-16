@@ -189,7 +189,9 @@ def check_slug(slug: str) -> str:
 
 # A workspace name made by sign-up, before any company was known: "u-" and 20 hex digits. Only these are renamed after a company; a name a person chose stays.
 GENERATED_WORKSPACE = re.compile(r"^u-[0-9a-f]{20}$")
-WORKSPACE_NAME_ROOM = 55  # leaves room for "-" and four more characters when the plain name is taken
+WORKSPACE_NAME_ROOM = (
+    55  # leaves room for "-" and four more characters when the plain name is taken
+)
 
 
 def workspace_name_from(company: str) -> str | None:

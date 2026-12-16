@@ -403,7 +403,9 @@ async def recheck(
     return await bill_view(conn, bill_id)
 
 
-LimitCheck = Callable[[Decimal, str], Awaitable[str | None]]  # (amount, currency) -> None when the person may approve that much, else the refusal code
+LimitCheck = Callable[
+    [Decimal, str], Awaitable[str | None]
+]  # (amount, currency) -> None when the person may approve that much, else the refusal code
 LIMIT_DETAIL = {
     "APPROVAL_LIMIT_EXCEEDED": "this is more than the amount you were given the right to approve",
     "APPROVAL_LIMIT_CURRENCY": "you were given an approval limit in a different currency",
@@ -419,7 +421,9 @@ async def person_approve(
     now = _now(now)
     bill = await _bill(conn, bill_id)
     _expect(bill, raw or {})
-    if limit_check is not None and (over := await limit_check(Decimal(str(bill["amount"])), str(bill["currency"]))):
+    if limit_check is not None and (
+        over := await limit_check(Decimal(str(bill["amount"])), str(bill["currency"]))
+    ):
         raise PayablesError(over, LIMIT_DETAIL.get(over, ""))
     r, _ = await route_for(conn, bill, now)
     round_no = bill["approval_round"]

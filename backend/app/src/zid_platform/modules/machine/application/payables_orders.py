@@ -108,7 +108,9 @@ async def order_action(
                 "APPROVER_REQUESTED_ORDER", "whoever asked for a purchase does not approve it"
             )
         if action == "approve":
-            if limit_check is not None and (over := await limit_check(Decimal(str(o["amount"])), str(o["currency"]))):  # the person's own limit (CR-195)
+            if limit_check is not None and (
+                over := await limit_check(Decimal(str(o["amount"])), str(o["currency"]))
+            ):  # the person's own limit (CR-195)
                 raise PayablesError(over, LIMIT_DETAIL.get(over, ""))
             await _move(conn, tenant_id, o, OrderStatus.APPROVED, event="APPROVED", by=by, now=now, reason=reason, data={"decision_id": decision_id},
                         approved_by=by, approved_at=now, decided_reason=reason)  # fmt: skip

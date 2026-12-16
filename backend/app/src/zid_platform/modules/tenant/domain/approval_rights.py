@@ -23,7 +23,7 @@ KINDS: dict[str, tuple[str, str]] = {
 APPROVAL_ACTIONS = frozenset(a for a, _ in KINDS.values())
 DEFAULT_DAYS = 90
 MAX_DAYS = 365
-MAX_AMOUNT = Decimal("1000000000")
+MAX_AMOUNT = Decimal(1000000000)
 
 
 class ApprovalRightsError(ValueError):

@@ -573,7 +573,9 @@ async def company_held_elsewhere(
     j, h = _company_key(jurisdiction, number)
     holder = (
         await conn.execute(
-            text("SELECT tenant_id FROM platform.established_company WHERE jurisdiction = :j AND registration_hash = :h"),
+            text(
+                "SELECT tenant_id FROM platform.established_company WHERE jurisdiction = :j AND registration_hash = :h"
+            ),
             {"j": j, "h": h},
         )
     ).scalar_one_or_none()
@@ -594,7 +596,9 @@ async def hold_company(
             {"j": j, "h": h, "t": uuid.UUID(tenant_id)},
         )
     ).first()
-    return taken is not None or not await company_held_elsewhere(conn, tenant_id, jurisdiction, number)
+    return taken is not None or not await company_held_elsewhere(
+        conn, tenant_id, jurisdiction, number
+    )
 
 
 async def rename_workspace(conn: AsyncConnection, tenant_id: str, name: str) -> bool:
@@ -606,7 +610,9 @@ async def rename_workspace(conn: AsyncConnection, tenant_id: str, name: str) -> 
                 {"w": name, "t": uuid.UUID(tenant_id)},
             )
             await conn.execute(
-                text("UPDATE platform.tenant SET tenant_slug = :w, row_version = row_version + 1 WHERE tenant_id = :t"),
+                text(
+                    "UPDATE platform.tenant SET tenant_slug = :w, row_version = row_version + 1 WHERE tenant_id = :t"
+                ),
                 {"w": name, "t": uuid.UUID(tenant_id)},
             )
     except IntegrityError:

@@ -237,7 +237,11 @@ def test_failover_runbook_gates_epochs_quarantine_and_exercises(
                     "INSERT INTO platform.workspace_directory (workspace, tenant_id, console_client_id, display_name) "
                     "VALUES (:w, :t, :c, 'Recovery Picker Ltd')"
                 ),
-                {"w": f"picker-{customer[:8]}", "t": uuid.UUID(customer), "c": f"picker-{customer}"},
+                {
+                    "w": f"picker-{customer[:8]}",
+                    "t": uuid.UUID(customer),
+                    "c": f"picker-{customer}",
+                },
             )
 
     asyncio.run(list_company())
