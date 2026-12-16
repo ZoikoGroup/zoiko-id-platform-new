@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, StatusBadge, StatusBarItems, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
-  Activity,
+
   ClipboardCheck,
   Flag,
 
@@ -30,7 +30,7 @@ import { useRuntime, type Subject } from "@/lib/runtime";
 import { withBase } from "@/lib/base-path";
 
 /** The menu, by what an operator does for this product. Pages for features the product has turned off or never used are not listed: biometric method approval, the face lab, enforce readiness, service offerings,
- * regulatory suppliers, holds, issuers, trust lists, conformance, WF-05 check methods, regulated claims, screening cases, DR exercises, screening providers and screening release gates. Their pages still exist and open by their own address;
+ * regulatory suppliers, holds, issuers, trust lists, conformance, WF-05 check methods, regulated claims, screening cases, DR exercises, services and SLOs, screening providers and screening release gates. Their pages still exist and open by their own address;
  * only the menu entry is gone. Add one back here if a deployment starts using it. */
 const NAV: NavGroup[] = [
   {
@@ -56,7 +56,6 @@ const NAV: NavGroup[] = [
     label: "Operations",
     items: [
       { id: "incidents", label: "Incidents", href: "/incidents", icon: TriangleAlert },
-      { id: "services", label: "Services & SLOs", href: "/services", icon: Activity },
     ],
   },
   {
