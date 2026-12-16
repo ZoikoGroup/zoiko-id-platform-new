@@ -116,6 +116,10 @@ class Settings(ServiceSettings):
     # ZID_OPERATOR_DIRECT_ACK: a deployed cell (anything but local/test/dev) refuses direct mode unless this holds the
     # exact sentence below, so removing dual control is a deliberate, reviewed act and never a stray setting.
     operator_direct_ack: str | None = None
+    # ZID_OPERATOR_SINGLE_APPROVER (CR-195): governed mode keeps its access requests, approvals, activation and break-glass reviews, but one
+    # operator may take every side of them (request, approve, activate, review). Nothing else changes: the customer lockbox, hard
+    # pricing blocks and customer-side two-person flows stay as they are. A deployed cell needs the same acknowledgement as direct mode.
+    operator_single_approver: bool = False
     # ZID_IDV_FACE_ROUTE_ACK: the owner's acknowledgement that a market's face-match route (CR-129) decides without a liveness test, an evaluated engine or a check that
     # the document is genuine. It must equal `accept-no-liveness-no-evaluation`; without it that route refuses every request.
     idv_face_route_ack: str | None = None

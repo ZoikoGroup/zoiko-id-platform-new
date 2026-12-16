@@ -7,6 +7,8 @@ import { useState, type FormEvent } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
+import { modeText } from "./approval-copy";
+
 export const PROFILE_KEY = ["operator", "profile"];
 const MIN = 12;
 const MAX = 128;
@@ -47,7 +49,7 @@ function AccountCard({ p }: { p: OperatorProfile }) {
           ["Status", <StatusBadge key="s" state={p.status ?? "UNKNOWN"} kind="Operator" size="xs" />],
           ["Role", direct ? "Single operator" : p.roles.length ? p.roles.map((r) => r.charAt(0) + r.slice(1).toLowerCase()).join(", ") : "No operator role"],
           ["Jurisdiction", p.jurisdiction ?? "—"],
-          ["Mode", direct ? "Single operator (no second approver)" : "Governed (access requests and approvals)"],
+          ["Mode", modeText(p.mode, p.single_approver === true)],
           ["Environment", p.environment],
           ["Cell", <span key="c" className="font-mono">{p.cell_id}</span>],
         ]}

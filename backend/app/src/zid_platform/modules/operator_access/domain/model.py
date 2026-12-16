@@ -1022,17 +1022,39 @@ def capability(name: str) -> Capability:
         raise OperatorAccessError("OPERATOR_CAPABILITY_UNKNOWN", name) from e
 
 
-def conflicts(requested: str, held: set[str] | frozenset[str]) -> list[str]:
-    """Names of the SoD rules `requested` would break alongside the capabilities in `held`."""
+# The rules that guard a dangerous COMBINATION of powers in one account. They do not need a second person to make sense, so they
+# stay in force when one operator runs the operator plane (CR-195). Every other rule is a maker/checker pair: it exists to put
+# two people on the two sides, and with one operator it cannot be met.
+CONCENTRATION_RULES: frozenset[str] = frozenset(
+    {
+        "no-privilege-concentration",
+        "key-vs-evidence",
+        "support-vs-tenant-authority",
+        "delete-vs-evidence",
+        "export-vs-evidence",
+    }
+)
+
+
+def conflicts(
+    requested: str, held: set[str] | frozenset[str], *, single_operator: bool = False
+) -> list[str]:
+    """Names of the SoD rules `requested` would break alongside the capabilities in `held`.
+
+    `single_operator`: one operator holds both sides of a maker/checker pair, so only the concentration rules apply."""
     return [
         r.name
         for r in CONFLICT_SETS
-        if requested in r.capabilities and (set(held) - {requested}) & r.capabilities
+        if requested in r.capabilities
+        and (set(held) - {requested}) & r.capabilities
+        and not (single_operator and r.name not in CONCENTRATION_RULES)
     ]
 
 
-def check_sod(requested: str, held: set[str] | frozenset[str]) -> None:
-    broken = conflicts(requested, held)
+def check_sod(
+    requested: str, held: set[str] | frozenset[str], *, single_operator: bool = False
+) -> None:
+    broken = conflicts(requested, held, single_operator=single_operator)
     if broken:
         raise OperatorAccessError("OPERATOR_SOD_CONFLICT", ", ".join(broken))
 
@@ -1082,11 +1104,20 @@ def check_approver(
     already_approved: set[str],
     approver_active_capabilities: set[str],
     requested_capability: str,
+    single_operator: bool = False,
 ) -> None:
-    if approver == requester:
-        raise OperatorAccessError("APPROVER_SELF_APPROVAL", "Requesters never approve their own.")
+    """`single_operator` (CR-195): one operator may approve their own request, so the self-approval, repeat-decision and
+    "approver holds the same capability" rules are not applied. The APPROVER role is an authorization boundary, not a
+    second-person rule, and is always required."""
     if OperatorRole.APPROVER.value not in approver_roles:
         raise OperatorAccessError("APPROVER_ROLE_MISSING", "This operator cannot approve.")
+    if single_operator:
+        broken = conflicts(requested_capability, approver_active_capabilities, single_operator=True)
+        if broken:
+            raise OperatorAccessError("APPROVER_SOD_CONFLICT", ", ".join(broken))
+        return
+    if approver == requester:
+        raise OperatorAccessError("APPROVER_SELF_APPROVAL", "Requesters never approve their own.")
     if approver in already_approved:
         raise OperatorAccessError("APPROVER_ALREADY_DECIDED", "One decision per approver.")
     broken = conflicts(requested_capability, approver_active_capabilities)
@@ -1096,8 +1127,12 @@ def check_approver(
         )
 
 
-def check_reviewer(*, reviewer: str, requester: str, reviewer_roles: frozenset[str]) -> None:
-    if reviewer == requester:
+def check_reviewer(
+    *, reviewer: str, requester: str, reviewer_roles: frozenset[str], single_operator: bool = False
+) -> None:
+    """`single_operator` (CR-195): the operator who used break-glass may review it themselves. The review is still
+    mandatory and recorded, and the REVIEWER role is always required."""
+    if reviewer == requester and not single_operator:
         raise OperatorAccessError("REVIEWER_SELF_REVIEW", "Break-glass is reviewed independently.")
     if OperatorRole.REVIEWER.value not in reviewer_roles:
         raise OperatorAccessError("REVIEWER_ROLE_MISSING", "This operator cannot review.")

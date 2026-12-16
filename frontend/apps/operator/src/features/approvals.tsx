@@ -7,9 +7,12 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 
+import { approvalsDescription, approveSuccessText } from "./approval-copy";
+import { useSingleApprover } from "./commercial/mode";
 import { GRANTS_KEY, grantColumns } from "./shared";
 
 export function ApprovalsPage() {
+  const single = useSingleApprover();
   const pending = useCellQuery([...GRANTS_KEY, "pending"], (api) => api.requests("pending"));
   const active = useCellQuery([...GRANTS_KEY, "active"], (api) => api.requests("all", "ACTIVE"));
   const [denying, setDenying] = useState<JitGrant | null>(null);
@@ -17,7 +20,7 @@ export function ApprovalsPage() {
   const [reason, setReason] = useState("");
   const approve = useCellMutation((api, g: JitGrant) => api.approve(g.jit_grant_id), {
     invalidate: [GRANTS_KEY],
-    success: (g) => (g.state === "APPROVED" ? "Approved: the requester can activate it" : "Approval recorded: a second approver is still required"),
+    success: (g) => approveSuccessText(g.state, single),
   });
   const deny = useCellMutation((api, g: JitGrant) => api.deny(g.jit_grant_id, { reason: reason.trim() || "denied" }), {
     invalidate: [GRANTS_KEY],
@@ -81,7 +84,7 @@ export function ApprovalsPage() {
     <>
       <PageHeader
         title="Approvals"
-        description="Independent approval: you can never approve your own request, the same approver never counts twice, and R3 / key / evidence / export capabilities need two people."
+        description={approvalsDescription(single)}
       />
       <div className="space-y-5">
         {approve.error ? <ApiErrorView error={approve.error} /> : null}

@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform import single_operator
 from zid_platform.modules.commercial.application import finance_service
 from zid_platform.modules.commercial.application.change_log import log_change
 from zid_platform.modules.commercial.domain.catalogue import CommercialError
@@ -63,34 +64,50 @@ async def sign_page(
         raise CommercialError(
             "PAGE_CHANGED", "the page is not the one you were shown; read it again"
         )
-    role = None
-    for candidate in SIGNERS:
-        if await finance_service.holds(conn, signer, candidate, at):
-            role = candidate
-            break
-    if role is None:
+    roles: list[str] = []
+    if single_operator.enabled():
+        # The one operator is the Founder and the CCO: the page needs both signatures, each under its own stand-in.
+        already = set((await page_state(conn))["signed_by"])
+        roles = [r for r in SIGNERS if r not in already]
+        if not roles:
+            raise CommercialError("ALREADY_SIGNED", "every role has signed this version already")
+    else:
+        for candidate in SIGNERS:
+            if await finance_service.holds(conn, signer, candidate, at):
+                roles = [candidate]
+                break
+    if not roles:
         raise CommercialError(
             "NOT_A_SIGNATORY", "only an appointed Founder or CCO signs the pricing page"
         )
-    try:
-        async with conn.begin_nested():
-            await conn.execute(
-                text(
-                    "INSERT INTO commercial.pricing_page_signature (content_hash, page_version, signer_principal, signer_role, signed_at) VALUES (:h, :v, :p, :r, :n)"
-                ),
-                {"h": h, "v": pricing_page().version, "p": uuid.UUID(signer), "r": role, "n": at},
-            )
-    except Exception as e:
-        raise CommercialError("ALREADY_SIGNED", f"{role} has signed this version already") from e
-    await log_change(
-        conn,
-        kind="PRICING_PAGE_SIGNED",
-        ref=h,
-        tenant_id=None,
-        actor=signer,
-        reason=role,
-        detail={"version": pricing_page().version},
-    )
+    for role in roles:
+        try:
+            async with conn.begin_nested():
+                await conn.execute(
+                    text(
+                        "INSERT INTO commercial.pricing_page_signature (content_hash, page_version, signer_principal, signer_role, signed_at) VALUES (:h, :v, :p, :r, :n)"
+                    ),
+                    {
+                        "h": h,
+                        "v": pricing_page().version,
+                        "p": uuid.UUID(single_operator.for_role(signer, f"pricing.page:{role}")),
+                        "r": role,
+                        "n": at,
+                    },
+                )
+        except Exception as e:
+            raise CommercialError(
+                "ALREADY_SIGNED", f"{role} has signed this version already"
+            ) from e
+        await log_change(
+            conn,
+            kind="PRICING_PAGE_SIGNED",
+            ref=h,
+            tenant_id=None,
+            actor=signer,
+            reason=role,
+            detail={"version": pricing_page().version},
+        )
     return await page_state(conn)
 
 

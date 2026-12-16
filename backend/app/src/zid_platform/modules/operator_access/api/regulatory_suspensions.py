@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 
+from zid_platform import single_operator
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import CAPABILITIES, require_operator
 from zid_platform.operator_actions import Actions
@@ -195,7 +196,7 @@ async def lift(
         lifted = await v.suspensions.lift_suspension(
             conn,
             suspension_id,
-            by=str(op.principal_id),
+            by=single_operator.counterparty(str(op.principal_id)),
             reason=body.reason,
             evidence_ref=body.evidence_ref,
             now=now,

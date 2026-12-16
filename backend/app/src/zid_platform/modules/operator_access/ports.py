@@ -28,6 +28,7 @@ from zid_platform.modules.operator_access.application.service import (
     direct_mode,
     expire_due,
     require_direct_mode_ack,
+    single_approver,
 )
 from zid_platform.modules.operator_access.domain.model import CAPABILITIES, CONFLICT_SETS
 
@@ -46,6 +47,7 @@ __all__ = [
     "is_active_operator",
     "require_direct_mode_ack",
     "require_operator",
+    "single_approver",
 ]
 
 

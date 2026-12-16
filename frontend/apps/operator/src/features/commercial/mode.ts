@@ -8,3 +8,10 @@ export function useDirectMode(): boolean {
   const caps = useCellQuery(["operator", "capabilities"], (api) => api.capabilities());
   return caps.data?.mode === "direct";
 }
+
+/** Whether one operator may take every side of an approval (CR-195): direct mode, or governed mode with the single-approver
+ * setting. Unlike direct mode it keeps the access requests and approvals, so only the wording about a second person changes. */
+export function useSingleApprover(): boolean {
+  const caps = useCellQuery(["operator", "capabilities"], (api) => api.capabilities());
+  return caps.data?.mode === "direct" || caps.data?.single_approver === true;
+}
