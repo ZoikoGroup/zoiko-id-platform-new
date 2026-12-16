@@ -22,6 +22,9 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           <a className="text-ink-muted hover:text-ink" href="/docs/sign-in">
             Sign in
           </a>
+          <a className="text-ink-muted hover:text-ink" href="/docs/tool-servers">
+            Agents
+          </a>
           <a className="text-ink-muted hover:text-ink" href="/pricing">
             Pricing
           </a>

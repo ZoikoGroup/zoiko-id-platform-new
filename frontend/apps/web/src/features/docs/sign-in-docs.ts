@@ -23,7 +23,8 @@ export const SIGN_IN_SECTIONS: Section[] = [
     title: "Register your app",
     blocks: [
       { kind: "list", items: [
-        "In the console, open Integrations and register the application, then create a client for people to sign in through. A sign-in client needs at least one redirect address, written exactly as your app will send it.",
+        "A sign-in client is set up for you by Zoiko iD today; there is no self-service screen for it in the console yet. Ask your Zoiko iD contact, and give them your product name, the redirect addresses and how the client will prove itself.",
+        "A sign-in client needs at least one redirect address, written exactly as your app will send it.",
         "A sign-in client cannot get a machine token. Calls made by your server use a separate client of their own.",
         "Choose how the client proves itself at the token endpoint: none (a browser or mobile app, protected by PKCE), private_key_jwt (your server signs a short assertion with ES256 or Ed25519), or tls_client_auth (a client certificate).",
       ] },

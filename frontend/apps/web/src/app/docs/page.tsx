@@ -9,6 +9,7 @@ const GUIDES: { href: string; title: string; text: string }[] = [
   { href: "/docs/verify-api", title: "Verify API guide", text: "Check your customers from your server. Quickstart, the sandbox, decisions, showing the check inside your page, errors and going live." },
   { href: "/docs/webhooks", title: "Webhooks guide", text: "Receive results on your server and check each message is really from Zoiko iD: the address rules, the signature check, repeats and retries." },
   { href: "/docs/sign-in", title: "Sign in with Zoiko iD", text: "Let people sign in to your product with their Zoiko iD account: OpenID Connect, authorization code with PKCE, no password handling on your side." },
+  { href: "/docs/tool-servers", title: "Tool servers for AI agents", text: "Host a tool an AI agent calls. Accept the platform's one-use action grant: verify it, redeem it once, then act." },
   { href: "/docs/verify-api/openapi.json", title: "OpenAPI description", text: "The machine-readable contract for every Verify API call, to import into your own tools." },
   { href: "/docs/verify-api/trust", title: "Trust statements", text: "What we say about the checks, their limits and how your customers' data is handled." },
   { href: "/pricing", title: "Pricing", text: "Plans and the price of each check, before you ask for production." },
