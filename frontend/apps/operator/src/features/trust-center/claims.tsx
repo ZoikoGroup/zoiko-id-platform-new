@@ -9,6 +9,7 @@ import { QueryView, useCellMutation, useCellQuery } from "@/lib/op";
 import { Mono, RegError } from "../regulatory/common";
 
 import { blockerText, offers, ROLES, shortHash, STATUS } from "./logic";
+import { AddClaim, TakeDown } from "./simple-claim";
 
 const KEY = ["trust", "claims"] as const;
 const TYPES = ["third_party_assessment", "certification", "numerical", "sla", "functionality", "legal", "customer_endorsement", "roadmap"].map((t) => ({ id: t, label: t.replaceAll("_", " ") }));
@@ -107,21 +108,41 @@ export function TrustClaimsPage() {
   const q = useCellQuery([...KEY, "list"], (api) => api.trustCenter.claims());
   const [sel, setSel] = useState<{ id: string; revision: number } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [simple, setSimple] = useState(false);
+  const [takingDown, setTakingDown] = useState<TrustClaimRow | null>(null);
   const cols: Column<TrustClaimRow>[] = [
     { key: "text", header: "Claim", render: (r) => r.exact_text, sortValue: (r) => r.exact_text },
-    { key: "type", header: "Kind", render: (r) => r.claim_type.replaceAll("_", " ") },
     { key: "status", header: "State", render: (r) => <Badge tone={(STATUS[r.status] ?? { tone: "neutral" as const }).tone}>{(STATUS[r.status] ?? { text: r.status }).text}</Badge>, sortValue: (r) => r.status },
-    { key: "rev", header: "Revision", render: (r) => r.revision },
     { key: "until", header: "Valid until", render: (r) => r.valid_until ?? "No end date" },
+    {
+      key: "actions",
+      header: "",
+      align: "end",
+      render: (r) =>
+        r.status === "PUBLISHED" ? (
+          <Button size="xs" variant="secondary" onPress={() => setTakingDown(r)}>
+            Take down
+          </Button>
+        ) : null,
+    },
   ];
   return (
     <div className="space-y-6">
       <PageHeader
         title="Public claims"
-        description="Every public statement is a record: exact words, scope, evidence and an end date. It goes live only when two reviewers in different roles approve this exact text and someone else publishes it. A claim whose evidence lapses leaves the public page at once."
+        description="What you promise customers on your Trust Center page. Write the sentence, attach the proof, publish. A claim comes down by itself when its proof runs out."
         breadcrumbs={[{ label: "Trust Center" }, { label: "Claims" }]}
-        actions={<Button onPress={() => setAdding((v) => !v)}>{adding ? "Close" : "Draft a claim"}</Button>}
+        actions={
+          <span className="flex gap-2">
+            <Button variant="secondary" onPress={() => setAdding((v) => !v)}>
+              {adding ? "Close" : "Advanced"}
+            </Button>
+            <Button onPress={() => setSimple(true)}>Add a claim</Button>
+          </span>
+        }
       />
+      {simple ? <AddClaim onClose={() => setSimple(false)} /> : null}
+      {takingDown ? <TakeDown claimId={takingDown.claim_id} revision={takingDown.revision} text={takingDown.exact_text} onClose={() => setTakingDown(null)} /> : null}
       {adding ? <NewClaim onDone={() => setAdding(false)} /> : null}
       <QueryView query={q}>
         {(d) => (
