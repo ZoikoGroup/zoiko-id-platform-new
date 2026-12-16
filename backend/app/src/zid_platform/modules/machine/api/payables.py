@@ -157,7 +157,14 @@ async def _read_as(conn: Any, caller: Caller, action: str, also: tuple[str, ...]
 
 
 async def _run(
-    request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True, also: tuple[str, ...] = ()
+    request: Request,
+    caller: Caller,
+    work: Any,
+    *,
+    action: str,
+    resource: str,
+    write: bool = True,
+    also: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     try:
         async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -230,7 +237,13 @@ async def list_bills(
         }
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="invoice:*", also=BILL_READERS
+        request,
+        caller,
+        work,
+        write=False,
+        action="payables.read",
+        resource="invoice:*",
+        also=BILL_READERS,
     )
 
 
@@ -297,7 +310,13 @@ async def bill_action(
             request,
             caller,
             lambda c, t, d: payables.person_approve(
-                c, t, bid, by=by, decision_id=d, raw=raw, limit_check=_limit(c, by, "invoice.approve")
+                c,
+                t,
+                bid,
+                by=by,
+                decision_id=d,
+                raw=raw,
+                limit_check=_limit(c, by, "invoice.approve"),
             ),
             action="invoice.approve",
             resource=f"invoice:{bid}",
@@ -605,7 +624,13 @@ async def list_orders(
         return {"orders": await store.list_orders(c, status=status)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="purchase:*", also=ORDER_READERS
+        request,
+        caller,
+        work,
+        write=False,
+        action="payables.read",
+        resource="purchase:*",
+        also=ORDER_READERS,
     )
 
 
@@ -662,7 +687,13 @@ async def list_batches(request: Request, caller: CallerDep) -> dict[str, Any]:
         return {"batches": await store.list_batches(c)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="payment:*", also=BATCH_READERS
+        request,
+        caller,
+        work,
+        write=False,
+        action="payables.read",
+        resource="payment:*",
+        also=BATCH_READERS,
     )
 
 

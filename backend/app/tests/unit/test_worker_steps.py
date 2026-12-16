@@ -68,7 +68,9 @@ class Untouched:
         raise AssertionError(f"the connection was used ({name}) when the step should do nothing")
 
 
-def test_the_identity_verification_settlement_is_wired_and_does_nothing_unless_switched_on() -> None:
+def test_the_identity_verification_settlement_is_wired_and_does_nothing_unless_switched_on() -> (
+    None
+):
     import asyncio
     from datetime import UTC, datetime
 
@@ -92,4 +94,7 @@ def test_a_deployed_worker_without_a_payment_processor_does_not_try_to_charge() 
 
     on = Settings(environment="production", verify_settlement_automatic=True)
     step = dict(steps(on))["verify_settlement"]
-    assert asyncio.run(step(Untouched(), datetime(2026, 12, 15, tzinfo=UTC))) == "no processor configured"  # type: ignore[arg-type]
+    assert (
+        asyncio.run(step(Untouched(), datetime(2026, 12, 15, tzinfo=UTC)))
+        == "no processor configured"
+    )  # type: ignore[arg-type]

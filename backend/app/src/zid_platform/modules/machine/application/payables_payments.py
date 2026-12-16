@@ -145,8 +145,12 @@ async def release(
 ) -> dict[str, Any]:  # fmt: skip
     now = now or datetime.now(UTC)
     b = await _batch(conn, batch_id, raw)
-    if limit_check is not None and (over := await limit_check(Decimal(str(b["total"])), str(b["currency"]))):  # the person's own limit (CR-195)
-        raise PayablesError(over, "this batch is more than the amount you were given the right to release")
+    if limit_check is not None and (
+        over := await limit_check(Decimal(str(b["total"])), str(b["currency"]))
+    ):  # the person's own limit (CR-195)
+        raise PayablesError(
+            over, "this batch is more than the amount you were given the right to release"
+        )
     pd.check_batch_move(b["status"], BatchStatus.RELEASED)
     items = [x for x in await store.batch_items(conn, batch_id) if x["live"]]
     lines, _ = await _lines(
