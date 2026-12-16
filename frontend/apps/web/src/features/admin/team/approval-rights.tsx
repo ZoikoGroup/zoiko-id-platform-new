@@ -1,13 +1,15 @@
 "use client";
 
 import type { AccessRequest, ApprovalKind, ApprovalRight } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, Checkbox, DataTable, Dialog, EmptyState, Select, TextField, type Column } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, Checkbox, DataTable, DateTime, Dialog, EmptyState, Select, TextField, type Column } from "@zoiko/ui";
 import { Hand, Plus, Stamp } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { KIND_LABEL, KIND_ORDER, NEVER_APPROVED, describe, draftFromRequest, isApprovalRequest, kindsOfActions, problem, requestBody, stateOf, type Draft, type RightState } from "./approval-rights-logic";
+import { money } from "@/features/account/member-limits-logic";
+
 import { PersonLabel, usePeople } from "./person-label";
 
 const KEY = ["admin", "team", "approval-rights"];
@@ -246,9 +248,31 @@ export function MemberApprovalRights() {
         }
       >
         <div className="space-y-3 text-sm">
-          {mine.data.items.length === 0 ? <p className="text-ink-muted">You cannot approve bills or payments yet.</p> : mine.data.items.map((r) => <p key={r.authority_grant_id}>{describe(r)}{r.valid_to ? `, until ${r.valid_to.slice(0, 10)}` : ""}</p>)}
+          {mine.data.items.length === 0 ? <p className="text-ink-muted">You cannot approve bills or payments yet.</p> : null}
+          {mine.data.items.map((r) => (
+            <div key={r.authority_grant_id} className="rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="ok">Active</Badge>
+                {KIND_ORDER.filter((k) => r.kinds.includes(k)).map((k) => (
+                  <Badge key={k} tone="info">
+                    {KIND_LABEL[k]}
+                  </Badge>
+                ))}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt className="text-xs text-ink-subtle">You may approve up to</dt>
+                  <dd className="mt-0.5 text-sm font-medium text-ink">{r.limit ? `${money(r.limit.amount, r.limit.currency)} each` : "Any amount"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-subtle">Valid until</dt>
+                  <dd className="mt-0.5 text-sm font-medium text-ink">{r.valid_to ? <DateTime value={r.valid_to} /> : "No end date"}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
           {open.map((r) => (
-            <div key={r.request_id} className="flex items-center justify-between gap-3 rounded-lg border border-line p-3">
+            <div key={r.request_id} className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border p-3">
               <span className="text-ink-muted">Waiting for your Owner: {describe({ kinds: kindsFor(r), limit: r.value_limit })}</span>
               <Button size="xs" variant="secondary" isDisabled={withdraw.isPending} onPress={() => withdraw.mutate(r.request_id)}>
                 Withdraw

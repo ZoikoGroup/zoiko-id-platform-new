@@ -293,6 +293,22 @@ async def take_back(
     return {"authority_grant_id": grant_id, "status": GrantStatus.REVOKED.value}
 
 
+async def covered_actions(
+    conn: AsyncConnection, person: str, now: datetime | None = None
+) -> frozenset[str] | None:
+    """Every action the person's live grants cover; None when one of them covers every action."""
+    now = now or datetime.now(UTC)
+    held: set[str] = set()
+    for g in await load_grants_for_grantee(conn, person):
+        if not _live(g, now):
+            continue
+        actions = _actions(g)
+        if actions is None:
+            return None
+        held |= actions
+    return frozenset(held)
+
+
 async def limit_check(
     conn: AsyncConnection,
     person: str,

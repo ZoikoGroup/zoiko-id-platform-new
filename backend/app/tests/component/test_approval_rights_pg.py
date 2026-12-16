@@ -210,6 +210,7 @@ def test_an_owner_lets_a_member_approve_bills_up_to_a_limit(rt_url: str, owner_u
         # a member approves nothing until an Owner gives them the right
         r = http.post(approve.format(small), headers=h(bob), json={})
         assert r.status_code == 403, r.text
+        assert http.get("/v1/machine/payables/bills", headers=h(bob)).status_code == 403  # and sees nothing of the payables either
         assert call("GET", RIGHTS + "/me", bob)["items"] == []
 
         # the Owner gives it: bills only, up to 500 EUR
@@ -222,6 +223,14 @@ def test_an_owner_lets_a_member_approve_bills_up_to_a_limit(rt_url: str, owner_u
         assert call("GET", RIGHTS, alice)["items"][0]["grantee_principal_id"] == bob
         assert [i["kinds"] for i in call("GET", RIGHTS + "/me", bob)["items"]] == [["BILLS"]]
         assert call("GET", RIGHTS + "/me", carol)["items"] == []  # nobody else's
+
+        # the right lets the member see what they approve, and nothing else
+        assert {x["bill_id"] for x in call("GET", "/v1/machine/payables/bills", bob)["bills"]} >= {small, large}
+        assert call("GET", f"/v1/machine/payables/bills/{small}", bob)["bill_id"] == small
+        call("GET", "/v1/machine/payables/policy", bob)
+        for path in ("suppliers", "orders", "batches", "bank-changes"):  # bills only: not suppliers, purchases, payments or bank changes
+            assert http.get(f"/v1/machine/payables/{path}", headers=h(bob)).status_code == 403, path
+        assert http.get("/v1/machine/payables/bills", headers=h(carol)).status_code == 403  # a member with no right still sees nothing
 
         # inside the limit it works; above it, it does not, and the bill is left as it was
         assert call("POST", approve.format(small), bob, {})["status"] == "APPROVED"

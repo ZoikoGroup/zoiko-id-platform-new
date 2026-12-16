@@ -20,7 +20,7 @@ const columns: Column<AP.Order>[] = [
   { key: "by", header: "Asked by", render: (o) => (o.requested_by_type === "AGENT" ? <Badge tone="brand" size="xs">Agent</Badge> : "A person"), defaultHidden: true },
 ];
 
-export function OrdersSection() {
+export function OrdersSection({ canAsk = true }: { canAsk?: boolean } = {}) {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const orders = useCellQuery(KEYS.orders, (a) => a.payables.orders());
@@ -31,9 +31,11 @@ export function OrdersSection() {
         title="Purchase orders"
         description="A purchase is asked for, approved by someone else, ordered with a PO number and received. Its bills are checked against what was received."
         actions={
-          <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
-            Ask for a purchase
-          </Button>
+          canAsk ? (
+            <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
+              Ask for a purchase
+            </Button>
+          ) : undefined
         }
       >
         <QueryView query={orders}>

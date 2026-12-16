@@ -69,7 +69,7 @@ from zid_platform.modules.machine.application import (
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
-from zid_platform.modules.tenant.ports import approval_limit_check
+from zid_platform.modules.tenant.ports import approval_limit_check, covered_actions
 from zid_platform.protected import protected_action
 
 router = APIRouter(prefix="/v1/machine/payables", tags=["payables"])
@@ -139,13 +139,31 @@ def _pepper(request: Request) -> bytes:
     return bytes(getattr(request.app.state, "screening_signal_pepper", b"") or b"")
 
 
+# A member the Owner gave approval rights can read what they approve, and only that: no suppliers, no settings, no bank changes (CR-195).
+BILL_READERS = ("invoice.approve", "payment.release")
+ORDER_READERS = ("purchase.approve",)
+BATCH_READERS = ("payment.release",)
+ANY_APPROVER = ("invoice.approve", "purchase.approve", "payment.release")
+
+
+async def _read_as(conn: Any, caller: Caller, action: str, also: tuple[str, ...]) -> str:
+    """The action to ask the policy decision point about: `payables.read` when the person holds it, else the approval right they hold that lets them see this."""
+    if not also:
+        return action
+    covered = await covered_actions(conn, caller.ctx.principal_id or "")
+    if covered is None or action in covered:
+        return action
+    return next((a for a in also if a in covered), action)
+
+
 async def _run(
-    request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True
+    request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True, also: tuple[str, ...] = ()
 ) -> dict[str, Any]:
     try:
         async with tenant_transaction(request_engine(request), caller.ctx) as conn:
             if write:
                 await _plan(conn, request)
+            action = await _read_as(conn, caller, action, also)
             decision = await protected_action(conn, caller, action=action, resource=resource)
             result: dict[str, Any] = await work(
                 conn, caller.ctx.tenant_id or "", decision.decision_id
@@ -167,6 +185,7 @@ async def get_policy(request: Request, caller: CallerDep) -> dict[str, Any]:
         write=False,
         action="payables.read",
         resource="payables:policy",
+        also=ANY_APPROVER,
     )
 
 
@@ -211,7 +230,7 @@ async def list_bills(
         }
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="invoice:*"
+        request, caller, work, write=False, action="payables.read", resource="invoice:*", also=BILL_READERS
     )
 
 
@@ -244,6 +263,7 @@ async def get_bill(bill_id: str, request: Request, caller: CallerDep) -> dict[st
         write=False,
         action="payables.read",
         resource=f"invoice:{bill_id}",
+        also=BILL_READERS,
     )
 
 
@@ -451,6 +471,7 @@ async def download_bill(document_id: str, request: Request, caller: CallerDep) -
         write=False,
         action="payables.read",
         resource=f"invoice:file:{did}",
+        also=BILL_READERS,
     )
     return Response(
         content=body, media_type=media,
@@ -584,7 +605,7 @@ async def list_orders(
         return {"orders": await store.list_orders(c, status=status)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="purchase:*"
+        request, caller, work, write=False, action="payables.read", resource="purchase:*", also=ORDER_READERS
     )
 
 
@@ -610,6 +631,7 @@ async def get_order(request_id: str, request: Request, caller: CallerDep) -> dic
         write=False,
         action="payables.read",
         resource=f"purchase:{rid}",
+        also=ORDER_READERS,
     )
 
 
@@ -640,7 +662,7 @@ async def list_batches(request: Request, caller: CallerDep) -> dict[str, Any]:
         return {"batches": await store.list_batches(c)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="payment:*"
+        request, caller, work, write=False, action="payables.read", resource="payment:*", also=BATCH_READERS
     )
 
 
@@ -666,6 +688,7 @@ async def get_batch(batch_id: str, request: Request, caller: CallerDep) -> dict[
         write=False,
         action="payables.read",
         resource=f"payment:{bid}",
+        also=BATCH_READERS,
     )
 
 
