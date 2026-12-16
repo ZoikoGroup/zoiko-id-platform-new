@@ -38,6 +38,8 @@ DEFAULT_ROUTES: Mapping[str, str] = {
     "trusted_support_url": "/help",
     # bills, suppliers and payment batches waiting for a person (CR-190)
     "trusted_payables_url": "/admin/payables",
+    # a member's request for approval rights waits for an Owner on the Team page (CR-195)
+    "trusted_team_url": "/admin/team",
     # the sign-up verification page (WF-013A): the link carries only its single-use token, `?t=`
     "single_use_verification_url": "/sign-up/verify",
     # the emailed way back when a member cannot sign in: the page redeems `?t=` and runs the one-passkey enrollment

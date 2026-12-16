@@ -1,10 +1,12 @@
 "use client";
 
-import { Banner, PageHeader, Tabs } from "@zoiko/ui";
+import { Banner, LoadingRows, PageHeader, Tabs } from "@zoiko/ui";
 import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+
+import { useCellQuery } from "@/lib/cell";
 
 import { AuthorityNotice } from "../agents/pickers";
 import { BillAgentExpiry } from "./bill-agent-expiry";
@@ -12,15 +14,35 @@ import { BillsSection } from "./bills";
 import { OrdersSection } from "./orders";
 import { PaymentsSection } from "./payments";
 import { SettingsSection } from "./settings";
+import { heldActions, offered, visibleTabs, type Tab } from "./payables-logic";
 import { SuppliersSection } from "./suppliers";
-
-type Tab = "bills" | "suppliers" | "orders" | "payments" | "settings";
-const TABS: Tab[] = ["bills", "suppliers", "orders", "payments", "settings"];
 
 /** Accounts payable (CR-190): a company's bills from arrival to payment, with people and agents each doing only what they may. */
 export function PayablesPage() {
   const asked = useSearchParams().get("tab") as Tab | null;
-  const [tab, setTab] = useState<Tab>(asked && TABS.includes(asked) ? asked : "bills");
+  const [picked, setTab] = useState<Tab | null>(asked);
+  // A person given only approval rights sees only what they approve, and only the buttons they could use.
+  const grants = useCellQuery(["my-grants"], (api) => api.authority.myGrants());
+  if (grants.isPending) {
+    return (
+      <>
+        <PageHeader icon={Receipt} title="Bills & Payments" description="Bills in, checked, approved by the right people, and paid through your bank." />
+        <LoadingRows rows={3} />
+      </>
+    );
+  }
+  const held = grants.data ? heldActions(grants.data.items) : null;
+  const shown = visibleTabs(held);
+  const can = offered(held);
+  const tab: Tab = picked && shown.includes(picked) ? picked : (shown[0] ?? "bills");
+  const content: Record<Tab, React.ReactNode> = {
+    bills: <BillsSection canAdd={can.addBill} canRunAgent={can.runAgent} />,
+    suppliers: <SuppliersSection />,
+    orders: <OrdersSection canAsk={can.askPurchase} />,
+    payments: <PaymentsSection canPrepare={can.prepareBatch} />,
+    settings: <SettingsSection />,
+  };
+  const names: Record<Tab, string> = { bills: "Bills", suppliers: "Suppliers", orders: "Purchase orders", payments: "Payments", settings: "Settings" };
   return (
     <>
       <PageHeader
@@ -48,13 +70,7 @@ export function PayablesPage() {
           label="Bills and payments"
           selectedTab={tab}
           onSelectionChange={(id) => setTab(id as Tab)}
-          tabs={[
-            { id: "bills", label: "Bills", content: <BillsSection /> },
-            { id: "suppliers", label: "Suppliers", content: <SuppliersSection /> },
-            { id: "orders", label: "Purchase orders", content: <OrdersSection /> },
-            { id: "payments", label: "Payments", content: <PaymentsSection /> },
-            { id: "settings", label: "Settings", content: <SettingsSection /> },
-          ]}
+          tabs={shown.map((id) => ({ id, label: names[id], content: content[id] }))}
         />
       </div>
     </>

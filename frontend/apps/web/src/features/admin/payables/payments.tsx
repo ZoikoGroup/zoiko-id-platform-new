@@ -20,13 +20,13 @@ const batchColumns: Column<AP.Batch>[] = [
   { key: "by", header: "Prepared by", render: (b) => (b.prepared_by_type === "AGENT" ? <Badge tone="brand" size="xs">Agent</Badge> : "A person"), defaultHidden: true },
 ];
 
-export function PaymentsSection() {
+export function PaymentsSection({ canPrepare = true }: { canPrepare?: boolean } = {}) {
   const [open, setOpen] = useState<string | null>(null);
   const batches = useCellQuery(KEYS.batches, (a) => a.payables.batches());
   return (
     <div className="space-y-4">
       <NothingMovesMoney />
-      <ReadyToPay onPrepared={setOpen} />
+      {canPrepare ? <ReadyToPay onPrepared={setOpen} /> : null}
       <Card padded={false} title="Payment batches" description="Prepared by one person (or an agent), released by a different person who approved none of its bills.">
         <QueryView query={batches}>
           {(data) => (

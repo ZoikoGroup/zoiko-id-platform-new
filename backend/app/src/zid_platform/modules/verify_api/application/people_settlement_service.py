@@ -14,7 +14,8 @@ Only completed PRODUCTION checks with a final result count; a sandbox test is ne
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
 
@@ -29,9 +30,25 @@ from zid_platform.modules.verify_api.infrastructure import people_settlement_sto
 
 _CENT = Decimal("0.01")
 
+# The fixed system principal a scheduled settlement is recorded under: never a person.
+SCHEDULER = "00000000-0000-0000-0000-0000000b11e5"
+
+
+@dataclass(frozen=True)
+class AutoPolicy:
+    """How the worker's scheduled run treats a charge that failed: wait this long, try at most this many times, then leave it for an operator."""
+
+    retry_after: timedelta
+    max_attempts: int
+
 
 def next_month(month: date) -> date:
     return date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+
+
+def previous_month(now: datetime) -> date:
+    """The first day of the month before the one `now` is in: the month a scheduled run settles."""
+    return date(now.year - (now.month == 1), (now.month - 2) % 12 + 1, 1)
 
 
 def check_month(value: str, now: datetime | None = None) -> date:
@@ -87,12 +104,19 @@ async def settle_company(
     payments: Any,
     operator: str,
     now: datetime,
+    auto: AutoPolicy | None = None,
 ) -> dict[str, Any]:
-    """Settle one company's month inside its own tenant scope. Skips a month that is already settled; retries one that failed."""
+    """Settle one company's month inside its own tenant scope. Skips a month that is already settled; retries one that failed (a scheduled run waits and gives up, see AutoPolicy)."""
     tenant = str(plan["tenant_id"])
     existing = await store.get(conn, tenant, month)
     if existing is not None and existing["status"] in ("PAID", "NOTHING_DUE"):
         return {**view(existing), "skipped": True}
+    # a failed charge in a scheduled run: not every ten seconds, and not for ever
+    if auto is not None and existing is not None:
+        settled_at = existing["settled_at"]
+        waiting = settled_at is not None and now - settled_at < auto.retry_after
+        if existing["attempts"] >= auto.max_attempts or waiting:
+            return {**view(existing), "skipped": True, "held": True}
     checks = await usage_service.billable_checks(conn, month)
     bought_in_month = plan["activated_at"].date().replace(day=1) == month
     a = amounts(
@@ -168,7 +192,13 @@ async def settle_company(
 
 
 async def run_month(
-    conn: AsyncConnection, month: date, *, payments: Any, operator: str, now: datetime | None = None
+    conn: AsyncConnection,
+    month: date,
+    *,
+    payments: Any,
+    operator: str,
+    now: datetime | None = None,
+    auto: AutoPolicy | None = None,
 ) -> dict[str, Any]:
     """Settle every company that had a plan in the month. The caller holds the operator scope; each company is then handled inside its own tenant scope."""
     now = now or datetime.now(UTC)
@@ -178,7 +208,7 @@ async def run_month(
         async with in_tenant(conn, str(plan["tenant_id"])):
             items.append(
                 await settle_company(
-                    conn, plan, month, payments=payments, operator=operator, now=now
+                    conn, plan, month, payments=payments, operator=operator, now=now, auto=auto
                 )
             )
     charged = [i for i in items if i["status"] == "PAID" and not i["skipped"]]
@@ -188,7 +218,8 @@ async def run_month(
         "charged": len(charged),
         "nothing_due": sum(1 for i in items if i["status"] == "NOTHING_DUE" and not i["skipped"]),
         "failed": sum(1 for i in items if i["status"] == "FAILED"),
-        "already_settled": sum(1 for i in items if i["skipped"]),
+        "already_settled": sum(1 for i in items if i["skipped"] and not i.get("held")),
+        "waiting_to_retry": sum(1 for i in items if i.get("held")),
         "total_charged": format(
             sum((Decimal(i["amount_due"]) for i in charged), Decimal("0.00")), "f"
         ),

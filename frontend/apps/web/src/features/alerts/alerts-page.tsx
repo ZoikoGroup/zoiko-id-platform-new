@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { PageHero } from "@/components/page-hero";
+import { ServiceNotices } from "@/components/service-notices";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { ageOf, ALERT_SUMMARY_KEY, ALERTS_KEY } from "./shared";
@@ -220,6 +221,8 @@ export function AlertsPage() {
         title="Alerts & Tasks"
         description="Things that need attention, most severe first. Acknowledging says you have seen an alert; only resolving closes it."
       />
+
+      <ServiceNotices />
 
       {summary.isError ? <ApiErrorView error={summary.error} title="The alert summary could not be read" onRetry={() => void summary.refetch()} /> : <SummaryCards s={summary.data} />}
       {summary.data ? (

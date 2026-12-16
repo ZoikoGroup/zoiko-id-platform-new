@@ -452,3 +452,36 @@ export function billAgentSteps(g: {
   const next = steps.findIndex((s) => !s.done);
   return steps.map(({ done, ...s }, i) => ({ ...s, state: done ? "done" : i === next ? "next" : "later" }));
 }
+
+export type Tab = "bills" | "suppliers" | "orders" | "payments" | "settings";
+export const ALL_TABS: Tab[] = ["bills", "suppliers", "orders", "payments", "settings"];
+
+/** What the person's own grants cover: `null` when one covers every action, else the actions. */
+export function heldActions(grants: ReadonlyArray<{ actions: string[] | null }> | undefined): string[] | null {
+  const list = grants ?? [];
+  if (list.some((g) => g.actions === null)) return null;
+  return [...new Set(list.flatMap((g) => g.actions ?? []))];
+}
+
+const holds = (held: string[] | null, ...any: string[]) => held === null || any.some((a) => held.includes(a));
+
+/** The tabs a person sees. Someone who can read payables sees them all; someone given only approval rights sees only what they approve: bills, purchase orders or payments, and no suppliers or settings. */
+export function visibleTabs(held: string[] | null): Tab[] {
+  if (holds(held, "payables.read")) return ALL_TABS;
+  const tabs: Tab[] = [];
+  if (holds(held, "invoice.approve", "payment.release")) tabs.push("bills");
+  if (holds(held, "purchase.approve")) tabs.push("orders");
+  if (holds(held, "payment.release")) tabs.push("payments");
+  return tabs;
+}
+
+/** The buttons a person is offered on each tab: only what they could do. */
+export function offered(held: string[] | null) {
+  return {
+    addBill: holds(held, "payables.bill.create"),
+    runAgent: holds(held, "payables.bill.manage"),
+    askPurchase: holds(held, "purchase.manage"),
+    prepareBatch: holds(held, "payment.prepare"),
+  };
+}
+

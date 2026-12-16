@@ -1,0 +1,32 @@
+import type { CSSProperties } from "react";
+
+/** The card is always the light theme, whatever the visitor's system theme is: it sits on a photograph, so it must not turn dark with the operating system. */
+export const LIGHT: CSSProperties = {
+  colorScheme: "light",
+  ["--color-brand-50" as string]: "#eff4ff",
+  ["--color-brand-100" as string]: "#dbe6fe",
+  ["--color-brand-200" as string]: "#bfd3fe",
+  ["--color-brand-500" as string]: "#3b72f6",
+  ["--color-brand-600" as string]: "#2563eb",
+  ["--color-brand-700" as string]: "#1d4ed8",
+  ["--color-surface" as string]: "#ffffff",
+  ["--color-raised" as string]: "#ffffff",
+  ["--color-canvas" as string]: "#f4f6fb",
+  ["--color-sunken" as string]: "#eef0f3",
+  ["--color-hover" as string]: "#f2f4f7",
+  ["--color-border" as string]: "#e1e4e9",
+  ["--color-border-strong" as string]: "#c3c9d1",
+  ["--color-ink" as string]: "#101828",
+  ["--color-ink-muted" as string]: "#475467",
+  ["--color-ink-subtle" as string]: "#667085",
+  ["--color-ok-bg" as string]: "#ecfdf3",
+  ["--color-ok-fg" as string]: "#05603a",
+  ["--color-warn-bg" as string]: "#fffaeb",
+  ["--color-warn-fg" as string]: "#93370d",
+  ["--color-danger-bg" as string]: "#fef3f2",
+  ["--color-danger-fg" as string]: "#b42318",
+  ["--color-info-bg" as string]: "#eff8ff",
+  ["--color-info-fg" as string]: "#175cd3",
+  ["--color-neutral-bg" as string]: "#f2f4f7",
+  ["--color-neutral-fg" as string]: "#344054",
+};

@@ -39,6 +39,7 @@ from __future__ import annotations
 import base64
 import binascii
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -68,6 +69,7 @@ from zid_platform.modules.machine.application import (
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
+from zid_platform.modules.tenant.ports import approval_limit_check, covered_actions
 from zid_platform.protected import protected_action
 
 router = APIRouter(prefix="/v1/machine/payables", tags=["payables"])
@@ -76,7 +78,7 @@ SEALED_FOR_EVER = 100 * 365 * 24 * 3600  # bank details live as long as the row 
 
 _FORBIDDEN = {
     "APPROVER_ADDED_BILL", "APPROVER_ALREADY_APPROVED", "APPROVER_REQUESTED_ORDER", "RELEASER_PREPARED_BATCH", "RELEASER_APPROVED_BILL",
-    "BANK_CHANGE_SAME_PERSON", "BANK_CHANGE_NOT_YOURS", "AGENT_FORBIDDEN",
+    "BANK_CHANGE_SAME_PERSON", "BANK_CHANGE_NOT_YOURS", "AGENT_FORBIDDEN", "APPROVAL_LIMIT_EXCEEDED", "APPROVAL_LIMIT_CURRENCY",
 }  # fmt: skip
 
 
@@ -112,6 +114,15 @@ def _person(caller: Caller) -> str:
     return caller.ctx.principal_id or ""
 
 
+def _limit(conn: Any, person: str, action: str) -> Any:
+    """The person's own approval limit, if the Owner gave them one (CR-195): an Owner's grant carries none, so it never refuses."""
+
+    async def check(amount: Decimal, currency: str) -> str | None:
+        return await approval_limit_check(conn, person, action, amount, currency)
+
+    return check
+
+
 class Body(BaseModel):
     """The fields each route reads are checked by the payables rules; anything else is ignored by them."""
 
@@ -128,13 +139,31 @@ def _pepper(request: Request) -> bytes:
     return bytes(getattr(request.app.state, "screening_signal_pepper", b"") or b"")
 
 
+# A member the Owner gave approval rights can read what they approve, and only that: no suppliers, no settings, no bank changes (CR-195).
+BILL_READERS = ("invoice.approve", "payment.release")
+ORDER_READERS = ("purchase.approve",)
+BATCH_READERS = ("payment.release",)
+ANY_APPROVER = ("invoice.approve", "purchase.approve", "payment.release")
+
+
+async def _read_as(conn: Any, caller: Caller, action: str, also: tuple[str, ...]) -> str:
+    """The action to ask the policy decision point about: `payables.read` when the person holds it, else the approval right they hold that lets them see this."""
+    if not also:
+        return action
+    covered = await covered_actions(conn, caller.ctx.principal_id or "")
+    if covered is None or action in covered:
+        return action
+    return next((a for a in also if a in covered), action)
+
+
 async def _run(
-    request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True
+    request: Request, caller: Caller, work: Any, *, action: str, resource: str, write: bool = True, also: tuple[str, ...] = ()
 ) -> dict[str, Any]:
     try:
         async with tenant_transaction(request_engine(request), caller.ctx) as conn:
             if write:
                 await _plan(conn, request)
+            action = await _read_as(conn, caller, action, also)
             decision = await protected_action(conn, caller, action=action, resource=resource)
             result: dict[str, Any] = await work(
                 conn, caller.ctx.tenant_id or "", decision.decision_id
@@ -156,6 +185,7 @@ async def get_policy(request: Request, caller: CallerDep) -> dict[str, Any]:
         write=False,
         action="payables.read",
         resource="payables:policy",
+        also=ANY_APPROVER,
     )
 
 
@@ -200,7 +230,7 @@ async def list_bills(
         }
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="invoice:*"
+        request, caller, work, write=False, action="payables.read", resource="invoice:*", also=BILL_READERS
     )
 
 
@@ -233,6 +263,7 @@ async def get_bill(bill_id: str, request: Request, caller: CallerDep) -> dict[st
         write=False,
         action="payables.read",
         resource=f"invoice:{bill_id}",
+        also=BILL_READERS,
     )
 
 
@@ -265,7 +296,9 @@ async def bill_action(
         return await _run(
             request,
             caller,
-            lambda c, t, d: payables.person_approve(c, t, bid, by=by, decision_id=d, raw=raw),
+            lambda c, t, d: payables.person_approve(
+                c, t, bid, by=by, decision_id=d, raw=raw, limit_check=_limit(c, by, "invoice.approve")
+            ),
             action="invoice.approve",
             resource=f"invoice:{bid}",
         )
@@ -438,6 +471,7 @@ async def download_bill(document_id: str, request: Request, caller: CallerDep) -
         write=False,
         action="payables.read",
         resource=f"invoice:file:{did}",
+        also=BILL_READERS,
     )
     return Response(
         content=body, media_type=media,
@@ -571,7 +605,7 @@ async def list_orders(
         return {"orders": await store.list_orders(c, status=status)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="purchase:*"
+        request, caller, work, write=False, action="payables.read", resource="purchase:*", also=ORDER_READERS
     )
 
 
@@ -597,6 +631,7 @@ async def get_order(request_id: str, request: Request, caller: CallerDep) -> dic
         write=False,
         action="payables.read",
         resource=f"purchase:{rid}",
+        also=ORDER_READERS,
     )
 
 
@@ -608,7 +643,7 @@ async def order_action(
     if action not in ("approve", "reject", "order", "receive", "close", "cancel"):
         raise ZidError("NOT_FOUND", "No such order action.", http_status=404)
     work = lambda c, t, d: payables_orders.order_action(
-        c, t, rid, action, raw, by=by, decision_id=d
+        c, t, rid, action, raw, by=by, decision_id=d, limit_check=_limit(c, by, "purchase.approve")
     )
     if action in ("approve", "reject"):
         # approving spend is a separate right from running the order
@@ -627,7 +662,7 @@ async def list_batches(request: Request, caller: CallerDep) -> dict[str, Any]:
         return {"batches": await store.list_batches(c)}
 
     return await _run(
-        request, caller, work, write=False, action="payables.read", resource="payment:*"
+        request, caller, work, write=False, action="payables.read", resource="payment:*", also=BATCH_READERS
     )
 
 
@@ -653,6 +688,7 @@ async def get_batch(batch_id: str, request: Request, caller: CallerDep) -> dict[
         write=False,
         action="payables.read",
         resource=f"payment:{bid}",
+        also=BATCH_READERS,
     )
 
 
@@ -689,7 +725,9 @@ async def batch_action(
         return await _run(
             request,
             caller,
-            lambda c, t, d: payables_payments.release(c, t, bid, raw, by=by, decision_id=d),
+            lambda c, t, d: payables_payments.release(
+                c, t, bid, raw, by=by, decision_id=d, limit_check=_limit(c, by, "payment.release")
+            ),
             action="payment.release",
             resource=f"payment:{bid}",
         )

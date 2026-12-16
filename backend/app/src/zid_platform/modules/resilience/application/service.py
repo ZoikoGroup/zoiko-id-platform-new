@@ -51,7 +51,12 @@ from zid_platform.modules.resilience.domain.runbooks import (
 )
 from zid_platform.modules.resilience.infrastructure import store
 from zid_platform.modules.resilience.infrastructure.store import Operation
-from zid_platform.modules.tenant.ports import advance_placement, forget, load_residency
+from zid_platform.modules.tenant.ports import (
+    advance_placement,
+    cell_catalog,
+    forget,
+    load_residency,
+)
 
 CAPABILITY = {
     Kind.FAILOVER: "platform.dr.execute",
@@ -248,6 +253,11 @@ async def declare(
     jit = await _require(
         conn, actor, CAPABILITY[kind], tenant_id, _resource(tenant_id, target_cell_id), now
     )
+    # a mistyped name must never become a company's home: after cutover there is no abort
+    if target_cell_id not in cell_catalog().cells:
+        raise ResilienceError(
+            "RECOVERY_TARGET_INVALID", f"There is no server called {target_cell_id}."
+        )
     epoch: int | None = None
     source = target_cell_id
     if tenant_id:

@@ -7,6 +7,7 @@ bug above this layer cannot weaken those rules.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections.abc import Mapping, Sequence
@@ -559,6 +560,60 @@ async def insert_workspace(
         raise TenantError("TENANT_SLUG_TAKEN", "That workspace name is already in use.") from e
 
 
+def _company_key(jurisdiction: str, number: str) -> tuple[str, bytes]:
+    """How a registered company is named across workspaces: the country and the registration number with spaces dropped and capitals, hashed."""
+    plain = "".join(str(number).split()).upper()
+    return str(jurisdiction).strip().upper(), hashlib.sha256(plain.encode()).digest()
+
+
+async def company_held_elsewhere(
+    conn: AsyncConnection, tenant_id: str, jurisdiction: str, number: str
+) -> bool:
+    """True when another workspace already holds this registered company."""
+    j, h = _company_key(jurisdiction, number)
+    holder = (
+        await conn.execute(
+            text("SELECT tenant_id FROM platform.established_company WHERE jurisdiction = :j AND registration_hash = :h"),
+            {"j": j, "h": h},
+        )
+    ).scalar_one_or_none()
+    return holder is not None and str(holder) != tenant_id
+
+
+async def hold_company(
+    conn: AsyncConnection, tenant_id: str, jurisdiction: str, number: str
+) -> bool:
+    """This workspace takes the company, or finds it already holds it (True). False when another workspace got there first: nothing changes."""
+    j, h = _company_key(jurisdiction, number)
+    taken = (
+        await conn.execute(
+            text(
+                "INSERT INTO platform.established_company (jurisdiction, registration_hash, tenant_id) "
+                "VALUES (:j, :h, :t) ON CONFLICT DO NOTHING RETURNING tenant_id"
+            ),
+            {"j": j, "h": h, "t": uuid.UUID(tenant_id)},
+        )
+    ).first()
+    return taken is not None or not await company_held_elsewhere(conn, tenant_id, jurisdiction, number)
+
+
+async def rename_workspace(conn: AsyncConnection, tenant_id: str, name: str) -> bool:
+    """Give the workspace a new name in both places that hold it. False when the name is already taken (nothing changes)."""
+    try:
+        async with conn.begin_nested():
+            await conn.execute(
+                text("UPDATE platform.workspace_directory SET workspace = :w WHERE tenant_id = :t"),
+                {"w": name, "t": uuid.UUID(tenant_id)},
+            )
+            await conn.execute(
+                text("UPDATE platform.tenant SET tenant_slug = :w, row_version = row_version + 1 WHERE tenant_id = :t"),
+                {"w": name, "t": uuid.UUID(tenant_id)},
+            )
+    except IntegrityError:
+        return False
+    return True
+
+
 async def workspace(conn: AsyncConnection, name: str) -> dict[str, str] | None:
     """Workspace name -> (tenant, console client, display name); the pre-tenant lookup."""
     row = (
@@ -578,6 +633,26 @@ async def workspace(conn: AsyncConnection, name: str) -> dict[str, str] | None:
         "console_client_id": row.console_client_id,
         "display_name": row.display_name,
     }
+
+
+async def search_workspaces(
+    conn: AsyncConnection, query: str, limit: int = 8
+) -> list[dict[str, str]]:
+    """Companies whose name or workspace name contains the words typed, for an operator's company picker: id and names only."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT tenant_id, workspace, display_name FROM platform.workspace_directory "
+                "WHERE strpos(lower(display_name), :q) > 0 OR strpos(workspace, :q) > 0 "
+                "ORDER BY display_name, workspace LIMIT :n"
+            ),
+            {"q": query.strip().lower(), "n": limit},
+        )
+    ).all()
+    return [
+        {"tenant_id": str(r.tenant_id), "workspace": r.workspace, "name": r.display_name}
+        for r in rows
+    ]
 
 
 async def console_client_for(conn: AsyncConnection, tenant_id: str) -> str | None:

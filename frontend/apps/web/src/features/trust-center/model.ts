@@ -1,10 +1,4 @@
 /** What the public Trust Center feeds carry (ZID-CP-WF12; CR-174). */
-export type PublicClaim = {
-  claim_id: string; text: string; locale: string; scope: { entity_id: string; service: string; markets: string[]; environment: string };
-  effective_as_of: string; valid_until: string | null; channels: string[];
-  evidence: { scheme: string; type: string; issuer: string; period_end: string; held_by: string; restricted: boolean }[];
-};
-export type ClaimsFeed = { as_of: string; items: PublicClaim[]; note: string };
 export type CertRow = {
   scheme: string; kind: string; issuer: string; assessor: string | null; issued_to: string; is_zoiko: boolean; legal_entity: string; products: string[]; regions: string[]; exclusions: string[];
   period_start: string; period_end: string; state: string; full_report: string | null;

@@ -48,6 +48,8 @@ import { useCellQuery } from "@/lib/cell";
 import { holdsPayables, visibleNav } from "@/lib/nav-access";
 import { useRuntime, type Subject } from "@/lib/runtime";
 
+import { useNoticeAlertItems } from "./service-notices";
+
 /** Navigation mirrors the cell's real API surface. What a person is shown follows their role (`visibleNav`: a Member
  * sees no administration, UX-02); the cell still decides every call by authority grants, assurance and approvals,
  * so a hidden page is a courtesy and never the protection (UX-03). */
@@ -162,7 +164,8 @@ export function ConsoleShell({
     age: ageOf(a.last_seen_at),
   }));
   const criticalOpen = (openAlerts.data?.items ?? []).filter((a) => a.severity === "CRITICAL" && a.state !== "RESOLVED");
-  const openCount = openAlerts.data?.items.length ?? 0;
+  const noticeItems = useNoticeAlertItems();
+  const openCount = (openAlerts.data?.items.length ?? 0) + noticeItems.length;
   const me = standing(tenant);
   // A person the Owner gave billing access (Billing Admin, Billing Viewer, Invoice reader) is not an administrator but needs the Billing page.
   const billing = useCellQuery(["billing", "access", "shell"], (api) => api.billing.access(), { enabled: Boolean(tenant) && !me.isAdmin });
@@ -196,7 +199,7 @@ export function ConsoleShell({
       surface="Identity & trust"
       homeHref="/overview"
       nav={nav}
-      alerts={alertItems}
+      alerts={[...noticeItems, ...alertItems]}
       alertsHref="/alerts"
       helpHref="/help"
       banners={

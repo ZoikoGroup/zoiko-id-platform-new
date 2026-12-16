@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { availabilityText, fieldLabel, KIND_LABEL, valueText, type AdvisoryFeed, type CertFeed, type CertRow, type ClaimsFeed, type PrivacyFeed, type StatusFeed } from "./model";
+import { availabilityText, fieldLabel, KIND_LABEL, valueText, type AdvisoryFeed, type CertFeed, type CertRow, type PrivacyFeed, type StatusFeed } from "./model";
 
 function Unavailable({ what }: { what: string }) {
   return <p role="status" className="text-ink-muted">{what} could not be loaded right now. Nothing is shown rather than something unverified. Try again shortly.</p>;
@@ -12,37 +12,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
       <h2 id={id} className="text-xl font-semibold text-ink">{title}</h2>
       {children}
     </section>
-  );
-}
-
-export function ClaimsView({ feed }: { feed: ClaimsFeed | null }) {
-  if (feed === null) return <Unavailable what="The statements" />;
-  return (
-    <Section id="statements" title="What we say, and what backs it">
-      <p className="text-sm text-ink-muted">As of <time dateTime={feed.as_of}>{new Date(feed.as_of).toUTCString()}</time>. {feed.note}</p>
-      {feed.items.length === 0 ? (
-        <p className="rounded-lg border border-line p-4 text-ink">No statement is currently approved for publication. We publish nothing we cannot back with current evidence.</p>
-      ) : (
-        <ul className="space-y-3">
-          {feed.items.map((c) => (
-            <li key={c.claim_id} className="rounded-lg border border-line p-4">
-              <p className="text-ink">{c.text}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                Applies to {c.scope.service} in {c.scope.markets.join(", ")}. In effect since <time dateTime={c.effective_as_of}>{c.effective_as_of.slice(0, 10)}</time>
-                {c.valid_until ? `, reviewed until ${c.valid_until}` : ""}.
-              </p>
-              {c.evidence.length ? (
-                <ul className="mt-1 list-disc pl-5 text-sm text-ink-muted">
-                  {c.evidence.map((e, i) => (
-                    <li key={i}>{e.scheme}, {e.type.replaceAll("_", " ")} by {e.issuer}, period ends {e.period_end}{e.held_by !== "zoiko" ? ` (held by ${e.held_by}, not Zoiko iD)` : ""}{e.restricted ? ". Full document on request under NDA." : "."}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
   );
 }
 

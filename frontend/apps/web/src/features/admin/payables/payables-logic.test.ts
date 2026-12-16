@@ -184,3 +184,28 @@ describe("easier supplier set-up", () => {
     expect(bankTouched({ ...EMPTY_BANK, iban: "GB29NWBK60161331926819" })).toBe(true);
   });
 });
+
+describe("what a person given only approval rights sees (CR-195)", () => {
+  it("shows every tab to someone who can read payables, and to a grant that covers everything", async () => {
+    const { ALL_TABS, visibleTabs } = await import("./payables-logic");
+    expect(visibleTabs(["payables.read", "invoice.approve"])).toEqual(ALL_TABS);
+    expect(visibleTabs(null)).toEqual(ALL_TABS);
+  });
+
+  it("shows only what the approval right covers, never suppliers or settings", async () => {
+    const { visibleTabs } = await import("./payables-logic");
+    expect(visibleTabs(["invoice.approve"])).toEqual(["bills"]);
+    expect(visibleTabs(["purchase.approve"])).toEqual(["orders"]);
+    expect(visibleTabs(["payment.release"])).toEqual(["bills", "payments"]);
+    expect(visibleTabs(["invoice.approve", "purchase.approve", "payment.release"])).toEqual(["bills", "orders", "payments"]);
+    expect(visibleTabs([])).toEqual([]);
+  });
+
+  it("offers only the buttons the person could use", async () => {
+    const { heldActions, offered } = await import("./payables-logic");
+    expect(offered(["invoice.approve"])).toEqual({ addBill: false, runAgent: false, askPurchase: false, prepareBatch: false });
+    expect(offered(null)).toEqual({ addBill: true, runAgent: true, askPurchase: true, prepareBatch: true });
+    expect(heldActions([{ actions: ["a"] }, { actions: ["b", "a"] }])).toEqual(["a", "b"]);
+    expect(heldActions([{ actions: ["a"] }, { actions: null }])).toBeNull();
+  });
+});

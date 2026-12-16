@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { availabilityText, type AdvisoryFeed, type CertFeed, type ClaimsFeed, type PrivacyFeed, type StatusFeed } from "./model";
+import { availabilityText, type AdvisoryFeed, type CertFeed, type PrivacyFeed, type StatusFeed } from "./model";
 import { ReportForm } from "./report-form";
-import { AdvisoriesView, CertificationsView, ClaimsView, PrivacyView, StatusView } from "./views";
+import { AdvisoriesView, CertificationsView, PrivacyView, StatusView } from "./views";
 
 afterEach(cleanup);
 
@@ -15,10 +15,6 @@ async function violations(container: HTMLElement) {
   return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 
-const claims: ClaimsFeed = {
-  as_of: "2026-11-25T10:00:00+00:00", note: "Every statement here is approved.",
-  items: [{ claim_id: "c1", text: "An independent SOC 2 report is available on request", locale: "en-US", scope: { entity_id: "e", service: "verify_api", markets: ["US"], environment: "production" }, effective_as_of: "2026-11-20T00:00:00+00:00", valid_until: "2027-01-31", channels: ["trust_center"], evidence: [{ scheme: "SOC 2", type: "report", issuer: "Auditor LLP", period_end: "2026-12-31", held_by: "zoiko", restricted: true }] }],
-};
 const certs: CertFeed = {
   as_of: "2026-11-25T10:00:00+00:00", note: "Each entry covers only what is shown.",
   current: [{ scheme: "SOC 2", kind: "Independent audit report", issuer: "Auditor LLP", assessor: null, issued_to: "zoiko", is_zoiko: true, legal_entity: "entity", products: ["verify_api"], regions: ["US"], exclusions: [], period_start: "2026-01-01", period_end: "2026-12-31", state: "ACTIVE", full_report: "Available on request under NDA." }],
@@ -30,7 +26,7 @@ const advisories: AdvisoryFeed = { items: [{ advisory_id: "a1", latest_title: "D
 
 describe("the public Trust Center views", () => {
   it("have no structural accessibility violations with data", async () => {
-    for (const v of [<ClaimsView key="1" feed={claims} />, <CertificationsView key="2" feed={certs} />, <PrivacyView key="3" feed={privacy} />, <StatusView key="4" feed={status} />, <AdvisoriesView key="5" feed={advisories} />]) {
+    for (const v of [<CertificationsView key="2" feed={certs} />, <PrivacyView key="3" feed={privacy} />, <StatusView key="4" feed={status} />, <AdvisoriesView key="5" feed={advisories} />]) {
       const { container } = render(<main>{v}</main>);
       expect(await violations(container)).toEqual([]);
       cleanup();
@@ -40,14 +36,12 @@ describe("the public Trust Center views", () => {
   it("have none when empty or unavailable, and say so plainly rather than show nothing or something invented", async () => {
     const { container } = render(
       <main>
-        <ClaimsView feed={{ ...claims, items: [] }} />
         <AdvisoriesView feed={{ items: [] }} />
         <StatusView feed={null} />
         <PrivacyView feed={{ ...privacy, subprocessor: [], empty: { ...privacy.empty, subprocessor: "Not yet published for this market." } }} />
       </main>,
     );
     expect(await violations(container)).toEqual([]);
-    expect(screen.getByText(/No statement is currently approved/)).toBeTruthy();
     expect(screen.getByText(/no published advisories/i)).toBeTruthy();
     expect(screen.getByText(/could not be loaded right now/)).toBeTruthy();
     expect(screen.getAllByText("Not yet published for this market.").length).toBe(4);

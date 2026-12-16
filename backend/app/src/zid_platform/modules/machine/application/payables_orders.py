@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.evidence.ports import EvidenceClass
-from zid_platform.modules.machine.application.payables import _audit
+from zid_platform.modules.machine.application.payables import LIMIT_DETAIL, LimitCheck, _audit
 from zid_platform.modules.machine.domain import payables as pd
 from zid_platform.modules.machine.domain.payables import OrderStatus, PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
@@ -94,7 +94,7 @@ async def add_order(
 
 async def order_action(
     conn: AsyncConnection, tenant_id: str, request_id: str, action: str, raw: Mapping[str, Any], *, by: str, decision_id: str | None,
-    now: datetime | None = None,
+    now: datetime | None = None, limit_check: LimitCheck | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """approve / reject (a person who did not ask for it), order (gets a PO number), receive (an amount), close, cancel."""
     now = now or datetime.now(UTC)
@@ -108,6 +108,8 @@ async def order_action(
                 "APPROVER_REQUESTED_ORDER", "whoever asked for a purchase does not approve it"
             )
         if action == "approve":
+            if limit_check is not None and (over := await limit_check(Decimal(str(o["amount"])), str(o["currency"]))):  # the person's own limit (CR-195)
+                raise PayablesError(over, LIMIT_DETAIL.get(over, ""))
             await _move(conn, tenant_id, o, OrderStatus.APPROVED, event="APPROVED", by=by, now=now, reason=reason, data={"decision_id": decision_id},
                         approved_by=by, approved_at=now, decided_reason=reason)  # fmt: skip
         else:

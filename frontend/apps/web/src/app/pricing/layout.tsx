@@ -13,9 +13,14 @@ export default function PricingLayout({ children }: { children: ReactNode }) {
             ZOIKO <span className="text-brand-600">iD</span>
           </span>
         </span>
-        <Link href="/sign-in" className="text-sm font-medium text-brand-700 underline">
-          Sign in
-        </Link>
+        <nav aria-label="Site" className="flex gap-5 text-sm font-medium">
+          <Link href="/docs" className="text-brand-700 underline">
+            Developers
+          </Link>
+          <Link href="/sign-in" className="text-brand-700 underline">
+            Sign in
+          </Link>
+        </nav>
       </header>
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6 sm:px-6">
         {children}
