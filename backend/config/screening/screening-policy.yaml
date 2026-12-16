@@ -46,17 +46,23 @@ sources:
   # Each list is fetched from the address below, over https, redirects only to the listed hosts. A list with no address is not
   # fetched (it stays UNAVAILABLE until an owner supplies one). OFAC lists are three files that load together.
   OFAC_SDN:
-    urls: {sdn: null, alt: null, add: null}   # SDN.CSV, ALT.CSV, ADD.CSV from the OFAC Sanctions List Service: the owner confirms the address
+    # SDN.CSV, ALT.CSV, ADD.CSV from the OFAC Sanctions List Service (checked: https 200, the SDN layout the parser reads). The service redirects to a
+    # short-lived signed storage address of the US Treasury's list bucket, which is the one other host a redirect may lead to.
+    urls: {sdn: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV", alt: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV", add: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ADD.CSV"}
+    redirect_hosts: [wc2h-sls-prod-public-published.s3.us-gov-west-1.amazonaws.com]
     format: csv
   OFAC_NON_SDN:
-    urls: {sdn: null, alt: null, add: null}   # CONS_PRIM.CSV, CONS_ALT.CSV, CONS_ADD.CSV (the SDN layout): the owner confirms the address
+    # CONS_PRIM.CSV, CONS_ALT.CSV, CONS_ADD.CSV (the SDN layout) from the same service; the same redirect.
+    urls: {sdn: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV", alt: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_ALT.CSV", add: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_ADD.CSV"}
+    redirect_hosts: [wc2h-sls-prod-public-published.s3.us-gov-west-1.amazonaws.com]
     format: csv
   UK_SANCTIONS:
-    url: null        # the CSV published on the UK Sanctions List page: the owner confirms the address
+    url: "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"   # the FCDO's UK Sanctions List CSV (checked: https 200, parsed by the UK reader)
     format: csv
   EU_CONSOLIDATED:
     url: null        # needs a registered EU Financial Sanctions Files account and token
     format: xml
+    note: "The EU Financial Sanctions Files are served only to a registered account with a token. Until one is set up there is no address to fetch from, and a file cannot be uploaded by hand."
   UN_SC:
     url: "https://scsanctions.un.org/resources/xml/en/consolidated.xml"
     redirect_hosts: [unsolprodfiles.blob.core.windows.net]   # the UN file redirects to a short-lived signed blob address

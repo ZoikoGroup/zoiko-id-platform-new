@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actionsFor, approvalCounts, codeText, flagsToAcknowledge, shortDigest } from "./source-logic";
+import { actionsFor, approvalCounts, approvalsRequired, codeText, flagsToAcknowledge, shortDigest, sourceStatus, summarize } from "./source-logic";
 
 const approval = (approver: string, kind: "PUBLISH" | "ROLLBACK") => ({ approver, at: "2026-11-18T12:00:00Z", acknowledged: [], kind });
 
@@ -32,5 +32,43 @@ describe("sanctions source release", () => {
     expect(flagsToAcknowledge({ flags: ["ZERO_ROWS", "COUNT_DRIFT_ABOVE_LIMIT"] })).toEqual(["ZERO_ROWS", "COUNT_DRIFT_ABOVE_LIMIT"]);
     expect(shortDigest("a".repeat(64))).toBe("aaaaaaaaaaaa…");
     expect(shortDigest("abc")).toBe("abc");
+  });
+});
+
+describe("sanctions source status", () => {
+  const base = { freshness: "NEVER_RELEASED" as const, address_on_record: true, unavailable_reason: null, latest_release: null, awaiting_approval: 0, max_age_hours: 48 };
+
+  it("never says fresh unless the platform reported it fresh", () => {
+    expect(sourceStatus(base).label).toBe("Not yet released");
+    expect(sourceStatus({ ...base, freshness: "FRESH" }).tone).toBe("ok");
+    expect(sourceStatus({ ...base, freshness: "STALE" })).toMatchObject({ tone: "danger", label: "Stale" });
+  });
+
+  it("gives the reason when nothing can be fetched", () => {
+    const s = sourceStatus({ ...base, address_on_record: false, unavailable_reason: "Needs an account token." });
+    expect(s).toMatchObject({ tone: "warn", label: "Cannot be fetched", reason: "Needs an account token." });
+  });
+
+  it("shows a quarantined newest file with its reason even when an older release is in use", () => {
+    const latest = { release_id: "r", state: "QUARANTINED" as const, fetched_at: "2026-12-16T10:00:00Z", blocked: ["HOST_NOT_THE_PUBLISHERS"], flags: [] };
+    const s = sourceStatus({ ...base, freshness: "FRESH", latest_release: latest });
+    expect(s.tone).toBe("danger");
+    expect(s.reason).toContain("not one the publisher is recorded as using");
+  });
+
+  it("says a newer file is waiting without hiding the corpus in use", () => {
+    expect(sourceStatus({ ...base, freshness: "FRESH", awaiting_approval: 1 }).label).toBe("Fresh, newer file waiting");
+    expect(sourceStatus({ ...base, awaiting_approval: 1 }).label).toBe("Staged, awaiting approval");
+  });
+
+  it("needs one approval from a single operator and two otherwise", () => {
+    expect(approvalsRequired(true)).toBe(1);
+    expect(approvalsRequired(false)).toBe(2);
+  });
+
+  it("counts the summary from the sources as reported", () => {
+    const item = (freshness: "FRESH" | "STALE" | "NEVER_RELEASED", over: object = {}) => ({ freshness, address_on_record: true, awaiting_approval: 0, quarantined: 0, active_release: null, ...over });
+    const t = summarize([item("FRESH", { active_release: {} }), item("NEVER_RELEASED", { address_on_record: false }), item("STALE", { awaiting_approval: 2, quarantined: 1 })] as never);
+    expect(t).toEqual({ total: 3, inUse: 1, fresh: 1, stale: 1, notReleased: 1, noAddress: 1, awaiting: 2, quarantined: 1 });
   });
 });

@@ -1,4 +1,4 @@
-import type { ScreeningFreshness, ScreeningRelease, ScreeningReleaseState } from "@zoiko/api-client";
+import type { ScreeningFreshness, ScreeningRelease, ScreeningReleaseState, ScreeningSource, ScreeningSourceId } from "@zoiko/api-client";
 
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "info";
 
@@ -63,3 +63,52 @@ export function actionsFor(r: Pick<ScreeningRelease, "state" | "publishable">): 
     rollback: r.state === "SUPERSEDED",
   };
 }
+
+export type SourceStatus = { tone: Tone; label: string; reason: string };
+
+/** What a source is doing now and why, from the platform's own answers only: the freshness it computed, the newest attempt and the address on record. Nothing here assumes a good state. */
+export function sourceStatus(s: Pick<ScreeningSource, "freshness" | "address_on_record" | "unavailable_reason" | "latest_release" | "awaiting_approval" | "max_age_hours">): SourceStatus {
+  const latest = s.latest_release;
+  if (latest?.state === "QUARANTINED") {
+    const why = latest.blocked.map(codeText).join(" ") || "The file failed its checks.";
+    return { tone: "danger", label: s.freshness === "FRESH" ? "Newest file quarantined" : "Quarantined", reason: `${why} It can never be released; fetch again.` };
+  }
+  if (s.freshness === "STALE") {
+    return { tone: "danger", label: "Stale", reason: `The release in use is older than ${s.max_age_hours} hours, so screening cannot clear anyone against this source. Fetch and release a newer file.` };
+  }
+  if (s.freshness === "FRESH") {
+    return s.awaiting_approval
+      ? { tone: "info", label: "Fresh, newer file waiting", reason: "A newer file is staged and inactive until it is approved and published." }
+      : { tone: "ok", label: "Fresh", reason: `Released within the last ${s.max_age_hours} hours.` };
+  }
+  if (!s.address_on_record) return { tone: "warn", label: "Cannot be fetched", reason: s.unavailable_reason ?? "No download address is on record." };
+  if (s.awaiting_approval) return { tone: "info", label: "Staged, awaiting approval", reason: "A file is staged and inactive. Screening stays unavailable for this source until it is approved and published." };
+  return { tone: "warn", label: "Not yet released", reason: "A download address is on record, but no file has been fetched and released. Open the source and fetch it." };
+}
+
+/** Distinct people who must approve a release before it is published: one when a single operator runs the plane (every step still recorded), otherwise two. */
+export function approvalsRequired(single: boolean): number {
+  return single ? 1 : 2;
+}
+
+/** The totals the summary strip shows, counted from the sources as the platform reported them. */
+export function summarize(items: readonly Pick<ScreeningSource, "freshness" | "address_on_record" | "awaiting_approval" | "quarantined" | "active_release">[]) {
+  return {
+    total: items.length,
+    inUse: items.filter((s) => s.active_release !== null).length,
+    fresh: items.filter((s) => s.freshness === "FRESH").length,
+    stale: items.filter((s) => s.freshness === "STALE").length,
+    notReleased: items.filter((s) => s.freshness === "NEVER_RELEASED").length,
+    noAddress: items.filter((s) => !s.address_on_record).length,
+    awaiting: items.reduce((n, s) => n + s.awaiting_approval, 0),
+    quarantined: items.reduce((n, s) => n + s.quarantined, 0),
+  };
+}
+
+export const SOURCE_NAMES: Record<ScreeningSourceId, string> = {
+  OFAC_SDN: "OFAC Specially Designated Nationals",
+  OFAC_NON_SDN: "OFAC Consolidated (non-SDN)",
+  UK_SANCTIONS: "UK Sanctions List",
+  EU_CONSOLIDATED: "EU Consolidated Financial Sanctions",
+  UN_SC: "UN Security Council Consolidated List",
+};

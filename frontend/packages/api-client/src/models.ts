@@ -4944,6 +4944,17 @@ export type ScreeningSource = {
   awaiting_approval: number;
   quarantined: number;
   max_age_hours: number;
+  /** Why nothing can be fetched; null when a download address is on record. */
+  unavailable_reason: string | null;
+  publisher: string | null;
+  publisher_hosts: string[];
+  format: string | null;
+  file_count: number;
+  /** The release screening reads now (digest, size, dates); null when there is none. */
+  active_release: { release_id: string; sha256: string; item_count: number; fetched_at: Iso; published_at: Iso | null; activated_at: Iso | null } | null;
+  /** The newest attempt, so a quarantined file shows its reason even when an older release is in use. */
+  latest_release: { release_id: string; state: ScreeningReleaseState; fetched_at: Iso; blocked: string[]; flags: string[] } | null;
+  release_count: number;
 };
 export type ScreeningReleaseState = "VALIDATED" | "QUARANTINED" | "ACTIVE" | "SUPERSEDED";
 export type ScreeningRelease = {

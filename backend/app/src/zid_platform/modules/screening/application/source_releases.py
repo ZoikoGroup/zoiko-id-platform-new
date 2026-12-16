@@ -313,6 +313,12 @@ async def compare(conn: AsyncConnection, release_id: str) -> dict[str, Any]:
     }
 
 
+def publisher(list_id: ListId) -> dict[str, Any]:
+    """Who publishes a source and on which hosts it is recorded as being served (from the register of official sources)."""
+    spec = sr.REGISTER.get(list_id.value)
+    return {"owner": spec.owner if spec else None, "hosts": sorted(spec.hosts) if spec else []}
+
+
 async def health(
     conn: AsyncConnection, list_id: ListId, *, now: datetime, max_age: timedelta
 ) -> dict[str, Any]:
