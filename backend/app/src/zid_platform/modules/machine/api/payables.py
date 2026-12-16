@@ -621,7 +621,7 @@ async def order_action(
     if action not in ("approve", "reject", "order", "receive", "close", "cancel"):
         raise ZidError("NOT_FOUND", "No such order action.", http_status=404)
     work = lambda c, t, d: payables_orders.order_action(
-        c, t, rid, action, raw, by=by, decision_id=d
+        c, t, rid, action, raw, by=by, decision_id=d, limit_check=_limit(c, by, "purchase.approve")
     )
     if action in ("approve", "reject"):
         # approving spend is a separate right from running the order
