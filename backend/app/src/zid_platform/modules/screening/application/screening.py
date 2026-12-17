@@ -42,7 +42,7 @@ from zid_platform.modules.screening.domain.decision import (
     evidence_object,
     safe_view,
 )
-from zid_platform.modules.screening.domain.lists import ListId
+from zid_platform.modules.screening.domain.lists import UNUSED_LISTS, ListId
 from zid_platform.modules.screening.domain.matching import Party
 from zid_platform.modules.screening.domain.ownership import Graph
 from zid_platform.modules.screening.infrastructure import store
@@ -433,7 +433,11 @@ async def due_for_rescreen(
     """Cases whose last decision no longer reflects the lists in use, whose clear outcome has expired, or that could not be
     screened (UNAVAILABLE) and are due another try. A case waiting for information (GATHERING) is not: only new information
     moves it. The retry gap keeps an outage from filling the evidence with identical rows (ED-04 section 07)."""
-    current = {lid: (s.version, s.content_hash) for lid, s in (await store.snapshots(conn)).items()}
+    current = {
+        lid: (s.version, s.content_hash)
+        for lid, s in (await store.snapshots(conn)).items()
+        if lid not in UNUSED_LISTS
+    }
     rows = (
         await conn.execute(
             text(
