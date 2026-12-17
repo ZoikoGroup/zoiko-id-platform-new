@@ -66,7 +66,7 @@ const columns: Column<AP.Bill>[] = [
   { key: "po", header: "Purchase order", render: (b) => b.po_number ?? "—", defaultHidden: true },
 ];
 
-export function BillsSection() {
+export function BillsSection({ canAdd = true, canRunAgent = true }: { canAdd?: boolean; canRunAgent?: boolean } = {}) {
   const [view, setView] = useState<View>("decide");
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -91,6 +91,7 @@ export function BillsSection() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select label="Show" hideLabel options={VIEWS} value={view} onChange={(v) => setView(v as View)} />
+            {canRunAgent ? (
             <Button
               size="sm"
               variant="secondary"
@@ -104,9 +105,12 @@ export function BillsSection() {
             >
               {hasAgent ? `Run bill agent${waiting ? ` (${waiting})` : ""}` : "No bill agent chosen"}
             </Button>
-            <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
-              Add bill
-            </Button>
+            ) : null}
+            {canAdd ? (
+              <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
+                Add bill
+              </Button>
+            ) : null}
           </div>
         }
       >
@@ -121,7 +125,7 @@ export function BillsSection() {
               selectedKey={open}
               empty={
                 <EmptyState icon={FileText} title={view === "decide" ? "Nothing waiting" : "No bills here"}>
-                  Add a bill by typing it or uploading the supplier&apos;s PDF or photo.
+                  {canAdd ? "Add a bill by typing it or uploading the supplier's PDF or photo." : "Bills you may approve will appear here."}
                 </EmptyState>
               }
             />

@@ -61,3 +61,40 @@ def test_the_access_readiness_step_does_nothing_while_the_switch_is_off() -> Non
             raise AssertionError(f"the connection was used ({name}) while the switch is off")
 
     assert asyncio.run(step(Untouchable(), datetime.now(UTC))) == "off"  # type: ignore[arg-type]
+
+
+class Untouched:
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError(f"the connection was used ({name}) when the step should do nothing")
+
+
+def test_the_identity_verification_settlement_is_wired_and_does_nothing_unless_switched_on() -> (
+    None
+):
+    import asyncio
+    from datetime import UTC, datetime
+
+    assert "verify_settlement" in names()
+    step = dict(steps(Settings(environment="test")))["verify_settlement"]
+    assert asyncio.run(step(Untouched(), datetime(2026, 12, 15, tzinfo=UTC))) == "off"  # type: ignore[arg-type]
+
+
+def test_the_scheduled_settlement_waits_for_its_day_of_the_month() -> None:
+    import asyncio
+    from datetime import UTC, datetime
+
+    on = Settings(environment="test", verify_settlement_automatic=True, verify_settlement_day=3)
+    step = dict(steps(on))["verify_settlement"]
+    assert asyncio.run(step(Untouched(), datetime(2026, 12, 2, tzinfo=UTC))) == "not yet"  # type: ignore[arg-type]
+
+
+def test_a_deployed_worker_without_a_payment_processor_does_not_try_to_charge() -> None:
+    import asyncio
+    from datetime import UTC, datetime
+
+    on = Settings(environment="production", verify_settlement_automatic=True)
+    step = dict(steps(on))["verify_settlement"]
+    assert (
+        asyncio.run(step(Untouched(), datetime(2026, 12, 15, tzinfo=UTC)))
+        == "no processor configured"
+    )  # type: ignore[arg-type]

@@ -3,15 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppShell, StatusBadge, StatusBarItems, type Command, type EnvironmentKind, type NavGroup } from "@zoiko/ui";
 import {
-  Activity,
+
   ClipboardCheck,
   Flag,
-  FlaskConical,
+
   Globe2,
   KeyRound,
   LifeBuoy,
   ListChecks,
-  Megaphone,
   Receipt,
   ScanFace,
   Server,
@@ -29,7 +28,7 @@ import { useRuntime, type Subject } from "@/lib/runtime";
 import { withBase } from "@/lib/base-path";
 
 /** The menu, by what an operator does for this product. Pages for features the product has turned off or never used are not listed: biometric method approval, the face lab, enforce readiness, service offerings,
- * regulatory suppliers, holds, issuers, trust lists, conformance, WF-05 check methods, regulated claims, screening providers and screening release gates. Their pages still exist and open by their own address;
+ * regulatory suppliers, holds, issuers, trust lists, conformance, WF-05 check methods, regulated claims, screening cases, DR exercises, services and SLOs, screening providers and screening release gates. Their pages still exist and open by their own address;
  * only the menu entry is gone. Add one back here if a deployment starts using it. */
 const NAV: NavGroup[] = [
   {
@@ -55,21 +54,18 @@ const NAV: NavGroup[] = [
     label: "Operations",
     items: [
       { id: "incidents", label: "Incidents", href: "/incidents", icon: TriangleAlert },
-      { id: "services", label: "Services & SLOs", href: "/services", icon: Activity },
     ],
   },
   {
     label: "Countries and screening",
     items: [
       { id: "reg-countries", label: "Country features", href: "/regulatory/countries", icon: Globe2 },
-      { id: "screening-cases", label: "Screening cases", href: "/screening/cases", icon: ClipboardCheck },
       { id: "company-reviews", label: "Company reviews", href: "/case-reviews", icon: ClipboardCheck },
     ],
   },
   {
     label: "Trust Center",
     items: [
-      { id: "trust-claims", label: "Public claims", href: "/trust-center/claims", icon: Megaphone },
       { id: "trust-ops", label: "Trust operations", href: "/trust-center/operations", icon: ListChecks },
     ],
   },
@@ -82,7 +78,6 @@ const NAV: NavGroup[] = [
     items: [
       { id: "cells", label: "Cells", href: "/cells", icon: Server },
       { id: "recovery", label: "Recovery operations", href: "/recovery", icon: LifeBuoy },
-      { id: "exercises", label: "DR exercises", href: "/exercises", icon: FlaskConical },
     ],
   },
 ];
@@ -90,7 +85,7 @@ const NAV: NavGroup[] = [
 /** One operator account manages everything that does not touch customer data, with no access request and no second approver (direct mode). The pages that exist to
  * request, approve and review access are then not shown: nobody is there to ask. A governed deployment keeps them. */
 function navFor(direct: boolean): NavGroup[] {
-  // In direct mode the "Operator plane" group is hidden, so Case reviews gets its own entry beside the screening cases; the governed menu already lists it.
+  // In direct mode the "Operator plane" group is hidden, so Case reviews gets its own entry under Countries and screening; the governed menu already lists it.
   return direct
     ? NAV.filter((g) => g.label !== "Operator plane")
     : NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== "company-reviews") }));

@@ -149,6 +149,10 @@ rules:
   - {match: "POST /v1/tenant/org-units*", gate: {action: a.edit-ordinary-organization-profile, mode: X}}
   - {match: "GET /v1/service-requests", exempt: COMMERCIAL, why: "read through the commercial.read protected action"}
   - {match: "POST /v1/service-requests*", exempt: COMMERCIAL, why: "asked through the tenant.lifecycle.manage protected action; the plan feature is checked inside"}
+  - {match: "GET /v1/tenant/approval-rights/me", exempt: OWN_ACCOUNT, why: "the caller's own approval rights: what they may approve and up to how much"}
+  - {match: "GET /v1/tenant/approval-rights", gate: {action: d.create-scoped-delegation-request, mode: R}}
+  - {match: "POST /v1/tenant/approval-rights/*:revoke", gate: {action: d.revoke-authorized-ordinary-delegation, mode: X}}
+  - {match: "POST /v1/tenant/approval-rights", gate: {action: d.create-scoped-delegation-request, mode: S}}
   - {match: "GET /v1/tenant/custom-roles*", gate: {action: a.list-active-members-and-assigned-roles, mode: R}}
   - {match: "POST /v1/tenant/custom-roles*", gate: {action: a.invite-operator-or-viewer, mode: X}}
   - {match: "GET /v1/insights/*", gate: {action: c.view-organization-security-posture, mode: R}}

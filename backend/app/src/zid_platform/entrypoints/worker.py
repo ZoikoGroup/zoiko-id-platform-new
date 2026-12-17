@@ -33,7 +33,7 @@ import asyncio
 import logging
 import os
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from zid_telemetry import configure_logging
@@ -44,6 +44,8 @@ log = logging.getLogger("zid.worker")
 
 # When the sanctions lists were last fetched by this process. Module level because `steps()` builds its closures again on every pass.
 _SANCTIONS_LAST_FETCH: dict[str, datetime] = {}
+# when the scheduled identity-verification settlement last looked, so it is not asked every ten seconds
+_settlement_looked: datetime | None = None
 Step = Callable[[AsyncConnection, datetime], Awaitable[object]]
 
 
@@ -612,6 +614,45 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
             conn, now, default_policy=settings.dunning_default_policy
         )
 
+    async def verify_settlement(conn: AsyncConnection, now: datetime) -> object:
+        """Charge each identity-verification plan what its checks came to beyond the minimum, for the month that has just ended. Off unless ZID_VERIFY_SETTLEMENT_AUTOMATIC is on.
+        A month is settled once per company and a declined charge waits before it is tried again, so running this every pass is safe; it looks at most once an hour."""
+        global _settlement_looked
+        if not settings.verify_settlement_automatic:
+            return "off"
+        if now.day < settings.verify_settlement_day:
+            return "not yet"
+        if _settlement_looked is not None and now - _settlement_looked < timedelta(hours=1):
+            return "looked recently"
+        from zid_platform.main import build_payment_port
+        from zid_platform.modules.verify_api.application import people_settlement_service as ps
+
+        port = build_payment_port(settings)
+        if port is None:
+            return "no processor configured"
+        _settlement_looked = now
+        month = ps.previous_month(now)
+        done = await ps.run_month(
+            conn,
+            month,
+            payments=port,
+            operator=ps.SCHEDULER,
+            now=now,
+            auto=ps.AutoPolicy(
+                retry_after=timedelta(hours=settings.verify_settlement_retry_hours),
+                max_attempts=settings.verify_settlement_max_attempts,
+            ),
+        )
+        failed = done["failed"] - done["waiting_to_retry"]
+        if failed or done["waiting_to_retry"]:
+            log.warning(
+                "VERIFY_SETTLEMENT_UNPAID month=%s failed_now=%s waiting_or_given_up=%s",
+                done["month"],
+                failed,
+                done["waiting_to_retry"],
+            )
+        return {k: v for k, v in done.items() if k != "items"}
+
     async def refunds(conn: AsyncConnection, now: datetime) -> object:
         """ZID-UX-COM-009 F03-A: send each approved refund once under its own idempotency key, then ask the processor what it holds for the ones still open."""
         from zid_platform.main import build_refund_port
@@ -727,6 +768,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
         ("analytics_retention", analytics_retention),
         ("analytics_reports", analytics_reports),
         ("refunds", refunds),
+        ("verify_settlement", verify_settlement),
         ("overdue_billing", overdue_billing),
     ]
 

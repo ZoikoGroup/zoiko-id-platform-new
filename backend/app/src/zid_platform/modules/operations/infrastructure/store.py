@@ -131,6 +131,27 @@ async def incidents(conn: AsyncConnection, *, open_only: bool, limit: int = 100)
     return [_incident(r) for r in rows]
 
 
+async def notices(conn: AsyncConnection, *, since: datetime, limit: int) -> list[Any]:
+    """Incidents an operator chose to tell users about (a COMMUNICATION entry marked `notice`), newest notice text each: open ones, and those solved since `since`.
+    A security incident is never returned."""
+    rows = (
+        await conn.execute(
+            text("""
+                SELECT i.incident_id, i.cells, i.resolved_at, e.note, e.at FROM platform.incident i
+                JOIN LATERAL (
+                    SELECT note, at FROM platform.incident_entry
+                    WHERE incident_id = i.incident_id AND kind = 'COMMUNICATION' AND data ->> 'notice' = 'true'
+                    ORDER BY seq DESC LIMIT 1
+                ) e ON true
+                WHERE NOT i.security AND (i.resolved_at IS NULL OR i.resolved_at > :since)
+                ORDER BY i.declared_at DESC LIMIT :n
+            """),
+            {"since": since, "n": limit},
+        )
+    ).all()
+    return list(rows)
+
+
 async def update_incident(conn: AsyncConnection, incident_id: str, **fields: Any) -> Incident:
     allowed = {
         "severity",

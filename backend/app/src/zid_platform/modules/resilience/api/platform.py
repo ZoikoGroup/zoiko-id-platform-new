@@ -5,6 +5,7 @@ ZID-TENANCY-001 §15; UX §21; G-W7).
     POST /platform/cells/{cell_id}:quarantine          no new placement; not a recovery target
     POST /platform/cells/{cell_id}:restore             back to ACTIVE
     PUT  /platform/cells/{cell_id}/readiness           replica lag, backup age, keys, headroom
+    GET  /platform/recovery-options?q=name             servers that exist and companies by name
     GET  /platform/recovery-readiness?cells=a,b        readiness of the listed cells
     POST /platform/tenants/{tenant_id}:failover        declare a cell-disaster failover
     POST /platform/tenants/{tenant_id}:migrate         a governed cell migration
@@ -30,7 +31,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_context import RequestContext
-from zid_db import tenant_transaction
+from zid_db import in_tenant, tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import request_engine
@@ -45,6 +46,7 @@ from zid_platform.modules.resilience.domain.runbooks import (
 )
 from zid_platform.modules.resilience.infrastructure import store
 from zid_platform.modules.resilience.infrastructure.store import Operation
+from zid_platform.modules.tenant.ports import cell_catalog, load_residency, search_workspaces
 
 router = APIRouter(prefix="/platform", tags=["resilience"])
 OperatorDep = Annotated[Any, Depends(require_operator)]
@@ -284,6 +286,35 @@ async def recovery_readiness(
 
 
 # -------------------------------------------------------------------------------- operations
+
+
+@router.get("/recovery-options")
+async def recovery_options(
+    request: Request, op: OperatorDep, q: Annotated[str, Query(max_length=100)] = ""
+) -> dict[str, Any]:
+    """What the declare form offers: the servers that exist and the companies matching `q`."""
+    _settings(request)
+    _, ctx = _actor(request, op)
+    companies: list[dict[str, Any]] = []
+    if len(q.strip()) >= 2:
+        async with tenant_transaction(request_engine(request), ctx) as conn:
+            for found in await search_workspaces(conn, q):
+                async with in_tenant(conn, found["tenant_id"]):
+                    r = await load_residency(conn, found["tenant_id"])
+                companies.append(
+                    {
+                        **found,
+                        "home_cell_id": r.home_cell_id if r else None,
+                        "recovery_cells": list(r.permitted_recovery_cells) if r else [],
+                    }
+                )
+    return {
+        "companies": companies,
+        "servers": [
+            {"cell_id": c.cell_id, "name": c.display_name or c.cell_id}
+            for c in cell_catalog().cells.values()
+        ],
+    }
 
 
 async def _declare(

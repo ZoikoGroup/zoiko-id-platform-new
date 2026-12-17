@@ -20,6 +20,7 @@ from zid_platform.modules.authority.domain.algebra import (
     Window,
 )
 from zid_platform.modules.authority.domain.grants import (
+    AuthorityError,
     ContinuityMode,
     Grant,
     GrantStatus,
@@ -33,6 +34,7 @@ from zid_platform.modules.authority.infrastructure.grant_store import (
     GrantReviewFacts,
     grant_review_facts,
     holds_any_action,
+    list_grants,
     load_grant,
     load_grants_for_grantee,
 )
@@ -41,6 +43,7 @@ __all__ = [
     "ANY",
     "Authority",
     "AuthorityDecision",
+    "AuthorityError",
     "ContinuityMode",
     "Grant",
     "GrantReviewFacts",
@@ -55,6 +58,7 @@ __all__ = [
     "grant_review_facts",
     "holds_any_action",
     "issue_grant",
+    "list_grants",
     "load_grant",
     "load_grants_for_grantee",
     "on_person_authority_ended",

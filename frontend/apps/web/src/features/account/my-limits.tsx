@@ -1,15 +1,18 @@
 "use client";
 
 import type { MyMandate } from "@zoiko/api-client";
-import { Badge, Button, Card, DateTime, EmptyState, PageHeader, StatusBadge, humanize } from "@zoiko/ui";
+import { Badge, Button, Card, DateTime, EmptyState, LoadingRows, PageHeader, StatusBadge, humanize } from "@zoiko/ui";
 import { Gauge } from "lucide-react";
 import { useState } from "react";
 
 import { BalanceView } from "@/features/admin/mandates/mandate-detail";
 import { MANDATES_KEY, StatusChangeDialog, budgetSummary } from "@/features/admin/mandates/mandate-status";
+import { MemberApprovalRights } from "@/features/admin/team/approval-rights";
+import { standing, useTenant } from "@/features/onboarding/shared";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
 import { CheckAction } from "./check-action-card";
+import { MemberLimitCards, NoLimits } from "./member-limits";
 import { MyPermissions } from "./my-permissions-card";
 import { canUseLimit } from "./use-limit";
 import { UseLimitDialog } from "./use-limit-dialog";
@@ -34,6 +37,36 @@ export function MyLimitsPage() {
   const mine = useCellQuery(KEY, (api) => api.mandates.mine());
   const [move, setMove] = useState<{ mandate: MyMandate; move: "pause" | "revoke" } | null>(null);
   const [using, setUse] = useState<MyMandate | null>(null);
+  const tenant = useTenant();
+  const grants = useCellQuery(["my-grants"], (api) => api.authority.myGrants());
+  const known = tenant.data !== undefined;
+  // A member sees only what they themselves hold or may do: their approval rights, their spending limits, and any permission given to them directly.
+  // Owners and administrators keep the full page, including the "Check an action" form.
+  const memberView = known && tenant.data ? !standing(tenant.data).isAdmin : false;
+
+  if (!known) {
+    return (
+      <>
+        <PageHeader icon={Gauge} title="My limits and permissions" description="What you may spend or approve on the company's behalf, and how much is left." />
+        <LoadingRows rows={3} />
+      </>
+    );
+  }
+
+  if (memberView) {
+    return (
+      <>
+        <PageHeader icon={Gauge} title="My limits and permissions" description="What you may approve or spend on the company's behalf, and how much is left. Everything here is held inside the company's own rules." />
+        <div className="space-y-6">
+          <MemberApprovalRights />
+          <QueryView query={mine}>{(data) => (data.items.length === 0 ? <NoLimits /> : <MemberLimitCards items={data.items} onUse={setUse} onMove={(mandate, mv) => setMove({ mandate, move: mv })} />)}</QueryView>
+          {grants.data && grants.data.items.length > 0 ? <MyPermissions /> : null}
+        </div>
+        {using ? <UseLimitDialog mandate={using} onClose={() => setUse(null)} /> : null}
+        {move ? <StatusChangeDialog mandate={move.mandate} move={move.move} onClose={() => setMove(null)} /> : null}
+      </>
+    );
+  }
 
   return (
     <>
@@ -45,6 +78,9 @@ export function MyLimitsPage() {
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <MyPermissions />
         <CheckAction />
+      </div>
+      <div className="mt-4">
+        <MemberApprovalRights />
       </div>
       <QueryView query={mine}>
         {(data) =>

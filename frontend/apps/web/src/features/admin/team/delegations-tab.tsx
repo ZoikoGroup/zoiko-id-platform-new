@@ -8,9 +8,11 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { useRuntime } from "@/lib/runtime";
 
+import { ApprovalRights } from "./approval-rights";
+import { PersonLabel, usePeople } from "./person-label";
 import { DelegationTemplates } from "./delegation-templates";
 import { delegateRevokeStepUp } from "../billing/commitment-logic";
-import { DELEGATION_STATE, NEVER_CONFERRED, fromBillingGrant, fromCommitmentDelegate, register, type Delegation } from "./roles-logic";
+import { DELEGATION_STATE, NEVER_CONFERRED, fromApprovalRight, fromBillingGrant, fromCommitmentDelegate, holdBoth, register, type Delegation } from "./roles-logic";
 
 /** C00 Delegations: one register of what has been handed out (billing access and commitment limits), with who gave it, why, when it ends and
  * a way to take it away. Taking away is immediate. Giving a new one is done where it is used, in Billing, so its checks stay in one place. */
@@ -31,6 +33,7 @@ export function DelegationsTab() {
           Seeing who has been given billing access or a commitment limit needs billing audit access, which an Owner can give you.
         </Banner>
       )}
+      <ApprovalRights />
       <DelegationTemplates />
       <p className="text-sm text-ink-muted">
         To give billing access or a commitment limit, use <Link className="font-medium text-brand-700 underline" href="/admin/billing">Billing</Link>: the Billing access and Commitments tabs.
@@ -43,26 +46,31 @@ function Register({ canRevoke }: { canRevoke: boolean }) {
   const grants = useCellQuery(["billing", "access", "grants"], (api) => api.billing.grants());
   const delegates = useCellQuery(["billing", "commitments", "delegates"], (api) => api.billing.delegates());
   const tenant = useCellQuery(["tenant", "me"], (api) => api.tenant.me(), { enabled: canRevoke });
+  // the approval rights an Owner gave (CR-195): one register for everything a person was handed; a reader who may not see them just sees the other two kinds
+  const rights = useCellQuery(["admin", "team", "approval-rights"], (api) => api.tenant.approvalRights());
+  const person = usePeople();
   const { proveAction } = useRuntime();
   const [now] = useState(() => Date.now());
 
   const revoke = useCellMutation(
     async (api, d: Delegation) => {
       if (d.kind === "BILLING_ACCESS") return api.billing.revokeAccess(d.id);
+      if (d.kind === "APPROVAL_RIGHTS") return api.tenant.takeBackApprovalRights(d.id);
       if (!tenant.data) throw new Error("The organization could not be read. Try again.");
       const proof = await proveAction(delegateRevokeStepUp(tenant.data.tenant_id, d.id));
       return api.billing.revokeDelegate(d.id, proof);
     },
-    { invalidate: [["billing"]], success: "Taken away. It ends on the person's next request." },
+    { invalidate: [["billing"], ["admin", "team", "approval-rights"]], success: "Taken away. It ends on the person's next request." },
   );
 
-  const items = [...(grants.data?.items ?? []).map(fromBillingGrant), ...(delegates.data?.items ?? []).map(fromCommitmentDelegate)];
+  const items = [...(grants.data?.items ?? []).map(fromBillingGrant), ...(delegates.data?.items ?? []).map(fromCommitmentDelegate), ...(rights.data?.items ?? []).map(fromApprovalRight)];
   const rows = register(items, now);
+  const both = holdBoth(rows);
   const columns: Column<(typeof rows)[number]>[] = [
-    { key: "who", header: "Person", pinned: true, render: (d) => <span className="font-mono text-xs">{d.principal.slice(0, 8)}</span>, sortValue: (d) => d.principal },
+    { key: "who", header: "Person", pinned: true, render: (d) => <PersonLabel person={person(d.principal)} fallbackId={d.principal} />, sortValue: (d) => d.principal },
     { key: "what", header: "What it covers", render: (d) => d.what },
     { key: "why", header: "Why", render: (d) => <span className="text-sm text-ink-muted">{d.why}</span> },
-    { key: "by", header: "Given by", render: (d) => (d.by ? <span className="font-mono text-xs">{d.by.slice(0, 8)}</span> : "An Owner") },
+    { key: "by", header: "Given by", render: (d) => (d.by ? <PersonLabel person={person(d.by)} fallbackId={d.by} /> : "An Owner") },
     { key: "until", header: "Ends", render: (d) => (d.until ? d.until.slice(0, 10) : "No end date"), sortValue: (d) => d.until ?? "9" },
     { key: "state", header: "State", render: (d) => <Badge tone={DELEGATION_STATE[d.state].tone}>{DELEGATION_STATE[d.state].label}</Badge>, sortValue: (d) => d.state },
     ...(canRevoke
@@ -84,7 +92,14 @@ function Register({ canRevoke }: { canRevoke: boolean }) {
   return (
     <QueryView query={grants}>
       {() => (
-        <Card title="Delegation register" description="Billing access and commitment limits, newest concerns first. Ended and revoked ones stay here as evidence." padded={false}>
+        <Card title="Delegation register" description="Billing access, commitment limits and approval rights, newest concerns first. Ended and revoked ones stay here as evidence." padded={false}>
+          {both.length > 0 ? (
+            <div className="px-4 pb-3">
+              <Banner tone="warn" title={`${both.length} ${both.length === 1 ? "person holds" : "people hold"} both a commitment limit and approval rights`}>
+                They are two routes to approve spend, with separate limits and end dates: {both.map((p) => person(p)?.label ?? p.slice(0, 8)).join(", ")}. Keep one if that is not what you meant.
+              </Banner>
+            </div>
+          ) : null}
           <DataTable
             caption="Delegations"
             columns={columns}

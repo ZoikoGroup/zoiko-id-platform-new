@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.notification.application.service import alert_from_event, raise_alert
+from zid_platform.modules.notification.application.service import (
+    alert_from_event,
+    raise_alert,
+    resolve_access_request_alert,
+)
 from zid_platform.modules.notification.domain.alerts import (
     DOMAINS,
     MANDATORY_KINDS,
@@ -21,6 +25,7 @@ __all__ = [
     "Severity",
     "alert_from_event",
     "raise_alert",
+    "resolve_access_request_alert",
 ]
 
 

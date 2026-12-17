@@ -68,6 +68,7 @@ PUBLIC_PATHS: dict[str, str] = {
     "/public/trust/v1/certifications": "what was assessed, by whom, for which entity, product and period (WF-12)",
     "/public/trust/v1/advisories": "published incident advisories, every version kept (WF-12)",
     "/public/trust/v1/privacy": "subprocessors, retention and transfer statements for one market, from approved records only (WF-12)",
+    "/public/status/v1/notices": "the message an operator wrote for users about a problem, and whether it is solved; never a security incident",
     "/public/status/v1/availability": "measured availability that a second person validated; 'not yet reported' when there is none (WF-12)",
     # the Verify API developer contract: "Anyone (no sign-in): the contract a developer integrates against" (modules/verify_api/api/sessions.py, CR-157, CR-173).
     # Static reference data and one read-only documentation tool; nothing here reads or writes a company's data.

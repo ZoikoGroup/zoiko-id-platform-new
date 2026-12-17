@@ -4451,6 +4451,53 @@
         ]
       }
     },
+    "/platform/recovery-options": {
+      "get": {
+        "description": "What the declare form offers: the servers that exist and the companies matching `q`.",
+        "operationId": "recovery_options_platform_recovery_options_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Recovery Options Platform Recovery Options Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recovery Options",
+        "tags": [
+          "resilience"
+        ]
+      }
+    },
     "/platform/recovery-readiness": {
       "get": {
         "operationId": "recovery_readiness_platform_recovery_readiness_get",

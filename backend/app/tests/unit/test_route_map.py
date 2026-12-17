@@ -126,6 +126,42 @@ def test_the_default_is_report_only_and_only_an_explicit_enforced_enforces() -> 
     rm.route_matrix_enforced.cache_clear()
 
 
+def test_a_deployment_can_turn_enforcement_on_and_a_typo_does_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for value, expected in (
+        ("ENFORCED", True),
+        ("enforced", True),
+        ("REPORT_ONLY", False),
+        ("yes", False),
+        ("", False),
+    ):
+        monkeypatch.setenv("ZID_ROUTE_MATRIX_ENFORCEMENT", value)
+        rm.route_matrix_enforced.cache_clear()
+        assert rm.route_matrix_enforced() is expected, value
+    monkeypatch.delenv("ZID_ROUTE_MATRIX_ENFORCEMENT")
+    rm.route_matrix_enforced.cache_clear()
+
+
+def test_the_approval_rights_routes_are_gated_and_a_members_own_routes_are_exempt() -> None:
+    m = rm.route_map()
+    for method, path in (
+        ("POST", "/v1/tenant/approval-rights"),
+        ("GET", "/v1/tenant/approval-rights"),
+        ("POST", "/v1/tenant/approval-rights/{grant_id}:revoke"),
+    ):
+        rule = m.classify(method, path)
+        assert rule is not None and rule.gates, (method, path)
+        assert MATRIX.row(rule.action)
+    for method, path in (
+        ("GET", "/v1/tenant/approval-rights/me"),
+        ("POST", "/v1/access-requests"),
+        ("GET", "/v1/access-requests/mine"),
+    ):
+        rule = m.classify(method, path)
+        assert rule is not None and rule.exempt == "OWN_ACCOUNT", (method, path)
+
+
 def test_a_few_decisions_the_owners_should_see() -> None:
     m = rm.route_map()
     assert (

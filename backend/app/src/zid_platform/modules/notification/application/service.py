@@ -16,6 +16,7 @@ from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, recor
 from zid_platform.modules.notification.domain.alerts import (
     AlertDraft,
     AlertState,
+    access_request_alert_key,
     check_transition,
     draft_for_event,
 )
@@ -49,6 +50,15 @@ async def alert_from_event(
     if draft.kind in muted and not draft.mandatory:  # mandatory notices can never be muted (UX §20)
         return None
     return await raise_alert(conn, event.tenantid, draft, now=now)
+
+
+async def resolve_access_request_alert(
+    conn: AsyncConnection, tenant_id: str, request_id: str, *, actor: str, now: datetime
+) -> int:
+    """An access request was answered or withdrawn: the task it raised for the Owner is done."""
+    return await store.resolve_by_key(
+        conn, tenant_id, access_request_alert_key(request_id), actor=actor, now=now
+    )
 
 
 async def change_state(

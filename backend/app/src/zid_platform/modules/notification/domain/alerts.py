@@ -222,6 +222,13 @@ TEMPLATES: dict[str, Template] = {
     "mandate.revoked": _t(
         M, "A mandate was revoked", "/admin/mandates", "Check dependent agents and workflows."
     ),
+    "authority.access_request.created": _t(
+        M,
+        "A member is asking for approval rights",
+        "/admin/team",
+        "Open Team, then Delegations: give the rights or decline the request.",
+        True,
+    ),
     "authority.grant.suspended": _t(
         M,
         "An authority grant was suspended",
@@ -303,6 +310,11 @@ def draft_for_event(
         correlation_key=f"{name}:{ref}",
         source_event_id=event_id,
     )
+
+
+def access_request_alert_key(request_id: str) -> str:
+    """The correlation key of the alert an access request raises, so answering the request can close it."""
+    return f"authority.access_request.created:access_request/{request_id}"
 
 
 def check_transition(current: str, to: AlertState) -> None:

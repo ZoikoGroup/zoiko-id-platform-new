@@ -558,6 +558,16 @@ export function createCellApi(t: Transport) {
       addOrgUnit: (body: M.OrgUnitIn) => post<{ unit_id: string; depth: number }>("/v1/tenant/org-units", body),
       retireOrgUnit: (id: string) => post<{ unit_id: string }>(`/v1/tenant/org-units/${seg(id)}:retire`, {}),
       addOrgUnitMember: (id: string, principal_id: string, title: string) => post<{ unit_id: string }>(`/v1/tenant/org-units/${seg(id)}/members`, { principal_id, title }),
+      approvalRights: () => get<M.ApprovalRights>("/v1/tenant/approval-rights"),
+      myApprovalRights: () => get<M.Items<M.ApprovalRight>>("/v1/tenant/approval-rights/me"),
+      giveApprovalRights: (body: M.ApprovalRightIn) => post<M.ApprovalRight>("/v1/tenant/approval-rights", body),
+      takeBackApprovalRights: (id: string) => post<{ authority_grant_id: string; status: string }>(`/v1/tenant/approval-rights/${seg(id)}:revoke`, {}),
+      myAccessRequests: () => get<M.Items<M.AccessRequest>>("/v1/access-requests/mine"),
+      askAccess: (body: M.AccessRequestBody) => post<M.AccessRequest>("/v1/access-requests", body),
+      withdrawAccessRequest: (id: string) => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:withdraw`, {}),
+      openAccessRequests: () => get<M.Items<M.AccessRequest>>("/v1/access-requests", { status: "OPEN" }),
+      fulfilAccessRequest: (id: string, note = "") => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:fulfil`, { note }),
+      declineAccessRequest: (id: string, note = "") => post<{ request_id: string; status: string }>(`/v1/access-requests/${seg(id)}:decline`, { note }),
       customRoles: () => get<M.Items<M.CustomRole>>("/v1/tenant/custom-roles"),
       customRoleActions: (base: string, kind: "NARROW" | "EXTEND" = "NARROW") =>
         get<{ base_role: string; kind: string; actions: M.CustomRoleAction[] }>(`/v1/tenant/custom-roles/actions?base_role=${seg(base)}&kind=${kind}`),
@@ -1679,6 +1689,8 @@ export function createOperatorApi(t: Transport) {
       restoreCell: (id: string, reason: string) =>
         post<{ cell_id: string; previous_status: string; status: string }>(`/platform/cells/${seg(id)}:restore`, { reason }),
       reportReadiness: (id: string, body: M.ReadinessReport) => t.request<M.CellReadiness>("PUT", `/platform/cells/${seg(id)}/readiness`, { body }),
+      recoveryOptions: (q: string) =>
+        get<{ companies: { tenant_id: string; workspace: string; name: string; home_cell_id: string | null; recovery_cells: string[] }[]; servers: { cell_id: string; name: string }[] }>("/platform/recovery-options", { q }),
       operations: () => get<{ operations: M.RecoveryOperation[] }>("/platform/operations"),
       operation: (id: string) => get<M.RecoveryOperation>(`/platform/operations/${seg(id)}`),
       declare: (kind: "FAILOVER" | "MIGRATION" | "FAILBACK", tenantId: string, targetCellId: string) =>
@@ -1714,7 +1726,7 @@ export function createOperatorApi(t: Transport) {
       incident: (id: string) => get<M.Incident>(`/ops/incidents/${seg(id)}`),
       declareIncident: (body: M.IncidentCreate) => post<M.Incident>("/ops/incidents", body),
       updateIncident: (id: string, body: M.IncidentUpdate) => t.request<M.Incident>("PATCH", `/ops/incidents/${seg(id)}`, { body }),
-      addEntry: (id: string, body: { kind: "ACTION" | "DECISION" | "COMMUNICATION"; note: string }) =>
+      addEntry: (id: string, body: { kind: "ACTION" | "DECISION" | "COMMUNICATION"; note: string; data?: Record<string, unknown> }) =>
         post<{ incident_id: string; seq: number }>(`/ops/incidents/${seg(id)}/actions`, body),
       resolve: (id: string, validation: string) => post<M.Incident>(`/ops/incidents/${seg(id)}:resolve`, { validation }),
       addActionItem: (id: string, body: { title: string; owner?: string | null; due?: string | null }) =>

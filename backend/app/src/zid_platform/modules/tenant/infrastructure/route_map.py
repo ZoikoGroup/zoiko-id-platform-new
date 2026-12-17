@@ -8,6 +8,7 @@ the map cannot quietly say less than it appears to.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -122,6 +123,11 @@ def route_map() -> RouteMap:
 def route_matrix_enforced() -> bool:
     """Owner-ruled: do mapped routes refuse a role the matrix does not allow? Only an explicit ENFORCED enforces. The default is
     REPORT_ONLY (the decision and its evidence are recorded, the request goes through) until the owners have read what would be refused."""
+    # A deployment may turn it on (or back off) without a code change: ZID_ROUTE_MATRIX_ENFORCEMENT=ENFORCED | REPORT_ONLY (CR-195).
+    # The shipped file stays REPORT_ONLY; anything but those two words is ignored, so a typo never enforces.
+    chosen = os.environ.get("ZID_ROUTE_MATRIX_ENFORCEMENT", "").strip().upper()
+    if chosen in {"ENFORCED", "REPORT_ONLY"}:
+        return chosen == "ENFORCED"
     doc = _yaml(CONFIG / "roles" / "role-policy.yaml")
     return str(doc.get("route_matrix_enforcement", "REPORT_ONLY")).upper() == "ENFORCED"
 

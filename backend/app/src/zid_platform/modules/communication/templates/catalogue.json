@@ -3022,6 +3022,70 @@
         "url_field": "trusted_payables_url"
       },
       "control": "Counts and totals only; no supplier, bill reference or bank detail."
+    },
+    {
+      "id": "ZID-EM-169",
+      "title": "You can now approve bills and payments",
+      "event": "tenant.approval_rights.granted",
+      "to": "The member who was given the right",
+      "class_label": "Security / approval",
+      "subject": "You can now approve {{approval_kinds}}",
+      "preheader": "Your company's Owner gave you the right to approve, up to a limit.",
+      "paragraphs": [
+        "Your company's Owner has given you the right to approve {{approval_kinds}}, up to {{approval_limit_formatted}} each, until {{approval_until}}.",
+        "Anything above that limit still needs an Owner. The Owner can take this right back at any time."
+      ],
+      "action": {
+        "label": "Open Bills & payments",
+        "url_field": "trusted_payables_url"
+      },
+      "control": "Kinds, limit and end date only; no bill, supplier or bank detail."
+    },
+    {
+      "id": "ZID-EM-170",
+      "title": "Your approval rights were taken back",
+      "event": "tenant.approval_rights.taken_back",
+      "to": "The member whose right ended",
+      "class_label": "Security / approval",
+      "subject": "Your right to approve {{approval_kinds}} was taken back",
+      "preheader": "You can no longer approve these.",
+      "paragraphs": [
+        "Your company's Owner has taken back your right to approve {{approval_kinds}}. You can no longer approve them.",
+        "If you think this is a mistake, ask your Owner."
+      ],
+      "control": "Kinds only; no bill, supplier or bank detail."
+    },
+    {
+      "id": "ZID-EM-171",
+      "title": "A member asked for approval rights",
+      "event": "authority.access_request.created",
+      "to": "Owners",
+      "class_label": "Security / approval",
+      "subject": "A member asked to approve {{approval_kinds}}",
+      "preheader": "The request waits for you on the Team page.",
+      "paragraphs": [
+        "Someone in your company asked for the right to approve {{approval_kinds}}, up to {{approval_limit_formatted}}.",
+        "Open the Team page, Delegations tab, to see who asked and why. You can give the right, give less, or decline. Nothing changes until you answer."
+      ],
+      "action": {
+        "label": "Review the request",
+        "url_field": "trusted_team_url"
+      },
+      "control": "Kinds and the amount asked only; no name, reason, bill or bank detail."
+    },
+    {
+      "id": "ZID-EM-172",
+      "title": "Your request for approval rights was declined",
+      "event": "authority.access_request.declined",
+      "to": "The member who asked",
+      "class_label": "Security / approval",
+      "subject": "Your request to approve {{approval_kinds}} was declined",
+      "preheader": "Your Owner did not give you this right.",
+      "paragraphs": [
+        "Your company's Owner declined your request for the right to approve {{approval_kinds}}.",
+        "If you still need it, ask your Owner directly. You can send a new request later."
+      ],
+      "control": "Kinds only; the Owner's note is never included."
     }
   ]
 }
