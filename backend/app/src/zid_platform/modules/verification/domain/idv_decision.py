@@ -138,6 +138,7 @@ class Signals:
     reject_code: str | None = (
         None  # a reviewer on a reviewed route rejected the case, for one of a fixed set of defined failures
     )
+    document_review: bool = False  # the edited-document check found something a person should look at (CR-196): it can only hold back an approval
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,6 +410,9 @@ def decide(s: Signals, p: Policy) -> Result:
             ):
                 lower(Decision.REVIEW_REQUIRED, "FACE_REFERENCE_NOT_AUTHENTIC")
     reasons = [r for r in reasons if r]
+    if s.document_review and worst is Decision.APPROVED:
+        # last, and only where the capture would otherwise approve: a face that did not match is still a retake, and this reason means "approved but for this"
+        lower(Decision.REVIEW_REQUIRED, "DOCUMENT_INTEGRITY_REVIEW")
     if worst is Decision.APPROVED:
         return out(Decision.APPROVED, *reasons)
     return out(worst, *reasons)

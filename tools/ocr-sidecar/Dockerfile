@@ -8,10 +8,10 @@ RUN apt-get update \
         tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa tesseract-ocr-deu tesseract-ocr-ara \
     && rm -rf /var/lib/apt/lists/*
 
-# Pillow crops regions; it is pinned, and it is the only Python dependency.
-RUN pip install --no-cache-dir "pillow==12.3.0"
+# Pillow crops regions. NumPy, OpenCV (headless) and zxing-cpp are for /integrity (CR-196). All pinned, all free for commercial use.
+RUN pip install --no-cache-dir "pillow==12.3.0" "numpy==2.2.6" "opencv-python-headless==4.12.0.88" "zxing-cpp==2.3.0"
 
-COPY server.py /app/server.py
+COPY server.py integrity.py /app/
 
 # no root, no shell login, nothing writable but /tmp (compose mounts it as a tmpfs)
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin ocr

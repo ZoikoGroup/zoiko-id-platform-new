@@ -21,12 +21,16 @@ from test_idv_face_route_pg import similarity
 from test_idv_media_pg import entry, photo
 from test_idv_media_pg import fake_imaging as _fake_imaging  # noqa: F401  (autouse fixture)
 from test_verify_api_go_live_pg import ALL, GOOD, SIGN, Company, code, operator_tx, uid
+from zid_platform.modules.verification.application import document_integrity as integrity_app
 from zid_platform.modules.verification.application import partner_capture
 from zid_platform.modules.verification.application import suspensions as suspension_service
 from zid_platform.modules.verification.application.capture_checks import FACE_ROUTE_ACK
+from zid_platform.modules.verification.application.idv_document import DocumentReading
+from zid_platform.modules.verification.domain import document_integrity as di
 from zid_platform.modules.verification.domain import idv_policy
 from zid_platform.modules.verification.domain import suspension as sp
 from zid_platform.modules.verification.infrastructure import face_lab, idv_policy_file
+from zid_platform.modules.verification.infrastructure.image_inspect import ImagingUnavailable
 from zid_platform.modules.verify_api.api import sessions as sessions_api
 from zid_platform.modules.verify_api.application import approvals_service
 from zid_platform.modules.verify_api.application import go_live_service as go_live
@@ -940,5 +944,215 @@ def test_a_step_of_the_check_keeps_the_link_open_longer_and_opening_it_does_not(
         assert 1700 < who.post(":open").json()["link_seconds_left"] <= 1800  # the consent moved it
         shorten()
         assert 1700 < who.post("/nonce", {}).json()["link_seconds_left"] <= 1800
+    finally:
+        co.close()
+
+
+# ---- the edited-document check (CR-196)
+
+
+def measurements(monkeypatch: pytest.MonkeyPatch, mode: str, **found: Any) -> None:
+    """Switch the check on in `mode`, with a photo service that reports `found` about every document photograph."""
+    monkeypatch.setenv("ZID_VERIFY_DOC_INTEGRITY", mode)
+
+    async def measure(raw: bytes, **_: Any) -> di.Measurements:
+        base: dict[str, Any] = {
+            "software": (),
+            "ai_markers": (),
+            "codes": (),
+            "ela_outlier_fraction": 0.001,
+            "copy_move_matches": 2,
+            "screen_peak": 5.0,
+        }
+        return di.Measurements(**{**base, **found})
+
+    monkeypatch.setattr(integrity_app, "measure", measure)
+
+
+@pytest.mark.parametrize(
+    ("mode", "found"),
+    [
+        ("enforce", {}),
+        ("shadow", {"ai_markers": ("GENERATOR_NAME",)}),
+        ("shadow", {"software": ("Snapseed 2.0",)}),
+        ("off", {"ai_markers": ("GENERATOR_NAME",)}),
+    ],
+)
+def test_a_clean_photograph_and_anything_seen_while_not_enforcing_is_verified_as_before(
+    rt_url: str,
+    owner_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    found: dict[str, Any],
+) -> None:
+    similarity(monkeypatch, 0.6)
+    measurements(monkeypatch, mode, **found)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        assert who.attempt().json() == {"done": True, "closed": False, "return_origin": None}
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "verified" and decision["reason_codes"] == REASON_MATCH
+    finally:
+        co.close()
+
+
+def test_a_photograph_saved_by_an_image_editor_goes_to_a_person_even_though_the_face_matches(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.9)
+    measurements(monkeypatch, "enforce", software=("Snapseed 2.0",))
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        answer = who.attempt().json()
+        assert answer["done"] is True and answer["review"] is True
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == "review_required"
+        assert decision["reason_codes"] == ["DOCUMENT_SENT_FOR_REVIEW"]
+        assert "snapseed" not in str(decision).lower()
+        # the company's reviewers are told why, on the case
+        tenant = uuid.UUID(co.o.tenant)
+        told = rows(
+            owner_url,
+            "SELECT summary FROM verify.api_review_evidence WHERE tenant_id = :t AND kind = 'document_integrity'",
+            t=tenant,
+        )
+        assert [r[0] for r in told] == [{"findings": ["SAVED_BY_AN_IMAGE_EDITOR"]}]
+        # no identity claim was left behind for a check nobody has decided
+        assert (
+            rows(
+                owner_url,
+                "SELECT count(*) FROM verify.idv_case_claim WHERE tenant_id = :t",
+                t=tenant,
+            )[0][0]
+            == 0
+        )
+    finally:
+        co.close()
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        {"ai_markers": ("IPTC_TRAINED_ALGORITHMIC_MEDIA",)},
+        {"software": ("Adobe Photoshop 25.0",)},
+        {"software": ("Canva",)},
+    ],
+)
+def test_a_photograph_from_an_ai_photoshop_or_canva_is_refused_before_any_face_is_compared(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch, found: dict[str, Any]
+) -> None:
+    similarity(monkeypatch, 0.9)
+    compared: list[int] = []
+    real = partner_capture.face_against_document
+
+    async def watch(**kw: Any) -> Any:
+        compared.append(1)
+        return await real(**kw)
+
+    monkeypatch.setattr(partner_capture, "face_against_document", watch)
+    measurements(monkeypatch, "enforce", **found)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        refused = who.attempt()
+        assert refused.status_code >= 400 and code(refused) == "CAPTURE_REFUSED"
+        said = refused.text.lower()
+        for never in ("edited", "fake", "generated", "fraud"):
+            assert never not in said
+        assert compared == []
+        got = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}", headers=bearer
+        ).json()
+        assert got["status"] == "capture_started"  # still waiting: nothing decided, no try spent
+    finally:
+        co.close()
+
+
+def test_when_the_check_is_enforced_and_cannot_run_nobody_is_verified_automatically(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.9)
+    monkeypatch.setenv("ZID_VERIFY_DOC_INTEGRITY", "enforce")
+
+    async def down(raw: bytes, **_: Any) -> Any:
+        raise ImagingUnavailable()
+
+    monkeypatch.setattr(integrity_app, "measure", down)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        who = Customer(co, create(co, bearer).json())
+        assert who.notice().status_code == 200
+        assert who.attempt().json()["review"] is True
+    finally:
+        co.close()
+
+
+@pytest.mark.parametrize(
+    ("expiry", "digits", "outcome", "reasons"),
+    [
+        ("2001-01-01", "PASS", "inconclusive", ["DOCUMENT_EXPIRED"]),
+        ("2999-01-01", "PASS", "verified", REASON_MATCH),
+        (
+            "2001-01-01",
+            "FAIL",
+            "verified",
+            REASON_MATCH,
+        ),  # a reading whose check digits do not hold says nothing about the date
+    ],
+)
+def test_an_expired_document_is_refused_when_its_machine_readable_date_can_be_trusted(
+    rt_url: str,
+    owner_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    expiry: str,
+    digits: str,
+    outcome: str,
+    reasons: list[str],
+) -> None:
+    similarity(monkeypatch, 0.9)
+    real = partner_capture.clean_and_read
+
+    async def with_lines(raw: bytes, **kw: Any) -> Any:
+        clean, reading = await real(raw, **kw)
+        return clean, DocumentReading(
+            {**reading.checks, "MRZ_READABLE": "PASS", "MRZ_CHECK_DIGITS": digits},
+            {"expiry_date": expiry},
+            (),
+        )
+
+    monkeypatch.setattr(partner_capture, "clean_and_read", with_lines)
+    co = Company(rt_url)
+    try:
+        bearer = go_production(co)
+        publish(co)
+        view = create(co, bearer).json()
+        who = Customer(co, view)
+        assert who.notice().status_code == 200
+        answer = who.attempt()
+        assert answer.status_code == 200 and answer.json()["done"] is True, answer.text
+        decision = co.http.get(
+            f"/v1/verify-api/verification-sessions/{view['session_id']}/decision", headers=bearer
+        ).json()
+        assert decision["outcome"] == outcome and decision["reason_codes"] == reasons
     finally:
         co.close()

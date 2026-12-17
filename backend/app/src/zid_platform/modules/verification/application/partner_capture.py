@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.verification.application import document_integrity as integrity
 from zid_platform.modules.verification.application import idv_case as svc
 from zid_platform.modules.verification.application.capture_checks import (
     FACE_ROUTE_ACK,
@@ -32,6 +33,7 @@ from zid_platform.modules.verification.application.capture_checks import (
     face_against_document,
 )
 from zid_platform.modules.verification.domain import document_details
+from zid_platform.modules.verification.domain import document_integrity as di
 from zid_platform.modules.verification.domain import liveness_challenge as lc
 from zid_platform.modules.verification.domain.idv_decision import AlternateRoute, FaceMatch
 from zid_platform.modules.verification.domain.idv_evidence import Envelope
@@ -245,9 +247,10 @@ async def submit(
     now: datetime,
     details: Mapping[str, Any] | None = None,
     liveness: tuple[Sequence[tuple[int, bytes]], Sequence[str]] | None = None,
+    integrity_findings: list[str] | None = None,
 ) -> tuple[Case, str | None, float | None]:
     """The two photographs. Returns the case as the engine now sees it, when no face could be compared the sidecar's reason, and the face similarity (None when none was measured).
-    The similarity is for the company's own administrators, never for the customer. Raises `CaptureError` for a file that is refused or a service that is down
+    The similarity is for the company's own administrators, never for the customer. When the edited-document check is enforced and wants a person to look, its finding codes are added to `integrity_findings`. Raises `CaptureError` for a file that is refused or a service that is down
     (nothing is spent), and the case service's `CaseError` for a closed case or no tries left."""
     route = face_route(rules)
     case = await svc.get(conn, case_id)
@@ -264,6 +267,23 @@ async def submit(
     clean, reading = await clean_and_read(image, scanner=sv.scanner, transport=sv.imaging)
     if details is not None:
         await check_details(clean, details, sv)
+    # on the bytes as received (the cleaned copy has no metadata left), after the malware scan, and before any face is compared
+    name = details.get("name") if details is not None else None
+    report = await integrity.check(
+        image,
+        name=str(name) if name else None,
+        reading=reading,
+        case_id=case_id,
+        transport=sv.imaging,
+    )
+    if report is not None:
+        if report.verdict is di.Verdict.EDITED:
+            raise CaptureError(
+                "DOCUMENT_NOT_ACCEPTED",
+                "We could not accept this photograph of your document. Put the original document in front of you and take a new photograph with your camera.",
+            )
+        if integrity_findings is not None:
+            integrity_findings.extend(report.findings)
     extra: tuple[str, ...] = ()
     asked_ok = True
     if liveness is not None:
@@ -305,6 +325,8 @@ async def submit(
         declared=None,
         face=face,
         extra=extra,
+        expiry_checks=reading.checks,  # the date is only trusted when the check digits held, so it is read before those checks are set aside
+        document_review=report is not None and report.verdict is di.Verdict.SUSPICIOUS,
         allow_reused_media=True,  # the verdict here rests on the typed name and the face match: a document photograph used before is not held against the person
     )
     return done, problem, cosine
