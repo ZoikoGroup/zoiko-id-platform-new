@@ -123,13 +123,13 @@ def test_a_source_is_fetched_approved_by_two_others_published_and_rolled_back(
             and listed["UN_SC"]["freshness"] == "NEVER_RELEASED"
         )
         assert (
-            listed["EU_CONSOLIDATED"]["address_on_record"] is False
+            listed["OFAC_SDN"]["address_on_record"] is False
         )  # no verified address, so nothing can be fetched
-        assert "nothing can be fetched" in listed["EU_CONSOLIDATED"]["unavailable_reason"]
+        assert "nothing can be fetched" in listed["OFAC_SDN"]["unavailable_reason"]
         assert listed["UN_SC"]["unavailable_reason"] is None and listed["UN_SC"]["publisher"]
 
         # a source with no recorded address cannot be fetched, and the refusal is audited
-        none = call("POST", "/v1/screening/sources/EU_CONSOLIDATED/releases:fetch", "stager")
+        none = call("POST", "/v1/screening/sources/OFAC_SDN/releases:fetch", "stager")
         assert none.status_code == 409 and none.json()["error"]["code"] == "NO_ADDRESS"
 
         # fetch and stage: the release is inactive, and the stager can neither approve nor publish

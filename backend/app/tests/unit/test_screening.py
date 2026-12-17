@@ -533,11 +533,12 @@ def test_the_two_countries_packs_evaluate_differently() -> None:
 # ---- the shipped configuration -------------------------------------------------------------------------------------------
 
 
-def test_the_shipped_policy_requires_the_five_families_and_proposes_only_gb_and_us_packs() -> None:
+def test_the_shipped_policy_requires_the_four_families_and_proposes_only_gb_and_us_packs() -> None:
     c = config()
     assert set(c.policy.required_lists) == set(ListId) - {
         ListId.LOCAL,
         ListId.PEP,
+        ListId.EU_CONSOLIDATED,  # not used (CR-196)
     }  # the country's own list is asked for by a pack
     assert c.pack("GB") is not None and c.pack("GB").beneficial_owner_threshold == D(25)  # type: ignore[union-attr]
     assert c.pack("US") is not None and c.pack("US").beneficial_owner_rule is None  # type: ignore[union-attr]
@@ -545,7 +546,7 @@ def test_the_shipped_policy_requires_the_five_families_and_proposes_only_gb_and_
         c.pack("DE") is None and c.pack("FR") is None
     )  # no pack, so a review: no universal 25 percent
     assert c.sources[ListId.UN_SC].configured and c.sources[ListId.UN_SC].redirect_hosts
-    # the four lists with a public address have it on record; the EU list needs an account token, so it has none and says why
+    # the four lists have a public address on record
     assert all(
         c.sources[i].configured
         for i in (ListId.OFAC_SDN, ListId.OFAC_NON_SDN, ListId.UK_SANCTIONS, ListId.UN_SC)
@@ -554,8 +555,9 @@ def test_the_shipped_policy_requires_the_five_families_and_proposes_only_gb_and_
     assert (
         c.sources[ListId.OFAC_SDN].redirect_hosts and c.sources[ListId.OFAC_NON_SDN].redirect_hosts
     )
-    assert not c.sources[ListId.EU_CONSOLIDATED].configured
-    assert "token" in c.sources[ListId.EU_CONSOLIDATED].note
+    # the EU list is not used (CR-196): it is neither required nor given an address
+    assert ListId.EU_CONSOLIDATED not in c.policy.required_lists
+    assert ListId.EU_CONSOLIDATED not in c.sources
     assert c.policy.list_max_age == timedelta(hours=48)
 
 

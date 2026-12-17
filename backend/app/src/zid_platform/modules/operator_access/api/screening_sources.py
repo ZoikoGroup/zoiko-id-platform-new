@@ -42,10 +42,8 @@ class _Screening:
 
 sc = _Screening()
 READERS = tuple(sorted(n for n in CAPABILITIES if n.startswith("screening.")))
-SOURCES = ("OFAC_SDN", "OFAC_NON_SDN", "UK_SANCTIONS", "EU_CONSOLIDATED", "UN_SC")
-SourcePath = Annotated[
-    str, Path(pattern=r"^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|EU_CONSOLIDATED|UN_SC)$")
-]
+SOURCES = ("OFAC_SDN", "OFAC_NON_SDN", "UK_SANCTIONS", "UN_SC")
+SourcePath = Annotated[str, Path(pattern=r"^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|UN_SC)$")]
 ReleasePath = Annotated[uuid.UUID, Path()]
 
 router = APIRouter(tags=["screening-sources"])

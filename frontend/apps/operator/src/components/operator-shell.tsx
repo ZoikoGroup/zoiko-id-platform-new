@@ -15,7 +15,6 @@ import {
   Receipt,
   ScanFace,
   Server,
-  ShieldQuestion,
   Siren,
   Stamp,
   TriangleAlert,
@@ -65,7 +64,6 @@ const NAV: NavGroup[] = [
       { id: "reg-countries", label: "Country features", href: "/regulatory/countries", icon: Globe2 },
       { id: "screening-cases", label: "Screening cases", href: "/screening/cases", icon: ClipboardCheck },
       { id: "company-reviews", label: "Company reviews", href: "/case-reviews", icon: ClipboardCheck },
-      { id: "screening-sources", label: "Sanctions sources", href: "/screening/sources", icon: ShieldQuestion },
     ],
   },
   {

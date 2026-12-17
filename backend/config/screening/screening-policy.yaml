@@ -16,7 +16,7 @@
 
 version: 0.1.0
 policy:
-  required_lists: [OFAC_SDN, OFAC_NON_SDN, UK_SANCTIONS, EU_CONSOLIDATED, UN_SC]
+  required_lists: [OFAC_SDN, OFAC_NON_SDN, UK_SANCTIONS, UN_SC]   # the EU list is not used: its files need a registered account token, and the operators removed it (CR-196)
   list_max_age_hours: 48
   validity_days: 365
   validity_elevated_days: 90
@@ -59,10 +59,6 @@ sources:
   UK_SANCTIONS:
     url: "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"   # the FCDO's UK Sanctions List CSV (checked: https 200, parsed by the UK reader)
     format: csv
-  EU_CONSOLIDATED:
-    url: null        # needs a registered EU Financial Sanctions Files account and token
-    format: xml
-    note: "The EU Financial Sanctions Files are served only to a registered account with a token. Until one is set up there is no address to fetch from, and a file cannot be uploaded by hand."
   UN_SC:
     url: "https://scsanctions.un.org/resources/xml/en/consolidated.xml"
     redirect_hosts: [unsolprodfiles.blob.core.windows.net]   # the UN file redirects to a short-lived signed blob address

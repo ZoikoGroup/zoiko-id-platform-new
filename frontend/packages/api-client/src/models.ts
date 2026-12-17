@@ -4931,46 +4931,6 @@ export type IdvCase = {
 };
 export type IdvCaseDetail = IdvCase & { history: { version: number; decision: IdvDecision; reasons: string[]; trigger: string; decided_at: string }[] };
 
-/* ---------------------------------------------------------------- screening sources (WF06 S10, CR-113) */
-
-export type ScreeningSourceId = "OFAC_SDN" | "OFAC_NON_SDN" | "UK_SANCTIONS" | "EU_CONSOLIDATED" | "UN_SC";
-export type ScreeningFreshness = "FRESH" | "STALE" | "NEVER_RELEASED";
-export type ScreeningSource = {
-  source_id: ScreeningSourceId;
-  address_on_record: boolean;
-  freshness: ScreeningFreshness;
-  last_validated_at: Iso | null;
-  snapshot: string | null;
-  awaiting_approval: number;
-  quarantined: number;
-  max_age_hours: number;
-  /** Why nothing can be fetched; null when a download address is on record. */
-  unavailable_reason: string | null;
-  publisher: string | null;
-  publisher_hosts: string[];
-  format: string | null;
-  file_count: number;
-  /** The release screening reads now (digest, size, dates); null when there is none. */
-  active_release: { release_id: string; sha256: string; item_count: number; fetched_at: Iso; published_at: Iso | null; activated_at: Iso | null } | null;
-  /** The newest attempt, so a quarantined file shows its reason even when an older release is in use. */
-  latest_release: { release_id: string; state: ScreeningReleaseState; fetched_at: Iso; blocked: string[]; flags: string[] } | null;
-  release_count: number;
-};
-export type ScreeningReleaseState = "VALIDATED" | "QUARANTINED" | "ACTIVE" | "SUPERSEDED";
-export type ScreeningRelease = {
-  release_id: string;
-  source_id: ScreeningSourceId;
-  state: ScreeningReleaseState;
-  staged_by: string;
-  receipt: { url: string; sha256: string; fetched_at: Iso; published_at: Iso | null; item_count: number; schema_valid: boolean };
-  blocked: string[];
-  flags: string[];
-  approvals: { approver: string; at: Iso; acknowledged: string[]; kind: "PUBLISH" | "ROLLBACK" }[];
-  activated_at: Iso | null;
-  superseded_at: Iso | null;
-  publishable: string[];
-};
-export type ScreeningComparison = { release_id: string; against_active: boolean; added: number; removed: number; changed: number; removed_refs: string[]; changed_refs: string[] };
 
 /* ---------------------------------------------------------------- screening cases (WF06 S04, S05, S09, CR-113) */
 

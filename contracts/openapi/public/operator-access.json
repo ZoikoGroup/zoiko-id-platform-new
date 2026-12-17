@@ -6768,7 +6768,7 @@
             "name": "source_id",
             "required": true,
             "schema": {
-              "pattern": "^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|EU_CONSOLIDATED|UN_SC)$",
+              "pattern": "^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|UN_SC)$",
               "title": "Source Id",
               "type": "string"
             }
@@ -6813,7 +6813,7 @@
             "name": "source_id",
             "required": true,
             "schema": {
-              "pattern": "^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|EU_CONSOLIDATED|UN_SC)$",
+              "pattern": "^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|UN_SC)$",
               "title": "Source Id",
               "type": "string"
             }
