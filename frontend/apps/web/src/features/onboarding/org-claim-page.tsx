@@ -30,6 +30,7 @@ import {
   gleifClaimBody,
   manualClaimBody,
   manualCompanyErrors,
+  shownNumber,
   emptyOwner,
   mandateProblem,
   nextStep,
@@ -132,7 +133,7 @@ export function FindOrganizationPage() {
                 <span className="mt-3 flex">
                   <Button
                     variant="secondary"
-                    onPress={() => setManual({ ...EMPTY_MANUAL, legalName: searched?.query && !/^[0-9 ./-]+$/.test(searched.query) ? searched.query : "", registrationNumber: searched && /^[0-9 ./-]+$/.test(searched.query) ? searched.query : "" })}
+                    onPress={() => setManual({ legalName: searched?.query ?? "" })}
                   >
                     Enter Company Details Manually
                   </Button>
@@ -209,12 +210,12 @@ export function FindOrganizationPage() {
                 e.preventDefault();
                 setShowErrors(true);
                 if (Object.keys(manualErrors).length > 0 || create.isPending) return;
-                create.mutate({ body: manualClaimBody(country, manual), key: claimKey(country, tidy(manual.registrationNumber), attempt) });
+                create.mutate({ body: manualClaimBody(country, manual), key: claimKey(country, tidy(manual.legalName).slice(0, 60), attempt) });
               }}
             >
               <Banner tone="info" title="Entered details are not verified">
-                Details you enter yourself are checked, not trusted. You will upload your company certificate next; we read it and compare it with what you enter here, and a person
-                reviews anything that does not match. The company has no LEI.
+                Details you enter yourself are checked, not trusted. You will upload your company certificate next; we read it and compare the name with what you enter here, and a person
+                reviews it before the company is verified. The company has no LEI.
               </Banner>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
@@ -224,20 +225,7 @@ export function FindOrganizationPage() {
                   errorMessage={showErrors ? manualErrors.legalName : undefined}
                   isRequired
                 />
-                <TextField
-                  label="Company registration number"
-                  value={manual.registrationNumber}
-                  onChange={(registrationNumber) => setManual({ ...manual, registrationNumber })}
-                  errorMessage={showErrors ? manualErrors.registrationNumber : undefined}
-                  isRequired
-                />
                 <TextField label="Country of registration" value={countryName} onChange={() => undefined} isReadOnly description="Taken from the country you chose above." />
-                <TextField
-                  label="Company website (optional)"
-                  value={manual.website}
-                  onChange={(website) => setManual({ ...manual, website })}
-                  errorMessage={showErrors ? manualErrors.website : undefined}
-                />
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" pending={create.isPending}>
@@ -326,7 +314,7 @@ export function AuthorityPage({ claimId }: { claimId: string }) {
         {(s) => (
           <>
             <Banner tone="info" title="Company on this claim">
-              <span className="font-mono">{s.registration_number}</span> ({s.jurisdiction}). Your authority is established from the register
+              <span className="font-mono">{shownNumber(s.registration_number)}</span> ({s.jurisdiction}). Your authority is established from the register
               and the authority held for you, never from this form.
             </Banner>
             <form

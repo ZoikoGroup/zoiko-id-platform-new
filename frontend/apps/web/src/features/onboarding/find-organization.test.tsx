@@ -109,24 +109,18 @@ describe("Find your organization", () => {
     expect((screen.getByLabelText("Country of registration") as HTMLInputElement).value).toContain("(GB)");
     expect(screen.getByText(/Entered details are not verified/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Continue to upload documents" })); // no number yet
-    expect(shared.createCalls).toHaveLength(0);
-    expect(screen.getByText("Enter the company registration number.")).toBeTruthy();
+    expect(screen.queryByLabelText("Company registration number")).toBeNull();
+    expect(screen.queryByLabelText("Company website (optional)")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Company registration number"), { target: { value: "12345678" } });
-    fireEvent.change(screen.getByLabelText("Company website (optional)"), { target: { value: "acme.example" } });
+    fireEvent.change(screen.getByLabelText("Legal company name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to upload documents" })); // no name
+    expect(shared.createCalls).toHaveLength(0);
+    expect(screen.getByText("Enter the company's legal name, as it is on its certificate.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Legal company name"), { target: { value: "Acme Trading" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue to upload documents" }));
     expect(shared.createCalls).toHaveLength(1);
-    expect(shared.createCalls[0]!.body).toEqual({ country: "GB", registration_number: "12345678", legal_name: "Acme Trading", company_source: "MANUAL", website: "acme.example" });
-    expect(shared.createCalls[0]!.body).not.toHaveProperty("lei");
-  });
-
-  it("a number searched for is carried into the manual form's number field", () => {
-    render(<FindOrganizationPage />);
-    search("12345678");
-    fireEvent.click(screen.getByRole("button", { name: "Enter Company Details Manually" }));
-    expect((screen.getByLabelText("Company registration number") as HTMLInputElement).value).toBe("12345678");
-    expect((screen.getByLabelText("Legal company name") as HTMLInputElement).value).toBe("");
+    expect(shared.createCalls[0]!.body).toEqual({ country: "GB", legal_name: "Acme Trading", company_source: "MANUAL" });
   });
 
   it("goes to the claim's status page (the document upload) after a company is entered by hand, even before identity is verified", () => {

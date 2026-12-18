@@ -1206,10 +1206,17 @@
             "title": "Register Id"
           },
           "registration_number": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Registration Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Number"
           },
           "website": {
             "anyOf": [
@@ -1226,7 +1233,6 @@
         },
         "required": [
           "country",
-          "registration_number",
           "legal_name"
         ],
         "title": "ClaimIn",

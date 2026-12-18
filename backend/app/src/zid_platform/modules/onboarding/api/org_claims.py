@@ -55,6 +55,7 @@ from zid_platform.modules.organization.ports import (
     kyb_submit,
     normalise_website,
     registration_number_problem,
+    unstated_number,
     website_problem,
 )
 from zid_platform.modules.screening.ports import (
@@ -262,7 +263,8 @@ async def search(body: SearchIn, request: Request, caller: CallerDep) -> dict[st
 class ClaimIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     country: str = Field(pattern=r"^[A-Z]{2}$")
-    registration_number: str = Field(min_length=1, max_length=40)
+    # Required for a company chosen from a search; a company entered by hand may leave it out (it is then checked by name, and a person reviews it)
+    registration_number: str | None = Field(default=None, min_length=1, max_length=40)
     register_id: str | None = Field(default=None, max_length=80)
     legal_name: str = Field(min_length=1, max_length=300)
     entity_form: str | None = Field(default=None, max_length=80)
@@ -287,19 +289,24 @@ async def create_claim(
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
     tenant = caller.ctx.tenant_id or ""
+    number = body.registration_number
     if body.company_source == "MANUAL":
-        # a company typed in has no LEI to give, and its number must at least be well formed for the country
-        problem = (
-            "A company entered by hand has no LEI."
-            if body.lei
-            else registration_number_problem(body.country, body.registration_number)
-        )
+        # a company typed in has no LEI to give; a number, if given, must be well formed for the country
+        problem = "A company entered by hand has no LEI." if body.lei else None
         if problem is None and len(body.legal_name.strip()) < 2:
             problem = "Enter the company's legal name."
+        if problem is None and number:
+            problem = registration_number_problem(body.country, number)
         if problem is None:
             problem = website_problem(body.website)
         if problem:
             raise ZidError("COMPANY_DETAILS_INVALID", problem, http_status=422)
+        if not number:
+            number = unstated_number(body.country, body.legal_name)
+    elif not number:
+        raise ZidError(
+            "COMPANY_DETAILS_INVALID", "Choose a company from the search results.", http_status=422
+        )
     # ZID-RCG-003: the regulatory checks for company verification before any register is asked (the country check also runs inside)
     await enforce_regulated(request, body.country, Capability.BUSINESS_VERIFICATION, caller.ctx)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -317,7 +324,7 @@ async def create_claim(
             contact=me,
             **attempt_inputs(request),
         )
-        if await company_held_elsewhere(conn, tenant, body.country, body.registration_number):
+        if await company_held_elsewhere(conn, tenant, body.country, number):
             raise ZidError(
                 "COMPANY_ALREADY_ESTABLISHED",
                 "This company already has a workspace. Ask its Owner to invite you to it.",
@@ -329,7 +336,7 @@ async def create_claim(
                 tenant,
                 applicant=KybApplicant(
                     body.country,
-                    body.registration_number,
+                    number,
                     body.legal_name,
                     body.entity_form,
                     body.lei,

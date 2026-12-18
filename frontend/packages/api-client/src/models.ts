@@ -2723,7 +2723,8 @@ export type OrgClaimCountries = { countries: { code: string; name: string }[]; s
 export type OrgClaimSource = { company_source: "GLEIF" | "MANUAL"; website: string | null; address: string | null };
 export type OrgClaimCreate = {
   country: string;
-  registration_number: string;
+  /** Required for a company chosen from a search; a company entered by name only leaves it out. */
+  registration_number?: string;
   register_id?: string | null;
   legal_name: string;
   entity_form?: string | null;

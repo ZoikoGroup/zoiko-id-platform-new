@@ -276,40 +276,21 @@ export function buildCountryOptions(listed: { code: string; name: string }[] | n
   return out.sort((a, b) => a.label.localeCompare(b.label, locale));
 }
 
-export type ManualCompany = { legalName: string; registrationNumber: string; website: string };
-export const EMPTY_MANUAL: ManualCompany = { legalName: "", registrationNumber: "", website: "" };
+export type ManualCompany = { legalName: string };
+export const EMPTY_MANUAL: ManualCompany = { legalName: "" };
 
-/** What the browser can say before sending; the server checks the number for the country again and decides. Returns one sentence per problem, keyed by field. */
+/** What the browser can say before sending: the name is the one thing a company entered by hand needs (the country is the one already chosen). One sentence per problem. */
 export function manualCompanyErrors(c: ManualCompany): Partial<Record<keyof ManualCompany, string>> {
-  const errors: Partial<Record<keyof ManualCompany, string>> = {};
-  if (tidy(c.legalName).length < 2) errors.legalName = "Enter the company's legal name, as it is on its certificate.";
-  const number = tidy(c.registrationNumber);
-  if (!number) errors.registrationNumber = "Enter the company registration number.";
-  else if (!/^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(number)) errors.registrationNumber = "Use letters, digits, spaces, dots, dashes or slashes, at most 40 characters.";
-  const site = c.website.trim();
-  if (site) {
-    let ok = false;
-    try {
-      const u = new URL(site.includes("://") ? site : `https://${site}`);
-      ok = (u.protocol === "http:" || u.protocol === "https:") && u.hostname.includes(".") && !/\s/.test(site);
-    } catch {
-      ok = false;
-    }
-    if (!ok) errors.website = "Enter a website address such as https://example.com.";
-  }
-  return errors;
+  return tidy(c.legalName).length < 2 ? { legalName: "Enter the company's legal name, as it is on its certificate." } : {};
 }
 
-/** The claim body for a company typed in: no LEI, and the source says so. */
+/** The claim body for a company typed in: just its name and country. No LEI and no number: the server keeps a stand-in and a person reviews it. */
 export function manualClaimBody(country: string, c: ManualCompany): OrgClaimCreate {
-  return {
-    country,
-    registration_number: tidy(c.registrationNumber),
-    legal_name: tidy(c.legalName),
-    company_source: "MANUAL",
-    website: c.website.trim() || null,
-  };
+  return { country, legal_name: tidy(c.legalName), company_source: "MANUAL" };
 }
+
+/** The number to show for a claim: a company entered by name only carries a stand-in (UNSTATED-…) that is not a registration number. */
+export const shownNumber = (n: string): string => (n.startsWith("UNSTATED-") ? "not given" : n);
 
 /** The claim body for a company chosen from a GLEIF result: its LEI and address come from the result, nothing is added. */
 export function gleifClaimBody(c: OrgClaimCandidate): OrgClaimCreate {

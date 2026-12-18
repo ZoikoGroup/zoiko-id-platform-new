@@ -91,6 +91,7 @@ from zid_platform.modules.organization.domain import market_policy as kyb_policy
 from zid_platform.modules.organization.domain.company_entry import (
     normalise_website,
     registration_number_problem,
+    unstated_number,
     website_problem,
 )
 from zid_platform.modules.organization.domain.dual_review import position as dual_position
@@ -230,6 +231,7 @@ __all__ = [
     "sanitize_name",
     "screening_owners",
     "source_is_quarantined",
+    "unstated_number",
     "usable_root_for",
     "website_problem",
 ]

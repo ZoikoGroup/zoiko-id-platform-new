@@ -170,3 +170,27 @@ def test_gleif_search_carries_address_authority_and_lei_status_without_inventing
         and empty.registration_authority_id is None
         and empty.lei_status is None
     )
+
+
+def test_a_company_entered_by_name_only_gets_a_stand_in_number_that_never_matches_a_certificate() -> (
+    None
+):
+    from zid_platform.modules.organization.domain import certificate_read as cr
+    from zid_platform.modules.organization.domain.company_entry import is_unstated, unstated_number
+
+    n = unstated_number("IN", "Maruti Suzuki India Limited")
+    assert (
+        is_unstated(n)
+        and len(n) <= 40
+        and n == unstated_number("in", "  maruti  suzuki INDIA limited ")
+    )
+    assert n != unstated_number("IN", "Another Company Limited") and n != unstated_number(
+        "GB", "Maruti Suzuki India Limited"
+    )
+    page = "CERTIFICATE OF INCORPORATION\nThe Registrar certifies that Maruti Suzuki India Limited is this day incorporated under the Companies Act\nCorporate Identity Number L34103DL1981PLC011375\nIncorporated on 24 February 1981\n"
+    out = cr.compare(page, claimed_name="Maruti Suzuki India Limited", claimed_number=n)
+    assert (
+        out["verdict"] == cr.NOT_ENOUGH and out["name"] == cr.MATCH
+    )  # the name agrees, but with no number claimed it is never "consistent": a person decides
+    other = cr.compare(page, claimed_name="Totally Different Trading Co", claimed_number=n)
+    assert other["verdict"] == cr.CONTRADICTS

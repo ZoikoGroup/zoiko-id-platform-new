@@ -7,6 +7,7 @@ checked; for every other country only the characters and length are, because a w
 
 from __future__ import annotations
 
+import hashlib
 import re
 from urllib.parse import urlsplit
 
@@ -29,6 +30,22 @@ _FORMATS: dict[str, tuple[re.Pattern[str], str]] = {
     ),
     "IE": (re.compile(r"[0-9]{1,7}"), "an Irish company number is up to 7 digits"),
 }
+
+
+UNSTATED = "UNSTATED-"
+
+
+def unstated_number(country: str, legal_name: str) -> str:
+    """The stand-in number for a company entered by name only. It is not a registration number: it keeps one claim per company and country, never matches a certificate, and
+    is never shown as if it were a number (see `is_unstated`)."""
+    digest = hashlib.sha256(
+        f"{country.upper()}|{' '.join(legal_name.split()).casefold()}".encode()
+    ).hexdigest()
+    return f"{UNSTATED}{digest[:10].upper()}"
+
+
+def is_unstated(number: str) -> bool:
+    return number.startswith(UNSTATED)
 
 
 def tidy_number(value: str) -> str:

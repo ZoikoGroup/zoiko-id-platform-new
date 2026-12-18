@@ -10,6 +10,7 @@ import {
   gleifClaimBody,
   manualClaimBody,
   manualCompanyErrors,
+  shownNumber,
   CHECKS,
   CHECK_TONE,
   CHECK_WORDS,
@@ -261,22 +262,18 @@ describe("country list and a company typed in (company search)", () => {
     expect(buildCountryOptions(null, COUNTRY_CODES).length).toBeGreaterThan(200);
   });
 
-  it("asks for the name and number, and checks an optional website", () => {
-    expect(Object.keys(manualCompanyErrors(EMPTY_MANUAL)).sort()).toEqual(["legalName", "registrationNumber"]);
-    expect(manualCompanyErrors({ legalName: "Acme Ltd", registrationNumber: "12345678", website: "" })).toEqual({});
-    expect(manualCompanyErrors({ legalName: "Acme Ltd", registrationNumber: "12345678", website: "example.com" })).toEqual({});
-    expect(manualCompanyErrors({ legalName: "Acme Ltd", registrationNumber: "12345678", website: "javascript:alert(1)" }).website).toBeTruthy();
-    expect(manualCompanyErrors({ legalName: "Acme Ltd", registrationNumber: "<b>", website: "" }).registrationNumber).toBeTruthy();
+  it("asks only for the name", () => {
+    expect(Object.keys(manualCompanyErrors(EMPTY_MANUAL))).toEqual(["legalName"]);
+    expect(manualCompanyErrors({ legalName: "Acme Ltd" })).toEqual({});
   });
 
-  it("a company typed in is sent as MANUAL with no LEI; one chosen from GLEIF carries its LEI and address", () => {
-    expect(manualClaimBody("GB", { legalName: "  Acme   Ltd ", registrationNumber: " 1234 5678 ", website: " example.com " })).toEqual({
-      country: "GB",
-      registration_number: "1234 5678",
-      legal_name: "Acme Ltd",
-      company_source: "MANUAL",
-      website: "example.com",
-    });
+  it("shows a stand-in number as not given", () => {
+    expect(shownNumber("UNSTATED-ABC123")).toBe("not given");
+    expect(shownNumber("12345678")).toBe("12345678");
+  });
+
+  it("a company typed in is sent as MANUAL with only its name and country; one chosen from GLEIF carries its LEI and address", () => {
+    expect(manualClaimBody("GB", { legalName: "  Acme   Ltd " })).toEqual({ country: "GB", legal_name: "Acme Ltd", company_source: "MANUAL" });
     const body = gleifClaimBody({ jurisdiction: "GB", registration_number: "12345678", legal_name: "ACME LTD", status: "ACTIVE", confidence: 1, register: "gleif", lei: "5493001KJTIIGC8Y1R12", address: "1 High St" });
     expect(body).toMatchObject({ company_source: "GLEIF", lei: "5493001KJTIIGC8Y1R12", address: "1 High St" });
     expect(body).not.toHaveProperty("website");
