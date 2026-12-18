@@ -28,10 +28,11 @@ async function load(): Promise<Feed | null> {
 export default async function Page() {
   const feed = await load();
   return (
-    <article className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-ink">Verify API trust statements</h1>
-        <p className="text-ink-muted">Each statement below is built from a record the platform holds today. What we do not say is listed too, with the reason.</p>
+    <article className="max-w-3xl space-y-6">
+      <div className="space-y-2 pb-2">
+        <p className="text-xs font-bold uppercase tracking-widest text-brand-700">Resources</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">Verify API trust statements</h1>
+        <p className="text-base text-ink-muted">Each statement below is built from a record the platform holds today. What we do not say is listed too, with the reason.</p>
       </div>
       {feed === null ? (
         <p role="status" className="text-ink-muted">The statements could not be loaded right now. Try again shortly.</p>
