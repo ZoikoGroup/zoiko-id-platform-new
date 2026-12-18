@@ -41,6 +41,11 @@ def active_liveness_on() -> bool:
     return os.environ.get("ZID_VERIFY_ACTIVE_LIVENESS", "off").strip().lower() == "on"
 
 
+def document_camera_only() -> bool:
+    """Whether the page takes the document photograph with the camera only and offers no "upload a picture" (ZID_VERIFY_DOCUMENT_CAMERA_ONLY=on, CR-196). Off by default. It removes the easy way of sending an edited file; it is the page's rule, so it is not proof that a photograph came from a camera."""
+    return os.environ.get("ZID_VERIFY_DOCUMENT_CAMERA_ONLY", "off").strip().lower() == "on"
+
+
 def vertical_turns_on() -> bool:
     """Whether the challenge may also ask for up and down (ZID_VERIFY_LIVENESS_VERTICAL=on). Off by default: the sideways turns are the better-tested signal, and the vertical thresholds are not yet measured on real captures."""
     return os.environ.get("ZID_VERIFY_LIVENESS_VERTICAL", "off").strip().lower() == "on"
@@ -148,6 +153,7 @@ async def extras(conn: AsyncConnection, row: dict[str, Any], sv: PartnerServices
         "notice_version": partner_capture.notice_version(rules),
         "attempts_left": lv.attempts_left(used, partner_capture.max_attempts(rules)),
         "liveness": active_liveness_on(),  # the page then asks for the head-turn recording
+        "camera_only": document_camera_only(),  # the page then offers no file upload for the document
         "name": name_source(row),  # who supplies the name: the page asks for it only when `person`
         "photos_kept_days": media.keep_days(),  # 0: neither photograph is kept; otherwise they are kept this many days and the company can open them under a recorded reason
     }
@@ -263,8 +269,10 @@ async def _send_to_review(
     threshold: float | None,
     name_checked: bool,
     challenge: str | None,
+    reason: str = "NEAR_MATCH_SENT_FOR_REVIEW",
+    findings: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The face fell just short of the line: the session waits for a person at the company (the review queue, with its clock) instead of asking the person to try again. Nothing here says the person is not who they claim."""
+    """The face fell just short of the line, or the document photograph needs looking at: the session waits for a person at the company (the review queue, with its clock) instead of asking the person to try again. Nothing here says the person is not who they claim. `findings` go on the review case only, for the company's reviewers."""
     from zid_platform.modules.verify_api.application import review_service
 
     s.check_transition(s.Status.PROCESSING, s.Status.MANUAL_REVIEW)
@@ -281,16 +289,33 @@ async def _send_to_review(
             name_checked=name_checked,
             review=True,
         ),
-        reasons=["NEAR_MATCH_SENT_FOR_REVIEW"],
+        reasons=[reason],
         sandbox=False,
         policy_version=case.policy_version,
         now=now,
     )
-    await _save_risk(conn, row, made, case, score=score, threshold=threshold, near_miss=True)
+    await _save_risk(
+        conn,
+        row,
+        made,
+        case,
+        score=score,
+        threshold=threshold,
+        near_miss=reason == "NEAR_MATCH_SENT_FOR_REVIEW",
+    )
     async with in_tenant(conn, str(row["tenant_id"])):
         await review_service.open_from_session(
             conn, {**row, "status": s.Status.MANUAL_REVIEW.value}, now
         )
+        if findings:
+            await review_service.attach_for_session(
+                conn,
+                row["session_id"],
+                kind="document_integrity",
+                label="Why the document photograph needs a look",
+                summary={"findings": list(findings)},
+                now=now,
+            )
     return {"done": True, "closed": False, "review": True, "return_origin": _back(row)}
 
 
@@ -502,6 +527,7 @@ async def capture_for(
         raise m.PartnerError("VALIDATION_FAILED", "The capture time needs a time zone.")
     tenant = str(row["tenant_id"])
     exhausted = False
+    integrity_findings: list[str] = []
     async with in_tenant(conn, tenant):
         case = await partner_capture.find(conn, row["session_id"])
         if case is None or case.policy_hash != rules.policy_hash:
@@ -525,6 +551,7 @@ async def capture_for(
                 now=now,
                 details={"name": name, "number": number, "birth_date": birth_date},
                 liveness=liveness,
+                integrity_findings=integrity_findings,
             )
             # Only when the deployment chose to keep photographs (ZID_VERIFY_KEEP_PHOTOS_DAYS): kept encrypted with an end date, for the people at the company to look at under a recorded reason.
             await media.keep_capture(
@@ -577,10 +604,30 @@ async def capture_for(
         partner_capture.attempts_used(case), partner_capture.max_attempts(rules)
     )
     outcome = lv.outcome_of(
-        case.decision.value, case.reasons, attempts_left=left, exhausted=exhausted
+        case.decision.value,
+        case.reasons,
+        attempts_left=left,
+        exhausted=exhausted,
+        closed=case.state == "CLOSED",
     )
     threshold = partner_capture.face_threshold(rules)
     attempt_no = partner_capture.attempts_used(case)
+    if lv.held_for_document(case.decision.value, case.reasons) and not exhausted:
+        await ss.announce_attempt(
+            conn, row, attempt_no=attempt_no, result="REVIEW", reason=lv.DOCUMENT_REVIEW_REASON
+        )
+        return await _send_to_review(
+            conn,
+            row,
+            case,
+            now,
+            score=face_score,
+            threshold=threshold,
+            name_checked=name is not None,
+            challenge=_challenge_state(case),
+            reason=lv.DOCUMENT_REVIEW_REASON,
+            findings=integrity_findings,
+        )
     if outcome.result is not lv.Result.VERIFIED and lv.near_miss(
         case.reasons, face_score, threshold, review_band()
     ):

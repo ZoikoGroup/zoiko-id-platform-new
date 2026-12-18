@@ -1,13 +1,10 @@
 /**
  * The guided "Create agent" page: one page, one button per step, for every kind of agent.
  *
- * An agent runs one of two ways, chosen on the first step:
- *  - "api": it signs in with its own key (an API client build), and the key is connected to the agent (an API client binding);
- *  - "image": it runs as a container image (an image build), and the running workload is bound to the agent (a workload binding), where an attestor
- *    checks the running image against the approved digest.
+ * An agent signs in with its own key (an API client build), and the key is connected to the agent (an API client binding).
  *
  * Done by hand this takes a dozen steps across five tabs, and the easy mistake is to cut the agent from a release that runs another agent's software:
- * two agents then share one sign-in or one image identity. Here the person only names the agent, says how it runs and ticks its tools; the page has
+ * two agents then share one sign-in. Here the person only names the agent and ticks its tools; the page has
  * the agent's OWN software registered under a name made from the agent's, cuts a release from exactly that software, and creates the agent from
  * exactly that release. Nothing is chosen from a list that could be the wrong one.
  *
@@ -17,7 +14,7 @@
  * Pure: no network, no clock.
  */
 
-import type { AgentDetail, AgentGate, AgentItem, ApiBinding, BlueprintRelease, BuildItem, ToolItem, WorkloadBindingView } from "@zoiko/api-client";
+import type { AgentDetail, AgentGate, AgentItem, ApiBinding, BlueprintRelease, BuildItem, ToolItem } from "@zoiko/api-client";
 
 import { GATES, GATE_PLAIN, inChain, type Step, type StepState } from "./readiness/guided-setup-logic";
 import { RUNNABLE_TOOLS } from "./tool-run-logic";
@@ -35,31 +32,8 @@ export function progress(steps: { state: StepState }[]): { done: number; total: 
 
 export type CreateStepId = "plan" | "build" | "build_approval" | "release" | "release_approval" | "agent" | "binding" | "gates" | "activation";
 
-/** How the agent runs: it signs in with its own key, or it runs as a container image. */
-export type AgentKind = "api" | "image";
-
 /** What the person chose on the first step. It lives in the page address, so the link can be sent to the colleague who approves. */
-export type Plan = { name: string; tools: string[]; kind: AgentKind };
-
-/** The words each kind uses for its software, so every step reads naturally for the agent being made. */
-export const SOFTWARE: Record<AgentKind, { thing: string; make: string; makeWhy: string; makeDetail: string; connect: string; connectWhy: string }> = {
-  api: {
-    thing: "key",
-    make: "Make the agent its own key",
-    makeWhy: "Each agent signs in with its own key. Two agents never share one: the platform could not tell them apart.",
-    makeDetail: "Your browser makes the key and saves the private half to your computer once.",
-    connect: "Connect the key to the agent",
-    connectWhy: "This lets the agent sign in with its key, and only while the key stays approved.",
-  },
-  image: {
-    thing: "image",
-    make: "Register the image the agent runs",
-    makeWhy: "The platform records the exact image (its digest), so only that image can ever run as this agent.",
-    makeDetail: "Paste the image name, for example ghcr.io/acme/invoice-bot:1.4. Its digest is looked up for you.",
-    connect: "Bind the running workload to the agent",
-    connectWhy: "This names the workload identity (SPIFFE ID) the container runs with, and the proof it must give that it runs the approved image.",
-  },
-};
+export type Plan = { name: string; tools: string[] };
 
 const LIVE = (a: AgentItem) => a.status !== "REVOKED" && a.status !== "RETIRED";
 
@@ -80,11 +54,6 @@ export function clientNameFor(name: string): string {
   return `${name.trim()} key`;
 }
 
-/** The name the agent's own software (key or image) is registered under, found again by this name. */
-export function buildNameFor(plan: Pick<Plan, "name" | "kind">): string {
-  return plan.kind === "image" ? `${plan.name.trim()} image` : clientNameFor(plan.name);
-}
-
 /** The first free version of a blueprint: 1.0.0, then 1.0.1 and so on (a release never changes, so anything new is a new version). */
 export function nextVersion(releases: BlueprintRelease[], blueprintId: string): string {
   const taken = new Set(releases.filter((r) => r.blueprint_id === blueprintId).map((r) => r.version));
@@ -102,12 +71,11 @@ export function suggestedAudience(builds: BuildItem[]): string {
   return aud ?? "";
 }
 
-/** The agent's own software: the newest, not revoked, build of the right kind registered under the agent's software name. */
+/** The agent's own software: the newest, not revoked, API client registered under the agent's key name. */
 export function ownBuild(builds: BuildItem[], plan: Plan): BuildItem | null {
-  const want = buildNameFor(plan);
-  const isKey = plan.kind === "api";
+  const want = clientNameFor(plan.name);
   return [...builds]
-    .filter((b) => (b.kind === "API_CLIENT") === isKey && b.review_status !== "REVOKED" && b.name === want)
+    .filter((b) => b.kind === "API_CLIENT" && b.review_status !== "REVOKED" && b.name === want)
     .sort((a, b) => b.registered_at.localeCompare(a.registered_at))[0] ?? null;
 }
 
@@ -140,7 +108,7 @@ export const API_AGENT_MAX_RISK = 1;
 
 /** The platform's own tools. Like the access readiness agent, they run inside the platform: a person starts the agent on one task from
  * Agents > Run a tool, the person's own sign-in and authority cover the risk class, and the agent still passes every gateway and mandate
- * check under its own identity. So any agent may hold them, whatever its risk, with no container image. Same list as `RUNNABLE_TOOLS`. */
+ * check under its own identity. So any agent may hold them, whatever its risk. Same list as `RUNNABLE_TOOLS`. */
 export const PLATFORM_RUN_TOOLS: ReadonlySet<string> = new Set(RUNNABLE_TOOLS.map((t) => t.id));
 
 /** Whether the platform runs this tool itself (started from Run a tool), rather than the agent calling it. */
@@ -148,9 +116,9 @@ export function platformRuns(t: Pick<ToolItem, "tool_id">): boolean {
   return PLATFORM_RUN_TOOLS.has(t.tool_id);
 }
 
-/** Whether an agent of this kind can ever use the tool. */
-export function kindCanUse(kind: AgentKind, t: ToolItem): boolean {
-  return kind === "image" || platformRuns(t) || t.default_risk_class <= API_AGENT_MAX_RISK;
+/** Whether a key-signed agent can ever use the tool. */
+export function keyAgentCanUse(t: ToolItem): boolean {
+  return platformRuns(t) || t.default_risk_class <= API_AGENT_MAX_RISK;
 }
 
 export type CreateInputs = {
@@ -161,79 +129,69 @@ export type CreateInputs = {
   releases: BlueprintRelease[];
   agents: AgentItem[];
   detail?: AgentDetail | null;
-  /** API agents: the agent's API client binding. */
+  /** The agent's API client binding. */
   binding?: ApiBinding | null;
-  /** Image agents: the agent's workload bindings. */
-  workloads?: WorkloadBindingView[];
 };
-
-/** The image agent's live workload binding, if it has one. */
-export function activeWorkload(workloads: WorkloadBindingView[], agentId: string | undefined): WorkloadBindingView | undefined {
-  if (!agentId) return undefined;
-  return workloads.find((w) => w.logical_principal_id === agentId && w.status === "ACTIVE");
-}
 
 export type CreateStep = Omit<Step, "id"> & { id: CreateStepId };
 
 export function planCreateSteps(i: CreateInputs): CreateStep[] {
   const plan = i.plan;
   const key = plan ? ownBuild(i.builds, plan) : null;
-  const words = SOFTWARE[plan?.kind ?? "api"];
-  const thing = words.thing;
   const release = plan ? ownRelease(i.releases, plan, key) : undefined;
   const agent = ownAgent(i.agents, release);
   const attested = new Set(Object.keys(i.detail?.readiness?.attestations ?? {}) as AgentGate[]);
   const gatesDone = GATES.every((g) => attested.has(g));
   const waived = inChain(agent, i.me) && Boolean(i.detail?.readiness?.independence_waiver_available);
   const mine = inChain(agent, i.me) && !waived;
-  const bound = plan?.kind === "image" ? Boolean(activeWorkload(i.workloads ?? [], agent?.agent_principal_id)) : Boolean(i.binding?.bound && i.binding.binding?.status === "ACTIVE");
+  const bound = Boolean(i.binding?.bound && i.binding.binding?.status === "ACTIVE");
   const after = (what: string): Pick<CreateStep, "state" | "detail"> => ({ state: "blocked", detail: `This comes after: ${what}.` });
   const steps: CreateStep[] = [];
   const add = (s: CreateStep) => steps.push(s);
 
   add({
     id: "plan",
-    title: "Name the agent, say how it runs and choose what it may do",
-    why: "A name your team will recognise, whether it signs in with a key or runs as a container image, and the tools it may use. Everything else is worked out for you.",
-    doneText: plan ? `${plan.name} (${plan.kind === "image" ? "container image" : "signs in with a key"}): ${plan.tools.length} tool${plan.tools.length === 1 ? "" : "s"}.` : undefined,
-    ...(plan ? { state: "done" as const, detail: "" } : { state: "you" as const, detail: "Type a name, choose how it runs and tick its tools." }),
+    title: "Name the agent and choose what it may do",
+    why: "A name your team will recognise and the tools it may use. Everything else is worked out for you.",
+    doneText: plan ? `${plan.name}: ${plan.tools.length} tool${plan.tools.length === 1 ? "" : "s"}.` : undefined,
+    ...(plan ? { state: "done" as const, detail: "" } : { state: "you" as const, detail: "Type a name and tick its tools." }),
   });
 
   add({
     id: "build",
-    title: words.make,
-    why: words.makeWhy,
+    title: "Make the agent its own key",
+    why: "Each agent signs in with its own key. Two agents never share one: the platform could not tell them apart.",
     right: "machine.build.register",
     doneText: key ? `Registered: ${key.name}.` : undefined,
-    ...(key ? { state: "done" as const, detail: "" } : plan ? { state: "you" as const, detail: words.makeDetail } : after("naming the agent")),
+    ...(key ? { state: "done" as const, detail: "" } : plan ? { state: "you" as const, detail: "Your browser makes the key and saves the private half to your computer once." } : after("naming the agent")),
   });
 
   add({
     id: "build_approval",
-    title: `A second person approves the ${thing}`,
-    why: `The person who registers ${thing === "key" ? "a key" : "an image"} may not approve it.`,
+    title: "A second person approves the key",
+    why: "The person who registers a key may not approve it.",
     right: "machine.build.manage",
-    doneText: `The ${thing} is approved.`,
+    doneText: `The key is approved.`,
     ...(!key
-      ? after(`registering the ${thing}`)
+      ? after(`registering the key`)
       : key.review_status === "APPROVED"
         ? { state: "done" as const, detail: "" }
         : key.registered_by === i.me
-          ? { state: "waiting" as const, detail: `You registered this ${thing}, so a colleague approves it. Send them the link to this page.` }
-          : { state: "you" as const, detail: `Check that the ${thing} "${key.name}" is the one you expect, then approve it.` }),
+          ? { state: "waiting" as const, detail: `You registered this key, so a colleague approves it. Send them the link to this page.` }
+          : { state: "you" as const, detail: `Check that the key "${key.name}" is the one you expect, then approve it.` }),
   });
 
   add({
     id: "release",
     title: "Describe the agent",
-    why: `A release names the agent's ${thing} and its tools. This one is made from the ${thing} above, so it can never point at another agent's ${thing}.`,
+    why: `A release names the agent's key and its tools. This one is made from the key above, so it can never point at another agent's key.`,
     right: "machine.blueprint.manage",
     doneText: release ? `Release ${release.blueprint_id} ${release.version}.` : undefined,
     ...(release
       ? { state: "done" as const, detail: "" }
       : key?.review_status === "APPROVED" && plan
-        ? { state: "you" as const, detail: `Creates release ${blueprintIdFor(plan.name)} ${nextVersion(i.releases, blueprintIdFor(plan.name))} from the agent's own ${thing} and its tools.` }
-        : after(`approving the ${thing}`)),
+        ? { state: "you" as const, detail: `Creates release ${blueprintIdFor(plan.name)} ${nextVersion(i.releases, blueprintIdFor(plan.name))} from the agent's own key and its tools.` }
+        : after(`approving the key`)),
   });
 
   add({
@@ -262,14 +220,14 @@ export function planCreateSteps(i: CreateInputs): CreateStep[] {
 
   add({
     id: "binding",
-    title: words.connect,
-    why: words.connectWhy,
-    right: plan?.kind === "image" ? "machine.workload.manage" : "machine.agent.manage",
-    doneText: plan?.kind === "image" ? "The workload is bound." : "The key is connected.",
+    title: "Connect the key to the agent",
+    why: "This lets the agent sign in with its key, and only while the key stays approved.",
+    right: "machine.agent.manage",
+    doneText: "The key is connected.",
     ...(bound
       ? { state: "done" as const, detail: "" }
       : agent
-        ? { state: "you" as const, detail: plan?.kind === "image" ? "Choose the environment it runs in, then bind it." : "One press." }
+        ? { state: "you" as const, detail: "One press." }
         : after("creating the agent")),
   });
 
@@ -284,7 +242,7 @@ export function planCreateSteps(i: CreateInputs): CreateStep[] {
     ...(gatesDone
       ? { state: "done" as const, detail: "" }
       : !agent || !bound
-        ? after(plan?.kind === "image" ? "binding the workload" : "connecting the key")
+        ? after("connecting the key")
         : mineToDo.length
           ? {
               state: "you" as const,
@@ -313,19 +271,19 @@ export function planCreateSteps(i: CreateInputs): CreateStep[] {
   return steps;
 }
 
-/** The plan read back from the page address (`?name=…&tools=a,b&kind=image`), or null when it is not complete. No kind means an API agent. */
-export function planFromQuery(name: string | null, tools: string | null, kind: string | null = null): Plan | null {
+/** The plan read back from the page address (`?name=…&tools=a,b`), or null when it is not complete. */
+export function planFromQuery(name: string | null, tools: string | null): Plan | null {
   const n = (name ?? "").trim();
   const t = (tools ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
   if (!blueprintIdFor(n) || !t.length) return null;
-  return { name: n, tools: [...new Set(t)], kind: kind === "image" ? "image" : "api" };
+  return { name: n, tools: [...new Set(t)] };
 }
 
 export function planToQuery(p: Plan): string {
-  return `?name=${encodeURIComponent(p.name)}&tools=${encodeURIComponent(p.tools.join(","))}${p.kind === "image" ? "&kind=image" : ""}`;
+  return `?name=${encodeURIComponent(p.name)}&tools=${encodeURIComponent(p.tools.join(","))}`;
 }
 
 /* ------------------------------------------------------------------ one press per visit */
@@ -375,9 +333,8 @@ export function nextBatch(i: CreateInputs & { enforced: boolean }): Batch {
   const agent = ownAgent(i.agents, release);
   const attested = new Set(Object.keys(i.detail?.readiness?.attestations ?? {}) as AgentGate[]);
   const waived = Boolean(i.detail?.readiness?.independence_waiver_available);
-  const bound = plan.kind === "image" ? Boolean(activeWorkload(i.workloads ?? [], agent?.agent_principal_id)) : Boolean(i.binding?.bound && i.binding.binding?.status === "ACTIVE");
+  const bound = Boolean(i.binding?.bound && i.binding.binding?.status === "ACTIVE");
   const buildOk = build.review_status === "APPROVED";
-  const thing = SOFTWARE[plan.kind].thing;
 
   if (build.registered_by === i.me) {
     const ops: Op[] = [];
@@ -397,7 +354,7 @@ export function nextBatch(i: CreateInputs & { enforced: boolean }): Batch {
     return none(
       "creator",
       !buildOk
-        ? `a colleague approves the ${thing}`
+        ? `a colleague approves the key`
         : release?.review_status !== "APPROVED" || !attested.has("SECURITY_REVIEW") || agent?.status !== "ACTIVE"
           ? "a colleague approves the description, does the security review and switches the agent on"
           : "",
@@ -422,5 +379,5 @@ export function nextBatch(i: CreateInputs & { enforced: boolean }): Batch {
     ops.push("activate");
   }
   if (ops.length) return { role: "approver", ops, gates, waitingFor: "" };
-  return none("approver", agent?.status === "ACTIVE" ? "" : release ? "the person setting it up finishes their part" : `the person who registered the ${thing} describes the agent`);
+  return none("approver", agent?.status === "ACTIVE" ? "" : release ? "the person setting it up finishes their part" : `the person who registered the key describes the agent`);
 }

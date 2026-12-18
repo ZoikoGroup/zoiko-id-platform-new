@@ -41,7 +41,7 @@ export function PeopleCalculator({ plans, currency, status, get = defaultGet }: 
   return (
     <section aria-labelledby="people-calc" className="space-y-3 rounded-lg border border-line p-4">
       <h2 id="people-calc" className="text-lg font-semibold text-ink">Verify People: estimate your month</h2>
-      <p className="text-sm text-ink-muted">Prices per completed verification. Each plan has a monthly minimum: you pay the larger of the minimum and your usage.</p>
+      <p className="text-sm text-ink-muted">Prices per completed verification. Each plan has a monthly minimum: you pay the larger of the minimum and your usage. These are verification rate plans, not the platform plans further down.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor="pp-plan" className="block text-sm font-medium text-ink">Plan</label>

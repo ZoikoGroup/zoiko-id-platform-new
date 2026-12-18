@@ -80,13 +80,13 @@ describe("the catalogue the dialog offers", () => {
     for (const r of resources) expect(r).toMatch(/^[a-z_]+:\*$/);
   });
 
-  it("covers the agent and workload features the Agents and Workload identity screens need", () => {
+  it("covers the agent features the Agents screens need", () => {
     const actions = new Set(ACTION_GROUPS.flatMap((g) => g.choices.map((c) => c.id)));
-    for (const a of ["machine.agent.manage", "machine.agent.activate", "machine.blueprint.manage", "machine.tool.manage", "machine.workload.manage"]) {
+    for (const a of ["machine.agent.manage", "machine.agent.activate", "machine.blueprint.manage", "machine.tool.manage"]) {
       expect(actions.has(a), a).toBe(true);
     }
     const resources = new Set(RESOURCE_GROUPS.flatMap((g) => g.choices.map((c) => c.id)));
-    for (const r of ["agent:*", "blueprint:*", "tool:*", "workload_binding:*", "workload_environment:*"]) expect(resources.has(r), r).toBe(true);
+    for (const r of ["agent:*", "blueprint:*", "tool:*"]) expect(resources.has(r), r).toBe(true);
   });
 
   it("covers privacy and verification too, with the resources their routes check", () => {
@@ -175,12 +175,12 @@ describe("ticking a feature area", () => {
   it("never loses what was typed under 'Something else', nor another area's ticks", async () => {
     const user = userEvent.setup();
     render(<Harness initialActions={"payment.release\ncustom.thing"} initialResources={"payment:*\ncustom:id"} />);
-    await user.click(picker().getByLabelText(/Workload identity/));
-    expect(listOf("actions")).toEqual(expect.arrayContaining(["payment.release", "machine.workload.manage", "custom.thing"]));
-    expect(listOf("resources")).toEqual(expect.arrayContaining(["payment:*", "workload_binding:*", "workload_environment:*", "custom:id"]));
-    await user.click(picker().getByLabelText(/Workload identity/));
+    await user.click(picker().getByLabelText(/Evidence and audit/));
+    expect(listOf("actions")).toEqual(expect.arrayContaining(["payment.release", "evidence.read", "custom.thing"]));
+    expect(listOf("resources")).toEqual(expect.arrayContaining(["payment:*", "decision_receipt:*", "evidence_case:*", "custom:id"]));
+    await user.click(picker().getByLabelText(/Evidence and audit/));
     expect(listOf("actions")).toEqual(expect.arrayContaining(["payment.release", "custom.thing"]));
-    expect(listOf("actions")).not.toContain("machine.workload.manage");
+    expect(listOf("actions")).not.toContain("evidence.read");
   });
 });
 

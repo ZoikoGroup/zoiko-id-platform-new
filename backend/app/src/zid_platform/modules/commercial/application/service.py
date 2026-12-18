@@ -278,7 +278,13 @@ async def catalogue_view(conn: AsyncConnection, now: datetime | None = None) -> 
                     "support_level": p["support_level"],
                 },
                 "capabilities": [
-                    {"capability": c.key, "mode": c.mode, "tier": c.tier} for c in caps
+                    {
+                        "capability": c.key,
+                        "mode": c.mode,
+                        "tier": c.tier,
+                        "included_count": c.included_count,
+                    }
+                    for c in caps
                 ],
             }
         )

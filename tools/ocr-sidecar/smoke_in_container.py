@@ -90,6 +90,50 @@ metrics = json.loads(urllib.request.urlopen(req, timeout=20).read())
 check({"width", "height", "sharpness", "glare_fraction", "dark_fraction"} <= set(metrics), "inspect returns the measurements the platform reads")
 print("INFO inspect:", {k: (round(v, 4) if isinstance(v, float) else v) for k, v in metrics.items()})
 
+# 8. /integrity (CR-196): what it reads off a file as it arrived
+def integrity_of(data):
+    r = urllib.request.Request(
+        "http://127.0.0.1:8090/integrity", data=json.dumps({"image_base64": b64(data)}).encode(), headers={"Content-Type": "application/json"}
+    )
+    return json.loads(urllib.request.urlopen(r, timeout=60).read())
+
+
+def jpeg(exif=None, paste=None):
+    img = Image.new("RGB", (900, 600), (225, 225, 225))
+    if paste is not None:
+        img.paste(paste, (200, 100))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=92, **({"exif": exif.tobytes()} if exif is not None else {}))
+    return buf.getvalue()
+
+
+got = integrity_of(jpeg())
+check(got["software"] == [] and got["ai_markers"] == [] and got["codes"] == [], "a plain photograph names no program, no generator and no code")
+edited = Image.Exif()
+edited[0x0131] = "Adobe Photoshop 25.0 (Windows)"
+check(integrity_of(jpeg(edited))["software"] == ["Adobe Photoshop 25.0 (Windows)"], "an editor's name in the EXIF is read")
+xmp = b'<x:xmpmeta><rdf:Description xmp:CreatorTool="Canva"/></x:xmpmeta>'
+check("Canva" in integrity_of(jpeg() + xmp)["software"], "an editor's name in the XMP is read")
+ai = b'<Iptc4xmpExt:DigitalSourceType>http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia</Iptc4xmpExt:DigitalSourceType>'
+check("IPTC_TRAINED_ALGORITHMIC_MEDIA" in integrity_of(jpeg() + ai)["ai_markers"], "a file that declares itself AI-generated is read as that")
+from PIL.PngImagePlugin import PngInfo  # noqa: E402
+
+meta = PngInfo()
+meta.add_text("parameters", "an id card. Negative prompt: blurry", zip=True)
+buf = io.BytesIO()
+Image.new("RGB", (400, 300), (200, 200, 200)).save(buf, format="PNG", pnginfo=meta)
+got = integrity_of(buf.getvalue())
+check("STABLE_DIFFUSION_PARAMETERS" in got["ai_markers"], "generator settings in compressed PNG text are found")
+check(got["ela_outlier_fraction"] is None, "a measurement that cannot be taken (error levels of a PNG) is null, not zero")
+
+import numpy  # noqa: E402
+import zxingcpp  # noqa: E402
+
+secret = "9" * 900
+code_img = Image.fromarray(numpy.array(zxingcpp.write_barcode(zxingcpp.BarcodeFormat.QRCode, secret, 440, 440))).convert("RGB")
+check(integrity_of(jpeg(paste=code_img))["codes"] == [secret], "a dense QR code on the photograph is decoded")
+check(integrity_of(jpeg())["copy_move_matches"] is None, "a picture with nothing to match gives null for copied areas")
+
 print()
 print("RESULT:", "ALL PASSED" if not problems else f"{len(problems)} FAILED: {problems}")
 sys.exit(1 if problems else 0)

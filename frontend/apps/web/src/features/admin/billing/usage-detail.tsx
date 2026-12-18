@@ -75,6 +75,7 @@ export function MeterEvents({ month }: { month: string }) {
         </span>
       ),
     },
+    { key: "source", header: "Requested by", render: (e) => (e.source ? <span className="font-mono text-xs">{e.source}</span> : <span className="text-ink-subtle">—</span>), sortValue: (e) => e.source ?? "" },
     { key: "id", header: "Event", render: (e) => <span className="font-mono text-xs">{e.event_id.slice(0, 13)}</span> },
   ];
   return (

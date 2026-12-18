@@ -2097,7 +2097,7 @@ export type CatalogPlan = {
     production_environments: number | null;
     support_level: string;
   };
-  capabilities: { capability: string; mode: string; tier: string | null }[];
+  capabilities: { capability: string; mode: string; tier: string | null; included_count?: number | null }[];
 };
 export type CatalogPriceLine = { sku: string; plan: string | null; unit: string; unit_rate: string | null; unit_divisor: number; released: boolean };
 export type Catalog = {
@@ -2492,7 +2492,7 @@ export type ReservationUsage = {
 };
 export type BillableMeter = { meter: string; events: number; quantity: string; adjustments: string; net: string; frozen: boolean; hash_total: string | null };
 export type BillableSummary = { month: string; meters: BillableMeter[] };
-export type BillableEvent = { event_id: string; meter: string; quantity: string; occurred_at: Iso; late: boolean; recovered: boolean };
+export type BillableEvent = { event_id: string; meter: string; quantity: string; occurred_at: Iso; late: boolean; recovered: boolean; source?: string | null };
 export type BillableEvents = { items: BillableEvent[]; truncated: boolean };
 export type RatedLine = { kind: string; sku: string | null; meter: string | null; plan: string | null; segment: string | null; formula: string; net: string };
 export type RatedUsage = {

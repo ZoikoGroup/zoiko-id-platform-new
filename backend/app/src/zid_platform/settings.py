@@ -383,11 +383,6 @@ class Settings(ServiceSettings):
     # privacy.ports.enforce_processing; audit records every would-be refusal as evidence
     privacy_enforcement: Literal["enforce", "audit"] | None = None
     spiffe_bundle_files: dict[str, str] = {}  # noqa: RUF012 - pydantic copies defaults
-    # ZID_ATTESTOR_KEYS_FILE (CR-042): a JWK set (`{"keys": [...]}`) of the attestors this cell trusts to sign runtime
-    # attestation statements. Public keys only. A key may carry `zid_max_level` (1 to 3, default 2): the highest
-    # level that attestor may vouch for; level 3 only for an attestor that checks hardware evidence. Unset, POST /v1/machine/attestations:verify answers 404 and no workload
-    # can reach an attestation level above 0.
-    attestor_keys_file: str | None = None
     spiffe_federated_domains: tuple[str, ...] = ()
     mesh_trusted_proxies: tuple[str, ...] = ()
     # ZID_MESH_PROXY_SECRET_FILE: a file holding the secret the workload listener adds to every request it forwards. With it set, a forwarded

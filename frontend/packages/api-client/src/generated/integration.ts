@@ -432,6 +432,11 @@ export interface components {
          * @enum {string}
          */
         Protocol: "OIDC" | "SAML" | "SCIM" | "AUTHZEN" | "WEBHOOK" | "API" | "MCP" | "OTHER";
+        /** QuarantineBody */
+        QuarantineBody: {
+            /** Reason Code */
+            reason_code: string;
+        };
         /**
          * RouteKind
          * @enum {string}
@@ -478,11 +483,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /** QuarantineBody */
-        zid_platform__modules__integration__api__integration__QuarantineBody: {
-            /** Reason Code */
-            reason_code: string;
         };
         /** ReleaseBody */
         zid_platform__modules__integration__api__integration__ReleaseBody: {
@@ -815,7 +815,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["zid_platform__modules__integration__api__integration__QuarantineBody"];
+                "application/json": components["schemas"]["QuarantineBody"];
             };
         };
         responses: {

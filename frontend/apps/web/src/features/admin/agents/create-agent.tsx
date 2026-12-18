@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentItem, BlueprintRelease, BuildItem, ToolItem } from "@zoiko/api-client";
-import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, Select, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, TextField } from "@zoiko/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -10,17 +10,13 @@ import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { UserText } from "@/lib/user-text";
 
 import { useMe } from "../authority/shared";
-import { ATTESTATION, ENVIRONMENTS, VALID_FOR, WL_KEY } from "../workloads/workloads-page";
-import { manifestDigest, spiffeIdFor } from "./agents-logic";
+import { manifestDigest } from "./agents-logic";
 import { RegisterApiClientDialog } from "./api-agent";
-import { RegisterBuildDialog } from "./builds";
 import {
   GATES,
   GATE_PLAIN,
   OP_TEXT,
-  activeWorkload,
   blueprintIdFor,
-  buildNameFor,
   clientNameFor,
   nextBatch,
   nextVersion,
@@ -32,12 +28,11 @@ import {
   planFromQuery,
   planToQuery,
   progress,
-  kindCanUse,
+  keyAgentCanUse,
   platformRuns,
   readsOrUndoes,
   stepToShow,
   suggestedAudience,
-  type AgentKind,
   type Batch,
   type CreateStep,
   type Plan,
@@ -46,7 +41,7 @@ import {
 import { PersonSelect } from "./pickers";
 import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY } from "./shared";
 
-const ALL_KEYS = [AGENTS_KEY, BUILDS_KEY, BLUEPRINTS_KEY, TOOLS_KEY, WL_KEY];
+const ALL_KEYS = [AGENTS_KEY, BUILDS_KEY, BLUEPRINTS_KEY, TOOLS_KEY];
 
 const BADGE: Record<StepState, { tone: "ok" | "warn" | "neutral"; text: string }> = {
   done: { tone: "ok", text: "Done" },
@@ -64,8 +59,6 @@ type Ctx = {
   releases: BlueprintRelease[];
   agent: AgentItem | undefined;
   organizationId: string | null;
-  tenantId: string;
-  trustDomain: string | null;
   missingGates: string[];
   waiver: boolean;
 };
@@ -73,12 +66,10 @@ type Ctx = {
 /** Step 1: a name and the tools, chosen from the company's active tools. Kept in the page address. */
 function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => void }) {
   const [name, setName] = useState("");
-  // A new agent signs in with a key. (A container-image agent is no longer offered here.)
-  const kind: AgentKind = "api";
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const active = pickableTools(tools);
-  // Switching to a key-signed agent drops a ticked tool it could never use, so the plan never holds one.
-  const chosen = active.filter((t) => picked[t.tool_id] && kindCanUse(kind, t)).map((t) => t.tool_id);
+  // A tool a key-signed agent could never use is never put in the plan.
+  const chosen = active.filter((t) => picked[t.tool_id] && keyAgentCanUse(t)).map((t) => t.tool_id);
   const ok = Boolean(blueprintIdFor(name)) && chosen.length > 0;
   if (!active.length) {
     return (
@@ -95,35 +86,31 @@ function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => v
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ok) onDone({ name: name.trim(), tools: chosen, kind });
+        if (ok) onDone({ name: name.trim(), tools: chosen });
       }}
     >
       <TextField label="Agent name" isRequired value={name} onChange={setName} placeholder="Invoice reader" description="What your team will call it. Its software and its release are named after it." />
       <div className="rounded-lg border border-border bg-surface-sunken p-3">
         <p className="text-sm font-medium text-ink">Signs in with a key (API)</p>
-        <p className="mt-0.5 text-xs text-ink-muted">A script, service or AI assistant that calls the platform&apos;s API. No container needed.</p>
+        <p className="mt-0.5 text-xs text-ink-muted">A script, service or AI assistant that calls the platform&apos;s API.</p>
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-ink">What may it use?</legend>
-        {kind === "api" ? (
-          <p className="text-xs text-ink-muted">
-            An agent that signs in with a key proves only its key, which is enough for the risk 1 tools it calls itself. The platform&apos;s own tools (approving
-            bills, purchase requests, reading evidence) run inside the platform, like the access readiness agent: a person starts the agent from Agents &gt; Run a
-            tool, so no container image is needed.
-          </p>
-        ) : (
-          <p className="text-xs text-ink-muted">Tick only what the agent needs. It can still act only through the grants and mandates it is given.</p>
-        )}
+        <p className="text-xs text-ink-muted">
+          An agent that signs in with a key proves only its key, which is enough for the risk 1 tools it calls itself. The platform&apos;s own tools (approving
+          bills, purchase requests, reading evidence) run inside the platform, like the access readiness agent: a person starts the agent from Agents &gt; Run a
+          tool.
+        </p>
         {active.map((t) => (
           <Checkbox
             key={t.tool_id}
-            isSelected={Boolean(picked[t.tool_id]) && kindCanUse(kind, t)}
-            isDisabled={!kindCanUse(kind, t)}
+            isSelected={Boolean(picked[t.tool_id]) && keyAgentCanUse(t)}
+            isDisabled={!keyAgentCanUse(t)}
             onChange={(on) => setPicked((p) => ({ ...p, [t.tool_id]: on }))}
           >
             <span className="font-mono text-xs">{t.tool_id}</span>
             <span className="ml-2 text-xs text-ink-muted">{t.canonical_action}</span>
-            {!kindCanUse(kind, t) ? (
+            {!keyAgentCanUse(t) ? (
               <Badge size="xs" tone="neutral">
                 risk {t.default_risk_class}: not for a key agent
               </Badge>
@@ -131,7 +118,7 @@ function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => v
               <Badge size="xs" tone="info">
                 risk {t.default_risk_class}: started from Run a tool
               </Badge>
-            ) : kind === "api" && !readsOrUndoes(t) ? (
+            ) : !readsOrUndoes(t) ? (
               <Badge size="xs" tone="warn">
                 may be refused
               </Badge>
@@ -152,16 +139,8 @@ function BatchAction({ batch, ctx, onRegister }: { batch: Batch; ctx: Ctx; onReg
   const qc = useQueryClient();
   const [sponsor, setSponsor] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [env, setEnv] = useState("prod");
-  const [attestLevel, setAttestLevel] = useState("2");
-  const [days, setDays] = useState("90");
   const plan = ctx.plan;
-  const kind = plan?.kind ?? "api";
   const bp = plan ? blueprintIdFor(plan.name) : "";
-  const agentName = ctx.agent?.agent_name ?? plan?.name ?? "";
-  // The SPIFFE ID an image agent's container must run with: this cell's trust domain, the company and the agent's name. Never asked for.
-  const spiffe = kind === "image" && ctx.trustDomain && ctx.tenantId && agentName ? spiffeIdFor({ trustDomain: ctx.trustDomain, tenantId: ctx.tenantId, namespace: "agents", account: agentName }) : "";
-
   const run = useCellMutation<void, null>(
     async (api) => {
       const key = ctx.key;
@@ -194,19 +173,8 @@ function BatchAction({ batch, ctx, onRegister }: { batch: Batch; ctx: Ctx; onReg
               max_subagent_depth: 0,
             });
             agentId = made.agent_principal_id;
-          } else if (op === "bind") {
-            if (kind === "api") await api.agents.bindApiClient(agentId);
-            else
-              await api.workloads.register({
-                agent_principal_id: agentId,
-                spiffe_id: spiffe,
-                blueprint_version: release?.version ?? "",
-                artifact_digest: release?.artifact_digest ?? "",
-                environment_id: env,
-                attestation_required: Number(attestLevel),
-                valid_to: new Date(Date.now() + Number(days) * 86_400_000).toISOString(),
-              });
-          } else if (op === "attest") for (const g of batch.gates) await api.agents.attest(agentId, g, GATE_PLAIN[g].note);
+          } else if (op === "bind") await api.agents.bindApiClient(agentId);
+          else if (op === "attest") for (const g of batch.gates) await api.agents.attest(agentId, g, GATE_PLAIN[g].note);
           else if (op === "submit") await api.agents.submit(agentId);
           else if (op === "activate") await api.agents.activate(agentId);
         }
@@ -222,41 +190,24 @@ function BatchAction({ batch, ctx, onRegister }: { batch: Batch; ctx: Ctx; onReg
   if (batch.ops[0] === "register") {
     return (
       <Button size="lg" onPress={onRegister}>
-        {kind === "image" ? "Register the image" : "Make the key and register it"}
+        Make the key and register it
       </Button>
     );
   }
   if (!batch.ops.length) return null;
-  const needsBindChoices = batch.ops.includes("bind") && kind === "image";
-  const blocked = (batch.gates.length > 0 && !confirmed) || (needsBindChoices && !spiffe.startsWith("spiffe://"));
+  const blocked = batch.gates.length > 0 && !confirmed;
   return (
     <div className="space-y-4">
       <div>
         <p className="text-sm font-medium text-ink">This button will:</p>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-ink-muted">
           {batch.ops.map((op) => (
-            <li key={op}>{op === "bind" && kind === "image" ? "Bind the running container to the agent" : OP_TEXT[op]}</li>
+            <li key={op}>{OP_TEXT[op]}</li>
           ))}
         </ol>
       </div>
       {batch.ops.includes("create_agent") ? (
         <PersonSelect label="Who answers for it (its sponsor)" value={sponsor || ctx.me} onChange={setSponsor} description="An active member of your company. Defaults to you." isRequired />
-      ) : null}
-      {needsBindChoices ? (
-        <div className="space-y-2">
-          {!ctx.trustDomain ? <Banner tone="warn" title="No trust domain is configured for this cell, so a container identity cannot be made here. Ask your operator to set one." /> : null}
-          <p className="text-sm text-ink">
-            The container must run with: <span className="break-all font-mono text-xs">{spiffe || "…"}</span>
-          </p>
-          <details>
-            <summary className="cursor-pointer text-xs font-medium text-brand-700">Options (production, image proof, 90 days)</summary>
-            <div className="grid gap-4 pt-2 sm:grid-cols-3">
-              <Select label="Where it runs" value={env} onChange={setEnv} options={ENVIRONMENTS} />
-              <Select label="Proof required" value={attestLevel} onChange={setAttestLevel} options={ATTESTATION} />
-              <Select label="Valid for" value={days} onChange={setDays} options={VALID_FOR} />
-            </div>
-          </details>
-        </div>
       ) : null}
       {batch.gates.length ? (
         <Checkbox isSelected={confirmed} onChange={setConfirmed}>
@@ -311,31 +262,26 @@ function StepRow({ n, step, current }: { n: number; step: CreateStep; current: b
   );
 }
 
-/** One page for creating any agent (API key or container image): a name, how it runs and its tools, then one button per step. Both people open the same link; each finds their own step. */
+/** One page for creating an agent that signs in with a key: a name and its tools, then one button per step. Both people open the same link; each finds their own step. */
 export function CreateAgentPage() {
   const me = useMe();
   const router = useRouter();
   const params = useSearchParams();
   const nameQ = params.get("name");
   const toolsQ = params.get("tools");
-  const kindQ = params.get("kind");
-  const plan = useMemo(() => planFromQuery(nameQ, toolsQ, kindQ), [nameQ, toolsQ, kindQ]);
-  const isImage = plan?.kind === "image";
+  const plan = useMemo(() => planFromQuery(nameQ, toolsQ), [nameQ, toolsQ]);
   const tools = useCellQuery(TOOLS_KEY, (api) => api.agents.tools());
   const builds = useCellQuery(BUILDS_KEY, (api) => api.agents.builds());
   const releases = useCellQuery(BLUEPRINTS_KEY, (api) => api.agents.blueprints());
   const agents = useCellQuery(AGENTS_KEY, (api) => api.agents.list());
   const company = useCellQuery(["tenant", "me"], (api) => api.tenant.me());
-  const workloads = useCellQuery([...WL_KEY, "bindings"], (api) => api.workloads.bindings(), { enabled: isImage });
-  const trust = useCellQuery([...WL_KEY, "trust"], (api) => api.workloads.trustDomain(), { enabled: isImage });
   const key = plan ? ownBuild(builds.data?.items ?? [], plan) : null;
   const release = plan ? ownRelease(releases.data?.items ?? [], plan, key) : undefined;
   const agent = ownAgent(agents.data?.items ?? [], release);
   const agentId = agent?.agent_principal_id ?? "";
   const detail = useCellQuery([...AGENTS_KEY, "detail", agentId], (api) => api.agents.get(agentId), { enabled: Boolean(agentId) });
-  const binding = useCellQuery([...AGENTS_KEY, "api-binding", agentId], (api) => api.agents.apiBinding(agentId), { enabled: Boolean(agentId) && !isImage });
+  const binding = useCellQuery([...AGENTS_KEY, "api-binding", agentId], (api) => api.agents.apiBinding(agentId), { enabled: Boolean(agentId) });
   const [registering, setRegistering] = useState(false);
-  const workload = activeWorkload(workloads.data?.items ?? [], agentId || undefined);
 
   const ready = [tools, builds, releases, agents].every((q) => q.isSuccess || q.isError) && Boolean(me);
   const steps = useMemo(
@@ -349,9 +295,8 @@ export function CreateAgentPage() {
         agents: agents.data?.items ?? [],
         detail: detail.data ?? null,
         binding: binding.data ?? null,
-        workloads: workloads.data?.items ?? [],
       }),
-    [me, plan, tools.data, builds.data, releases.data, agents.data, detail.data, binding.data, workloads.data],
+    [me, plan, tools.data, builds.data, releases.data, agents.data, detail.data, binding.data],
   );
   const current = stepToShow(steps);
   const batch = nextBatch({
@@ -363,7 +308,6 @@ export function CreateAgentPage() {
     agents: agents.data?.items ?? [],
     detail: detail.data ?? null,
     binding: binding.data ?? null,
-    workloads: workloads.data?.items ?? [],
     enforced: builds.data?.enforced ?? true,
   });
   const { done, total } = progress(steps);
@@ -377,8 +321,6 @@ export function CreateAgentPage() {
     releases: releases.data?.items ?? [],
     agent,
     organizationId: company.data?.organization_id ?? null,
-    tenantId: company.data?.tenant_id ?? "",
-    trustDomain: trust.data?.trust_domain ?? null,
     missingGates: GATES.filter((g) => !attested.includes(g)),
     waiver: Boolean(detail.data?.readiness.independence_waiver_available),
   };
@@ -388,12 +330,12 @@ export function CreateAgentPage() {
     <>
       <PageHeader
         title={plan ? `Create agent: ${plan.name}` : "Create an agent"}
-        description="Name it, say how it runs and tick what it may use. After that each visit is one button that does everything you can do, and the right software and release are chosen for you."
+        description="Name it and tick what it may use. After that each visit is one button that does everything you can do, and the right key and release are chosen for you."
         breadcrumbs={[{ label: "Agents & Mandates", href: "/admin/agents" }, { label: "Create an agent" }]}
       />
       <div className="space-y-5">
         <Banner tone="info" title="How this works">
-          <strong>Two people, a few presses.</strong> You name the agent and register its software, then press once to set it up. A colleague opens the same link and presses once to
+          <strong>Two people, a few presses.</strong> You name the agent and register its key, then press once to set it up. A colleague opens the same link and presses once to
           approve it and switch it on (the platform never lets the person who builds an agent approve it). You can leave and come back: this page works out where you are.
         </Banner>
         {link ? (
@@ -431,14 +373,8 @@ export function CreateAgentPage() {
             ) : (
               <Banner tone="ok" title="The agent is active">
                 <p>
-                  <UserText>{agent?.agent_name ?? ""}</UserText> {isImage ? "runs as its own approved image" : "signs in with its own key"}
-                  {isImage && workload ? (
-                    <>
-                      {" "}
-                      (workload <span className="font-mono text-xs">{workload.spiffe_id}</span>)
-                    </>
-                  ) : null}
-                  {!isImage && key?.client_descriptor?.client_id ? (
+                  <UserText>{agent?.agent_name ?? ""}</UserText> signs in with its own key
+                  {key?.client_descriptor?.client_id ? (
                     <>
                       {" "}
                       (client <span className="font-mono text-xs">{key.client_descriptor.client_id}</span>)
@@ -477,22 +413,12 @@ export function CreateAgentPage() {
           </>
         )}
       </div>
-      {isImage && plan ? (
-        <RegisterBuildDialog
-          isOpen={registering}
-          onClose={() => setRegistering(false)}
-          lookupEnabled={Boolean(builds.data?.lookup_enabled)}
-          repositories={builds.data?.images ?? []}
-          fixedName={buildNameFor(plan)}
-        />
-      ) : (
-        <RegisterApiClientDialog
-          key={`${plan?.name ?? ""}|${suggestedAudience(builds.data?.items ?? [])}`}
-          isOpen={registering}
-          onClose={() => setRegistering(false)}
-          defaults={plan ? { name: clientNameFor(plan.name), audiences: suggestedAudience(builds.data?.items ?? []), lockName: true } : undefined}
-        />
-      )}
+      <RegisterApiClientDialog
+        key={`${plan?.name ?? ""}|${suggestedAudience(builds.data?.items ?? [])}`}
+        isOpen={registering}
+        onClose={() => setRegistering(false)}
+        defaults={plan ? { name: clientNameFor(plan.name), audiences: suggestedAudience(builds.data?.items ?? []), lockName: true } : undefined}
+      />
     </>
   );
 }

@@ -28,7 +28,7 @@ export const BLOCKER_TEXT: Record<string, string> = {
   AGENT_SPONSOR_REQUIRED: "A verified, active sponsor and a registered owning organization are required.",
   AGENT_BLUEPRINT_NOT_APPROVED: "The blueprint release is not approved (or was revoked).",
   AGENT_TOOL_MANIFEST_REQUIRED: "Choose the tools this agent may ever use.",
-  AGENT_RUNTIME_BINDING_REQUIRED: "Bind a runtime workload identity under Workload identity first.",
+  AGENT_RUNTIME_BINDING_REQUIRED: "Connect the agent's key first, from the agent's page.",
   AGENT_SECURITY_REVIEW_REQUIRED: "An independent security review has not been attested.",
   AGENT_KILL_PATH_UNTESTED: "The kill path has not been attested as tested.",
   AGENT_CREDENTIALS_NOT_SHORT_LIVED: "Short-lived credentials have not been attested.",
