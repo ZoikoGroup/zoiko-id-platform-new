@@ -2097,7 +2097,7 @@ export type CatalogPlan = {
     production_environments: number | null;
     support_level: string;
   };
-  capabilities: { capability: string; mode: string; tier: string | null }[];
+  capabilities: { capability: string; mode: string; tier: string | null; included_count?: number | null }[];
 };
 export type CatalogPriceLine = { sku: string; plan: string | null; unit: string; unit_rate: string | null; unit_divisor: number; released: boolean };
 export type Catalog = {

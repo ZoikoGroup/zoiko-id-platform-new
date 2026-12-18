@@ -23,6 +23,7 @@ x-backend: &backend
     ZID_AGENT_GOVERNANCE: ${ZID_AGENT_GOVERNANCE:-enforce}
     # API-based agents ship OFF in production (CR-144) and are switched on by a named decision: set ZID_API_AGENTS=on in .env. An API agent needs no image or attestor.
     ZID_API_AGENTS: ${ZID_API_AGENTS:-off}
+    ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-enforce} # agents follow the plan (CR-198): Business 5, Scale 25, none below Business
     # the access readiness agent (CR-091): off until enabled, and runs only in the cells named here (this cell).
     ZID_ACCESS_READINESS_ENABLED: ${ZID_ACCESS_READINESS_ENABLED:-false}
     ZID_ACCESS_READINESS_REGIONS: '["${ZID_CELL_ID}"]'
