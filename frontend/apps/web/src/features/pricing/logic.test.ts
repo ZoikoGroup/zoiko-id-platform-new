@@ -2,6 +2,7 @@ import type { PublicAvailability, PublicPricingPage } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
+  agentRows,
   COUNTRY_CODES,
   EMPTY_CONTEXT,
   EMPTY_LEAD,
@@ -161,5 +162,19 @@ describe("rates, the estimate and the shared market", () => {
     const body = contextLinkBody({ subject: "FR", payer: "DE", issuer: "", region: "eu-central" });
     expect(body).toEqual({ subject_country: "FR", payer_country: "DE", operating_region: "eu-central" });
     expect(contextFromLink({ subject_country: "FR", payer_country: null, issuer_country: "ES", operating_region: null })).toEqual({ subject: "FR", payer: "", issuer: "ES", region: "" });
+  });
+});
+
+describe("the agent rows of the platform plan table", () => {
+  const caps = (identity: string, governance: string, count: number | null = null) => [
+    { capability: "agent_identity", mode: identity, tier: null, included_count: count },
+    { capability: "agent_governance", mode: governance, tier: null },
+  ];
+
+  it("shows the number a plan sells, a contract, and nothing below Business", () => {
+    expect(agentRows(caps("METERED", "NONE", 5))).toEqual({ agents: "5", governance: "Not included" });
+    expect(agentRows(caps("CONTRACT", "INCLUDED"))).toEqual({ agents: "By contract", governance: "Included" });
+    expect(agentRows(caps("SANDBOX", "NONE"))).toEqual({ agents: "Not included", governance: "Not included" });
+    expect(agentRows([])).toEqual({ agents: "Not included", governance: "Not included" });
   });
 });

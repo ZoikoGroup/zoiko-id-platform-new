@@ -61,7 +61,9 @@ def sealed_bundle(rt_url: str, owner_url: str) -> tuple[dict[str, Any], str, str
             d = await decide(c, tenant, admin, "evidence.export")
             out["receipt_id"] = str((await receipt_of(c, d.decision_id)).receipt_id)
         async with engine(owner_url) as eng, eng.begin() as c:
-            await worker_pass(c, force_seal=True)
+            # the database is shared by the whole run and one pass takes a limited batch, oldest first: drain it, or this record is not reached
+            while (await worker_pass(c, force_seal=True)).sequenced:
+                pass
         async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
             pkg = await replay.export_package(
                 c,

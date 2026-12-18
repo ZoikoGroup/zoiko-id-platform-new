@@ -7,7 +7,7 @@ import { Calculator } from "@/features/pricing/calculator";
 import { PeopleCalculator, type PeoplePlan } from "@/features/pricing/people-calculator";
 import { ADD_ONS, DISCLAIMER, ENTERPRISE_NOTE, FAQ, GLOSSARY, HERO, PLAN_ORDER, PLATFORM_NOTE, SKU_LABEL, SUBHERO } from "@/features/pricing/copy";
 import { PricingExplorer } from "@/features/pricing/explorer";
-import { contextFromLink } from "@/features/pricing/logic";
+import { agentRows, contextFromLink } from "@/features/pricing/logic";
 import { server } from "@/server/bff";
 
 export const metadata: Metadata = {
@@ -142,6 +142,8 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
                     <Row label="Machine grants included" cells={plans.map((p) => included(p.limits.m2m_grants_included))} />
                     <Row label="Enterprise SSO connections included" cells={plans.map((p) => included(p.limits.sso_included))} />
                     <Row label="Production applications" cells={plans.map((p) => included(p.limits.production_environments))} />
+                    <Row label="AI agents included" cells={plans.map((p) => agentRows(p.capabilities).agents)} />
+                    <Row label="Agent policy, approvals and budgets" cells={plans.map((p) => agentRows(p.capabilities).governance)} />
                     <Row label="Support" cells={plans.map((p) => p.limits.support_level)} />
                   </tbody>
                 </table>
@@ -159,6 +161,8 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
                       <Item k="Machine grants included" v={included(p.limits.m2m_grants_included)} />
                       <Item k="Enterprise SSO connections" v={included(p.limits.sso_included)} />
                       <Item k="Production applications" v={included(p.limits.production_environments)} />
+                      <Item k="AI agents included" v={agentRows(p.capabilities).agents} />
+                      <Item k="Agent policy, approvals and budgets" v={agentRows(p.capabilities).governance} />
                       <Item k="Support" v={p.limits.support_level} />
                     </dl>
                   </details>
