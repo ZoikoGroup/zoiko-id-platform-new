@@ -12,14 +12,10 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <article className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-ink">Sign in with Zoiko iD</h1>
-        <p className="text-ink-muted">Let people sign in to your product with the account they already trust. Standard OpenID Connect, nothing to install.</p>
-        <p className="text-sm">
-          <a className="text-brand-600 underline" href="/docs">
-            Developer home
-          </a>
-        </p>
+      <div className="max-w-3xl space-y-2 pb-2">
+        <p className="text-xs font-bold uppercase tracking-widest text-brand-700">Technical Guide</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">Sign in with Zoiko iD</h1>
+        <p className="text-base text-ink-muted">Let people sign in to your product with the account they already trust. Standard OpenID Connect, nothing to install.</p>
       </div>
       <DocsView sections={SIGN_IN_SECTIONS} />
     </article>
