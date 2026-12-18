@@ -817,6 +817,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org-claims/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claim Countries
+         * @description The places a company can be said to be incorporated in, from GLEIF's reference list. A country is listed whether or not GLEIF holds companies there; whether one can be
+         *     verified is answered when it is searched or claimed. When GLEIF cannot be reached the list is empty and `source` says so, and the page uses its own ISO list.
+         */
+        get: operations["claim_countries_v1_org_claims_countries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org-claims/search": {
         parameters: {
             query?: never;
@@ -1700,6 +1721,14 @@ export interface components {
         };
         /** ClaimIn */
         zid_platform__modules__onboarding__api__org_claims__ClaimIn: {
+            /** Address */
+            address?: string | null;
+            /**
+             * Company Source
+             * @default GLEIF
+             * @enum {string}
+             */
+            company_source: "GLEIF" | "MANUAL";
             /** Country */
             country: string;
             /** Entity Form */
@@ -1711,7 +1740,9 @@ export interface components {
             /** Register Id */
             register_id?: string | null;
             /** Registration Number */
-            registration_number: string;
+            registration_number?: string | null;
+            /** Website */
+            website?: string | null;
         };
         /** ApproveIn */
         zid_platform__modules__operator_access__api__kyb_policy__ApproveIn: {
@@ -3570,6 +3601,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_countries_v1_org_claims_countries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
