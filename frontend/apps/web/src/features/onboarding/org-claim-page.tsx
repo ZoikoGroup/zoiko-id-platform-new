@@ -1,12 +1,13 @@
 "use client";
 
-import type { OrgClaimCandidate, OrgClaimStatus } from "@zoiko/api-client";
-import { Badge, Banner, Button, ButtonLink, Card, DateTime, PageHeader, Select, TextField } from "@zoiko/ui";
+import type { OrgClaimCandidate, OrgClaimCreate, OrgClaimStatus } from "@zoiko/api-client";
+import { Badge, Banner, Button, ButtonLink, Card, DateTime, PageHeader, SearchSelect, Select, TextField } from "@zoiko/ui";
 import { Building2, Plus, Search, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { COUNTRY_CODES } from "@/features/pricing/logic";
 import { verifyThenGo } from "@/lib/continue";
 
 import { AppealCard, EstablishCard, TasksCard } from "./org-claim-review";
@@ -20,9 +21,15 @@ import {
   RELATIONSHIPS,
   type AuthorityChoice,
   type OwnerRow,
+  EMPTY_MANUAL,
+  type ManualCompany,
   attemptId,
+  buildCountryOptions,
   buildScreening,
   claimKey,
+  gleifClaimBody,
+  manualClaimBody,
+  manualCompanyErrors,
   emptyOwner,
   mandateProblem,
   nextStep,
@@ -31,15 +38,6 @@ import {
   tidy,
 } from "./org-claim";
 import { UserText } from "@/lib/user-text";
-
-/** Countries are discoverable everywhere (EDR-01); whether one can be verified is the server's answer, shown as it is given. */
-const COUNTRIES = [
-  { id: "GB", label: "United Kingdom" },
-  { id: "US", label: "United States" },
-  { id: "IE", label: "Ireland" },
-  { id: "DE", label: "Germany" },
-  { id: "FR", label: "France" },
-];
 
 const claimBase = (id: string) => `/admin/organization/claim/${encodeURIComponent(id)}`;
 
@@ -50,23 +48,39 @@ export function FindOrganizationPage() {
   const [country, setCountry] = useState("GB");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<OrgClaimCandidate | null>(null);
+  const [manual, setManual] = useState<ManualCompany | null>(null); // null: the form is closed
+  const [showErrors, setShowErrors] = useState(false);
+  // The list of countries is reference data, kept for a day by the server; if it cannot be had, the built-in ISO list is used and the page still works.
+  const listed = useCellQuery(["org-claim-countries"], (api) => api.orgClaims.countries());
+  const countries = useMemo(() => buildCountryOptions(listed.data?.countries, COUNTRY_CODES), [listed.data]);
   const search = useCellMutation((api, v: { country: string; query: string }) => api.orgClaims.search(v.country, v.query));
+  const [searched, setSearched] = useState<{ country: string; query: string } | null>(null);
+  // A claim is opened on the server and then the person goes on. Found in GLEIF or typed in, it is the same claim and the same checks.
   const create = useCellMutation(
-    (api, c: OrgClaimCandidate) =>
-      api.orgClaims.create(
-        { country: c.jurisdiction, registration_number: c.registration_number, legal_name: c.legal_name },
-        claimKey(c.jurisdiction, c.registration_number, attempt),
-      ),
+    (api, v: { body: OrgClaimCreate; key: string }) => api.orgClaims.create(v.body, v.key),
     {
-      // The company is found and recorded. If this person is not identity-verified yet, that is the next step, and when it completes they go straight to the
-      // onboarding dashboard. Already verified: there is nothing to wait for, so the claim's own status page opens.
-      onSuccess: (s: OrgClaimStatus) => {
+      // The company is recorded. A company typed in goes straight to the claim's status page, where its certificate is uploaded and read. A company found in GLEIF follows the earlier
+      // route: if this person is not identity-verified yet that is the next step, otherwise the status page opens.
+      onSuccess: (s: OrgClaimStatus, v) => {
         const status = claimBase(s.claim_id) + "/status?welcome=1";
-        router.push(s.checks.person_assurance === "COMPLETED" ? status : verifyThenGo("/admin/onboarding"));
+        router.push(v.body.company_source === "MANUAL" || s.checks.person_assurance === "COMPLETED" ? status : verifyThenGo("/admin/onboarding"));
       },
     },
   );
   const found = search.data?.candidates ?? [];
+  const noMatch = search.data != null && found.length === 0;
+  const manualErrors = manual ? manualCompanyErrors(manual) : {};
+  const countryName = countries.find((c) => c.id === country)?.label ?? country;
+
+  const run = () => {
+    setPicked(null);
+    setManual(null);
+    setShowErrors(false);
+    if (tidy(query).length >= 2) {
+      setSearched({ country, query: tidy(query) });
+      search.mutate({ country, query: tidy(query) });
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -78,14 +92,23 @@ export function FindOrganizationPage() {
       />
       <Card title="1. Search" description="Search by the exact registration number or the legal name.">
         <form
-          className="grid gap-4 sm:grid-cols-[14rem_1fr_auto] sm:items-end"
+          className="grid gap-4 sm:grid-cols-[18rem_1fr_auto] sm:items-end"
           onSubmit={(e) => {
             e.preventDefault();
-            setPicked(null);
-            if (tidy(query).length >= 2) search.mutate({ country, query: tidy(query) });
+            run();
           }}
         >
-          <Select label="Country of incorporation" value={country} onChange={setCountry} options={COUNTRIES} isRequired />
+          <SearchSelect
+            label="Country of incorporation"
+            value={country}
+            onChange={(c) => {
+              setCountry(c);
+              setPicked(null);
+            }}
+            options={countries}
+            isRequired
+            description={listed.data?.source === "unavailable" ? "The live country list is unavailable; showing the standard list." : undefined}
+          />
           <TextField label="Registration number or legal name" value={query} onChange={setQuery} isRequired />
           <Button type="submit" pending={search.isPending} isDisabled={tidy(query).length < 2} icon={<Search aria-hidden className="size-4" />}>
             Search
@@ -102,22 +125,54 @@ export function FindOrganizationPage() {
           title="2. Choose your company"
           description="The closest matches are listed first. Nothing is chosen for you, and a match is not a verification."
         >
-          {found.length === 0 ? (
-            <Banner tone="info" title="We couldn't confirm a matching record">
-              Try another legal name or number, or continue with manual review. This does not mean the company does not exist.
+          {noMatch ? (
+            <Banner tone="info" title="We couldn't find a matching record">
+              Can&apos;t find your company? You can enter your company details manually and submit them for verification. This does not mean the company does not exist.
+              {!manual ? (
+                <span className="mt-3 flex">
+                  <Button
+                    variant="secondary"
+                    onPress={() => setManual({ ...EMPTY_MANUAL, legalName: searched?.query && !/^[0-9 ./-]+$/.test(searched.query) ? searched.query : "", registrationNumber: searched && /^[0-9 ./-]+$/.test(searched.query) ? searched.query : "" })}
+                  >
+                    Enter Company Details Manually
+                  </Button>
+                </span>
+              ) : null}
             </Banner>
           ) : (
             <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Matching companies">
               {found.map((c) => {
-                const selected = picked?.registration_number === c.registration_number;
+                const key = `${c.jurisdiction}-${c.registration_number}-${c.lei ?? ""}`;
+                const selected = picked != null && `${picked.jurisdiction}-${picked.registration_number}-${picked.lei ?? ""}` === key;
                 return (
-                  <li key={`${c.jurisdiction}-${c.registration_number}`} className="flex flex-wrap items-center gap-3 p-3">
+                  <li key={key} className="flex flex-wrap items-center gap-3 p-3">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-ink"><UserText>{c.legal_name}</UserText></p>
                       <p className="text-xs text-ink-muted">
                         <span className="font-mono">{c.registration_number}</span> · {c.jurisdiction} · {c.status || "status unknown"} · from the{" "}
                         {c.register.replace(/-/g, " ")} record
                       </p>
+                      <dl className="mt-1 grid gap-x-4 text-xs text-ink-muted sm:grid-cols-2">
+                        {c.lei ? (
+                          <div>
+                            <dt className="inline font-medium">LEI: </dt>
+                            <dd className="inline font-mono">{c.lei}</dd>
+                            {c.lei_status ? <dd className="inline"> ({c.lei_status.toLowerCase()})</dd> : null}
+                          </div>
+                        ) : null}
+                        {c.registration_authority_id ? (
+                          <div>
+                            <dt className="inline font-medium">Registration authority: </dt>
+                            <dd className="inline font-mono">{c.registration_authority_id}</dd>
+                          </div>
+                        ) : null}
+                        {c.address ? (
+                          <div className="sm:col-span-2">
+                            <dt className="inline font-medium">Registered address: </dt>
+                            <dd className="inline"><UserText>{c.address}</UserText></dd>
+                          </div>
+                        ) : null}
+                      </dl>
                     </div>
                     <Badge tone={selected ? "brand" : "neutral"}>{selected ? "Selected" : "Match"}</Badge>
                     <Button variant={selected ? "primary" : "secondary"} size="sm" onPress={() => setPicked(c)}>
@@ -128,12 +183,72 @@ export function FindOrganizationPage() {
               })}
             </ul>
           )}
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button isDisabled={!picked} pending={create.isPending} onPress={() => picked && create.mutate(picked)}>
-              Continue with the selected company
-            </Button>
-            <span className="text-xs text-ink-muted">This opens a provisional claim: it is not a verified organization.</span>
-          </div>
+          {!noMatch ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Button
+                isDisabled={!picked}
+                pending={create.isPending}
+                onPress={() => picked && create.mutate({ body: gleifClaimBody(picked), key: claimKey(picked.jurisdiction, picked.registration_number, attempt) })}
+              >
+                Continue with the selected company
+              </Button>
+              <span className="text-xs text-ink-muted">This opens a provisional claim: it is not a verified organization.</span>
+              {!manual ? (
+                <Button variant="secondary" size="sm" onPress={() => setManual({ ...EMPTY_MANUAL })}>
+                  Not listed? Enter details manually
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {manual ? (
+            <form
+              className="mt-4 space-y-4 rounded-lg border border-line p-4"
+              aria-label="Company details"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                setShowErrors(true);
+                if (Object.keys(manualErrors).length > 0 || create.isPending) return;
+                create.mutate({ body: manualClaimBody(country, manual), key: claimKey(country, tidy(manual.registrationNumber), attempt) });
+              }}
+            >
+              <Banner tone="info" title="Entered details are not verified">
+                Details you enter yourself are checked, not trusted. You will upload your company certificate next; we read it and compare it with what you enter here, and a person
+                reviews anything that does not match. The company has no LEI.
+              </Banner>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label="Legal company name"
+                  value={manual.legalName}
+                  onChange={(legalName) => setManual({ ...manual, legalName })}
+                  errorMessage={showErrors ? manualErrors.legalName : undefined}
+                  isRequired
+                />
+                <TextField
+                  label="Company registration number"
+                  value={manual.registrationNumber}
+                  onChange={(registrationNumber) => setManual({ ...manual, registrationNumber })}
+                  errorMessage={showErrors ? manualErrors.registrationNumber : undefined}
+                  isRequired
+                />
+                <TextField label="Country of registration" value={countryName} onChange={() => undefined} isReadOnly description="Taken from the country you chose above." />
+                <TextField
+                  label="Company website (optional)"
+                  value={manual.website}
+                  onChange={(website) => setManual({ ...manual, website })}
+                  errorMessage={showErrors ? manualErrors.website : undefined}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" pending={create.isPending}>
+                  Continue to upload documents
+                </Button>
+                <Button variant="secondary" onPress={() => setManual(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : null}
           {create.error ? (
             <div className="mt-4">
               <ApiErrorView error={create.error} title="The claim could not be opened" />

@@ -29,7 +29,9 @@ from zid_platform.modules.organization.ports import (
     kyb_close,
     kyb_drafts_before,
     kyb_get_case,
+    kyb_get_case_source,
     kyb_open_claims,
+    kyb_record_case_source,
     kyb_routing,
     latest_kyb_case_id,
     proof_service,
@@ -107,6 +109,29 @@ def final_outcome(checks: dict[str, str]) -> str:
     return "PROVISIONAL"
 
 
+async def record_source(
+    conn: AsyncConnection,
+    tenant_id: str,
+    claim_id: str,
+    *,
+    actor: str,
+    company_source: str,
+    website: str | None,
+    address: str | None,
+    now: datetime,
+) -> None:
+    """Keep where the company came from (a GLEIF result or typed in) beside the claim. It decides nothing; the claim's signed company-check evidence is the audit trail."""
+    await kyb_record_case_source(
+        conn,
+        tenant_id,
+        case_id=claim_id,
+        company_source=company_source,
+        website=website,
+        address=address,
+        now=now,
+    )
+
+
 async def status(
     conn: AsyncConnection, tenant_id: str, case_id: str, now: datetime
 ) -> dict[str, Any]:
@@ -148,6 +173,10 @@ async def status(
         "claim_id": case_id,
         "jurisdiction": kyb.jurisdiction,
         "registration_number": kyb.registration_number,
+        "legal_name": kyb.legal_name,
+        "source": await kyb_get_case_source(
+            conn, case_id
+        ),  # GLEIF or MANUAL, with the website and address the applicant gave; null for an older claim
         "state": closed or ("SUBMITTED" if kyb.submitted_at else "DRAFT"),
         "outcome": closed or final_outcome(checks),
         "checks": checks,

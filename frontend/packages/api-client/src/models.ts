@@ -2709,8 +2709,18 @@ export type OrgClaimCandidate = {
   /** Ranking only: no candidate is ever chosen for the applicant. */
   confidence: number;
   register: string;
+  /** The LEI, when the match is a GLEIF record. */
+  lei?: string | null;
+  /** The legal address, the register's GLEIF code and the LEI's own status, as the source holds them: absent stays absent. */
+  address?: string | null;
+  registration_authority_id?: string | null;
+  lei_status?: string | null;
 };
 export type OrgClaimSearch = { candidates: OrgClaimCandidate[]; manual_review_available: boolean };
+/** The places a company can be incorporated in (GLEIF's ISO 3166-1 list). `source` is "unavailable" with an empty list when GLEIF could not be reached. */
+export type OrgClaimCountries = { countries: { code: string; name: string }[]; source: "gleif" | "unavailable"; stale: boolean };
+/** Where the company on a claim came from; null for a claim made before this was recorded. */
+export type OrgClaimSource = { company_source: "GLEIF" | "MANUAL"; website: string | null; address: string | null };
 export type OrgClaimCreate = {
   country: string;
   registration_number: string;
@@ -2718,6 +2728,10 @@ export type OrgClaimCreate = {
   legal_name: string;
   entity_form?: string | null;
   lei?: string | null;
+  /** MANUAL when the company was typed in because the search found nothing: it has no LEI and is checked the same way. */
+  company_source?: "GLEIF" | "MANUAL";
+  website?: string | null;
+  address?: string | null;
 };
 export type OrgClaimCheckState = "COMPLETED" | "PENDING" | "NEEDS_ACTION" | "HELD" | "STALE" | "RESTRICTED" | "DECLINED";
 export type OrgClaimOutcome = "VERIFIED" | "PROVISIONAL" | "NEEDS_EVIDENCE" | "IN_REVIEW" | "RESTRICTED" | "DECLINED" | "STALE" | "WITHDRAWN" | "ABANDONED";
@@ -2730,6 +2744,8 @@ export type OrgClaimStatus = {
   claim_id: string;
   jurisdiction: string;
   registration_number: string;
+  legal_name?: string;
+  source?: OrgClaimSource | null;
   state: OrgClaimState;
   outcome: OrgClaimOutcome;
   /** Local and test environments only: the claim reads as verified from the claimant's identity check alone, with no company check or review. */

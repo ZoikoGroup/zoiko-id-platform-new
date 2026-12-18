@@ -645,6 +645,7 @@ export function createCellApi(t: Transport) {
     },
 
     orgClaims: {
+      countries: () => get<M.OrgClaimCountries>("/v1/org-claims/countries"),
       search: (country: string, query: string) => post<M.OrgClaimSearch>("/v1/org-claims/search", { country, query }),
       create: (body: M.OrgClaimCreate, idempotencyKey: string) =>
         t.request<M.OrgClaimStatus>("POST", "/v1/org-claims", { body, idempotencyKey }),

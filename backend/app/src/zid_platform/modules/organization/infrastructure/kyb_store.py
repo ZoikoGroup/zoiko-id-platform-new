@@ -375,3 +375,44 @@ async def review_queue(conn: AsyncConnection, *, limit: int = 50) -> list[dict[s
         }
         for r in rows
     ]
+
+
+async def record_case_source(
+    conn: AsyncConnection,
+    tenant_id: str,
+    *,
+    case_id: str,
+    company_source: str,
+    website: str | None,
+    address: str | None,
+    now: datetime,
+) -> None:
+    """Where the company on a claim came from (GLEIF result or typed in) and what the applicant gave beside it. Once per claim: a repeat changes nothing."""
+    await conn.execute(
+        text(
+            "INSERT INTO org.kyb_case_source (case_id, tenant_id, company_source, website, address, created_at) "
+            "VALUES (:c, :t, :s, :w, :a, :now) ON CONFLICT (case_id) DO NOTHING"
+        ),
+        {
+            "c": uuid.UUID(case_id),
+            "t": uuid.UUID(tenant_id),
+            "s": company_source,
+            "w": website,
+            "a": address,
+            "now": now,
+        },
+    )
+
+
+async def get_case_source(conn: AsyncConnection, case_id: str) -> dict[str, str | None] | None:
+    row = (
+        await conn.execute(
+            text(
+                "SELECT company_source, website, address FROM org.kyb_case_source WHERE case_id = :c"
+            ),
+            {"c": uuid.UUID(case_id)},
+        )
+    ).first()
+    if row is None:
+        return None
+    return {"company_source": row[0], "website": row[1], "address": row[2]}

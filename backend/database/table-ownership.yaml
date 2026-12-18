@@ -1314,6 +1314,11 @@ tables:
     module: organization
     tenant_scoped: true
     source: "ZID-ED-03 Global Company Verification (CR-043)"
+  org.kyb_case_source:
+    role: cell
+    module: organization
+    tenant_scoped: true
+    source: "Where a claimed company came from (GLEIF result or typed in) and the website and address the applicant gave; decides nothing (company search, 2026-12-18)"
   org.kyb_appeal:
     role: cell
     module: organization

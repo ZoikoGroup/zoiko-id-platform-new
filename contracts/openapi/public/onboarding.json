@@ -1136,6 +1136,27 @@
       "zid_platform__modules__onboarding__api__org_claims__ClaimIn": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "company_source": {
+            "default": "GLEIF",
+            "enum": [
+              "GLEIF",
+              "MANUAL"
+            ],
+            "title": "Company Source",
+            "type": "string"
+          },
           "country": {
             "pattern": "^[A-Z]{2}$",
             "title": "Country",
@@ -1189,6 +1210,18 @@
             "minLength": 1,
             "title": "Registration Number",
             "type": "string"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
           }
         },
         "required": [
@@ -3872,6 +3905,30 @@
           }
         },
         "summary": "Create Claim",
+        "tags": [
+          "org-claims"
+        ]
+      }
+    },
+    "/v1/org-claims/countries": {
+      "get": {
+        "description": "The places a company can be said to be incorporated in, from GLEIF's reference list. A country is listed whether or not GLEIF holds companies there; whether one can be\nverified is answered when it is searched or claimed. When GLEIF cannot be reached the list is empty and `source` says so, and the page uses its own ISO list.",
+        "operationId": "claim_countries_v1_org_claims_countries_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Claim Countries V1 Org Claims Countries Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Claim Countries",
         "tags": [
           "org-claims"
         ]

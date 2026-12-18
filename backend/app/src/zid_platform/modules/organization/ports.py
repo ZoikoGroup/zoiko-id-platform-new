@@ -88,6 +88,11 @@ from zid_platform.modules.organization.application.registry import (
 from zid_platform.modules.organization.domain import certificate_read as certificate_read  # noqa: PLC0414
 from zid_platform.modules.organization.domain import kyb_grade as kyb_grade_model
 from zid_platform.modules.organization.domain import market_policy as kyb_policy_rules
+from zid_platform.modules.organization.domain.company_entry import (
+    normalise_website,
+    registration_number_problem,
+    website_problem,
+)
 from zid_platform.modules.organization.domain.dual_review import position as dual_position
 from zid_platform.modules.organization.domain.kyb import (
     Applicant as KybApplicant,
@@ -110,6 +115,9 @@ from zid_platform.modules.organization.domain.proof import (
     sanitize_name,
 )
 from zid_platform.modules.organization.domain.registry import RegistryError, check_identifier
+from zid_platform.modules.organization.infrastructure.gleif_countries import (
+    countries as gleif_countries,
+)
 from zid_platform.modules.organization.infrastructure.kyb_adapters import (
     CreditsafeKyb,
     GleifKyb,
@@ -119,7 +127,13 @@ from zid_platform.modules.organization.infrastructure.kyb_adapters import (
 )
 from zid_platform.modules.organization.infrastructure.kyb_config import routing as kyb_routing
 from zid_platform.modules.organization.infrastructure.kyb_store import (
+    get_case_source as kyb_get_case_source,
+)
+from zid_platform.modules.organization.infrastructure.kyb_store import (
     latest_case_id as latest_kyb_case_id,
+)
+from zid_platform.modules.organization.infrastructure.kyb_store import (
+    record_case_source as kyb_record_case_source,
 )
 from zid_platform.modules.organization.infrastructure.proof_config import (
     parse as parse_proof_policy,
@@ -172,6 +186,7 @@ __all__ = [
     "establish_development_root",
     "establish_document_root",
     "establish_registry_root",
+    "gleif_countries",
     "has_usable_root",
     "identifiers_of",
     "kyb_awaiting_compliance",
@@ -181,11 +196,13 @@ __all__ = [
     "kyb_drafts_before",
     "kyb_gate_action",
     "kyb_get_case",
+    "kyb_get_case_source",
     "kyb_history",
     "kyb_locate",
     "kyb_open_claims",
     "kyb_policy",
     "kyb_policy_rules",
+    "kyb_record_case_source",
     "kyb_refresh",
     "kyb_register_people",
     "kyb_request_verification",
@@ -197,6 +214,7 @@ __all__ = [
     "latest_kyb_case_id",
     "legal_name_history",
     "link_identifier",
+    "normalise_website",
     "organization_exists",
     "parse_proof_policy",
     "proof_policy",
@@ -205,6 +223,7 @@ __all__ = [
     "quarantine_source",
     "read_root",
     "refresh_registry_roots",
+    "registration_number_problem",
     "release_source",
     "request_registry_refresh",
     "resolve_organization",
@@ -212,6 +231,7 @@ __all__ = [
     "screening_owners",
     "source_is_quarantined",
     "usable_root_for",
+    "website_problem",
 ]
 
 
