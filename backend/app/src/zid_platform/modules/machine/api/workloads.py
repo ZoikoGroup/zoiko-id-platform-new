@@ -292,6 +292,7 @@ async def workload_token(
                 key=key_m2m(f"workload:{uuid.uuid4()}"),
                 at=now,
                 principal_class="NON_HUMAN",
+                source_request_id=f"workload:{principal.logical_principal_id}",
             )
     except MachineError as e:
         raise ZidError(e.code, "This workload may not act right now.", http_status=403) from e

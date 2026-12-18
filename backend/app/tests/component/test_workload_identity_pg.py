@@ -307,6 +307,15 @@ def test_mesh_verified_workload_gets_a_bound_token(rt_url: str, tmp_path: Path) 
         assert r.status_code == 200, r.text
         tok = r.json()
         assert tok["principal_id"] == agent_id and tok["expires_in"] == 300
+
+        async def sources() -> list[str]:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                sql = "SELECT source_request_id FROM commercial.billable_event WHERE meter_id = 'M2M_GRANT'"
+                return [row[0] for row in (await c.execute(text(sql))).all()]
+
+        assert asyncio.run(sources()) == [
+            f"workload:{agent_id}"
+        ]  # one grant, and it says who asked
         # MACH-26 single-client check: the exchange stays well inside its 150 ms p95 budget (MACHINE-001 §25).
         # The gate rate itself is a PERF-environment run (tests/load/machine-token).
         import time

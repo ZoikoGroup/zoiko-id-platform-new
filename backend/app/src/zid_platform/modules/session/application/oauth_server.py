@@ -800,11 +800,13 @@ async def _client_credentials(
         sender=sender,
         now=now,
     )
-    await _bill_grant(conn, tenant, body["access_token"], now)
+    await _bill_grant(conn, tenant, client.client_id, body["access_token"], now)
     return TokenResult(body)
 
 
-async def _bill_grant(conn: AsyncConnection, tenant: str, access_token: str, now: datetime) -> None:
+async def _bill_grant(
+    conn: AsyncConnection, tenant: str, client_id: str, access_token: str, now: datetime
+) -> None:
     """One machine token issued is one M2M grant, deduplicated by the token's own id (CR-025)."""
     try:
         jti = str(json.loads(b64url_decode(access_token.split(".")[1]))["jti"])
@@ -817,6 +819,7 @@ async def _bill_grant(conn: AsyncConnection, tenant: str, access_token: str, now
         key=key_m2m(jti),
         at=now,
         principal_class="NON_HUMAN",
+        source_request_id=f"client:{client_id}",  # who asked, so a customer can explain the count
     )
 
 
