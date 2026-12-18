@@ -77,12 +77,6 @@ export const ACTION_GROUPS: ChoiceGroup[] = [
     ],
   },
   {
-    id: "workloads",
-    label: "Workload identity",
-    description: "Bind a running workload's identity to an agent and quarantine an environment.",
-    choices: [{ id: "machine.workload.manage", label: "Register, revoke or quarantine workload bindings" }],
-  },
-  {
     id: "evidence",
     label: "Evidence and audit",
     description: "Read, verify and export the tamper-evident record.",
@@ -160,14 +154,6 @@ export const RESOURCE_GROUPS: ChoiceGroup[] = [
       { id: "blueprint:*", label: "Any blueprint release" },
       { id: "build:*", label: "Any software build" },
       { id: "tool:*", label: "Any tool" },
-    ],
-  },
-  {
-    id: "workloads",
-    label: "Workload identity",
-    choices: [
-      { id: "workload_binding:*", label: "Any workload binding" },
-      { id: "workload_environment:*", label: "Any workload environment" },
     ],
   },
   {
