@@ -34,7 +34,6 @@ OFFICIAL_LISTS = (
     ListId.OFAC_SDN,
     ListId.OFAC_NON_SDN,
     ListId.UK_SANCTIONS,
-    ListId.EU_CONSOLIDATED,
     ListId.UN_SC,
 )
 

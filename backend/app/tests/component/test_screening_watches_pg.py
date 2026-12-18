@@ -68,7 +68,7 @@ def test_a_watch_needs_two_other_people_and_signed_gates_before_it_runs(rt_url: 
                 w = await watches.create_watch(
                     c, case, created_by=creator, cadence=CADENCE, triggers=TRIGGERS, now=NOW
                 )
-                assert w["active"] is False and len(w["sources"]) == 5
+                assert w["active"] is False and len(w["sources"]) == 4
                 with pytest.raises(ScreeningError) as e:
                     await watches.approve_watch(c, w["watch_id"], approver=creator)
                 assert e.value.code == "APPROVER_CREATED_THE_WATCH"
@@ -126,7 +126,7 @@ def test_a_run_records_successes_and_a_stale_list_or_a_refusal_records_only_an_a
                 assert (
                     first["run"] == 1
                     and first["request_id"]
-                    and len(first["sources_succeeded"]) == 5
+                    and len(first["sources_succeeded"]) == 4
                     and first["sources_not_succeeded"] == []
                 )
                 st = await watches.status(c, w, now=NOW + timedelta(hours=1))
@@ -139,7 +139,7 @@ def test_a_run_records_successes_and_a_stale_list_or_a_refusal_records_only_an_a
                 later = NOW + timedelta(days=3)
                 assert await watches.due_watches(c, tenant, now=later) == [w]
                 stale = await run(c, tenant, w, later)
-                assert stale["sources_succeeded"] == [] and len(stale["sources_not_succeeded"]) == 5
+                assert stale["sources_succeeded"] == [] and len(stale["sources_not_succeeded"]) == 4
                 st = await watches.status(c, w, now=later)
                 assert st["continuous"] is False  # attempts do not make it continuous
                 attempts = {m["last_attempt_at"] for m in st["sources"].values()}

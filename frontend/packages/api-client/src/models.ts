@@ -2709,15 +2709,30 @@ export type OrgClaimCandidate = {
   /** Ranking only: no candidate is ever chosen for the applicant. */
   confidence: number;
   register: string;
+  /** The LEI, when the match is a GLEIF record. */
+  lei?: string | null;
+  /** The legal address, the register's GLEIF code and the LEI's own status, as the source holds them: absent stays absent. */
+  address?: string | null;
+  registration_authority_id?: string | null;
+  lei_status?: string | null;
 };
 export type OrgClaimSearch = { candidates: OrgClaimCandidate[]; manual_review_available: boolean };
+/** The places a company can be incorporated in (GLEIF's ISO 3166-1 list). `source` is "unavailable" with an empty list when GLEIF could not be reached. */
+export type OrgClaimCountries = { countries: { code: string; name: string }[]; source: "gleif" | "unavailable"; stale: boolean };
+/** Where the company on a claim came from; null for a claim made before this was recorded. */
+export type OrgClaimSource = { company_source: "GLEIF" | "MANUAL"; website: string | null; address: string | null };
 export type OrgClaimCreate = {
   country: string;
-  registration_number: string;
+  /** Required for a company chosen from a search; a company entered by name only leaves it out. */
+  registration_number?: string;
   register_id?: string | null;
   legal_name: string;
   entity_form?: string | null;
   lei?: string | null;
+  /** MANUAL when the company was typed in because the search found nothing: it has no LEI and is checked the same way. */
+  company_source?: "GLEIF" | "MANUAL";
+  website?: string | null;
+  address?: string | null;
 };
 export type OrgClaimCheckState = "COMPLETED" | "PENDING" | "NEEDS_ACTION" | "HELD" | "STALE" | "RESTRICTED" | "DECLINED";
 export type OrgClaimOutcome = "VERIFIED" | "PROVISIONAL" | "NEEDS_EVIDENCE" | "IN_REVIEW" | "RESTRICTED" | "DECLINED" | "STALE" | "WITHDRAWN" | "ABANDONED";
@@ -2730,6 +2745,8 @@ export type OrgClaimStatus = {
   claim_id: string;
   jurisdiction: string;
   registration_number: string;
+  legal_name?: string;
+  source?: OrgClaimSource | null;
   state: OrgClaimState;
   outcome: OrgClaimOutcome;
   /** Local and test environments only: the claim reads as verified from the claimant's identity check alone, with no company check or review. */
@@ -4966,35 +4983,6 @@ export type IdvCase = {
 };
 export type IdvCaseDetail = IdvCase & { history: { version: number; decision: IdvDecision; reasons: string[]; trigger: string; decided_at: string }[] };
 
-/* ---------------------------------------------------------------- screening sources (WF06 S10, CR-113) */
-
-export type ScreeningSourceId = "OFAC_SDN" | "OFAC_NON_SDN" | "UK_SANCTIONS" | "EU_CONSOLIDATED" | "UN_SC";
-export type ScreeningFreshness = "FRESH" | "STALE" | "NEVER_RELEASED";
-export type ScreeningSource = {
-  source_id: ScreeningSourceId;
-  address_on_record: boolean;
-  freshness: ScreeningFreshness;
-  last_validated_at: Iso | null;
-  snapshot: string | null;
-  awaiting_approval: number;
-  quarantined: number;
-  max_age_hours: number;
-};
-export type ScreeningReleaseState = "VALIDATED" | "QUARANTINED" | "ACTIVE" | "SUPERSEDED";
-export type ScreeningRelease = {
-  release_id: string;
-  source_id: ScreeningSourceId;
-  state: ScreeningReleaseState;
-  staged_by: string;
-  receipt: { url: string; sha256: string; fetched_at: Iso; published_at: Iso | null; item_count: number; schema_valid: boolean };
-  blocked: string[];
-  flags: string[];
-  approvals: { approver: string; at: Iso; acknowledged: string[]; kind: "PUBLISH" | "ROLLBACK" }[];
-  activated_at: Iso | null;
-  superseded_at: Iso | null;
-  publishable: string[];
-};
-export type ScreeningComparison = { release_id: string; against_active: boolean; added: number; removed: number; changed: number; removed_refs: string[]; changed_refs: string[] };
 
 /* ---------------------------------------------------------------- screening cases (WF06 S04, S05, S09, CR-113) */
 

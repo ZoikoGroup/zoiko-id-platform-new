@@ -44,6 +44,7 @@ from zid_platform.modules.organization.ports import (
     KybStatus,
     default_adapters,
     dual_position,
+    gleif_countries,
     kyb_awaiting_compliance,
     kyb_get_case,
     kyb_refresh,
@@ -52,6 +53,10 @@ from zid_platform.modules.organization.ports import (
     kyb_routing,
     kyb_search,
     kyb_submit,
+    normalise_website,
+    registration_number_problem,
+    unstated_number,
+    website_problem,
 )
 from zid_platform.modules.screening.ports import (
     Ruling,
@@ -202,6 +207,16 @@ async def _open_claim(conn: Any, tenant_id: str, claim_id: str, now: datetime) -
 # ---- applicant routes --------------------------------------------------------------------------------------------------------
 
 
+@router.get(
+    "/org-claims/countries",
+    dependencies=[Depends(matrix_gate("b.submit-refresh-organization-verification", Mode.PREPARE))],
+)
+async def claim_countries(request: Request, caller: CallerDep) -> dict[str, Any]:
+    """The places a company can be said to be incorporated in, from GLEIF's reference list. A country is listed whether or not GLEIF holds companies there; whether one can be
+    verified is answered when it is searched or claimed. When GLEIF cannot be reached the list is empty and `source` says so, and the page uses its own ISO list."""
+    return await gleif_countries(getattr(request.app.state, "kyb_transport", None))
+
+
 class SearchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     country: str = Field(
@@ -235,6 +250,9 @@ async def search(body: SearchIn, request: Request, caller: CallerDep) -> dict[st
                 "confidence": c.confidence,  # ranking only: nothing is chosen for the applicant
                 "register": c.registry_authority,
                 "lei": c.lei,
+                "address": c.address,  # as the source holds it; absent stays absent
+                "registration_authority_id": c.registration_authority_id,
+                "lei_status": c.lei_status,
             }
             for c in found[:10]
         ],
@@ -245,11 +263,17 @@ async def search(body: SearchIn, request: Request, caller: CallerDep) -> dict[st
 class ClaimIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     country: str = Field(pattern=r"^[A-Z]{2}$")
-    registration_number: str = Field(min_length=1, max_length=40)
+    # Required for a company chosen from a search; a company entered by hand may leave it out (it is then checked by name, and a person reviews it)
+    registration_number: str | None = Field(default=None, min_length=1, max_length=40)
     register_id: str | None = Field(default=None, max_length=80)
     legal_name: str = Field(min_length=1, max_length=300)
     entity_form: str | None = Field(default=None, max_length=80)
     lei: str | None = Field(default=None, min_length=20, max_length=20)
+    # Where the company came from: a GLEIF search result, or typed in because the search found nothing. A company typed in has no LEI and is no nearer to verified:
+    # it goes through the same company check and certificate reading.
+    company_source: Literal["GLEIF", "MANUAL"] = "GLEIF"
+    website: str | None = Field(default=None, max_length=300)
+    address: str | None = Field(default=None, max_length=500)
 
 
 @router.post(
@@ -265,6 +289,24 @@ async def create_claim(
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
     tenant = caller.ctx.tenant_id or ""
+    number = body.registration_number
+    if body.company_source == "MANUAL":
+        # a company typed in has no LEI to give; a number, if given, must be well formed for the country
+        problem = "A company entered by hand has no LEI." if body.lei else None
+        if problem is None and len(body.legal_name.strip()) < 2:
+            problem = "Enter the company's legal name."
+        if problem is None and number:
+            problem = registration_number_problem(body.country, number)
+        if problem is None:
+            problem = website_problem(body.website)
+        if problem:
+            raise ZidError("COMPANY_DETAILS_INVALID", problem, http_status=422)
+        if not number:
+            number = unstated_number(body.country, body.legal_name)
+    elif not number:
+        raise ZidError(
+            "COMPANY_DETAILS_INVALID", "Choose a company from the search results.", http_status=422
+        )
     # ZID-RCG-003: the regulatory checks for company verification before any register is asked (the country check also runs inside)
     await enforce_regulated(request, body.country, Capability.BUSINESS_VERIFICATION, caller.ctx)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -282,7 +324,7 @@ async def create_claim(
             contact=me,
             **attempt_inputs(request),
         )
-        if await company_held_elsewhere(conn, tenant, body.country, body.registration_number):
+        if await company_held_elsewhere(conn, tenant, body.country, number):
             raise ZidError(
                 "COMPANY_ALREADY_ESTABLISHED",
                 "This company already has a workspace. Ask its Owner to invite you to it.",
@@ -294,7 +336,7 @@ async def create_claim(
                 tenant,
                 applicant=KybApplicant(
                     body.country,
-                    body.registration_number,
+                    number,
                     body.legal_name,
                     body.entity_form,
                     body.lei,
@@ -310,6 +352,16 @@ async def create_claim(
             )
         except KybError as e:
             raise _kyb_error(e) from e
+        await claims.record_source(
+            conn,
+            tenant,
+            view.case_id,
+            actor=me,
+            company_source=body.company_source,
+            website=normalise_website(body.website),
+            address=(body.address or "").strip() or None,
+            now=now,
+        )
         return await _status(conn, tenant, view.case_id, now)
 
 

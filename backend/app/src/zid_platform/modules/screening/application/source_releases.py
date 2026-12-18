@@ -29,7 +29,6 @@ OFFICIAL = frozenset(
         ListId.OFAC_SDN,
         ListId.OFAC_NON_SDN,
         ListId.UK_SANCTIONS,
-        ListId.EU_CONSOLIDATED,
         ListId.UN_SC,
     }
 )
@@ -311,6 +310,12 @@ async def compare(conn: AsyncConnection, release_id: str) -> dict[str, Any]:
         "removed_refs": sorted(delta.removed)[:200],
         "changed_refs": sorted(delta.changed)[:200],
     }
+
+
+def publisher(list_id: ListId) -> dict[str, Any]:
+    """Who publishes a source and on which hosts it is recorded as being served (from the register of official sources)."""
+    spec = sr.REGISTER.get(list_id.value)
+    return {"owner": spec.owner if spec else None, "hosts": sorted(spec.hosts) if spec else []}
 
 
 async def health(

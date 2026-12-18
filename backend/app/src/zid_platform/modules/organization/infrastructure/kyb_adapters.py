@@ -105,8 +105,14 @@ def _address(parts: Any) -> str | None:
     if isinstance(parts, str):
         return parts or None
     if isinstance(parts, dict):
-        joined = ", ".join(_text(v) for v in parts.values() if _text(v))
-        return joined or None
+        flat: list[str] = []
+        for key, v in parts.items():
+            if key == "language":  # GLEIF's language tag ("en"), not part of the address
+                continue
+            for piece in v if isinstance(v, list) else [v]:
+                if _text(piece):
+                    flat.append(_text(piece))
+        return ", ".join(flat) or None
     return None
 
 
@@ -172,6 +178,10 @@ class GleifKyb:
                 if not national or national != text_query
                 else 1.0,
                 lei=lei,
+                address=_address(entity.get("legalAddress")),
+                registration_authority_id=_text((entity.get("registeredAt") or {}).get("id"))
+                or None,
+                lei_status=_text((attrs.get("registration") or {}).get("status")) or None,
             )
         return sorted(out.values(), key=lambda x: (-x.confidence, x.registration_number))
 
