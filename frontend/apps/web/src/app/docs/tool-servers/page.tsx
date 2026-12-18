@@ -12,14 +12,10 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <article className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-ink">Tool servers for AI agents</h1>
-        <p className="text-ink-muted">Host a tool an AI agent calls, and accept only calls the platform has approved for exactly these arguments.</p>
-        <p className="text-sm">
-          <a className="text-brand-600 underline" href="/docs">
-            Developer home
-          </a>
-        </p>
+      <div className="max-w-3xl space-y-2 pb-2">
+        <p className="text-xs font-bold uppercase tracking-widest text-brand-700">Technical Guide</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">Tool servers for AI agents</h1>
+        <p className="text-base text-ink-muted">Host a tool an AI agent calls, and accept only calls the platform has approved for exactly these arguments.</p>
       </div>
       <DocsView sections={TOOL_SERVER_SECTIONS} />
     </article>
