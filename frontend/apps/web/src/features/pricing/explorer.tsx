@@ -159,8 +159,9 @@ export function PricingExplorer({ page, initialContext, linkProblem = false }: {
 
       <section id="plans" aria-labelledby="plans-h" className="space-y-3">
         <h2 id="plans-h" className="text-xl font-semibold">
-          Plans
+          Verification service packages
         </h2>
+        <p className="max-w-3xl text-sm text-ink-muted">Which checking services each package covers. These packages are separate from the platform plans and from the per-verification rates, even where a name is the same.</p>
         {page.packaging_status !== "APPROVED" ? (
           <p role="status" className="rounded-control border border-border p-3 text-sm">
             Plan contents are being finalised. Confirm the scope you need with Sales before relying on a comparison below.

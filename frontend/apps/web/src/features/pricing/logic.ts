@@ -1,4 +1,4 @@
-import type { PackagingState, PricingPeriod, PublicAvailability, PublicEstimateIn, PublicLeadIn, PublicPricingPage, PublicRate, PublicState } from "@zoiko/api-client";
+import type { CatalogPlan, PackagingState, PricingPeriod, PublicAvailability, PublicEstimateIn, PublicLeadIn, PublicPricingPage, PublicRate, PublicState } from "@zoiko/api-client";
 
 /** The pricing page's logic (ZID-UX-PRICE-004). The server decides what is available, where and why; this only carries the buyer's choices, resolves what a table cell
  * says and checks a form before it is sent. Nothing here prices anything, and nothing infers a market from the browser. */
@@ -272,4 +272,13 @@ export function contextLinkBody(c: Context): Record<string, string> {
   if (isCountry(c.issuer)) out.issuer_country = c.issuer;
   if (c.region.trim()) out.operating_region = c.region.trim();
   return out;
+}
+
+/** The agent rows of the platform plan table, from the catalogue. Agents are a Business-and-above feature (the capability bands refuse the Developer sandbox too, CR-198),
+ * so only a plan that sells agents by number, or by contract, shows them. */
+export function agentRows(capabilities: CatalogPlan["capabilities"]): { agents: string; governance: string } {
+  const of = (key: string) => capabilities.find((c) => c.capability === key);
+  const identity = of("agent_identity");
+  const agents = identity?.mode === "CONTRACT" ? "By contract" : identity?.mode === "METERED" && identity.included_count ? String(identity.included_count) : "Not included";
+  return { agents, governance: of("agent_governance")?.mode === "INCLUDED" ? "Included" : "Not included" };
 }

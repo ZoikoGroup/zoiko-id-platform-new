@@ -81,7 +81,7 @@ export const FAQ: { q: string; a: string }[] = [
 ];
 
 export const PLATFORM_NOTE =
-  "These plans cover the platform itself: people, sign-ins, access decisions, machine grants and connections. Verification, credential and signature services are priced separately by service and market.";
+  "These plans cover the platform itself: people, sign-ins, access decisions, machine grants, agents and connections. Verification, credential and signature services are priced separately by service and market.";
 
 /** The partner pricing page (ZID-UX-PRICE-004 WF-P09): arrangements, never prices. Partner terms, margins and rights are agreed by contract. */
 export const PARTNER_HERO = "Partner with Zoiko iD";
