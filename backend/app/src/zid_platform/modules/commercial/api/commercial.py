@@ -1104,6 +1104,11 @@ async def billing_estimate(body: EstimateBody, request: Request) -> dict[str, An
 # ------------------------------------------------------------------------------- billable ledger
 
 
+def _source(r: dict[str, Any]) -> str | None:
+    """Who asked for a machine grant. Other meters keep their request ids to themselves."""
+    return r["source_request_id"] if r["meter_id"] == "M2M_GRANT" else None
+
+
 def _month(value: str) -> date:
     try:
         y, m = value.split("-")
@@ -1148,6 +1153,7 @@ async def billable_events(
                 "occurred_at": r["occurred_at"].isoformat(),
                 "late": r["late"],
                 "recovered": r["recovered"],
+                "source": _source(r),
             }
             for r in rows[:limit]
         ],
@@ -1165,7 +1171,9 @@ async def billable_export(
         rows = await billable_store.window_events(conn, _month(month))
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(["event_id", "meter", "quantity", "occurred_at", "late", "recovered", "row_hash"])
+    w.writerow(
+        ["event_id", "meter", "quantity", "occurred_at", "late", "recovered", "row_hash", "source"]
+    )
     for r in rows:
         w.writerow(
             [
@@ -1176,6 +1184,7 @@ async def billable_export(
                 str(r["late"]).lower(),
                 str(r["recovered"]).lower(),
                 r["row_hash"],
+                _source(r) or "",
             ]
         )
     return Response(

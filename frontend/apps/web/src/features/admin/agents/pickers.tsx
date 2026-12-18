@@ -133,7 +133,7 @@ export function AuthorityNotice({ needs, what }: { needs: readonly string[]; wha
         <Link className="font-medium underline" href="/admin/authority">
           Authority & approvals
         </Link>{" "}
-        choose <strong>Issue grant</strong> and tick <strong>Agents and tools</strong> (and <strong>Workload identity</strong> for bindings).
+        choose <strong>Issue grant</strong> and tick <strong>Agents and tools</strong>.
       </p>
     </Banner>
   );

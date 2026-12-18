@@ -74,7 +74,7 @@ export const ADMIN_ITEMS = new Set([
   "onboarding", "organization", "setup", "domains", "applications", "integrations", "team", "approvals", "billing", "contacts", "checks", "settings",
   "idv-home", "command-center", "idv-cases", "verification-spend", "trust-room", "payables",
   // Administration pages the navigation groups under other headings: still administrators' only.
-  "idp", "provisioning", "routing", "workloads", "company-verification", "kyb-plus", "operator-access", "residency",
+  "idp", "provisioning", "routing", "company-verification", "kyb-plus", "operator-access", "residency",
 ]);
 /** What the registrant who has not yet been confirmed as owner needs: the way to get confirmed. */
 const SETUP_ITEMS = new Set(["onboarding", "organization", "setup"]);

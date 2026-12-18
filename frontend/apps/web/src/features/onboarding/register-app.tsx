@@ -95,6 +95,7 @@ export function RegisterApp({ onClose }: { onClose: () => void }) {
   const create = useCellMutation(
     async (api) => {
       let clientId = keySource === "EXISTING" ? existing : null;
+      let madeClientId: string | null = null;
       if (authzen && keySource === "NEW") {
         const keys = JSON.parse(publicKeys) as { keys: Record<string, unknown>[] };
         const c: OAuthClientRecord = await api.integration.createOauthClient({
@@ -103,14 +104,21 @@ export function RegisterApp({ onClose }: { onClose: () => void }) {
           purpose: "DECISIONS", // a machine client: it asks the decision API with its signed key, so it needs no return address
           jwks: keys,
         });
-        clientId = c.client_id;
+        clientId = madeClientId = c.client_id;
       }
-      const app = await api.integration.createApplication({
-        name: name.trim(),
-        environment,
-        protocols,
-        ...(authzen ? { pep_client_id: clientId, pep_obligations: obligations, pep_context_fields: context } : {}),
-      });
+      let app;
+      try {
+        app = await api.integration.createApplication({
+          name: name.trim(),
+          environment,
+          protocols,
+          ...(authzen ? { pep_client_id: clientId, pep_obligations: obligations, pep_context_fields: context } : {}),
+        });
+      } catch (refused) {
+        // a refused application (for example the plan's production limit) must not leave the client made for it behind
+        if (madeClientId) await api.integration.retireOauthClient(madeClientId).catch(() => undefined);
+        throw refused;
+      }
       return { appId: app.application_id, clientId };
     },
     { invalidate: [APPS_KEY, CLIENTS_KEY], success: "Application registered", onSuccess: (r) => setDone({ ...r, privateKey }) },

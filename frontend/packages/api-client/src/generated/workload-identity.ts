@@ -730,28 +730,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/machine/attestations:verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Verify Attestation
-         * @description Record a runtime attestation signed by an attestor this cell trusts (MACHINE-001 §9, §21). The signature is the
-         *     only credential: the tenant is read from the signed SPIFFE ID, the claims are checked only after the signature
-         *     passes, and an out-of-date but genuinely signed statement is kept as a FAILED record so the refusal is evidence.
-         */
-        post: operations["verify_attestation_v1_machine_attestations_verify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/machine/bills": {
         parameters: {
             query?: never;
@@ -1015,40 +993,6 @@ export interface paths {
         get: operations["template_v1_machine_daara_template_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/machine/environments/{environment_id}:quarantine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Quarantine */
-        post: operations["quarantine_v1_machine_environments__environment_id__quarantine_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/machine/environments/{environment_id}:release": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Release */
-        post: operations["release_v1_machine_environments__environment_id__release_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2178,75 +2122,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/machine/trust-domain": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Trust Domain */
-        get: operations["trust_domain_v1_machine_trust_domain_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/machine/workload-bindings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Bindings */
-        get: operations["list_bindings_v1_machine_workload_bindings_get"];
-        put?: never;
-        /** Register */
-        post: operations["register_v1_machine_workload_bindings_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/machine/workload-bindings:revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Revoke */
-        post: operations["revoke_v1_machine_workload_bindings_revoke_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/machine/workload-token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Workload Token */
-        post: operations["workload_token_v1_machine_workload_token_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2344,11 +2219,6 @@ export interface components {
              */
             note: string;
         };
-        /** AttestationBody */
-        AttestationBody: {
-            /** Statement */
-            statement: string;
-        };
         /** BillBody */
         BillBody: {
             /** Amount */
@@ -2367,29 +2237,6 @@ export interface components {
         BillRunBody: {
             /** Bill Ids */
             bill_ids?: string[] | null;
-        };
-        /** BindingBody */
-        BindingBody: {
-            /** Agent Principal Id */
-            agent_principal_id: string;
-            /** Artifact Digest */
-            artifact_digest: string;
-            /**
-             * Attestation Required
-             * @default 0
-             */
-            attestation_required: number;
-            /** Blueprint Version */
-            blueprint_version: string;
-            /** Environment Id */
-            environment_id: string;
-            /** Spiffe Id */
-            spiffe_id: string;
-            /**
-             * Valid To
-             * Format: date-time
-             */
-            valid_to: string;
         };
         /** BlueprintBody */
         BlueprintBody: {
@@ -2821,13 +2668,6 @@ export interface components {
             /** Subject */
             subject?: string | null;
         };
-        /** RevokeBody */
-        RevokeBody: {
-            /** Reason */
-            reason: string;
-            /** Spiffe Id */
-            spiffe_id: string;
-        };
         /** ToolActionFinalizeBody */
         ToolActionFinalizeBody: {
             /** Downstream Ref */
@@ -2926,19 +2766,6 @@ export interface components {
             /** Error Type */
             type: string;
         };
-        /** WorkloadTokenBody */
-        WorkloadTokenBody: {
-            /** Artifact Digest */
-            artifact_digest: string;
-            /**
-             * Attestation
-             * @deprecated
-             * @default 0
-             */
-            attestation: number;
-            /** Environment Id */
-            environment_id: string;
-        };
         /** ReasonBody */
         zid_platform__modules__machine__api__agents__ReasonBody: {
             /**
@@ -2951,11 +2778,6 @@ export interface components {
         zid_platform__modules__machine__api__agents__ResolveBody: {
             /** Image */
             image: string;
-        };
-        /** QuarantineBody */
-        zid_platform__modules__machine__api__workloads__QuarantineBody: {
-            /** Reason */
-            reason: string;
         };
     };
     responses: never;
@@ -4575,41 +4397,6 @@ export interface operations {
             };
         };
     };
-    verify_attestation_v1_machine_attestations_verify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttestationBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_bills_v1_machine_bills_get: {
         parameters: {
             query?: never;
@@ -5203,76 +4990,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-        };
-    };
-    quarantine_v1_machine_environments__environment_id__quarantine_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                environment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["zid_platform__modules__machine__api__workloads__QuarantineBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    release_v1_machine_environments__environment_id__release_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                environment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7717,166 +7434,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["zid_platform__modules__machine__api__agents__ReasonBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    trust_domain_v1_machine_trust_domain_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    list_bindings_v1_machine_workload_bindings_get: {
-        parameters: {
-            query?: {
-                status?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    register_v1_machine_workload_bindings_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BindingBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    revoke_v1_machine_workload_bindings_revoke_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    workload_token_v1_machine_workload_token_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkloadTokenBody"];
             };
         };
         responses: {

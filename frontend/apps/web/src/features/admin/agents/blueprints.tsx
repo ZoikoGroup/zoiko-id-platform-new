@@ -280,14 +280,14 @@ function DraftBlueprintDialog({ isOpen, onClose }: { isOpen: boolean; onClose: (
             value={pasted}
             onChange={setPasted}
             placeholder="sha256:…"
-            description="The signed build or container digest, from your build pipeline or registry."
+            description="The digest of the registered build or API client."
             errorMessage={pasted.trim() && !DIGEST_RE.test(pasted.trim()) ? "sha256: followed by 64 hex characters." : undefined}
           />
         ) : null}
         {build === BUILD_PASTE ? <DigestHelp canUseTestBuild={buildOptions.some((o) => o.id === BUILD_TEST)} /> : null}
         {build === BUILD_TEST ? (
           <Banner tone="warn" title="A test build is a placeholder">
-            It lets you try the screens. A workload can get a token only if what is really running matches this digest, so before real use draft a new release with the real build.
+            It lets you try the screens. An agent can get a token only while its key belongs to the build this digest names, so before real use draft a new release from the real key.
           </Banner>
         ) : null}
         {artifact ? (

@@ -129,7 +129,7 @@ export function HostedVerification({ token, embedOrigin = null }: { token: strin
         <div aria-hidden className={`h-1.5 w-16 rounded-full ${themeClass(v.theme).bar}`} />
         {v.logo && token ? <CompanyLogo token={token} name={v.requested_by} /> : null}
         {clock ? <LinkClock {...clock} requestedBy={v.requested_by} /> : null}
-        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} nameSource={v.name === "company" || v.name === "none" ? v.name : "person"} call={call} onEvent={emit} />
+        <LiveCheck requestedBy={v.requested_by} noticeVersion={v.notice_version ?? null} attemptsLeft={v.attempts_left ?? 0} photosKeptDays={v.photos_kept_days ?? 0} liveness={v.liveness === true} cameraOnly={v.camera_only === true} nameSource={v.name === "company" || v.name === "none" ? v.name : "person"} call={call} onEvent={emit} />
         {safeSupport(v.support_url) ? (
           <p className="text-sm text-ink-muted">
             Need help?{" "}

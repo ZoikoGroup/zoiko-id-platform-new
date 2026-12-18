@@ -615,7 +615,6 @@ def create_app(
         from .modules.machine.api.revocation import router as revocation_router
         from .modules.machine.api.tool_actions import router as tool_actions_router
         from .modules.machine.api.tool_calls import router as tool_calls_router
-        from .modules.machine.api.workloads import router as workloads_router
         from .modules.mandate.api.mandates import router as mandates_router
         from .modules.metering.api.usage import router as usage_router
         from .modules.notification.api.alerts import router as alerts_router
@@ -864,7 +863,6 @@ def create_app(
             resilience_router,
             operations_router,
             policy_router,
-            workloads_router,
             webhooks_router,
             webhooks_v2_router,
             alerts_router,
@@ -1152,18 +1150,6 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         RateTableTax.from_file(config_root / "commercial" / "tax-rate-table.yaml"),
     )
     app.state.refund_port = build_refund_port(settings)
-    if settings.attestor_keys_file:
-        import json as _json
-        from pathlib import Path as _Path
-
-        keys = _json.loads(_Path(settings.attestor_keys_file).read_text(encoding="utf-8")).get(
-            "keys", []
-        )
-        if not keys or any("d" in k for k in keys):
-            raise RuntimeError(
-                "ZID_ATTESTOR_KEYS_FILE must hold public keys only, and at least one"
-            )
-        app.state.attestor_keys = keys
     if settings.stripe_webhook_secret_file or settings.stripe_webhook_secret:
         from pathlib import Path
 

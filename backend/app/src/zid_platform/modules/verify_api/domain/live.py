@@ -38,7 +38,16 @@ PARTNER_REASONS = (
     "ATTEMPTS_USED_UP",
     "ENGINE_UNAVAILABLE",
     "NEAR_MATCH_SENT_FOR_REVIEW",  # the face score was just under the line: a person at the company looks at the photographs (never said as a mismatch)
+    "DOCUMENT_SENT_FOR_REVIEW",  # the face matched and the document photograph needs a person to look at it (never said as "edited")
 )
+
+DOCUMENT_REVIEW_REASON = "DOCUMENT_SENT_FOR_REVIEW"
+
+
+def held_for_document(decision: str, engine_reasons: Iterable[str]) -> bool:
+    """The engine would have approved but for the edited-document check: it goes to a person."""
+    return decision == "REVIEW_REQUIRED" and "DOCUMENT_INTEGRITY_REVIEW" in set(engine_reasons)
+
 
 # engine code -> the partner-facing reason it is shown as. Anything not here is not shown at all.
 _FOLDED: dict[str, str] = {
@@ -83,7 +92,12 @@ class LiveOutcome:
 
 
 def outcome_of(
-    decision: str, engine_reasons: Iterable[str], *, attempts_left: int, exhausted: bool = False
+    decision: str,
+    engine_reasons: Iterable[str],
+    *,
+    attempts_left: int,
+    exhausted: bool = False,
+    closed: bool = False,
 ) -> LiveOutcome:
     """The engine's decision as a result for the partner.
 
@@ -92,6 +106,9 @@ def outcome_of(
     reasons = partner_reasons(engine_reasons)
     if decision == "APPROVED":
         return LiveOutcome(Result.VERIFIED, ("FACE_MATCHES_DOCUMENT_PHOTO",))
+    if closed and "DOCUMENT_EXPIRED" in reasons:
+        # the engine closed the case on the document's own date: no retake can change that, and the tries were not what ended it
+        return LiveOutcome(Result.INCONCLUSIVE, ("DOCUMENT_EXPIRED",))
     if attempts_left > 0 and not exhausted:
         return LiveOutcome(Result.RETRY, tuple(reasons) or ("ENGINE_UNAVAILABLE",))
     final = [r for r in reasons if r != "FACE_MATCHES_DOCUMENT_PHOTO"] + ["ATTEMPTS_USED_UP"]

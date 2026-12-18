@@ -22,6 +22,7 @@ export type HostedView = {
   photos_kept_days?: number;
   /** The deployment asks for the head-turn recording (CR-185). */
   liveness?: boolean;
+  camera_only?: boolean;
   /** who supplies the name the document is checked against: the page asks for it only when `person`. Absent means `person`, as before. */
   name?: "person" | "company" | "none";
 };

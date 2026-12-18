@@ -96,6 +96,7 @@ def signals_to_dict(s: Signals) -> dict[str, Any]:
         "abandoned": s.abandoned,
         "reject_code": s.reject_code,
         "declared_matches_document": s.declared_matches_document,
+        "document_review": s.document_review,
     }
 
 
@@ -121,6 +122,7 @@ def signals_from_dict(d: dict[str, Any]) -> Signals:
         abandoned=d["abandoned"],
         reject_code=d.get("reject_code"),
         declared_matches_document=d.get("declared_matches_document", "UNKNOWN"),
+        document_review=bool(d.get("document_review", False)),
     )
 
 
@@ -448,6 +450,7 @@ async def submit_document(
     conn: AsyncConnection, case_id: str, rules: MarketRules, envelope: ev.Envelope, *, checks: dict[str, str],
     printed: dict[str, str] | None, now: datetime, web: bool = False, declared: dict[str, str] | None = None,
     face: FaceMatch | None = None, extra: tuple[str, ...] = (), allow_reused_media: bool = False,
+    expiry_checks: dict[str, str] | None = None, document_review: bool = False,
 ) -> Case:  # fmt: skip
     """A document photograph: the capture's envelope is checked (the digest is the one the platform computed from the bytes, never the client's), the image checks become the printed-document signal, and the printed
     machine-readable data, which the platform read itself, is kept as digests for the chip comparison."""
@@ -469,7 +472,9 @@ async def submit_document(
         )  # only a case with a chip has anything to compare it with: on a route people decide, nothing of the printed data is kept
     # on a route with no chip nothing else can say whether the document is in date: the platform's own reading of the printed lines does, when it is reliable
     expired = (
-        expired_from_printed(printed, checks, today=now.date())
+        expired_from_printed(
+            printed, checks if expiry_checks is None else expiry_checks, today=now.date()
+        )
         if current is not None and current.route != "CHIP"
         else None
     )
@@ -493,6 +498,7 @@ async def submit_document(
         mrz_ok=mrz_ok,
         face=face,
         extra=extra,
+        document_review=document_review,
     )
 
 
@@ -617,6 +623,7 @@ async def submit_optical(
     mrz_ok: bool | None = None,
     face: FaceMatch | None = None,
     extra: tuple[str, ...] = (),
+    document_review: bool = False,
 ) -> Case:
     c = await _require_open(conn, case_id)
     state, _why = ev.optical_state(results, rules.optical_required)
@@ -624,6 +631,7 @@ async def submit_optical(
         c.signals,
         optical=state,
         typed_transcription_only=typed_transcription,
+        document_review=document_review,  # about this photograph: a new one is judged afresh
         document_expired=document_expired
         if document_expired is not None
         else c.signals.document_expired,

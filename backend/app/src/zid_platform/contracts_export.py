@@ -182,7 +182,7 @@ CONTRACTS: dict[Path, tuple[tuple[str, ...], str]] = {
     ),
     OPENAPI / "public" / "workload-identity.json": (
         ("/v1/machine/",),
-        "Zoiko iD Machine Identity API (agents, blueprints, tools, SPIFFE bindings, environment quarantine)",
+        "Zoiko iD Machine Identity API (agents, blueprints, builds and tools)",
     ),
     OPENAPI / "public" / "access-readiness.json": (
         ("/v1/access-readiness",),

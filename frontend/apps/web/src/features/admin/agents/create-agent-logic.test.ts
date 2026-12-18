@@ -1,12 +1,11 @@
-import type { AgentItem, BlueprintRelease, BuildItem, ToolItem, WorkloadBindingView } from "@zoiko/api-client";
+import type { AgentItem, BlueprintRelease, BuildItem, ToolItem } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { blueprintIdFor, buildNameFor, clientNameFor, kindCanUse, nextBatch, platformRuns, nextVersion, ownAgent, ownBuild, ownRelease, planCreateSteps, planFromQuery, planToQuery, stepToShow, suggestedAudience } from "./create-agent-logic";
+import { blueprintIdFor, clientNameFor, keyAgentCanUse, nextBatch, platformRuns, nextVersion, ownAgent, ownBuild, ownRelease, planCreateSteps, planFromQuery, planToQuery, stepToShow, suggestedAudience } from "./create-agent-logic";
 
 const ME = "00000000-0000-4000-8000-000000000001";
 const COLLEAGUE = "00000000-0000-4000-8000-000000000002";
-const plan = { name: "Mandates agent", tools: ["read_mandate_metadata"], kind: "api" as const };
-const imagePlan = { ...plan, kind: "image" as const };
+const plan = { name: "Mandates agent", tools: ["read_mandate_metadata"] };
 
 function key(over: Partial<BuildItem> = {}): BuildItem {
   return {
@@ -102,47 +101,6 @@ describe("the guided Create agent page", () => {
     expect(stepToShow(steps)).toBeUndefined();
   });
 
-  it("keeps how the agent runs in the page address, and an old link without it is an API agent", () => {
-    const q = new URLSearchParams(planToQuery(imagePlan));
-    expect(q.get("kind")).toBe("image");
-    expect(planFromQuery(q.get("name"), q.get("tools"), q.get("kind"))).toEqual(imagePlan);
-    expect(planFromQuery("Mandates agent", "read_mandate_metadata", null)?.kind).toBe("api");
-  });
-
-  it("an image agent uses its own image build, never a key and never another agent's image", () => {
-    const image = key({ build_id: "b-img", kind: "IMAGE", name: buildNameFor(imagePlan), client_descriptor: null, artifact_digest: "sha256:" + "c".repeat(64) });
-    const otherImage = key({ build_id: "b-other", kind: "IMAGE", name: "invoice bot", client_descriptor: null });
-    expect(buildNameFor(imagePlan)).toBe("Mandates agent image");
-    expect(ownBuild([key(), otherImage], imagePlan)).toBeNull();
-    expect(ownBuild([key(), otherImage, image], imagePlan)?.build_id).toBe("b-img");
-    expect(ownBuild([image], plan)).toBeNull();
-  });
-
-  it("an image agent is connected by a workload binding, not an API key", () => {
-    const image = key({ build_id: "b-img", kind: "IMAGE", name: buildNameFor(imagePlan), client_descriptor: null });
-    const base = { me: ME, plan: imagePlan, tools: [tool], builds: [image], releases: [release({ artifact_digest: image.artifact_digest })], agents: [agent()] };
-    const unbound = planCreateSteps(base);
-    expect(stepToShow(unbound)?.id).toBe("binding");
-    expect(unbound.find((s) => s.id === "binding")?.right).toBe("machine.workload.manage");
-    expect(unbound.find((s) => s.id === "build")?.title).toBe("Register the image the agent runs");
-    const wl = (over: Partial<WorkloadBindingView>): WorkloadBindingView => ({
-      binding_id: "w1",
-      spiffe_id: "spiffe://zid.local/t/x/ns/agents/sa/mandates-agent",
-      logical_principal_id: "ag-1",
-      environment_id: "prod",
-      artifact_digest: image.artifact_digest,
-      attestation_required: 2,
-      status: "ACTIVE",
-      security_revision: 1,
-      valid_from: "",
-      valid_to: "",
-      ...over,
-    });
-    expect(planCreateSteps({ ...base, workloads: [wl({ status: "REVOKED" })] }).find((s) => s.id === "binding")?.state).toBe("you");
-    expect(planCreateSteps({ ...base, workloads: [wl({ logical_principal_id: "someone-else" })] }).find((s) => s.id === "binding")?.state).toBe("you");
-    expect(planCreateSteps({ ...base, workloads: [wl({})] }).find((s) => s.id === "binding")?.state).toBe("done");
-  });
-
   describe("one press per visit", () => {
     const base = { tools: [tool], releases: [] as BlueprintRelease[], agents: [] as AgentItem[], enforced: false };
     const draftKey = key({ review_status: "DRAFT", approved_by: null });
@@ -195,16 +153,15 @@ describe("the guided Create agent page", () => {
 
   it("never lets a key-signed agent hold a tool above risk 1 that it would call itself (its key proof clears risk 1 only)", () => {
     const risky = { ...tool, tool_id: "payments.release", side_effect: "EXTERNAL_TRANSACTION", default_risk_class: 3 } as ToolItem;
-    expect(kindCanUse("api", tool)).toBe(true);
-    expect(kindCanUse("api", risky)).toBe(false);
-    expect(kindCanUse("image", risky)).toBe(true);
+    expect(keyAgentCanUse(tool)).toBe(true);
+    expect(keyAgentCanUse(risky)).toBe(false);
   });
 
   it("lets any agent hold the platform's own tools at any risk: a person starts them from Run a tool, like the access readiness agent", () => {
     const invoices = { ...tool, tool_id: "invoices.approve", side_effect: "REVERSIBLE", default_risk_class: 2 } as ToolItem;
     const purchases = { ...tool, tool_id: "purchases.create", side_effect: "EXTERNAL_TRANSACTION", default_risk_class: 3 } as ToolItem;
     expect(platformRuns(invoices)).toBe(true);
-    expect(kindCanUse("api", invoices)).toBe(true);
-    expect(kindCanUse("api", purchases)).toBe(true);
+    expect(keyAgentCanUse(invoices)).toBe(true);
+    expect(keyAgentCanUse(purchases)).toBe(true);
   });
 });

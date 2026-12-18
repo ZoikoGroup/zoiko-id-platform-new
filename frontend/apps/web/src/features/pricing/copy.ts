@@ -34,7 +34,8 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
   },
   {
     term: "Machine grant",
-    meaning: "One scoped credential issued to a service or agent in production.",
+    meaning:
+      "One access token issued to a machine in production: an application, script, pipeline, agent or workload. It counts when the token is issued, even if the request made with it is then refused. A machine that reuses its token until it expires uses fewer. Verification service tokens are not machine grants.",
   },
   {
     term: "Credential issued / presentation checked",

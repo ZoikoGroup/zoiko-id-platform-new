@@ -2,8 +2,7 @@
 	email {$ACME_EMAIL}
 }
 
-# A workload's identity arrives only through the workload listener (Caddyfile.workload), which sets this header itself from a verified
-# client certificate. Every public site drops it, so a caller on the internet cannot present a certificate it only copied.
+# No public caller may present a forwarded client certificate: every public site drops the header.
 (no_forwarded_cert) {
 	request_header -X-Forwarded-Client-Cert
 	request_header -X-Zid-Proxy-Auth
@@ -33,11 +32,6 @@ api.{$ZID_DOMAIN} {
 	import no_forwarded_cert
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
-	# the attestor calls the cell directly; its statements are never accepted from the internet
-	@attestation path /v1/machine/attestations:verify
-	handle @attestation {
-		respond 404
-	}
 	handle {
 		reverse_proxy cell:8000
 	}

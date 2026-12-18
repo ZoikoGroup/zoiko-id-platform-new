@@ -82,6 +82,7 @@ REASONS = {
     "DOCUMENT_UNREADABLE": "The document could not be read",
     "DETAILS_DO_NOT_MATCH_DOCUMENT": "The typed name was not found on the document",
     "NEAR_MATCH_SENT_FOR_REVIEW": "Face score just under the line: sent to a person",
+    "DOCUMENT_SENT_FOR_REVIEW": "Document photograph may have been edited: sent to a person",
     "ATTEMPTS_USED_UP": "All tries were used",
     "ENGINE_UNAVAILABLE": "The checking service was unavailable",
 }
