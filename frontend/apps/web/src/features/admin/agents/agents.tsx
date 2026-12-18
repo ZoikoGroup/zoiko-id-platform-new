@@ -129,7 +129,7 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
                 <Stat value={count("DRAFT")} label="Draft" icon={FilePen} tone="neutral" of={all.length} />
               </StatRow>
               <p className="px-3 pb-3 text-xs text-ink-subtle sm:px-4">
-                Each agent has its own identity, credentials, audit trail and kill switch, even when one person sponsors several. An agent with no container image proves itself with a key: register its API client first, then the agent.
+                Each agent has its own identity, credentials, audit trail and kill switch, even when one person sponsors several. An agent proves itself with a key: register its API client first, then the agent.
               </p>
               <RegistryToolbar
                 search={search}
@@ -163,7 +163,7 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
                         </LockedButton>
                       }
                     >
-                      Register an agent after you have a blueprint release and the tools it may use. An agent without a container image (such as the access readiness agent) needs an API client registered and approved first: use Register API client, then make the release from it.
+                      Register an agent after you have a blueprint release and the tools it may use. An agent needs an API client registered and approved first: use Register API client, then make the release from it.
                     </EmptyState>
                   )
                 }

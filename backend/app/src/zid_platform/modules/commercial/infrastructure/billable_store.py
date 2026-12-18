@@ -155,7 +155,7 @@ async def window_events(
     rows = (
         await conn.execute(
             text(
-                "SELECT event_id, deduplication_key, meter_id, quantity, occurred_at, late, recovered, row_hash "
+                "SELECT event_id, deduplication_key, meter_id, quantity, occurred_at, late, recovered, row_hash, source_request_id "
                 "FROM commercial.billable_event WHERE window_month = :w AND (CAST(:m AS text) IS NULL OR meter_id = :m) "
                 "ORDER BY occurred_at, event_id"
             ),

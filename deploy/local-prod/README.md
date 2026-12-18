@@ -115,7 +115,7 @@ What exists today for this: the app side is `deploy/gcp` (compose with Caddy, Op
 - **Uploads**: the malware scanner (`ZID_PROOF_SCANNER_ADDRESS`, clamd on a VM); without it a deployed cell refuses proof uploads.
 - **Email**: a sender domain with SPF, DKIM and DMARC and a real SMTP relay; 23 of the 160 templates are wired to events that exist; the Terms of Service text is missing.
 - **Evidence timestamps**: a TSA contract and its trust file (`ZID_EVIDENCE_TSA_URL`, `ZID_EVIDENCE_TSA_TRUST_FILE`); without them checkpoints are signed and chained but not externally timestamped.
-- **Agents**: a real workload attestor (for example SPIRE); without `ZID_ATTESTOR_KEYS_FILE` no workload gets a token.
+- **Agents**: agents sign in with their own key (an approved API client); container agents are not supported (CR-197).
 - **Proof that needs a deployed environment**: 98 acceptance rows (load, chaos, zone and database failover, restore and point-in-time recovery, accessibility, protocol conformance, penetration test); none of the linked rows is marked verified yet. With a self-run database, the restore and failover rows now test your own setup rather than Cloud SQL's.
 
 **Cannot be rehearsed on a laptop**: Cloud KMS, OpenBao's auto-unseal, TLS and DNS, and the database VM's replication. The first real proof of the keys is `gcp_kms_smoke.py` on the VM.

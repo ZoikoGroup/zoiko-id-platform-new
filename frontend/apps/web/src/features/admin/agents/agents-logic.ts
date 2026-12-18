@@ -318,11 +318,6 @@ export const slug = (s: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
 
-/** The SPIFFE ID of a company workload: the tenant is part of the path, which is how the cell knows whose it is. */
-export function spiffeIdFor(p: { trustDomain: string; tenantId: string; namespace: string; account: string }): string {
-  return `spiffe://${p.trustDomain}/t/${p.tenantId}/ns/${slug(p.namespace) || "agents"}/sa/${slug(p.account) || "agent"}`;
-}
-
 /** Model providers an agent is commonly run on. Metadata only: it is never part of identity or authority. */
 export const MODEL_PROVIDERS: Opt[] = ["Anthropic", "OpenAI", "Google", "Meta", "Mistral", "Self-hosted", "Other"].map((p) => ({ id: p, label: p }));
 

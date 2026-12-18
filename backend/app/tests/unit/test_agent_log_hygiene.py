@@ -1,18 +1,14 @@
-"""AG1-AT21: the agent, attestor and governance code never hands a credential, key or document to a logger.
+"""AG1-AT21: the agent and governance code never hands a credential, key or document to a logger.
 
 A static guard over every logging call in those modules, plus a runtime check of the one module that logs today."""
 
 from __future__ import annotations
 
 import ast
-import logging
 from pathlib import Path
 
-from logcapture import capture
-from zid_platform.attestor import service as attestor_service
-
 SRC = Path(__file__).resolve().parents[2] / "src" / "zid_platform"
-ROOTS = [SRC / "modules" / "machine", SRC / "modules" / "access_readiness", SRC / "attestor"]
+ROOTS = [SRC / "modules" / "machine", SRC / "modules" / "access_readiness"]
 LEVELS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
 SENSITIVE = (
     "token", "assertion", "secret", "password", "private", "jwk", "authorization", "bearer",
@@ -55,16 +51,3 @@ def test_no_logging_call_in_the_agent_code_names_a_credential_or_a_document() ->
         if any(s in name for name in _names(call) for s in SENSITIVE)
     ]
     assert not bad, f"logging calls that mention a sensitive value: {bad}"
-
-
-def test_the_attestor_logs_the_identity_and_the_verdict_only() -> None:
-    """The one place that logs today writes the SPIFFE id, a level and a reason code, nothing the workload presented."""
-    calls = [
-        c for p, _, c in _log_calls() if p.name == "service.py" and p.parent.name == "attestor"
-    ]
-    assert calls, "the attestor's log calls moved; update this guard"
-    with capture(logging.DEBUG, "zid.attestor") as logs:
-        attestor_service.log.warning(
-            "not attested %s: %s", "spiffe://x/t/1/ns/a/sa/b", "DIGEST_MISMATCH"
-        )
-    assert "eyJ" not in logs.text and "spiffe://x/t/1" in logs.text

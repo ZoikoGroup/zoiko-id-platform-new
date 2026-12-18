@@ -5,18 +5,21 @@ Synthetic keys only. The agent is registered, approved and activated exactly as 
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from conftest import CELL
+from conftest import CELL, ctx, engine
 from fastapi.testclient import TestClient
 from gateway_fixture import AUD, ISS
+from sqlalchemy import text
 from test_api_agents_pg import AUD as CLIENT_AUDIENCES
 from test_api_agents_pg import Registry
 from zid_crypto import LocalSigner, jwk_thumbprint, sign_jws
+from zid_db import tenant_transaction
 from zid_platform.main import create_app
 from zid_platform.modules.machine.application import api_agents as svc
 from zid_platform.modules.machine.domain import api_agents as dom
@@ -92,6 +95,15 @@ def test_the_signed_assertion_path_issues_a_bound_short_lived_token_and_refuses_
         assert claims["scope"] == "workload" and claims["risk_class"] == dom.API_TOKEN_RISK_CLASS
         assert claims["exp"] - claims["iat"] <= dom.API_TOKEN_LIFETIME_SECONDS  # short-lived
         assert body["attestation_cap"] == dom.API_ATTESTATION_CAP
+
+        async def sources() -> list[str]:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(r.t)) as c:
+                sql = "SELECT source_request_id FROM commercial.billable_event WHERE meter_id = 'M2M_GRANT'"
+                return [row[0] for row in (await c.execute(text(sql))).all()]
+
+        assert asyncio.run(sources()) == [
+            f"api-agent:{client_id}"
+        ]  # one grant, and it says who asked
 
         # single use: the same assertion again is a replay
         again = post(good)

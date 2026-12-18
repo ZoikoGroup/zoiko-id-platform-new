@@ -6,6 +6,8 @@ POST /sanitize {"image_base64": "..."}
   -> {"image_base64": "<a plain JPEG: orientation applied, all metadata removed, longest side capped>", "width": 1200, "height": 800, "format": "JPEG"}
 POST /inspect {"image_base64": "..."}
   -> {"width": 1200, "height": 800, "format": "JPEG", "sharpness": 130.2, "glare_fraction": 0.001, "dark_fraction": 0.1, "ela_hot_fraction": 0.004}
+POST /integrity {"image_base64": "..."}
+  -> measurements for spotting an edited photograph, taken from the file as it arrived; see integrity.py
 GET  /healthz -> {"ok": true, "engine": "tesseract <version>"}
 
 Region coordinates are fractions of the image (0 to 1), so a template does not depend on the scan's resolution. Reading is bounded to the regions
@@ -27,6 +29,7 @@ import json
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import integrity
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
 
 MAX_BODY = 14 * 1024 * 1024  # a 10 MB upload (the proof size cap) as base64 inside JSON is about 13.4 MB
@@ -215,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "NOT_FOUND"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/ocr", "/inspect", "/sanitize"):
+        if self.path not in ("/ocr", "/inspect", "/sanitize", "/integrity"):
             return self._send(404, {"error": "NOT_FOUND"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -229,7 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "BODY_NOT_JSON"})
         if not isinstance(body, dict):
             return self._send(400, {"error": "BODY_NOT_AN_OBJECT"})
-        code, payload = inspect(body) if self.path == "/inspect" else sanitize(body) if self.path == "/sanitize" else handle(body)
+        routes = {"/ocr": handle, "/inspect": inspect, "/sanitize": sanitize, "/integrity": integrity.measure}
+        code, payload = routes[self.path](body)
         self._send(code, payload)
 
 

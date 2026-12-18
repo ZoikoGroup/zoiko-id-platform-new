@@ -381,6 +381,23 @@ async def attach_evidence(
     return await _detail(conn, await _load(conn, case_id), now)
 
 
+async def attach_for_session(
+    conn: AsyncConnection,
+    session_id: str,
+    *,
+    kind: str,
+    label: str,
+    summary: dict[str, Any],
+    now: datetime,
+) -> None:
+    """Add one STANDARD evidence item to the case a session was just queued under. Nothing happens when the session has no case."""
+    found = await db.case_for_session(conn, session_id)
+    if found is not None:
+        await attach_evidence(
+            conn, found["case_id"], "system", kind=kind, label=label, summary=summary, now=now
+        )
+
+
 # ------------------------------------------------------------------------------- claiming, leases and investigating
 
 

@@ -153,6 +153,7 @@ async def api_agent_token_route(body: AssertionBody, request: Request) -> dict[s
                 key=key_m2m(f"api-agent:{uuid.uuid4()}"),
                 at=now,
                 principal_class="NON_HUMAN",
+                source_request_id=f"api-agent:{out['client_id']}",
             )
     if not out[
         "ok"

@@ -163,10 +163,10 @@ TEMPLATES: dict[str, Template] = {
         True,
     ),
     "machine.attestation.failed": _t(
-        H, "Workload attestation failed", "/admin/workloads", "Review the workload binding.", True
+        H, "Workload attestation failed", "/admin/agents", "Review the agent.", True
     ),
     "workload.attestation.failed": _t(
-        H, "Workload attestation failed", "/admin/workloads", "Review the workload binding.", True
+        H, "Workload attestation failed", "/admin/agents", "Review the agent.", True
     ),
     "tenant.failover.failed": _t(
         H, "A cell failover failed", "/admin/residency", "Contact Zoiko iD support.", True

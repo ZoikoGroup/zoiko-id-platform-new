@@ -51,7 +51,6 @@ const PAGES: [string, string][] = [
   ["Operator access", "/admin/operator-access"],
   ["Residency", "/admin/residency"],
   ["Agents & tools", "/admin/agents"],
-  ["Workload identity", "/admin/workloads"],
   ["Developers", "/admin/developers"],
 ];
 

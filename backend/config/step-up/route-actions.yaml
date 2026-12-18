@@ -40,8 +40,6 @@ rules:
   - {match: "POST /v1/machine/tools", action: create-production-signing-keys-or-privileged-api-clients}
   - {match: "POST /v1/machine/api-clients", action: create-production-signing-keys-or-privileged-api-clients}
   - {match: "POST /v1/machine/agents/*/api-binding", action: create-production-signing-keys-or-privileged-api-clients}
-  - {match: "POST /v1/machine/workload-bindings*", action: create-production-signing-keys-or-privileged-api-clients}
-  - {match: "POST /v1/machine/environments/*", action: rotate-revoke-critical-enterprise-keys-or-production-certificates}
 
   # ------------------------------------------------------------------ delegated authority and agents
   - {match: "POST /v1/authority-grants", action: grant-expand-transfer-or-revoke-high-impact-delegated-authority}

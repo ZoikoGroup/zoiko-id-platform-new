@@ -26,7 +26,6 @@ import {
   nextVersion,
   setupSteps,
   slug,
-  spiffeIdFor,
 } from "./agents-logic";
 
 describe("tool presets", () => {
@@ -141,13 +140,8 @@ describe("the setup guide", () => {
   });
 });
 
-describe("SPIFFE ids", () => {
-  it("carry the tenant in the path and a safe namespace and account", () => {
-    const id = spiffeIdFor({ trustDomain: "local-1.local.id.zoiko", tenantId: "01a1a5db-ae65-7297-b064-0dab77f76a19", namespace: "Payments", account: "Acme Invoice Agent" });
-    expect(id).toBe("spiffe://local-1.local.id.zoiko/t/01a1a5db-ae65-7297-b064-0dab77f76a19/ns/payments/sa/acme-invoice-agent");
-  });
-  it("falls back to plain names when nothing usable was typed", () => {
-    expect(spiffeIdFor({ trustDomain: "d.id.zoiko", tenantId: "t", namespace: "!!!", account: "" })).toBe("spiffe://d.id.zoiko/t/t/ns/agents/sa/agent");
+describe("slug", () => {
+  it("keeps names safe for use in ids", () => {
     expect(slug("  A  b/c  ")).toBe("a-b-c");
   });
 });

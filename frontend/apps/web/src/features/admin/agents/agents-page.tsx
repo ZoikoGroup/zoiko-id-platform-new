@@ -102,7 +102,7 @@ function StartCards() {
               <span className="rounded-full bg-sunken px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-ink-muted">Reference agent</span>
             </div>
             <p className="mt-1 text-sm text-ink-muted">
-              Checks mandate metadata and proposes reviews for a person. It cannot change access, and it is off unless your environment turns it on. It runs without a container, so its identity is an API client.
+              Checks mandate metadata and proposes reviews for a person. It cannot change access, and it is off unless your environment turns it on. Its identity is an API client.
             </p>
           </div>
         </div>

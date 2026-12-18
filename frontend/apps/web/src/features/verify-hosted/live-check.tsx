@@ -24,7 +24,7 @@ type Step =
 
 /** The person's side of a live check: the notice first and a plain choice, then the document, then the face, then a truthful end. Camera screens are the identity page's own. The page never shows a
  * score, a result or an accusation, and never stores a photograph: the two files live in memory until they are sent, and a retake discards them. */
-export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, liveness = false, nameSource = "person", call, onEvent }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; liveness?: boolean; nameSource?: "person" | "company" | "none"; call: Call; onEvent?: (e: EmbedEvent) => void }) {
+export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKeptDays = 0, liveness = false, cameraOnly = false, nameSource = "person", call, onEvent }: { requestedBy: string; noticeVersion: string | null; attemptsLeft: number; photosKeptDays?: number; liveness?: boolean; cameraOnly?: boolean; nameSource?: "person" | "company" | "none"; call: Call; onEvent?: (e: EmbedEvent) => void }) {
   const [step, setStep] = useState<Step>({ kind: "notice" });
   // tell the company's page (when this is shown inside one) where the person is
   useEffect(() => {
@@ -197,7 +197,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
             hint="Put the document on a plain surface and fit it inside the frame. The photograph of your face on it must be clear."
             facing="environment"
             frame="document"
-            allowUpload
+            allowUpload={!cameraOnly}
             uploadLabel="Upload a photograph of the document"
             deviceLabel="Take a photograph of the document with your device's camera app"
             onBack={() => setStep({ kind: "notice" })}

@@ -16,7 +16,6 @@ import type { components as Ev } from "./generated/evidence";
 import type { components as Op } from "./generated/operator-access";
 import type { components as Priv } from "./generated/privacy";
 import type { components as Res } from "./generated/residency";
-import type { components as Wl } from "./generated/workload-identity";
 import type * as M from "./models";
 import type * as AP from "./payables";
 import type * as C from "./checks";
@@ -83,9 +82,6 @@ export type RetentionPolicyIn = S<Priv, "RetentionBody">;
 export type ResidencyIn = S<Res, "ResidencyBody">;
 export type TransferRuleIn = S<Res, "RuleBody">;
 export type TransferCheckIn = S<Res, "TransferBody">;
-export type WorkloadBindingIn = S<Wl, "BindingBody">;
-export type WorkloadRevokeIn = S<Wl, "RevokeBody">;
-export type QuarantineIn = S<Wl, "zid_platform__modules__machine__api__workloads__QuarantineBody">;
 
 export function createCellApi(t: Transport) {
   const get = <T>(path: string, query?: Record<string, string | number | undefined>) => t.request<T>("GET", path, { query });
@@ -1461,16 +1457,6 @@ export function createCellApi(t: Transport) {
         post<{ state: string; route: string }>(`/v1/machine/governance/alerts/${seg(key)}:route`, body),
     },
 
-    workloads: {
-      trustDomain: () => get<{ trust_domain: string | null; federated: string[] }>("/v1/machine/trust-domain"),
-      bindings: (status?: string) => get<M.Items<M.WorkloadBindingView>>("/v1/machine/workload-bindings", { status }),
-      register: (body: WorkloadBindingIn) =>
-        post<{ binding_id: string; spiffe_id: string; status: string }>("/v1/machine/workload-bindings", body),
-      revoke: (body: WorkloadRevokeIn) => post<{ spiffe_id: string; revoked: number }>("/v1/machine/workload-bindings:revoke", body),
-      quarantine: (env: string, body: QuarantineIn) =>
-        post<{ environment_id: string; quarantined: boolean; security_revision: number }>(`/v1/machine/environments/${seg(env)}:quarantine`, body),
-      release: (env: string) => post<{ environment_id: string; quarantined: boolean }>(`/v1/machine/environments/${seg(env)}:release`),
-    },
   };
 }
 
