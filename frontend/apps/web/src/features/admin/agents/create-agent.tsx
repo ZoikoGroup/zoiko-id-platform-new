@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentItem, BlueprintRelease, BuildItem, ToolItem } from "@zoiko/api-client";
-import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, Select, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, ButtonLink, Card, Checkbox, CopyId, LoadingRows, PageHeader, TextField } from "@zoiko/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";

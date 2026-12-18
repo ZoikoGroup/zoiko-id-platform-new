@@ -19,5 +19,5 @@ Status: built. Owner instruction, 18 December 2026: only registered agents that 
 ## Effects
 
 - Controls that rested on a runtime attestation of a container (MACHINE-001 section 9, DEC-F7 acceptance, MACH-26) are no longer offered. An agent proves only that it holds its key.
-- Acceptance rows MACH-07, MACH-26, SEC-18 and SVC-07 lost their evidence and are back to NOT_STARTED.
+- Acceptance rows MACH-07, MACH-26, SEC-18, SVC-07 and AG1-AT07 lost their evidence and are back to NOT_STARTED.
 - The response sheet, sign-off records, release plan and QA matrix still mention the removed tests or routes and need review.
