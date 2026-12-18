@@ -420,6 +420,21 @@
         "title": "Protocol",
         "type": "string"
       },
+      "QuarantineBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason_code": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code"
+        ],
+        "title": "QuarantineBody",
+        "type": "object"
+      },
       "RouteKind": {
         "enum": [
           "APPLICATION",
@@ -526,21 +541,6 @@
           "type"
         ],
         "title": "ValidationError",
-        "type": "object"
-      },
-      "zid_platform__modules__integration__api__integration__QuarantineBody": {
-        "additionalProperties": false,
-        "properties": {
-          "reason_code": {
-            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
-            "title": "Reason Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason_code"
-        ],
-        "title": "QuarantineBody",
         "type": "object"
       },
       "zid_platform__modules__integration__api__integration__ReleaseBody": {
@@ -1025,7 +1025,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/zid_platform__modules__integration__api__integration__QuarantineBody"
+                "$ref": "#/components/schemas/QuarantineBody"
               }
             }
           },

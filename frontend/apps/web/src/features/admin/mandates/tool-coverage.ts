@@ -86,7 +86,7 @@ export function coverage(agent: AgentItem, t: ToolItem | undefined, kind: AgentK
   if (kind === "api" && t.default_risk_class > KEY_AGENT_MAX_RISK) {
     return {
       state: "cannot_run",
-      text: `Risk ${t.default_risk_class}: an agent that signs in with a key clears risk 1 only, so every call is refused. Run it as a container image, or register the tool at risk 1.`,
+      text: `Risk ${t.default_risk_class}: an agent that signs in with a key clears risk 1 only, so every call is refused. Register the tool at risk 1.`,
       mandates: covering,
       offerMandate: false,
     };

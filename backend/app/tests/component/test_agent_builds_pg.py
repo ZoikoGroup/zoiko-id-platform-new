@@ -25,7 +25,6 @@ from test_workload_identity_pg import DOMAIN, seed_agent
 from zid_context.spiffe import TrustPolicy
 from zid_crypto import KeyRing, LocalSigner
 from zid_db import tenant_transaction
-from zid_platform.entrypoints.attestor_sync import approved_by_workload
 from zid_platform.main import create_app
 from zid_platform.modules.evidence.application.runtime import configure_runtime, development_runtime
 from zid_platform.modules.machine.application import agents as service
@@ -464,13 +463,6 @@ def test_a_binding_runs_the_software_of_its_agents_approved_release(rt_url: str)
             await refused(c, 7, "BUILD_NOT_APPROVED", enforced=True)  # registered, not yet approved
             await service.approve_build(c, tenant, built["build_id"], actor=approver)
             assert (await bind(c, 8, enforced=True)).binding_id
-
-            # what the attestor registration would list: the approved build's digest, for the bindings that run it
-            found = await approved_by_workload(c)
-            assert found[sid(8)] == frozenset({SEEDED_DIGEST})
-            assert found[sid(5)] == frozenset({SEEDED_DIGEST}), (
-                "a binding spelled sha-256: matches its build all the same"
-            )
 
             # a release that is not approved (here: revoked) cannot back a new binding
             await c.execute(

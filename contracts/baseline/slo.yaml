@@ -35,7 +35,7 @@ decision_service_gate:
   pass: "p95 budgets met for both paths, p99 within the agreed bound, cost per million decisions within envelope"
   on_fail: "tune Python, then profile and fix the hot spot; only then extract decision and rewrite in Go (DEC-B3)"
 
-# MACH-26 (ZID-MACHINE-001 §25): the machine-identity gate. Harness: tests/load/machine-token/machine-token.js.
+# MACH-26 (ZID-MACHINE-001 §25): the machine-identity gate. Not measurable: the route and its harness were removed (CR-197).
 machine_identity_gate:
   tool: k6
   token_exchanges_per_s: 20_000  # 2x Stage A token_issuance_per_s (capacity.yaml)

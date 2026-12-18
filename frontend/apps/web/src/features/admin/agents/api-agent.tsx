@@ -123,7 +123,7 @@ export function RegisterApiClientDialog({
       onOpenChange={(o) => !o && close()}
       size="lg"
       title="Register an API client"
-      description="For an agent that calls the platform over its API and runs no container image we can inspect. It registers public keys only."
+      description="For an agent that calls the platform over its API. It registers public keys only."
       footer={
         done ? (
           <Button onPress={close}>Close</Button>
@@ -209,7 +209,7 @@ export function ApiBindingCard({ agentId }: { agentId: string }) {
   return (
     <Card
       title="API client binding"
-      description="For an agent without a container image. It meets the runtime-binding gate in place of a workload binding."
+      description="Connects the agent's key. It meets the runtime-binding gate."
       actions={
         <span className="flex gap-2">
           <Button size="sm" variant="secondary" isDisabled={Boolean(b?.bound)} pending={bind.isPending} onPress={() => bind.mutate()}>Bind approved client</Button>
