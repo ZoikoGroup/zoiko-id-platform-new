@@ -533,11 +533,12 @@ def test_the_two_countries_packs_evaluate_differently() -> None:
 # ---- the shipped configuration -------------------------------------------------------------------------------------------
 
 
-def test_the_shipped_policy_requires_the_five_families_and_proposes_only_gb_and_us_packs() -> None:
+def test_the_shipped_policy_requires_the_four_families_and_proposes_only_gb_and_us_packs() -> None:
     c = config()
     assert set(c.policy.required_lists) == set(ListId) - {
         ListId.LOCAL,
         ListId.PEP,
+        ListId.EU_CONSOLIDATED,  # not used (CR-196)
     }  # the country's own list is asked for by a pack
     assert c.pack("GB") is not None and c.pack("GB").beneficial_owner_threshold == D(25)  # type: ignore[union-attr]
     assert c.pack("US") is not None and c.pack("US").beneficial_owner_rule is None  # type: ignore[union-attr]
@@ -545,10 +546,18 @@ def test_the_shipped_policy_requires_the_five_families_and_proposes_only_gb_and_
         c.pack("DE") is None and c.pack("FR") is None
     )  # no pack, so a review: no universal 25 percent
     assert c.sources[ListId.UN_SC].configured and c.sources[ListId.UN_SC].redirect_hosts
-    assert (
-        not c.sources[ListId.EU_CONSOLIDATED].configured
-        and not c.sources[ListId.OFAC_SDN].configured
+    # the four lists have a public address on record
+    assert all(
+        c.sources[i].configured
+        for i in (ListId.OFAC_SDN, ListId.OFAC_NON_SDN, ListId.UK_SANCTIONS, ListId.UN_SC)
     )
+    assert set(c.sources[ListId.OFAC_SDN].urls) == {"sdn", "alt", "add"}
+    assert (
+        c.sources[ListId.OFAC_SDN].redirect_hosts and c.sources[ListId.OFAC_NON_SDN].redirect_hosts
+    )
+    # the EU list is not used (CR-196): it is neither required nor given an address
+    assert ListId.EU_CONSOLIDATED not in c.policy.required_lists
+    assert ListId.EU_CONSOLIDATED not in c.sources
     assert c.policy.list_max_age == timedelta(hours=48)
 
 
@@ -703,3 +712,15 @@ def test_xml_with_entities_is_refused_so_a_list_cannot_attack_the_parser() -> No
     external = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><CONSOLIDATED_LIST>&e;</CONSOLIDATED_LIST>'
     with pytest.raises(ListFormatError):
         parse_un_xml(external)
+
+
+def test_an_ofac_file_with_the_dos_end_of_file_mark_still_parses() -> None:
+    """The OFAC Sanctions List Service files end with a lone Ctrl-Z (0x1A) after the last row: it is the end of the file, not a short row."""
+    sdn = OFAC_SDN.rstrip() + b"\r\n\x1a"
+    alt = OFAC_ALT.rstrip() + b"\r\n\x1a"
+    add = OFAC_ADD.rstrip() + b"\r\n\x1a"
+    assert {e.source_ref for e in parse_ofac(sdn, alt, add)} == {
+        e.source_ref for e in parse_ofac(OFAC_SDN, OFAC_ALT, OFAC_ADD)
+    }
+    with pytest.raises(ListFormatError):  # a short row that is not the end mark is still refused
+        parse_ofac(b"only,two\r\n\x1a")

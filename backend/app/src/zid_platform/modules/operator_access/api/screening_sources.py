@@ -42,10 +42,8 @@ class _Screening:
 
 sc = _Screening()
 READERS = tuple(sorted(n for n in CAPABILITIES if n.startswith("screening.")))
-SOURCES = ("OFAC_SDN", "OFAC_NON_SDN", "UK_SANCTIONS", "EU_CONSOLIDATED", "UN_SC")
-SourcePath = Annotated[
-    str, Path(pattern=r"^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|EU_CONSOLIDATED|UN_SC)$")
-]
+SOURCES = ("OFAC_SDN", "OFAC_NON_SDN", "UK_SANCTIONS", "UN_SC")
+SourcePath = Annotated[str, Path(pattern=r"^(OFAC_SDN|OFAC_NON_SDN|UK_SANCTIONS|UN_SC)$")]
 ReleasePath = Annotated[uuid.UUID, Path()]
 
 router = APIRouter(tags=["screening-sources"])
@@ -106,10 +104,46 @@ async def sources(request: Request, op: OperatorDep) -> dict[str, Any]:
                 conn, list_id, now=now, max_age=cfg.policy.list_max_age
             )
             history = await sc.source_releases.history(conn, list_id)
+            active = next((r for r in history if r["state"] == "ACTIVE"), None)
+            latest = history[0] if history else None
+            pub = sc.source_releases.publisher(list_id)
             items.append(
                 {
                     "source_id": source_id,
                     "address_on_record": bool(source and source.configured),
+                    # why nothing can be fetched, in words; null when an address is on record
+                    "unavailable_reason": None
+                    if source and source.configured
+                    else (
+                        (source.note if source else "")
+                        or "No download address is on record for this source, so nothing can be fetched. A file cannot be uploaded by hand."
+                    ),
+                    "publisher": pub["owner"],
+                    "publisher_hosts": pub["hosts"],
+                    "format": source.format if source else None,
+                    "file_count": len(source.urls) if source else 0,
+                    # the release screening reads now: its digest, size and dates (no entry, no name)
+                    "active_release": None
+                    if active is None
+                    else {
+                        "release_id": active["release_id"],
+                        "sha256": active["receipt"]["sha256"],
+                        "item_count": active["receipt"]["item_count"],
+                        "fetched_at": active["receipt"]["fetched_at"],
+                        "published_at": active["receipt"]["published_at"],
+                        "activated_at": active["activated_at"],
+                    },
+                    # the newest attempt, so a refused or quarantined file is shown with its reason and not hidden behind an older good one
+                    "latest_release": None
+                    if latest is None
+                    else {
+                        "release_id": latest["release_id"],
+                        "state": latest["state"],
+                        "fetched_at": latest["receipt"]["fetched_at"],
+                        "blocked": latest["blocked"],
+                        "flags": latest["flags"],
+                    },
+                    "release_count": len(history),
                     "freshness": health["freshness"],
                     "last_validated_at": health["last_validated_at"],
                     "snapshot": health["snapshot"],

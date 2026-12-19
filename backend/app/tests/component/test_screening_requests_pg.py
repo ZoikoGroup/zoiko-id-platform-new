@@ -179,7 +179,7 @@ def test_a_clear_case_reads_calibrated_and_a_candidate_holds_it_restricted(rt_ur
                 assert again["request_id"] == clear["request_id"]  # idempotent
                 assert (
                     await c.execute(text("SELECT count(*) FROM verify.screening_request_source"))
-                ).scalar_one() == 5
+                ).scalar_one() == 4
                 state = (
                     await c.execute(
                         text(

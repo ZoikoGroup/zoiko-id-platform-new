@@ -24,6 +24,11 @@ class ListId(StrEnum):
     PEP = "PEP"  # politically exposed persons (CR-068): a risk list, not a sanctions list; a match only ever routes to a person
 
 
+# Lists no screening reads (CR-196): the EU list needs a registered account token, so the operators removed it. A file of one left in the database must not make
+# every case look out of date, so what a case was decided against is compared only with the lists in use.
+UNUSED_LISTS = frozenset({ListId.EU_CONSOLIDATED})
+
+
 class PartyKind(StrEnum):
     PERSON = "PERSON"
     ENTITY = "ENTITY"

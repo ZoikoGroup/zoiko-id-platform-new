@@ -81,6 +81,11 @@ _OFAC_DOB = re.compile(r"\bDOB\s+([^;]+)")
 _OFAC_NATIONALITY = re.compile(r"\b(?:nationality|citizen)\s+([A-Za-z][A-Za-z ,'-]+?)(?:;|$)")
 
 
+def _ofac_rows(raw: bytes) -> list[list[str]]:
+    """OFAC's files end with a DOS end-of-file mark (Ctrl-Z, 0x1A) after the last row: it is not a row."""
+    return list(csv.reader(io.StringIO(_decode(raw).rstrip("\x1a \r\n\t"))))
+
+
 def parse_ofac(
     sdn: bytes,
     alt: bytes | None = None,
@@ -88,17 +93,17 @@ def parse_ofac(
     *,
     list_id: ListId = ListId.OFAC_SDN,
 ) -> list[Entry]:
-    rows = list(csv.reader(io.StringIO(_decode(sdn))))
+    rows = _ofac_rows(sdn)
     if not rows or any(len(r) < 4 for r in rows if r):
         raise ListFormatError("SDN.CSV rows have fewer than four columns")
     aliases: dict[str, list[str]] = {}
     countries: dict[str, list[str]] = {}
     if alt:
-        for r in csv.reader(io.StringIO(_decode(alt))):
+        for r in _ofac_rows(alt):
             if len(r) >= 4 and _clean(r[3]):
                 aliases.setdefault(r[0].strip(), []).append(_clean(r[3]))
     if add:
-        for r in csv.reader(io.StringIO(_decode(add))):
+        for r in _ofac_rows(add):
             if len(r) >= 5 and _clean(r[4]):
                 countries.setdefault(r[0].strip(), []).append(_clean(r[4]).casefold())
     out: list[Entry] = []

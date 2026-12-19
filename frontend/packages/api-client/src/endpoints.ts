@@ -641,6 +641,7 @@ export function createCellApi(t: Transport) {
     },
 
     orgClaims: {
+      countries: () => get<M.OrgClaimCountries>("/v1/org-claims/countries"),
       search: (country: string, query: string) => post<M.OrgClaimSearch>("/v1/org-claims/search", { country, query }),
       create: (body: M.OrgClaimCreate, idempotencyKey: string) =>
         t.request<M.OrgClaimStatus>("POST", "/v1/org-claims", { body, idempotencyKey }),
@@ -1812,16 +1813,6 @@ export function createOperatorApi(t: Transport) {
         post<{ policy_hash: string; in_force: boolean; without_signoff: boolean; skipped: string[] }>(`/v1/kyb/market-policies/${seg(hash)}:activate-now`, { acknowledge: "activate-without-signoff" }),
       kybPolicyRollback: (marketKey: string, toHash: string, reason: string) =>
         post<{ market_key: string; policy_hash: string; in_force: boolean }>("/v1/kyb/market-policies:rollback", { market_key: marketKey, to_hash: toHash, reason }),
-
-      /** Official sanctions sources (WF06 S10): a corpus is fetched and staged, approved by two others, then published; a rollback needs two approvals of its own. */
-      screeningSources: () => get<M.Items<M.ScreeningSource>>("/v1/screening/sources"),
-      screeningReleases: (sourceId: string) => get<M.Items<M.ScreeningRelease>>(`/v1/screening/sources/${seg(sourceId)}/releases`),
-      screeningComparison: (releaseId: string) => get<M.ScreeningComparison>(`/v1/screening/releases/${seg(releaseId)}/comparison`),
-      screeningFetch: (sourceId: string) => post<M.ScreeningRelease>(`/v1/screening/sources/${seg(sourceId)}/releases:fetch`),
-      screeningApprove: (releaseId: string, acknowledged: string[]) => post<M.ScreeningRelease>(`/v1/screening/releases/${seg(releaseId)}:approve`, { acknowledged }),
-      screeningPublish: (releaseId: string) => post<M.ScreeningRelease>(`/v1/screening/releases/${seg(releaseId)}:publish`),
-      screeningApproveRollback: (releaseId: string) => post<M.ScreeningRelease>(`/v1/screening/releases/${seg(releaseId)}:approve-rollback`),
-      screeningRollback: (releaseId: string) => post<M.ScreeningRelease>(`/v1/screening/releases/${seg(releaseId)}:rollback`),
 
       /** Release gates G0 to G3 for a screening module in a market (WF06 section 22): the role someone signs in is the capability they hold. */
       screeningGate: (market: string, module: string) => get<M.ScreeningGateStatus>(`/v1/screening/gates/${seg(market)}/${seg(module)}`),

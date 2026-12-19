@@ -146,7 +146,7 @@ export function AppShell(props: AppShellProps) {
       >
         Skip to main content
       </a>
-      <div className="flex min-h-dvh flex-col">
+      <div className="relative flex min-h-dvh flex-col overflow-clip">
         <TopBar
           {...props}
           collapsed={collapsed}
