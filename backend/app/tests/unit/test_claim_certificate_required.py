@@ -18,6 +18,10 @@ from zid_platform.modules.organization.domain.kyb import KybStatus
 NOW = datetime.now(UTC)
 
 
+async def _no_source(*_a: Any, **_k: Any) -> None:
+    return None
+
+
 def _wire(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -37,6 +41,7 @@ def _wire(
             requested_by="p1",
             jurisdiction="GB",
             registration_number="00445790",
+            legal_name="Acme Widgets Limited",
             expiry_at=None,
         )
 
@@ -50,6 +55,7 @@ def _wire(
         return True
 
     monkeypatch.setattr(claims, "kyb_get_case", case)
+    monkeypatch.setattr(claims, "kyb_get_case_source", _no_source)
     monkeypatch.setattr(claims, "case_for_kyb", no_screening)
     monkeypatch.setattr(claims.proof_service, "has_consistent_reading", consistent)
     monkeypatch.setattr(claims, "person_assurance_current", identity)
