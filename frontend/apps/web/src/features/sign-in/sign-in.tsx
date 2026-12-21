@@ -94,6 +94,20 @@ export function SignIn({
     return true;
   }
 
+  /** The browser has no workspace this server knows (a new browser or computer), but the person has typed their email address: ask the cell which workspace that address belongs to,
+   * save it, and reload the page on it, so they only have to press Log in again. False when the address has no account here. */
+  async function findWorkspaceFor(address: string): Promise<boolean> {
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ email: address }),
+    }).catch(() => null);
+    if (!res?.ok) return false;
+    window.location.assign(`/sign-in?reason=workspace_found&returnTo=${encodeURIComponent(target)}`);
+    return true;
+  }
+
   /** A sign-in failed: show the workspace form, open, with its "not signing in?" help. */
   function askWorkspace() {
     setChoosing(true);
@@ -135,6 +149,7 @@ export function SignIn({
       window.location.assign(target);
     } catch (err) {
       if (err instanceof ApiError && err.code === "CLIENT_UNKNOWN") {
+        if (await findWorkspaceFor(email.trim())) return;
         await forgetWorkspace();
         return;
       }
@@ -163,6 +178,11 @@ export function SignIn({
 
         {workspace !== null || choosing ? <WorkspacePicker key={helpKey} current={workspace} startOpen={workspace === null || helpKey > 0} needHelp={helpKey > 0} /> : null}
 
+        {reason === "workspace_found" && !failure ? (
+          <Banner tone="info" title="We found your workspace">
+            Enter your email address and password again to sign in.
+          </Banner>
+        ) : null}
         {reason === "expired" && !failure ? (
           <Banner tone="info" title="Your session ended">
             Sign in again to pick up where you left off.

@@ -104,6 +104,46 @@ describe("any failed sign-in offers the workspace form", () => {
   });
 });
 
+describe("a new browser with no workspace this server knows", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    flow.passwordSignIn.mockReset();
+  });
+
+  it("finds the workspace from the typed email and reloads on it, instead of only failing", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    flow.passwordSignIn.mockRejectedValueOnce(unknownClient());
+    render(<SignIn connections={[]} workspace={null} returnTo="/overview" />);
+    fireEvent.change(screen.getByLabelText(/work email address/i), { target: { value: "a@acme.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "a-long-password-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/sign-in?reason=workspace_found&returnTo=%2Foverview"));
+    expect(fetchSpy).toHaveBeenCalledWith("/api/workspace", expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "a@acme.com" }) }));
+  });
+
+  it("falls back to asking for the workspace when that address has no account here", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) =>
+      init?.method === "POST" ? new Response("{}", { status: 404 }) : new Response("{}", { status: 200 }),
+    );
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    flow.passwordSignIn.mockRejectedValueOnce(unknownClient());
+    render(<SignIn connections={[]} workspace={null} returnTo="/overview" />);
+    fireEvent.change(screen.getByLabelText(/work email address/i), { target: { value: "x@acme.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "a-long-password-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/sign-in?error=workspace_unknown&returnTo=%2Foverview"));
+  });
+
+  it("tells the person their workspace was found", () => {
+    render(<SignIn connections={[]} workspace="acme" reason="workspace_found" />);
+    expect(screen.getByText(/we found your workspace/i)).toBeTruthy();
+  });
+});
+
 describe("sign-in with an email and a password", () => {
   afterEach(() => {
     cleanup();
