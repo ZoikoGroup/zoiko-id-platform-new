@@ -355,6 +355,39 @@ async def insert_account(
     return row.first() is not None
 
 
+async def move_account_address(
+    conn: AsyncConnection, tenant_id: str, principal_id: str, new_hash: str
+) -> str:
+    """Point the person's one index row at their new address. MOVED, UNCHANGED (already there), NOT_INDEXED (no sign-up row, e.g. an
+    invited member: nothing to follow) or TAKEN (the new address already belongs to another account: nothing is changed).
+    The update (of the address hash alone) is allowed only under the `app.registration_email_move` mark, cleared again at once."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT email_hash FROM platform.registration_account "
+                "WHERE tenant_id = :t AND account_principal_id = :p FOR UPDATE"
+            ),
+            {"t": uuid.UUID(tenant_id), "p": uuid.UUID(principal_id)},
+        )
+    ).first()
+    if row is None:
+        return "NOT_INDEXED"
+    if row.email_hash == new_hash:
+        return "UNCHANGED"
+    if await account_for(conn, tenant_id, new_hash) is not None:
+        return "TAKEN"
+    await conn.execute(text("SELECT set_config('app.registration_email_move', 'on', true)"))
+    await conn.execute(
+        text(
+            "UPDATE platform.registration_account SET email_hash = :new "
+            "WHERE tenant_id = :t AND email_hash = :old"
+        ),
+        {"t": uuid.UUID(tenant_id), "old": row.email_hash, "new": new_hash},
+    )
+    await conn.execute(text("SELECT set_config('app.registration_email_move', '', true)"))
+    return "MOVED"
+
+
 # ------------------------------------------------------------------------------------------ invitation index
 
 
