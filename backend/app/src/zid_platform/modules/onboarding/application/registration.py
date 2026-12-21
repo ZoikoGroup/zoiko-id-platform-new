@@ -375,6 +375,17 @@ async def workspace_for_email(conn: AsyncConnection, env: Env, *, email: str) ->
     return tenant.tenant_slug if tenant is not None else None
 
 
+async def follow_address_change(
+    conn: AsyncConnection, registration_tenant: str, principal_id: str, new_address: str
+) -> str:
+    """The person confirmed a new security email: the account index follows it, so signing in or recovering with the new address finds the
+    account and the old address no longer does. Runs in the same transaction as the contact change (CR-199). MOVED, UNCHANGED, NOT_INDEXED
+    or TAKEN; the caller refuses the change on TAKEN."""
+    new_hash = await address_hash(new_address)
+    async with in_tenant(conn, registration_tenant):
+        return await store.move_account_address(conn, registration_tenant, principal_id, new_hash)
+
+
 async def initiate(
     conn: AsyncConnection,
     env: Env,

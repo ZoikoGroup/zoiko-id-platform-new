@@ -20,6 +20,7 @@ from zid_platform.modules.onboarding.application.organization import (
     seed_administrator_grant,
 )
 from zid_platform.modules.onboarding.application.overlay import apply_overlay
+from zid_platform.modules.onboarding.application.registration import follow_address_change
 from zid_platform.modules.onboarding.domain.gates import require_owner_approval_ack
 from zid_platform.modules.onboarding.domain.plan import Enforcement, Verdict
 
@@ -31,6 +32,7 @@ __all__ = [
     "deletion_pass",
     "deletion_status",
     "development_verification",
+    "follow_address_change",
     "offboarding_pass",
     "organization_state",
     "request_deletion",
