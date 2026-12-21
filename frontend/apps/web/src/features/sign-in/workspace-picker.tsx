@@ -14,7 +14,7 @@ function reloadClean() {
 
 /** Which company you are signing in to. Switching reloads the page so the sign-in uses that
  * company's console client; it chooses where you authenticate, it grants nothing. */
-export function WorkspacePicker({ current, startOpen }: { current: string | null; startOpen?: boolean }) {
+export function WorkspacePicker({ current, startOpen, needHelp }: { current: string | null; startOpen?: boolean; needHelp?: boolean }) {
   // With no workspace chosen yet the form is open: most people arrive from a new browser and only know their email address.
   const [editing, setEditing] = useState(startOpen ?? current === null);
   const [name, setName] = useState("");
@@ -82,7 +82,11 @@ export function WorkspacePicker({ current, startOpen }: { current: string | null
         value={name}
         onChange={setName}
         errorMessage={error ?? undefined}
-        description="We find your workspace from the email address you signed up with. You can also type the workspace name an administrator gave you."
+        description={
+          needHelp
+            ? "Not signing in? Enter your email address or your company's workspace name. We will show that company's sign-in, and then you can use your passkey there."
+            : "We find your workspace from the email address you signed up with. You can also type the workspace name an administrator gave you."
+        }
       />
       <div className="flex justify-end gap-2">
         {current !== null ? (

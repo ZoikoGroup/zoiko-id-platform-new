@@ -51,6 +51,10 @@ class ContactDirectory(Protocol):
         self, conn: AsyncConnection, tenant_id: str, principal_id: str
     ) -> str | None: ...
 
+    async def principal_address(
+        self, conn: AsyncConnection, tenant_id: str, principal_id: str
+    ) -> str | None: ...
+
 
 @dataclass(frozen=True, slots=True)
 class PasswordLogin:
@@ -153,6 +157,10 @@ async def status(
     masked = await contacts.principal_address_masked(conn, tenant_id, principal_id)
     return {
         "has_password": cred is not None and cred.password_hash is not None,
+        # the signed-in person's own address, shown back to them on their account page; the password is never returned (only whether one is set)
+        "email": await contacts.principal_address(conn, tenant_id, principal_id)
+        if masked is not None
+        else None,
         "email_masked": masked,
         "email_verified": masked is not None,
         "pending_email_masked": None,

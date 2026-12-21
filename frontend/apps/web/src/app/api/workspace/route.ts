@@ -11,7 +11,8 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { workspace?: unknown; email?: unknown };
   const { env } = server();
   // People type the company name ("TESCO PLC"); the workspace name is the same words in lower case joined by hyphens.
-  let name = typeof body.workspace === "string" ? body.workspace.trim().toLowerCase().replace(/\s+/g, "-") : "";
+  // Punctuation in a typed company name ("Tesco PLC.", "Zoiko Group, Inc") becomes a hyphen too, so it still finds the same workspace name.
+  let name = typeof body.workspace === "string" ? body.workspace.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : "";
   if (typeof body.email === "string" && body.email.trim()) {
     // Sign-in from an email address: the cell says which workspace that account lives in. The person still needs their own passkey there.
     let found: Response;

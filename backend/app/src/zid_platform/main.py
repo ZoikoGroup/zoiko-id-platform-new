@@ -954,6 +954,7 @@ def _contact_directory() -> object:
     class _Directory:
         principals_for_address = staticmethod(communication.principals_for_address)
         principal_address_masked = staticmethod(communication.principal_address_masked)
+        principal_address = staticmethod(communication.principal_address)
 
     return _Directory()
 

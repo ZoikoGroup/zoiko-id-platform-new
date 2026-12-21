@@ -177,6 +177,12 @@ async def principal_address_masked(
     return mask(found[0].address) if found else None
 
 
+async def principal_address(conn: AsyncConnection, tenant_id: str, principal_id: str) -> str | None:
+    """The principal's own confirmed security address in full, or None. Only for showing it back to that person on their own account page."""
+    found = await resolve_principal(conn, tenant_id, principal_id)
+    return found[0].address if found else None
+
+
 async def resolve_role(conn: AsyncConnection, tenant_id: str, purpose: str) -> list[Recipient]:
     """The confirmed contacts for a purpose: an address nobody has confirmed yet is never mailed a notice."""
     return await _recipients(
