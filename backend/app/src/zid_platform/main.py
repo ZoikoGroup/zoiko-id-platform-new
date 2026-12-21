@@ -98,6 +98,7 @@ def create_app(
     app.state.tenant_signup_notice_version = settings.tenant_signup_notice_version
     app.state.registration_tenant = settings.registration_tenant_id
     app.state.email_config = None
+    app.state.account_address_index = _account_address_index()
     app.state.contact_directory = _contact_directory()  # who an email address belongs to (password sign-in); wired here so authentication does not import communication
     app.state.email_sender = None
     if settings.registration_tenant_id:
@@ -945,6 +946,17 @@ def create_app(
 
             app.include_router(operator_profile_router)
     return app
+
+
+def _account_address_index() -> object:
+    """Onboarding's account index, handed to the communication module's confirmed email change so sign-in finds the new address (CR-199);
+    wired here because communication cannot import onboarding (onboarding already imports it)."""
+    from .modules.onboarding import ports as onboarding
+
+    class _Index:
+        follow_address_change = staticmethod(onboarding.follow_address_change)
+
+    return _Index()
 
 
 def _contact_directory() -> object:

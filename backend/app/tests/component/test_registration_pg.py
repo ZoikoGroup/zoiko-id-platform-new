@@ -265,6 +265,71 @@ def test_a_person_signs_up_into_an_active_account_that_is_not_verified(world: Wo
     ) == ("COMPLETED", "PERSONAL_WORKSPACE", "ACTIVE", "NOT_VERIFIED", "NONE")
 
 
+def test_a_confirmed_change_of_security_email_moves_sign_in_to_the_new_address(
+    world: World,
+) -> None:
+    """CR-199: after the person confirms a new security email, that address finds their workspace (and recovery), the old one no longer
+    does, and an address that already belongs to another account is refused without changing anything."""
+    from zid_platform.modules.communication.application import contact_change
+    from zid_platform.modules.onboarding.ports import follow_address_change
+
+    w = world
+    made: list[tuple[str, str]] = []
+    for email in ("first.person@example.com", "second.person@example.com"):
+        ref = w.start(email).json()["request_id"]
+        token, _ = w.link()
+        assert w.confirm(ref, token).status_code == 200
+        row = w.rows(
+            "SELECT account_tenant_id, account_principal_id FROM platform.registration_intent WHERE request_ref = :r",
+            r=ref,
+        )[0]
+        made.append((str(row.account_tenant_id), str(row.account_principal_id)))
+    (t, p), (t2, p2) = made
+
+    def workspace(email: str) -> Any:
+        r = w.http.post("/v1/registration/sign-in-workspace", json={"email": email})
+        assert r.status_code == 200
+        return r.json()["workspace"]
+
+    before = workspace("first.person@example.com")
+    assert before and workspace("renamed.person@example.com") is None
+
+    async def change(c: Any) -> str:
+        now = datetime.now(UTC)
+        req = await contact_change.request(c, t, p, "Renamed.Person@Example.com", now=now)
+        new, _old = await contact_change.confirm(c, t, p, req.token, now=now)
+        return await follow_address_change(c, w.reg_tenant, p, new)
+
+    assert w.run(change, t) == "MOVED"
+    assert workspace("renamed.person@example.com") == before  # the new address finds the account
+    assert workspace("first.person@example.com") is None  # the old one no longer does
+
+    async def to_taken(c: Any) -> str:
+        return await follow_address_change(c, w.reg_tenant, p, "second.person@example.com")
+
+    assert w.run(to_taken, t) == "TAKEN"
+    assert workspace("renamed.person@example.com") == before  # nothing changed
+    assert workspace("second.person@example.com")  # and the other account still has its own address
+
+    async def again(c: Any) -> str:
+        return await follow_address_change(c, w.reg_tenant, p, "renamed.person@example.com")
+
+    assert w.run(again, t) == "UNCHANGED"
+    assert t2 and p2  # the second account was left alone
+
+    async def unmarked_update(c: Any) -> None:
+        await c.execute(
+            text(
+                "UPDATE platform.registration_account SET email_hash = 'someone-else' WHERE account_principal_id = :p"
+            ),
+            {"p": uuid.UUID(p)},
+        )
+
+    with pytest.raises(DBAPIError):  # without the mark the account index is still append-only
+        w.run(unmarked_update)
+    assert workspace("renamed.person@example.com") == before
+
+
 def test_organization_intent_makes_no_verified_organization_and_no_owner(world: World) -> None:
     """AC-02: the journey selects the next route only; the claim waits for an authenticator and is made through 13B."""
     w = world
