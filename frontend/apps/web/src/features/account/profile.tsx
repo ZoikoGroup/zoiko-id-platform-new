@@ -78,7 +78,7 @@ function EmailStep({ status }: { status: PasswordStatus }) {
   );
 }
 
-function PasswordForm({ changing }: { changing: boolean }) {
+function PasswordForm({ changing, onDone }: { changing: boolean; onDone?: () => void }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const problem = password || confirm ? passwordProblem(password, confirm) : null;
@@ -88,6 +88,7 @@ function PasswordForm({ changing }: { changing: boolean }) {
     onSuccess: () => {
       setPassword("");
       setConfirm("");
+      onDone?.();
     },
   });
   const submit = (e: FormEvent) => {
@@ -113,6 +114,8 @@ function EmailAndPassword() {
   const status = useCellQuery(PASSWORD_KEY, (api) => api.me.passwordStatus());
   const remove = useCellMutation((api) => api.me.removePassword(), { invalidate: [PASSWORD_KEY], success: "Password removed" });
   const [changingEmail, setChangingEmail] = useState(false);
+  // With a password already set, the two new-password fields stay closed until the person asks to change it; with none set they are the form to set one.
+  const [changingPassword, setChangingPassword] = useState(false);
   return (
     <Card
       icon={Mail}
@@ -128,12 +131,22 @@ function EmailAndPassword() {
             <KeyValues
               columns={2}
               items={[
-                ["Sign-in email", s.email_verified && s.email_masked ? <span key="e">{s.email_masked}</span> : <span key="e" className="text-ink-muted">Not set</span>],
+                ["Sign-in email", s.email_verified && s.email_masked ? <span key="e" className="break-all">{s.email ?? s.email_masked}</span> : <span key="e" className="text-ink-muted">Not set</span>],
                 [
                   "Email status",
                   <StatusBadge key="v" state={s.email_verified ? "VERIFIED" : s.pending_email_masked ? "PENDING" : "NONE"} kind="Email" size="xs" />,
                 ],
-                ["Password", s.has_password ? "Set" : "Not set"],
+                [
+                  "Password",
+                  s.has_password ? (
+                    <span key="p" className="inline-flex items-center gap-2">
+                      <span aria-hidden className="tracking-widest">••••••••••••</span>
+                      <span>Set</span>
+                    </span>
+                  ) : (
+                    "Not set"
+                  ),
+                ],
               ]}
             />
 
@@ -141,7 +154,23 @@ function EmailAndPassword() {
 
             {s.email_verified && !changingEmail ? (
               <>
-                <PasswordForm changing={s.has_password} />
+                {s.has_password && !changingPassword ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-ink-muted">Want to change your password?</p>
+                    <Button size="sm" icon={<KeyRound aria-hidden className="size-4" />} onPress={() => setChangingPassword(true)}>
+                      Change password
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <PasswordForm changing={s.has_password} onDone={() => setChangingPassword(false)} />
+                    {s.has_password ? (
+                      <Button size="sm" variant="ghost" onPress={() => setChangingPassword(false)}>
+                        Cancel
+                      </Button>
+                    ) : null}
+                  </>
+                )}
                 <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                   <Button size="sm" variant="secondary" onPress={() => setChangingEmail(true)}>
                     Use a different email

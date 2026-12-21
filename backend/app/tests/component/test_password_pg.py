@@ -180,6 +180,7 @@ def test_password_sign_in_is_a_low_assurance_fallback_that_fails_alike_and_locks
         state = http.get("/authn/password", headers=bearer(alice)).json()
         assert state == {
             "has_password": False,
+            "email": "alice@example.com",
             "email_masked": "a***@example.com",
             "email_verified": True,
             "pending_email_masked": None,
