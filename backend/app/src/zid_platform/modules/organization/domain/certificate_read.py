@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from zid_platform.modules.organization.domain.company_entry import is_unstated
 from zid_platform.modules.organization.domain.kyb import name_similarity
 
 CONSISTENT = "CONSISTENT"
@@ -140,6 +141,23 @@ def compare(text: str, *, claimed_name: str, claimed_number: str) -> dict[str, o
             "number": NOT_READ,
             "name": NOT_READ,
             "incorporated_on": None,
+        }
+    if is_unstated(claimed_number):
+        # The company was entered by name only, so there is no number to agree with: the certificate can show the name (and its own number, for the reviewer) but never
+        # completes the check by itself. A person decides, as for any claim the sources cannot settle.
+        name = NOT_READ
+        if got.company_name is not None:
+            s = name_similarity(claimed_name, got.company_name)
+            name = MATCH if s >= NAME_MATCH else MISMATCH if s < NAME_MISMATCH else NOT_READ
+        if name != MISMATCH and _name_present(text, claimed_name):
+            name = MATCH
+        return {
+            "verdict": CONTRADICTS if name == MISMATCH else NOT_ENOUGH,
+            "reading": "OK",
+            "document": got.document,
+            "number": NOT_READ,
+            "name": name,
+            "incorporated_on": got.incorporated_on.isoformat() if got.incorporated_on else None,
         }
     if _number_present(text, claimed_number) and _name_present(text, claimed_name):
         # CR-135: any country's certificate, in any layout: the claimed number and the claimed name are both written on it

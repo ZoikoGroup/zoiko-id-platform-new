@@ -1,8 +1,16 @@
-import type { OrgClaimStatus } from "@zoiko/api-client";
+﻿import type { OrgClaimStatus } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
+
+import { COUNTRY_CODES } from "@/features/pricing/logic";
 
 import {
   APPEAL_LABELS,
+  EMPTY_MANUAL,
+  buildCountryOptions,
+  gleifClaimBody,
+  manualClaimBody,
+  manualCompanyErrors,
+  shownNumber,
   CHECKS,
   CHECK_TONE,
   CHECK_WORDS,
@@ -225,5 +233,49 @@ describe("how the person acts for the company", () => {
     expect(delegate.mandate_proof_id).toBe("p1");
     expect(delegate.mandate_expires_at).toMatch(/^2027-01-01T/);
     expect(buildScreening("Alice Smith", owners).relationship).toBe("DIRECTOR_OR_OFFICER"); // the default is the register
+  });
+});
+
+describe("country list and a company typed in (company search)", () => {
+  const listed = [
+    { code: "GB", name: "United Kingdom of Great Britain and Northern Ireland" },
+    { code: "AF", name: "Afghanistan" },
+    { code: "AF", name: "Afghanistan again" },
+    { code: "ZZ9", name: "bad" },
+    { code: "TV", name: "Tuvalu" },
+  ];
+
+  it("lists every listed country once, sorted by name, whether or not GLEIF holds companies there", () => {
+    const o = buildCountryOptions(listed, ["US"]);
+    expect(o.map((c) => c.id)).toEqual(["AF", "TV", "GB"]);
+    expect(new Set(o.map((c) => c.id)).size).toBe(o.length);
+    expect(o.map((c) => c.label)).toEqual([...o.map((c) => c.label)].sort((a, b) => a.localeCompare(b, "en")));
+    expect(o.find((c) => c.id === "GB")?.label).toContain("(GB)");
+  });
+
+  it("falls back to the built-in ISO codes when the live list is empty or missing, so the page never breaks", () => {
+    expect(buildCountryOptions(null, ["FR", "DE"]).map((c) => c.id).sort()).toEqual(["DE", "FR"]);
+    expect(buildCountryOptions([], ["FR"]).map((c) => c.id)).toEqual(["FR"]);
+  });
+
+  it("the built-in list covers far more than five countries", () => {
+    expect(buildCountryOptions(null, COUNTRY_CODES).length).toBeGreaterThan(200);
+  });
+
+  it("asks only for the name", () => {
+    expect(Object.keys(manualCompanyErrors(EMPTY_MANUAL))).toEqual(["legalName"]);
+    expect(manualCompanyErrors({ legalName: "Acme Ltd" })).toEqual({});
+  });
+
+  it("shows a stand-in number as not given", () => {
+    expect(shownNumber("UNSTATED-ABC123")).toBe("not given");
+    expect(shownNumber("12345678")).toBe("12345678");
+  });
+
+  it("a company typed in is sent as MANUAL with only its name and country; one chosen from GLEIF carries its LEI and address", () => {
+    expect(manualClaimBody("GB", { legalName: "  Acme   Ltd " })).toEqual({ country: "GB", legal_name: "Acme Ltd", company_source: "MANUAL" });
+    const body = gleifClaimBody({ jurisdiction: "GB", registration_number: "12345678", legal_name: "ACME LTD", status: "ACTIVE", confidence: 1, register: "gleif", lei: "5493001KJTIIGC8Y1R12", address: "1 High St" });
+    expect(body).toMatchObject({ company_source: "GLEIF", lei: "5493001KJTIIGC8Y1R12", address: "1 High St" });
+    expect(body).not.toHaveProperty("website");
   });
 });

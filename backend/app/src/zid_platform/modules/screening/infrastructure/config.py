@@ -33,6 +33,7 @@ class Source:
     urls: dict[str, str]  # file name -> address ("file", or sdn, alt and add for the OFAC files)
     redirect_hosts: tuple[str, ...]  # the only other hosts a redirect may lead to
     format: str
+    note: str = ""  # why there is no address, in words an operator can read
 
     @property
     def configured(self) -> bool:
@@ -107,6 +108,7 @@ def parse(doc: dict[str, Any]) -> ScreeningConfig:
             urls,
             tuple(h.lower() for h in body.get("redirect_hosts") or ()),
             str(body.get("format", "")),
+            str(body.get("note", "")),
         )
     return ScreeningConfig(policy, packs, sources)
 

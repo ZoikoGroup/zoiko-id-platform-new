@@ -90,6 +90,14 @@ class Candidate:
     lei: str | None = (
         None  # the LEI, when the source is GLEIF: the registration number is then the national one, when GLEIF holds it
     )
+    # What GLEIF also says about the entity, shown beside the match so the applicant can tell two similar names apart. Missing stays missing: nothing is filled in.
+    address: str | None = None  # the legal address as GLEIF holds it
+    registration_authority_id: str | None = (
+        None  # GLEIF's code for the register the national number comes from (an RA code)
+    )
+    lei_status: str | None = (
+        None  # the LEI's own registration status (ISSUED, LAPSED, ...), not the company's
+    )
 
 
 @dataclass(frozen=True, slots=True)

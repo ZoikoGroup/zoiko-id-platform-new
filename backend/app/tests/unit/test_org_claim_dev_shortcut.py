@@ -26,12 +26,16 @@ def _reset() -> Any:
     claims.configure_dev_shortcut(False, "test")
 
 
+async def _no_source(*_a: Any, **_k: Any) -> None:
+    return None
+
+
 def run_status(
     monkeypatch: pytest.MonkeyPatch, *, identity: bool, closed: str | None = None
 ) -> dict[str, Any]:
     case = SimpleNamespace(
         status=KybStatus.UNAVAILABLE, requested_by="person-1", closed_reason=closed, jurisdiction="GB",
-        registration_number="00123456", submitted_at=None, closed_at=None, review_reason=None, reasons=(), expiry_at=None,
+        registration_number="00123456", legal_name="Acme Widgets Limited", submitted_at=None, closed_at=None, review_reason=None, reasons=(), expiry_at=None,
     )  # fmt: skip
 
     async def get_case(*_a: Any, **_k: Any) -> Any:
@@ -48,6 +52,7 @@ def run_status(
 
     monkeypatch.setattr(claims.proof_service, "has_consistent_reading", no_certificate_reading)
     monkeypatch.setattr(claims, "kyb_get_case", get_case)
+    monkeypatch.setattr(claims, "kyb_get_case_source", _no_source)
     monkeypatch.setattr(claims, "case_for_kyb", no_screening)
     monkeypatch.setattr(claims, "person_assurance_current", assurance)
     return asyncio.run(claims.status(None, "t", "c", NOW))  # type: ignore[arg-type]

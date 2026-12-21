@@ -1,22 +1,15 @@
-import type { Block, Example, Section } from "./verify-api-docs";
+import { AlertTriangle, Info } from "lucide-react";
 
-const LANG_LABEL: Record<Example["lang"], string> = { curl: "curl", node: "Node.js", python: "Python" };
-
-function Code({ children }: { children: string }) {
-  return (
-    <pre className="overflow-x-auto rounded-lg border border-border bg-sunken p-3 text-xs leading-relaxed">
-      <code>{children}</code>
-    </pre>
-  );
-}
+import { CodeTabs, SingleCodeBlock } from "./docs-code-tabs";
+import type { Block, Section } from "./verify-api-docs";
 
 function BlockView({ b }: { b: Block }) {
   switch (b.kind) {
     case "p":
-      return <p className="text-sm leading-relaxed text-ink">{b.text}</p>;
+      return <p className="text-[15px] leading-relaxed text-ink-muted">{b.text}</p>;
     case "list":
       return (
-        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink">
+        <ul className="list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-muted">
           {b.items.map((i) => (
             <li key={i}>{i}</li>
           ))}
@@ -24,50 +17,60 @@ function BlockView({ b }: { b: Block }) {
       );
     case "note":
       return (
-        <div role="note" className={`rounded-lg border p-3 text-sm ${b.tone === "warn" ? "border-warn-fg/25 bg-warn-bg" : "border-info-fg/20 bg-info-bg"}`}>
-          <p className="font-semibold text-ink">{b.title}</p>
-          <p className="text-ink-muted">{b.text}</p>
+        <div
+          role="note"
+          className={`flex gap-3 rounded-xl border p-4 text-sm ${
+            b.tone === "warn"
+              ? "border-amber-200 bg-amber-50/70 text-amber-950"
+              : "border-brand-200 bg-brand-50/60 text-ink"
+          }`}
+        >
+          {b.tone === "warn" ? (
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          ) : (
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" />
+          )}
+          <div className="space-y-1">
+            <p className="font-semibold text-ink">{b.title}</p>
+            <p className="leading-relaxed text-ink-muted">{b.text}</p>
+          </div>
         </div>
       );
     case "json":
       return (
-        <figure className="space-y-1">
+        <figure className="space-y-1.5">
           <figcaption className="text-xs font-medium text-ink-muted">{b.caption}</figcaption>
-          <Code>{b.code}</Code>
+          <SingleCodeBlock code={b.code} label="JSON" />
         </figure>
       );
     case "code":
       return (
-        <figure className="space-y-2">
+        <figure className="space-y-1.5">
           <figcaption className="text-xs font-medium text-ink-muted">{b.caption}</figcaption>
-          {b.examples.map((e, i) => (
-            <details key={e.lang} open={i === 0} className="rounded-lg border border-border">
-              <summary className="cursor-pointer px-3 py-1.5 text-sm font-medium text-ink">{LANG_LABEL[e.lang]}</summary>
-              <div className="p-2 pt-0">
-                <Code>{e.code}</Code>
-              </div>
-            </details>
-          ))}
+          <CodeTabs examples={b.examples} />
         </figure>
       );
     case "table":
       return (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full border-collapse text-left text-sm">
-            <thead>
+            <thead className="bg-sunken/70">
               <tr>
                 {b.head.map((h) => (
-                  <th key={h} scope="col" className="border-b border-border-strong px-2 py-1.5 text-xs font-semibold text-ink-muted">
+                  <th key={h} scope="col" className="border-b border-border px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-border bg-white">
               {b.rows.map((r) => (
-                <tr key={r.join("|")} className="align-top">
+                <tr key={r.join("|")} className="align-top transition-colors hover:bg-sunken/30">
                   {r.map((c, i) => (
-                    <td key={i} className={`border-b border-border px-2 py-1.5 ${i === 0 ? "font-mono text-xs" : ""}`}>
+                    <td
+                      key={i}
+                      className={`px-3.5 py-2.5 ${i === 0 ? "font-mono text-xs font-medium text-ink" : "text-ink-muted"}`}
+                    >
                       {c}
                     </td>
                   ))}
@@ -80,32 +83,55 @@ function BlockView({ b }: { b: Block }) {
   }
 }
 
-/** The documentation sections, with a contents list that links to each. */
+/** Veriff DevDocs-style article layout: main content column + sticky right-side "On this page" TOC on xl screens. */
 export function DocsView({ sections }: { sections: Section[] }) {
   return (
-    <div className="space-y-10">
-      <nav aria-label="Contents" className="rounded-lg border border-border p-3">
-        <p className="mb-1 text-xs font-semibold text-ink-muted">On this page</p>
-        <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-          {sections.map((s) => (
-            <li key={s.id}>
-              <a className="text-brand-600 underline-offset-2 hover:underline" href={`#${s.id}`}>
-                {s.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {sections.map((s) => (
-        <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="scroll-mt-6 space-y-3">
-          <h2 id={`${s.id}-h`} className="text-xl font-bold tracking-tight text-ink">
-            {s.title}
-          </h2>
-          {s.blocks.map((b, i) => (
-            <BlockView key={i} b={b} />
-          ))}
-        </section>
-      ))}
+    <div className="flex items-start gap-10">
+      <div className="min-w-0 max-w-3xl flex-1 space-y-10">
+        {/* Compact On-This-Page for smaller viewports */}
+        <nav aria-label="Contents" className="rounded-xl border border-border bg-sunken/40 p-4 xl:hidden">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink-subtle">On this page</p>
+          <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a className="text-brand-700 underline-offset-2 hover:underline" href={`#${s.id}`}>
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {sections.map((s) => (
+          <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="scroll-mt-28 space-y-4 border-t border-border pt-8 first:border-t-0 first:pt-0">
+            <h2 id={`${s.id}-h`} className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              {s.title}
+            </h2>
+            {s.blocks.map((b, i) => (
+              <BlockView key={i} b={b} />
+            ))}
+          </section>
+        ))}
+      </div>
+
+      {/* Sticky Right Table of Contents (Veriff DevDocs style) */}
+      <aside aria-label="On this page" className="hidden w-56 shrink-0 xl:block">
+        <div className="sticky top-28 border-s border-border ps-4">
+          <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-ink-subtle">On this page</p>
+          <ul className="space-y-1.5 text-xs">
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a
+                  href={`#${s.id}`}
+                  className="block py-0.5 leading-snug text-ink-muted transition-colors hover:text-brand-700"
+                >
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
     </div>
   );
 }

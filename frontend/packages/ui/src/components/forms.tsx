@@ -4,6 +4,7 @@ import { Check, ChevronDown, Minus } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Checkbox as AriaCheckbox,
+  ComboBox as AriaComboBox,
   FieldError,
   Input,
   Label,
@@ -172,6 +173,77 @@ export function Select({
         </ListBox>
       </Popover>
     </AriaSelect>
+  );
+}
+
+/** A Select you can type into: the list narrows as you type, and a value is chosen only from the list (never free text). Use it when there are more options than fit a short menu. */
+export function SearchSelect({
+  label,
+  options,
+  value,
+  onChange,
+  description,
+  errorMessage,
+  placeholder = "Type to search…",
+  isRequired,
+  isDisabled,
+  className,
+}: {
+  label: string;
+  options: Option[];
+  value?: string | null;
+  onChange?: (v: string) => void;
+  description?: ReactNode;
+  errorMessage?: string;
+  placeholder?: string;
+  isRequired?: boolean;
+  isDisabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <AriaComboBox
+      selectedKey={value ?? null}
+      onSelectionChange={(k: Key | null) => k !== null && onChange?.(String(k))}
+      defaultItems={options}
+      menuTrigger="focus"
+      allowsEmptyCollection
+      isRequired={isRequired}
+      isDisabled={isDisabled}
+      isInvalid={Boolean(errorMessage)}
+      className={cn("flex flex-col gap-1.5", className)}
+    >
+      <Label className={labelClass}>
+        {label}
+        {isRequired ? <RequiredMark /> : null}
+      </Label>
+      <div className="relative">
+        <Input className={cn(inputClass, "pe-9")} placeholder={placeholder} />
+        <AriaButton className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-ink-subtle">
+          <ChevronDown aria-hidden className="size-4" />
+        </AriaButton>
+      </div>
+      {description ? (
+        <Text slot="description" className="text-xs text-ink-subtle">
+          {description}
+        </Text>
+      ) : null}
+      <FieldError className="text-xs font-medium text-danger-fg">{errorMessage}</FieldError>
+      <Popover className="w-(--trigger-width) rounded-lg border border-border bg-raised p-1 shadow-pop entering:animate-fade-in">
+        <ListBox className="max-h-72 overflow-auto outline-none" renderEmptyState={() => <p className="px-3 py-2 text-sm text-ink-subtle">No country matches.</p>}>
+          {options.map((o) => (
+            <ListBoxItem
+              key={o.id}
+              id={o.id}
+              textValue={o.label}
+              className="group flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-sm text-ink outline-none focus:bg-hover selected:font-medium"
+            >
+              <span className="min-w-0 flex-1">{o.label}</span>
+              <Check aria-hidden className="invisible size-4 shrink-0 text-brand-600 group-selected:visible" />
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Popover>
+    </AriaComboBox>
   );
 }
 
