@@ -114,6 +114,38 @@ describe("proxy", () => {
   });
 });
 
+describe("renewal", () => {
+  it("spends the one-time refresh token once when several calls arrive as the access token expires", async () => {
+    const store = new MemorySessionStore();
+    await store.set(
+      { id: "sid", csrf: "csrf-token", accessToken: "old", refreshToken: "rt1", accessTokenExpiresAt: 1, createdAt: 0, subject: { sub: "u1" } },
+      3600,
+    );
+    const cookie = `__Host-zid_web=sid; ${CELL_SESSION_COOKIE}=cell`;
+    let spent = 0;
+    const fetchImpl = async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/oauth2/token")) {
+        const body = new URLSearchParams(String(init?.body));
+        // the cell revokes the whole session when a refresh token is presented a second time
+        if (body.get("refresh_token") !== "rt1" || spent++ > 0) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+        return new Response(JSON.stringify({ access_token: "new", refresh_token: "rt2", expires_in: 300 }), { status: 200 });
+      }
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const bff = createBff({ ...base, store, fetchImpl });
+    const calls = Array.from({ length: 6 }, (_, i) =>
+      bff.proxy(new Request(`https://id.test/api/bff/v1/x${i}`, { headers: { cookie } }), ["v1", `x${i}`]),
+    );
+    const statuses = (await Promise.all(calls)).map((r) => r.status);
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(spent).toBe(1);
+    expect((await store.get("sid"))?.refreshToken).toBe("rt2");
+    // a later call after the renewal finds the fresh token and does not renew again
+    expect((await bff.proxy(new Request("https://id.test/api/bff/v1/y", { headers: { cookie } }), ["v1", "y"])).status).toBe(200);
+    expect(spent).toBe(1);
+  });
+});
+
 describe("passthrough", () => {
   it("relays only the cell session cookie, both ways", async () => {
     let seen: Headers | undefined;
