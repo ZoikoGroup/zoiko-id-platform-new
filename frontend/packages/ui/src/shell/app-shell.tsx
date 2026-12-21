@@ -37,6 +37,7 @@ import {
   Button as AriaButton,
 } from "react-aria-components";
 
+import { LOGO_SRC } from "../assets/logo";
 import { EnvironmentBadge, type EnvironmentKind } from "../components/badges";
 import { Button } from "../components/button";
 import { Dialog } from "../components/overlay";
@@ -365,10 +366,8 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
 /** The white ZOIKO iD tile the design puts at the top start of the console. */
 export function ZoikoWordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center rounded-lg bg-white px-3.5 py-1.5 shadow-sm", className)}>
-      <span className="text-[1.375rem] font-black italic leading-none tracking-tight text-nav-bg">
-        ZOIKO<span className="text-brand-600">iD</span>
-      </span>
+    <span className={cn("inline-flex items-center rounded-lg bg-white px-3 py-1 shadow-sm", className)}>
+      <img src={LOGO_SRC} alt="Zoiko iD" width={420} height={200} className="h-8 w-auto" />
     </span>
   );
 }
@@ -598,14 +597,9 @@ function initials(name: string) {
     .join("");
 }
 
+/** The Zoiko iD logo, small. */
 export function ZoikoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8 shrink-0", className)}>
-      <rect width="32" height="32" rx="8" className="fill-brand-600" />
-      <path d="M9 10.5h14l-10.5 11H23" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="23.5" cy="10.5" r="1.6" className="fill-brand-200" />
-    </svg>
-  );
+  return <img src={LOGO_SRC} alt="" aria-hidden width={420} height={200} className={cn("h-8 w-auto shrink-0", className)} />;
 }
 
 /** Status bar content: "Cell/Residency: EU-1 • Service healthy • Last policy publication 4m ago". */

@@ -51,7 +51,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="relative grid min-h-dvh grid-cols-[minmax(0,1fr)] lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] lg:gap-6 lg:pe-8 xl:pe-[7vw]">
         <section aria-label="Zoiko iD" className="min-w-0 px-5 pb-2 pt-6 sm:px-8 lg:p-10 xl:ps-14 xl:py-12">
           <div className="space-y-4 lg:space-y-5">
-            <img src={withBase("/auth/logo.png")} alt="ZOIKOiD" width={1415} height={256} className="h-auto w-44 sm:w-56 lg:w-[clamp(13rem,20vw,19rem)]" />
+            <img src={withBase("/auth/logo.png")} alt="Zoiko iD" width={1374} height={653} className="h-auto w-28 sm:w-36 lg:w-[clamp(9rem,13vw,12rem)]" />
             <h2 className="text-[1.9rem] font-extrabold leading-[1.05] tracking-tight text-[#050b1f] sm:text-4xl lg:text-[clamp(1.9rem,3vw,2.8rem)]">
               Your Identity.
               <br />
