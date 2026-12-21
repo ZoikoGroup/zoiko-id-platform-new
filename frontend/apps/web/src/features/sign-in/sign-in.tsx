@@ -75,6 +75,9 @@ export function SignIn({
   // The workspace form opens only when asked for (the Company SSO button, or a passkey this workspace does not know), so the page stays one screen. It is already open when the
   // page says the remembered workspace is unknown: that message asks the person to choose again, so the form to do it must be there.
   const [choosing, setChoosing] = useState(error === "workspace_unknown");
+  // Counts the sign-in attempts that failed. Each one re-opens the workspace form under the message (a new key), so a person who cannot sign in is always offered the way out:
+  // type the email address or the workspace name, and that company's sign-in (and its passkeys) is the one used.
+  const [helpKey, setHelpKey] = useState(0);
   const [note, setNote] = useState<"google" | "sso" | null>(null);
   const [failure, setFailure] = useState<string | null>(error ? (ERRORS[error] ?? "Sign-in failed. Please try again.") : null);
   // Assume support on the server so hydration matches; the client snapshot is the real check.
@@ -89,6 +92,12 @@ export function SignIn({
     await fetch("/api/workspace", { method: "DELETE", credentials: "same-origin" }).catch(() => null);
     window.location.assign(`/sign-in?error=workspace_unknown&returnTo=${encodeURIComponent(target)}`);
     return true;
+  }
+
+  /** A sign-in failed: show the workspace form, open, with its "not signing in?" help. */
+  function askWorkspace() {
+    setChoosing(true);
+    setHelpKey((k) => k + 1);
   }
 
   async function signInWithPasskey() {
@@ -107,10 +116,10 @@ export function SignIn({
       }
       setFailure(
         e instanceof ApiError && e.code === "AUTHENTICATOR_NOT_ACTIVE" && !workspace
-          ? "This passkey is not registered in the default workspace. If your account is in another workspace, choose it below with Company SSO, then sign in again."
+          ? "This passkey is not registered in the default workspace. If your account is in another workspace, enter your email address or workspace name below, then sign in again."
           : passkeyErrorMessage(e),
       );
-      if (e instanceof ApiError && e.code === "AUTHENTICATOR_NOT_ACTIVE" && !workspace) setChoosing(true);
+      askWorkspace();
       setPending(false);
     }
   }
@@ -136,6 +145,7 @@ export function SignIn({
             ? "Too many attempts. Wait a few minutes and try again."
             : "Sign-in could not be completed. Please try again.",
       );
+      if (!(err instanceof ApiError && err.status === 429)) askWorkspace();
       setPwPending(false);
     }
   }
@@ -151,7 +161,7 @@ export function SignIn({
           <p className="mt-1 text-sm text-ink-muted">{brand.welcome_text || "Sign in to your Zoiko iD account."}</p>
         </div>
 
-        {workspace !== null || choosing ? <WorkspacePicker current={workspace} startOpen={workspace === null} /> : null}
+        {workspace !== null || choosing ? <WorkspacePicker key={helpKey} current={workspace} startOpen={workspace === null || helpKey > 0} needHelp={helpKey > 0} /> : null}
 
         {reason === "expired" && !failure ? (
           <Banner tone="info" title="Your session ended">

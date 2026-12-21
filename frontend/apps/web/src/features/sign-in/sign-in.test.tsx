@@ -63,6 +63,47 @@ describe("a passkey refused on the default workspace", () => {
   });
 });
 
+describe("any failed sign-in offers the workspace form", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    flow.passkeyOptions.mockReset();
+    flow.passkeyVerify.mockReset();
+    flow.passwordSignIn.mockReset();
+  });
+
+  it("opens it, with its help text, when a passkey attempt fails in a saved workspace", async () => {
+    flow.passkeyOptions.mockRejectedValueOnce(new Error("NotAllowedError"));
+    render(<SignIn connections={[]} workspace="acme" />);
+    // the saved workspace is shown closed: no form yet
+    expect(screen.queryByLabelText(/email address or workspace name/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /passkey/i }));
+    await waitFor(() => expect(screen.getByText(/couldn't sign you in/i)).toBeTruthy());
+    expect(screen.getByLabelText(/email address or workspace name/i)).toBeTruthy();
+    expect(screen.getByText(/not signing in\? enter your email address or your company's workspace name/i)).toBeTruthy();
+  });
+
+  it("opens it when the default workspace has no such passkey, and when a password is refused", async () => {
+    flow.passwordSignIn.mockRejectedValueOnce(new ApiError({ status: 401, code: "UNAUTHENTICATED", message: "no" } as never));
+    render(<SignIn connections={[]} workspace={null} />);
+    fireEvent.change(screen.getByLabelText(/work email address/i), { target: { value: "a@acme.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "wrong-password" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await waitFor(() => expect(screen.getByText(/did not match/i)).toBeTruthy());
+    expect(screen.getByText(/not signing in\? enter your email address/i)).toBeTruthy();
+  });
+
+  it("does not push the workspace form on someone who is only rate limited", async () => {
+    flow.passwordSignIn.mockRejectedValueOnce(new ApiError({ status: 429, code: "RATE_LIMITED", message: "slow down" } as never));
+    render(<SignIn connections={[]} workspace="acme" />);
+    fireEvent.change(screen.getByLabelText(/work email address/i), { target: { value: "a@acme.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "whatever-123" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await waitFor(() => expect(screen.getByText(/too many attempts/i)).toBeTruthy());
+    expect(screen.queryByLabelText(/email address or workspace name/i)).toBeNull();
+  });
+});
+
 describe("sign-in with an email and a password", () => {
   afterEach(() => {
     cleanup();
