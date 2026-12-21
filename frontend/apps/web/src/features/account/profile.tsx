@@ -2,7 +2,7 @@
 
 import type { PasswordStatus } from "@zoiko/api-client";
 import { Banner, Button, Card, CopyId, EmptyState, KeyValues, LoadingRows, PageHeader, StatusBadge, TextField } from "@zoiko/ui";
-import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -81,6 +81,8 @@ function EmailStep({ status }: { status: PasswordStatus }) {
 function PasswordForm({ changing, onDone }: { changing: boolean; onDone?: () => void }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  // the eye shows or hides what is being typed in both fields, so a long password can be checked before it is saved
+  const [visible, setVisible] = useState(false);
   const problem = password || confirm ? passwordProblem(password, confirm) : null;
   const save = useCellMutation((api, value: string) => api.me.setPassword(value), {
     invalidate: [PASSWORD_KEY],
@@ -98,10 +100,21 @@ function PasswordForm({ changing, onDone }: { changing: boolean; onDone?: () => 
   return (
     <form onSubmit={submit} className="space-y-3" aria-label={changing ? "Change password" : "Set a password"}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label={changing ? "New password" : "Password"} type="password" autoComplete="new-password" value={password} onChange={setPassword} />
-        <TextField label="Type it again" type="password" autoComplete="new-password" value={confirm} onChange={setConfirm} errorMessage={problem && confirm ? problem : undefined} />
+        <TextField label={changing ? "New password" : "Password"} type={visible ? "text" : "password"} autoComplete="new-password" value={password} onChange={setPassword} />
+        <TextField label="Type it again" type={visible ? "text" : "password"} autoComplete="new-password" value={confirm} onChange={setConfirm} errorMessage={problem && confirm ? problem : undefined} />
       </div>
-      <p className="text-xs text-ink-subtle">At least {MIN} characters. We never show or email a password, and we cannot read it.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-ink-subtle">At least {MIN} characters. We never show or email a password, and we cannot read it.</p>
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-pressed={visible}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        >
+          {visible ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
+          {visible ? "Hide password" : "Show password"}
+        </button>
+      </div>
       <Button type="submit" size="sm" icon={<KeyRound aria-hidden className="size-4" />} isDisabled={Boolean(passwordProblem(password, confirm))} pending={save.isPending}>
         {changing ? "Change password" : "Set password"}
       </Button>
