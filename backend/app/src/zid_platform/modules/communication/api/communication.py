@@ -229,6 +229,21 @@ async def confirm_own_contact(
             raise ZidError(
                 e.code, "The link is not valid. Ask for a new one.", http_status=422
             ) from e
+        # The sign-in lookup (which workspace an address belongs to, account recovery) reads onboarding's account index, so it must move with
+        # the contact in this same transaction. An address that already belongs to another account refuses the whole change (CR-199).
+        index = getattr(request.app.state, "account_address_index", None)
+        registration_tenant = getattr(request.app.state, "registration_tenant", None)
+        moved = (
+            await index.follow_address_change(conn, str(registration_tenant), me, new)
+            if index is not None and registration_tenant
+            else None
+        )
+        if moved == "TAKEN":
+            raise ZidError(
+                "EMAIL_ADDRESS_UNAVAILABLE",
+                "That address cannot be used for this account. Use a different one.",
+                http_status=409,
+            )
     for address in (new, old):
         if address:
             await _mail(

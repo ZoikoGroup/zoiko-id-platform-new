@@ -244,7 +244,25 @@ export function createBff(config: BffConfig) {
     return completeAuthorization(state, code, previous);
   }
 
+  // One renewal per app session at a time. A page fires several calls together; when the access token has just expired each of them
+  // used to spend the same one-time refresh token. The cell treats the second use as theft and revokes the whole session, so a person
+  // who had just signed in with a passkey was signed out a few minutes later.
+  const renewing = new Map<string, Promise<ConsoleSession | null>>();
+
   async function freshSession(req: Request, session: ConsoleSession): Promise<ConsoleSession | null> {
+    const now = Math.floor(Date.now() / 1000);
+    if (session.accessTokenExpiresAt - 20 > now) return session;
+    const running = renewing.get(session.id);
+    if (running) return running;
+    const work = renewSession(req, session).finally(() => renewing.delete(session.id));
+    renewing.set(session.id, work);
+    return work;
+  }
+
+  async function renewSession(req: Request, stale: ConsoleSession): Promise<ConsoleSession | null> {
+    // Another request (or another web instance sharing the store) may have renewed it since this one loaded it: use that, spend nothing.
+    const stored = await config.store.get(stale.id);
+    const session = stored ?? stale;
     const now = Math.floor(Date.now() / 1000);
     if (session.accessTokenExpiresAt - 20 > now) return session;
     if (session.refreshToken) {
