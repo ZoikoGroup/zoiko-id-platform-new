@@ -367,7 +367,7 @@ function EnvironmentPill({ environment }: { environment: EnvironmentKind }) {
 export function ZoikoWordmark({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center rounded-lg bg-white px-3 py-1 shadow-sm", className)}>
-      <img src={LOGO_SRC} alt="Zoiko iD" width={420} height={200} className="h-8 w-auto" />
+      <img src={LOGO_SRC} alt="Zoiko iD" width={895} height={160} className="h-8 w-auto" />
     </span>
   );
 }
@@ -599,7 +599,7 @@ function initials(name: string) {
 
 /** The Zoiko iD logo, small. */
 export function ZoikoMark({ className }: { className?: string }) {
-  return <img src={LOGO_SRC} alt="" aria-hidden width={420} height={200} className={cn("h-8 w-auto shrink-0", className)} />;
+  return <img src={LOGO_SRC} alt="" aria-hidden width={895} height={160} className={cn("h-8 w-auto shrink-0", className)} />;
 }
 
 /** Status bar content: "Cell/Residency: EU-1 • Service healthy • Last policy publication 4m ago". */
