@@ -427,6 +427,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
             frame="document"
             allowUpload
             acceptPdf
+            skipReviewWhenAuto
             uploadLabel="Document photograph"
             deviceLabel="Document photograph from your device camera"
             busy={submit.isPending}

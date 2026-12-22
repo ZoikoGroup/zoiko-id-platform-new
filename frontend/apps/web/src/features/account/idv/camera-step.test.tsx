@@ -39,7 +39,7 @@ describe("the capture screen without a camera", () => {
     expect(screen.getByLabelText("Document photograph")).toBeTruthy();
     expect(screen.getByLabelText("Document photograph from your device camera")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try camera again" })).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Take photo" }) as HTMLButtonElement).disabled).toBe(true); // nothing to take a photograph of
+    expect(screen.queryByRole("button", { name: "Take photo" })).toBeNull(); // photographs are taken by the camera itself, or chosen: there is no button to press
   });
 
   it("offers no picture upload for a selfie: it is taken live, or with the device's camera app", async () => {
@@ -70,6 +70,15 @@ describe("a photograph, once taken or chosen", () => {
     expect(onUse).not.toHaveBeenCalled(); // nothing is accepted until the person says so
     await user.click(screen.getByRole("button", { name: "Use this photo" }));
     expect(onUse).toHaveBeenCalledWith(f);
+  });
+
+  it("still shows the review for a picture the person chose, even where an automatic photograph would go straight on", async () => {
+    const onUse = vi.fn();
+    const user = userEvent.setup();
+    render(<Step skipReviewWhenAuto onUse={onUse} />);
+    await user.upload(screen.getByLabelText("Document photograph"), photo("chosen.jpg"));
+    expect(screen.getByRole("button", { name: "Use this photo" })).toBeTruthy();
+    expect(onUse).not.toHaveBeenCalled();
   });
 
   it("goes back to the camera on Retake and keeps nothing of the first picture", async () => {
