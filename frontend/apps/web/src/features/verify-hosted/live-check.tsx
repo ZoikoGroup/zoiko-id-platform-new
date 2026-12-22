@@ -198,6 +198,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
             facing="environment"
             frame="document"
             allowUpload={!cameraOnly}
+            skipReviewWhenAuto
             uploadLabel="Upload a photograph of the document"
             deviceLabel="Take a photograph of the document with your device's camera app"
             onBack={() => setStep({ kind: "notice" })}
