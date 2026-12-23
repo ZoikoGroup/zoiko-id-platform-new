@@ -270,3 +270,34 @@ def test_shadow_logs_and_lets_the_request_through(monkeypatch: pytest.MonkeyPatc
             )
         )
     assert any("step-up shadow" in r.getMessage() for r in logged.records)
+
+
+def test_switched_off_asks_nobody_for_a_passkey_even_when_the_caller_forces_it() -> None:
+    """An approval vote forces a proof whatever the switch says, except `off`: with the platform switch off nobody is asked for a passkey."""
+    request = _Request("POST", "/v1/approval-cases/c-1/votes", mode="off")
+    out = asyncio.run(
+        su.require_step_up(
+            request, object(), _Caller(), action="approve-or-reject-a-sensitive-change",  # type: ignore[arg-type]
+            resource="approval-case:c-1", change={"vote": "APPROVE"}, force_enforce=True,
+        )
+    )  # fmt: skip
+    assert out is None
+
+
+def test_with_the_passkey_optional_a_challenge_says_nothing_is_required(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The web page asks for a challenge first; when a passkey is optional the answer is `required: false`, so the page goes straight on and never opens a passkey prompt."""
+
+    class _Who:
+        security_state = "NORMAL"
+
+    monkeypatch.setattr(su, "who_of", lambda caller: _Who())
+    monkeypatch.setenv("ZID_STEP_UP_ENFORCEMENT", "off")
+    body = su.ChallengeIn(
+        action="approve-or-reject-a-sensitive-change", resource="approval-case:c-1"
+    )
+    out = asyncio.run(
+        su.create_challenge(body, _Request("POST", "/v1/step-up/challenges"), _Caller())
+    )  # type: ignore[arg-type]
+    assert out["required"] is False and out["reasons"] == ["passkey-optional"]

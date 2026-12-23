@@ -74,7 +74,6 @@ function Decision({ orgId, c, refetch }: { orgId: string; c: OrgApprovalCase; re
         let proof: string | undefined;
         if (needsStepUp(v.decision)) {
           proof = await proveAction(stepUpDraft(c, v.decision === "APPROVE" ? "APPROVE" : "REJECT"));
-          if (!proof) throw new Error("A passkey confirmation is required for this decision.");
         }
         // If-Match is the version this person read: if the request changed since, the server answers 409 and records nothing.
         return await api.org.decide(orgId, c.case_id, { decision: v.decision, reason: v.reason }, c.request_hash, {

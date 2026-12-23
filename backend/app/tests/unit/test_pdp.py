@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from zid_platform.modules.decision.domain.pdp import (
+    PASSKEY_OPTIONAL_FLOOR,
     ActionSpec,
     AuthnFact,
     AuthorityFact,
@@ -231,3 +232,28 @@ def test_authentication_strength_and_identity_assurance_never_stand_in_for_each_
     )  # ...still has to sign in strongly
     assert run(authn=AuthnFact(3, NOW)).outcome is Outcome.ALLOW  # a strong sign-in is allowed
     assert rely("IAL-Z1", "IAL-Z2") == "REVERIFY_REQUIRED"  # ...and does not raise a weak proofing
+
+
+def test_a_password_session_is_enough_when_the_platform_makes_the_passkey_optional() -> None:
+    """With the passkey-optional floor an AAL-Z1 session (a password) may act on R2 and R3 for a working day; the standard floor still asks for a stronger, fresher sign-in."""
+    password_session = AuthnFact(1, NOW - timedelta(hours=3))
+    for action in (APPROVE, PAY):
+        mandate = MANDATE if action.consumes_mandate else None
+        standard = run(req(action), authn=password_session, mandate=mandate)
+        assert standard.outcome is Outcome.STEP_UP
+        relaxed = decide(
+            req(action),
+            principal=HUMAN,
+            authn=password_session,
+            authority=AUTHORITY,
+            relation=RELATION,
+            mandate=mandate,
+            policy=permit,
+            authn_floor=PASSKEY_OPTIONAL_FLOOR,
+        )
+        assert relaxed.outcome is Outcome.ALLOW, relaxed.reason_codes
+    old = decide(
+        req(), principal=HUMAN, authn=AuthnFact(1, NOW - timedelta(hours=30)), authority=AUTHORITY,
+        relation=RELATION, mandate=None, policy=permit, authn_floor=PASSKEY_OPTIONAL_FLOOR,
+    )  # fmt: skip
+    assert old.outcome is Outcome.STEP_UP and "AUTHENTICATION_TOO_OLD" in old.reason_codes

@@ -140,6 +140,9 @@ AUTHN_FLOOR: dict[RiskClass, tuple[int, timedelta]] = {
     RiskClass.R2: (2, timedelta(hours=1)),
     RiskClass.R3: (3, timedelta(minutes=15)),
 }
+PASSKEY_OPTIONAL_FLOOR: dict[RiskClass, tuple[int, timedelta]] = {
+    r: (1, timedelta(hours=24)) for r in RiskClass
+}  # the floor when the platform lets people sign in with a password alone: any signed-in session (AAL-Z1) is enough, for a working day
 MACHINE_TYPES = frozenset({"AI_AGENT", "SERVICE", "WORKLOAD", "APPLICATION"})
 
 
@@ -169,8 +172,11 @@ def decide(
     relation: RelationFact | None,
     mandate: MandateFact | None,
     policy: Callable[[Mapping[str, object]], PolicyFact],
+    authn_floor: Mapping[RiskClass, tuple[int, timedelta]] | None = None,
 ) -> Decision:
-    """AUTHZ §12 steps 2-11 over resolved facts. `policy` evaluates the typed policy set (Cedar)."""
+    """AUTHZ §12 steps 2-11 over resolved facts. `policy` evaluates the typed policy set (Cedar). `authn_floor` is the least authentication level and the longest age per risk
+    class; `None` is the standard floor (`AUTHN_FLOOR`), `PASSKEY_OPTIONAL_FLOOR` is for a platform where a password session is enough."""
+    floor = AUTHN_FLOOR if authn_floor is None else authn_floor
     risk = effective_risk_class(
         req.action.name,
         req.tenant_id,
@@ -202,7 +208,7 @@ def decide(
     if authn.state is FactState.UNAVAILABLE:
         unavailable.append("STATE_UNAVAILABLE")
     else:
-        min_level, max_age = AUTHN_FLOOR[risk]
+        min_level, max_age = floor[risk]
         if authn.level < min_level:
             step_up.append("ASSURANCE_INSUFFICIENT")
         if req.at - authn.auth_time > max_age:
@@ -310,12 +316,12 @@ def decide(
     elif outcome is Outcome.APPROVAL_REQUIRED:
         obligations.append({"type": "HUMAN_APPROVAL"})
     elif outcome is Outcome.STEP_UP:
-        obligations.append({"type": "STEP_UP", "min_authn_level": AUTHN_FLOOR[risk][0]})
+        obligations.append({"type": "STEP_UP", "min_authn_level": floor[risk][0]})
 
     # §15.1 valid_until = min of every deadline the decision rests on, capped by the class TTL
     deadlines = [
         req.at + revocation_slo(risk),
-        req.at + AUTHN_FLOOR[risk][1] - (req.at - authn.auth_time),
+        req.at + floor[risk][1] - (req.at - authn.auth_time),
     ]
     for d in (
         authority.valid_until if authority else None,

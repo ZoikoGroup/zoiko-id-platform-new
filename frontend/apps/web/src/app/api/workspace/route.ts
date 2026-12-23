@@ -43,7 +43,8 @@ export async function POST(req: Request) {
   const w = (await res.json()) as { workspace: string; display_name: string; console_client_id: string };
   const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
   for (const c of workspaceCookies(w.console_client_id, w.display_name)) headers.append("set-cookie", c);
-  return new Response(JSON.stringify({ workspace: w.workspace, display_name: w.display_name }), { status: 200, headers });
+  // the client id is the public OAuth client of that workspace (the same value the cookie carries), so a sign-in page that just looked the workspace up can use it at once
+  return new Response(JSON.stringify({ workspace: w.workspace, display_name: w.display_name, console_client_id: w.console_client_id }), { status: 200, headers });
 }
 
 /** Is a workspace name free? (registration) Answers only taken/free, sets no cookie. */

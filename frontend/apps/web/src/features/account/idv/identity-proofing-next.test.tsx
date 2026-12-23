@@ -267,6 +267,9 @@ describe("simple identity page", () => {
     expect(await screen.findByText("Please start a new check")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send for verification" })).toBeNull();
     expect(screen.getByRole("button", { name: /different document/ })).toBeTruthy();
+    // and says why, with the exact reason the platform recorded, so the person (and support) is not left guessing
+    expect(screen.getByText("Why it was stopped:")).toBeTruthy();
+    expect(screen.getByText(/CAPTURE_INJECTION_RISK/)).toBeTruthy();
   });
 
   it("counts the attempts: three, then the check has ended and no fourth upload is offered", async () => {

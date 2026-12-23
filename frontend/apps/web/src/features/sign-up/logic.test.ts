@@ -32,8 +32,8 @@ const caps = (country: RegistrationCapabilities["country"]): RegistrationCapabil
 describe("the form's own checks", () => {
   it("offers only the organization journey; the rules still require one to be set", () => {
     expect(JOURNEYS.map((j) => j.label)).toEqual(["For an organization"]);
-    const errors = validate({ journey: null, country: "", email: "" }).map((e) => e.field);
-    expect(errors).toEqual(["journey", "country", "email"]); // every field starts unanswered and must be answered
+    const errors = validate({ journey: null, country: "", email: "", password: "", confirmPassword: "" }).map((e) => e.field);
+    expect(errors).toEqual(["journey", "country", "email", "password"]); // every field starts unanswered and must be answered
   });
 
   it("accepts a Unicode address and refuses ones that could smuggle a header or a second recipient", () => {
@@ -45,8 +45,8 @@ describe("the form's own checks", () => {
   });
 
   it("never defaults a country and only accepts a code from the list", () => {
-    expect(validate({ journey: "PERSONAL", country: "ZZ", email: "a@b.co" }).map((e) => e.field)).toEqual(["country"]);
-    expect(validate({ journey: "PERSONAL", country: "GB", email: "a@b.co" })).toEqual([]);
+    expect(validate({ journey: "PERSONAL", country: "ZZ", email: "a@b.co", password: "a long enough password", confirmPassword: "a long enough password" }).map((e) => e.field)).toEqual(["country"]);
+    expect(validate({ journey: "PERSONAL", country: "GB", email: "a@b.co", password: "a long enough password", confirmPassword: "a long enough password" })).toEqual([]);
     expect(COUNTRY_CODES.length).toBeGreaterThan(240);
   });
 
@@ -141,5 +141,16 @@ describe("the emailed link", () => {
     expect(tokenFromQuery(token)).toBe(token);
     expect(tokenFromQuery([token, "x"])).toBe(token);
     for (const bad of [undefined, "", "short", "has space ".repeat(5), "<script>".repeat(6), "A".repeat(200)]) expect(tokenFromQuery(bad)).toBeNull();
+  });
+});
+
+describe("the password", () => {
+  const base = { journey: "PERSONAL" as const, country: "GB", email: "a@b.co" };
+  it("needs 12 to 128 characters, and the two entries must match", () => {
+    expect(validate({ ...base, password: "short", confirmPassword: "short" }).map((e) => e.field)).toEqual(["password"]);
+    expect(validate({ ...base, password: "x".repeat(129), confirmPassword: "x".repeat(129) }).map((e) => e.field)).toEqual(["password"]);
+    expect(validate({ ...base, password: " ".repeat(14), confirmPassword: " ".repeat(14) }).map((e) => e.field)).toEqual(["password"]);
+    expect(validate({ ...base, password: "twelve chars!", confirmPassword: "twelve chars?" }).map((e) => e.field)).toEqual(["confirmPassword"]);
+    expect(validate({ ...base, password: "twelve chars!", confirmPassword: "twelve chars!" })).toEqual([]);
   });
 });

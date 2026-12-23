@@ -41,6 +41,9 @@ class Record:
     invitation_tenant_id: str | None
     created_at: datetime
     expires_at: datetime
+    password_hash: str | None = (
+        None  # the chosen password's scrypt hash, held only while the request is open
+    )
 
     @property
     def intent(self) -> Intent:
@@ -85,6 +88,7 @@ def _record(r: Row[Any]) -> Record:
         _s(m["invitation_tenant_id"]),
         m["created_at"],
         m["expires_at"],
+        m.get("password_hash"),
     )
 
 
@@ -108,15 +112,16 @@ async def insert_intent(
     existing_account: bool,
     now: datetime,
     expires_at: datetime,
+    password_hash: str | None = None,
 ) -> str:
     intent_id = str(uuid.uuid4())
     await conn.execute(
         text("""
             INSERT INTO platform.registration_intent (intent_id, tenant_id, request_ref, country, journey, locale, notice_version,
                 email_hash, email_pending, state, token_hash, token_expires_at, last_sent_at, idempotency_key, home_cell_id,
-                existing_account, created_at, updated_at, expires_at)
+                existing_account, created_at, updated_at, expires_at, password_hash)
             VALUES (:id, :t, :ref, :country, :journey, :locale, :notice, :h, :email, :state, :th, :te, :sent, :idem, :cell,
-                :existing, :now, :now, :exp)
+                :existing, :now, :now, :exp, :pw)
         """),
         {
             "id": uuid.UUID(intent_id),
@@ -137,6 +142,7 @@ async def insert_intent(
             "existing": existing_account,
             "now": now,
             "exp": expires_at,
+            "pw": password_hash,
         },
     )
     return intent_id
@@ -206,7 +212,7 @@ async def supersede_open(
     """A new request for an address ends the earlier open ones: their links stop working and their copy of the address is cleared."""
     result = await conn.execute(
         text("""
-            UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, updated_at = :now
+            UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, password_hash = NULL, updated_at = :now
             WHERE tenant_id = :t AND email_hash = :h AND state IN ('INITIATED', 'VERIFICATION_SENT')
         """),
         {"t": uuid.UUID(tenant_id), "h": email_hash, "now": now},
@@ -219,7 +225,7 @@ async def end_open(conn: AsyncConnection, intent_id: str, now: datetime) -> bool
     is cleared. A request that is already verified, held or ended is left as it is."""
     result = await conn.execute(
         text("""
-            UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, updated_at = :now
+            UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, password_hash = NULL, updated_at = :now
             WHERE intent_id = :id AND state IN ('INITIATED', 'VERIFICATION_SENT')
         """),
         {"id": uuid.UUID(intent_id), "now": now},
@@ -282,7 +288,7 @@ async def verified(
     """The inbox is proved: bind the account, spend the token, and clear the address (only its keyed hash stays)."""
     await conn.execute(
         text("""
-            UPDATE platform.registration_intent SET state = 'VERIFIED', token_hash = NULL, token_expires_at = NULL, email_pending = NULL,
+            UPDATE platform.registration_intent SET state = 'VERIFIED', token_hash = NULL, token_expires_at = NULL, email_pending = NULL, password_hash = NULL,
                 account_tenant_id = :at, account_principal_id = :ap, invitation_tenant_id = :it, updated_at = :now
             WHERE intent_id = :id
         """),
@@ -301,7 +307,7 @@ async def sweep_expired(conn: AsyncConnection, tenant_id: str, now: datetime) ->
     rows = (
         await conn.execute(
             text("""
-                UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, updated_at = :now
+                UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, password_hash = NULL, updated_at = :now
                 WHERE tenant_id = :t AND state IN ('INITIATED', 'VERIFICATION_SENT') AND expires_at <= :now
                 RETURNING intent_id
             """),

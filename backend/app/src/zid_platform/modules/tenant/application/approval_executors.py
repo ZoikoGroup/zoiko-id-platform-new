@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_outbox import emit, next_version
 
 from zid_platform.modules.authentication.ports import (
+    has_password,
     issue_enrollment_ticket,
     passkey_summary,
     revoke_for_security,
@@ -86,6 +87,15 @@ async def _validate_owner_add(
     await _active_human(conn, tenant_id, _text(payload, "principal_id"))
 
 
+async def _can_sign_in(conn: AsyncConnection, tenant_id: str, principals: list[str]) -> set[str]:
+    """Who of `principals` has a way to sign in: a passkey or a password. A passkey is optional, so an Owner with a password counts."""
+    able = set(await passkey_summary(conn, principals))
+    for p in principals:
+        if p not in able and await has_password(conn, tenant_id=tenant_id, principal_id=p):
+            able.add(p)
+    return able
+
+
 async def _check_owner_add(
     conn: AsyncConnection, tenant_id: str, payload: dict[str, Any]
 ) -> list[Gate]:
@@ -93,9 +103,9 @@ async def _check_owner_add(
     strong authenticator of their own (a passkey), so ownership never lands on an account that cannot meet step-up; the notice is the
     owner-change event the lifecycle emits."""
     who = _text(payload, "principal_id")
-    held = await passkey_summary(conn, [who])
+    held = await _can_sign_in(conn, tenant_id, [who])
     return [
-        Gate("INCOMING_OWNER_STRONG_AUTHENTICATOR", who in held, "The incoming Owner must have a passkey registered before ownership moves."),
+        Gate("INCOMING_OWNER_STRONG_AUTHENTICATOR", who in held, "The incoming Owner must have a password or a passkey before ownership moves."),
         Gate("AFFECTED_PARTIES_NOTIFIED", True, "The owner-change event is emitted when it is applied.", blocking=False),
     ]  # fmt: skip
 
@@ -142,10 +152,10 @@ async def _check_owner_remove(
         for a in await tenant_store.roles(conn)
         if a.role is Role.OWNER and a.status is RoleStatus.ACTIVE and a.principal_id != target
     ]
-    keyed = await passkey_summary(conn, remaining) if remaining else {}
+    keyed = await _can_sign_in(conn, tenant_id, remaining) if remaining else set()
     return [
         Gate("OWNER_REMAINS", bool(remaining), "At least one other Owner must remain after the removal."),
-        Gate("REMAINING_OWNER_STRONG_AUTHENTICATOR", any(p in keyed for p in remaining), "A remaining Owner must hold a passkey, so someone can still pass step-up."),
+        Gate("REMAINING_OWNER_STRONG_AUTHENTICATOR", any(p in keyed for p in remaining), "A remaining Owner must have a password or a passkey, so someone can still sign in and act."),
     ]  # fmt: skip
 
 

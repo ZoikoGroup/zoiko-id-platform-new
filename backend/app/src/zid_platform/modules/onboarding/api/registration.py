@@ -114,6 +114,8 @@ def _env(request: Request) -> svc.Env:
 
 _STATUS = {
     "COUNTRY_INVALID": 422,
+    "PASSWORD_INVALID": 422,
+    "EMAIL_ALREADY_REGISTERED": 409,
     "EMAIL_INVALID": 422,
     "INTENT_INVALID": 422,
     "NOTICE_VERSION_STALE": 422,
@@ -234,6 +236,9 @@ class IntentBody(BaseModel):
     country: str = Field(min_length=2, max_length=2)
     journey: str = Field(min_length=1, max_length=16)
     email: str = Field(min_length=3, max_length=254)
+    # The password the person signs in with, 12 to 128 characters (checked by the service). The web sign-up always sends it; only its hash is kept,
+    # and only until the link is used. Left out, the account is made as before and gets the one-passkey ticket (older clients stay compatible).
+    password: str | None = Field(default=None, min_length=1, max_length=1024, repr=False)
     locale: str | None = Field(default=None, max_length=35)
     notice_version: str = Field(min_length=1, max_length=40)
     nonce: str | None = Field(default=None, max_length=200)
@@ -266,6 +271,7 @@ async def create_intent(
                 idempotency_key=idempotency_key or body.idempotency_key,
                 now=datetime.now(UTC),
                 replaces=body.replaces,
+                password=body.password,
             )
             # CR-068: count this sign-up attempt against its contact, network and device (best effort, never blocks the journey)
             from zid_db import in_tenant
@@ -405,14 +411,18 @@ async def confirm(body: ConfirmBody, request: Request) -> dict[str, Any]:
     if refusal is not None:
         raise refusal
     assert out is not None
+    # A person who chose a password at sign-up signs in with it: no passkey ticket is handed out (a passkey is added later, from the profile,
+    # only if they want one). Anyone without a password (an invitation made before this) still gets the one-passkey ticket.
     return {
         "request_id": out.request_ref,
         "account": out.account,  # an active account ...
         "identity": out.identity,  # ... that is NOT identity verified
-        "next_step": "ENROLL_AUTHENTICATOR",
+        "next_step": "SIGN_IN" if out.password_set else "ENROLL_AUTHENTICATOR",
         "then": out.route,
-        "enrollment_ticket": out.enrollment_ticket,  # shown once
-        "enrollment_ticket_expires_at": out.ticket_expires_at.isoformat(),
+        "enrollment_ticket": None if out.password_set else out.enrollment_ticket,  # shown once
+        "enrollment_ticket_expires_at": None
+        if out.password_set
+        else out.ticket_expires_at.isoformat(),
         "console_client_id": out.console_client_id,
         "workspace": out.workspace,
         "address": out.masked_address,

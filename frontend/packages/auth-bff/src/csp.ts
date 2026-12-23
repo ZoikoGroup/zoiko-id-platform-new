@@ -9,14 +9,14 @@ export function createNonce(): string {
 }
 
 /**
- * `strict-dynamic` + nonce for scripts; no inline styles beyond React's style attributes; no
+ * `strict-dynamic` + nonce for scripts; `wasm-unsafe-eval` lets only WebAssembly compile (the on-device face finder on the selfie screen), never JavaScript eval; no inline styles beyond React's style attributes; no
  * framing anywhere (`frame-ancestors 'none'`) unless the caller names the exact origins that may (the verification page, for the company that registered them). Dev mode relaxes only what HMR needs.
  */
 export function buildCsp(nonce: string, opts: { dev?: boolean; connectSrc?: string[]; frameAncestors?: string[] } = {}): string {
   const dev = opts.dev ?? false;
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
+    "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'", ...(dev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'", "data:"],

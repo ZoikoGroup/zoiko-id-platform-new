@@ -273,8 +273,10 @@ def test_a_customer_reads_the_notice_agrees_is_photographed_and_a_match_is_verif
         ]  # the checks that ran: the typed name was on the document, and the faces matched
         assert decision["reason_codes"] == REASON_MATCH
         assert decision["evidence_receipt_id"] is None and decision["decision_version"] == 1
-        # the assurance level says "no liveness" by name; nothing ELSE in the decision may claim or hint at a check that did not run, or at a score
-        flat = str({k: v for k, v in decision.items() if k != "assurance"}).lower()
+        # the assurance level says "no liveness" by name; nothing ELSE in the decision may claim or hint at a check that did not run, or at a score (the clock time is left out: "40.657" contains "0.6")
+        flat = str(
+            {k: v for k, v in decision.items() if k not in ("assurance", "completed_at")}
+        ).lower()
         for never in ("liveness", "authenticity", "0.6", "threshold", "similarity", "cosine"):
             assert never not in flat
 

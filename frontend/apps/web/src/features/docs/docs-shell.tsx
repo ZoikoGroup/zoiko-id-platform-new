@@ -356,7 +356,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
             ) : null}
 
             <Link href="/docs" aria-label="Zoiko iD Developers" className="flex items-center gap-2.5">
-              <img src="/auth/logo.png" alt="ZOIKOiD" width={1415} height={256} className="h-6 w-auto" />
+              <img src="/auth/logo.png" alt="Zoiko iD" width={1600} height={286} className="h-6 w-auto" />
               <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
                 Developers
               </span>

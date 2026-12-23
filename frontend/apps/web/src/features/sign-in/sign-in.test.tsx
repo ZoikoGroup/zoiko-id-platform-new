@@ -111,6 +111,26 @@ describe("a new browser with no workspace this server knows", () => {
     flow.passwordSignIn.mockReset();
   });
 
+  it("signs in on the workspace it found with the email and password already typed, without asking again", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/workspace")) return new Response(JSON.stringify({ workspace: "acme", display_name: "Acme", console_client_id: "client-acme" }), { status: 200 });
+      return new Response("{}", { status: 200 });
+    });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    flow.passwordSignIn.mockRejectedValueOnce(unknownClient());
+    render(<SignIn connections={[]} workspace={null} returnTo="/overview" />);
+    fireEvent.change(screen.getByLabelText(/work email address/i), { target: { value: "a@acme.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "a-long-password-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/overview"));
+    const login = fetchSpy.mock.calls.find(([u]) => String(u).includes("/authn/password/login"));
+    expect(login).toBeTruthy();
+    expect(JSON.parse(String((login?.[1] as RequestInit).body))).toEqual({ client_id: "client-acme", email: "a@acme.com", password: "a-long-password-1" });
+    expect(assign).not.toHaveBeenCalledWith(expect.stringContaining("workspace_found")); // the person is not sent back to type it again
+  });
+
   it("finds the workspace from the typed email and reloads on it, instead of only failing", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
     const assign = vi.fn();
