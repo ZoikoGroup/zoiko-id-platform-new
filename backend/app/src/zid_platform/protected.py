@@ -25,6 +25,7 @@ from zid_platform.api_auth import Caller
 from zid_platform.modules.authority.ports import Request as AuthorityRequest
 from zid_platform.modules.authority.ports import evaluate_approval
 from zid_platform.modules.decision.ports import (
+    PASSKEY_OPTIONAL_FLOOR,
     Decision,
     DecisionRequest,
     Outcome,
@@ -34,10 +35,12 @@ from zid_platform.modules.decision.ports import (
 from zid_platform.modules.organization.ports import KybGateError, kyb_gate_action
 from zid_platform.modules.session.ports import signed_key_service_caller
 from zid_platform.modules.signals.ports import security_view
+from zid_platform.passkey_policy import passkey_optional
 
 # A SUSPENDED tenant gets no protected decisions except its governed lifecycle (resume/offboard;
 # OVERLAY-001 §2 "ACTIVE after governed recovery").
 SUSPENDED_TENANT_ACTIONS = frozenset({"tenant.lifecycle.manage"})
+
 
 CATALOG_FILE = Path(
     os.environ.get("ZID_ACTION_CATALOG")
@@ -184,6 +187,7 @@ async def protected_action(
         authn=authn,
         security_state=fresh.state,
         catalog=catalog(),
+        authn_floor=PASSKEY_OPTIONAL_FLOOR if passkey_optional() else None,
     )
     if decision.outcome is Outcome.ALLOW:
         return decision

@@ -31,6 +31,7 @@ from zid_platform.modules.privacy.api.v2 import MANAGE, READ, _ids, _me, _run, _
 from zid_platform.modules.privacy.application import retention_v2, service
 from zid_platform.modules.privacy.domain.model import PrivacyError, RightsType
 from zid_platform.modules.privacy.infrastructure import store
+from zid_platform.passkey_policy import passkey_optional
 
 router = APIRouter(tags=["privacy-v2"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -192,7 +193,9 @@ async def export(request_id: uuid.UUID, request: Request, caller: CallerDep) -> 
     """Only the person the data is about, with fresh strong authentication; never an administrator, never another person's data."""
     me = _me(caller)
     age = datetime.now(UTC) - caller.session_auth_time if caller.session_auth_time else None
-    if caller.authn.level < 2 or age is None or age > timedelta(minutes=15):
+    if (
+        caller.authn.level < 2 or age is None or age > timedelta(minutes=15)
+    ) and not passkey_optional():
         raise ZidError(
             "STEP_UP_REQUIRED",
             "Sign in again to download your data.",

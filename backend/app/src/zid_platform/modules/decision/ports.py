@@ -11,6 +11,7 @@ from zid_platform.modules.decision.application.subjects import (
 )
 from zid_platform.modules.decision.application.unit_scope import register_unit_lookup
 from zid_platform.modules.decision.domain.pdp import (
+    PASSKEY_OPTIONAL_FLOOR,
     AuthnFact,
     Decision,
     DecisionRequest,
@@ -20,6 +21,7 @@ from zid_platform.modules.decision.domain.risk import RiskClass
 
 __all__ = [
     "DIRECTORY_SUBJECT",
+    "PASSKEY_OPTIONAL_FLOOR",
     "AccessQuery",
     "AuthnFact",
     "Decision",

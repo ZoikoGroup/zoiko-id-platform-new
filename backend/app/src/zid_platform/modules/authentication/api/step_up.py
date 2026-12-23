@@ -35,6 +35,7 @@ from zid_platform.modules.session.ports import (
     load_session,
     signed_key_service_caller,
 )
+from zid_platform.passkey_policy import passkey_optional
 
 router = APIRouter(tags=["step-up"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -131,6 +132,15 @@ async def create_challenge(
     body: ChallengeIn, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     who = who_of(caller)
+    if (
+        passkey_optional()
+    ):  # a passkey is only one way to sign in: nobody is asked to prove an action with one
+        return {
+            "required": False,
+            "tier": "S0",
+            "action": body.action,
+            "reasons": ["passkey-optional"],
+        }
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         if await _operator_password_session(request, conn, caller):
             return {
