@@ -90,3 +90,35 @@ def test_a_deployed_cell_refuses_owner_approval_without_the_acknowledgement() ->
         require_owner_approval_ack("second_admin", environment, None)
     for environment in ("local", "test", "dev"):
         require_owner_approval_ack("owner", environment, None)
+
+
+def test_the_owner_makes_and_removes_an_owner_alone_in_owner_mode(rt_url: str) -> None:
+    from zid_platform.modules.tenant.api.tenants import OWNER_APPROVER as TENANT_OWNER_APPROVER
+
+    assert TENANT_OWNER_APPROVER == OWNER_APPROVER  # one sentinel for "the owner approved alone"
+    o = onboard(rt_url)
+    with app_for(rt_url, o, onboarding_approval="owner") as api:
+        # an administrator who is not an owner may not make an owner, with or without an approval id
+        refused = api.post(
+            "/v1/tenant/owners", json={"principal_id": o.second}, headers=o.bearer(o.second)
+        )
+        assert refused.status_code == 403, refused.text
+        # the owner needs no approval id and no second administrator
+        made = api.post(
+            "/v1/tenant/owners", json={"principal_id": o.second}, headers=o.bearer(o.owner)
+        )
+        assert made.status_code == 201, made.text
+        assert made.json()["role"] == "OWNER" and made.json()["approved_by"] == OWNER_APPROVER
+        gone = api.post(f"/v1/tenant/owners/{o.second}:remove", json={}, headers=o.bearer(o.owner))
+        assert gone.status_code == 200, gone.text
+
+
+def test_the_default_mode_still_needs_a_second_administrator_to_make_an_owner(rt_url: str) -> None:
+    o = onboard(rt_url)
+    with app_for(rt_url, o) as api:
+        r = api.post(
+            "/v1/tenant/owners", json={"principal_id": o.second}, headers=o.bearer(o.owner)
+        )
+        assert r.status_code == 403 and r.json()["error"]["code"] == "APPROVAL_REQUIRED", r.text
+        r = api.post(f"/v1/tenant/owners/{o.second}:remove", json={}, headers=o.bearer(o.owner))
+        assert r.status_code == 403 and r.json()["error"]["code"] == "APPROVAL_REQUIRED", r.text

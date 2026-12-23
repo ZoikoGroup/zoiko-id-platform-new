@@ -595,9 +595,9 @@ export function createCellApi(t: Transport) {
       transitions: () => get<M.Items<M.TenantTransition>>("/v1/tenant/transitions"),
       configurationRevisions: () => get<M.Items<M.ConfigurationRevision>>("/v1/tenant/configuration-revisions"),
       addOwner: (principalId: string, approvalRequestId: string, proof?: string) =>
-        post<M.TenantRole>("/v1/tenant/owners", { principal_id: principalId, approval_request_id: approvalRequestId }, withProof(proof)),
+        post<M.TenantRole>("/v1/tenant/owners", { principal_id: principalId, approval_request_id: approvalRequestId || undefined }, withProof(proof)),
       removeOwner: (principalId: string, approvalRequestId: string, proof?: string) =>
-        post<M.TenantRole>(`/v1/tenant/owners/${seg(principalId)}:remove`, { approval_request_id: approvalRequestId }, withProof(proof)),
+        post<M.TenantRole>(`/v1/tenant/owners/${seg(principalId)}:remove`, { approval_request_id: approvalRequestId || undefined }, withProof(proof)),
       suspend: (reasonCode: string) => post<M.TenantView>("/v1/tenant:suspend", { reason_code: reasonCode }),
       resume: (approvalRequestId: string) => post<M.TenantView>("/v1/tenant:resume", { approval_request_id: approvalRequestId }),
       offboard: (approvalRequestId: string, reasonCode: string) =>
