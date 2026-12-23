@@ -13,7 +13,7 @@
 name: release
 
 on:
-  # A push to main starts the three image builds, but only while the repository variable RELEASE_ENABLED is 'true' (each build job below checks it),
+  # A push to main starts the four image builds, but only while the repository variable RELEASE_ENABLED is 'true' (each build job below checks it),
   # so merging to main builds nothing until the deploy team sets it. Promotion to production is the manual workflow_dispatch below.
   push:
     branches: [main]
@@ -61,6 +61,16 @@ jobs:
       id-token: write
       attestations: write
     uses: ./.github/workflows/build-sidecar-image.yml
+
+  build-assistant:
+    # the public assistant (separate image, own signature identity build-assistant-image.yml): built, scanned, attested and signed the same way; deploy.sh verifies it by digest
+    if: github.event_name == 'push' && github.repository == 'ZoikoGroup/zoiko-id-platform-new' && vars.RELEASE_ENABLED == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-assistant-image.yml
 
   promote:
     if: github.event_name == 'workflow_dispatch'
