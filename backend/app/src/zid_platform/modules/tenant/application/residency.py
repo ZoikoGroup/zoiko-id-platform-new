@@ -88,6 +88,12 @@ async def set_residency(
     """Assign or change the tenant's residency profile (a stricter profile only moves forward
     through approval; the capability check runs against the cell catalog, TENANCY §13)."""
     check_placement(catalog(), profile, home_cell_id, recovery_cells)
+    for rid in recovery_cells:
+        if not catalog().cell(rid).provisioned:
+            raise ResidencyError(
+                "BACKUP_REGION_DENIED",
+                f"{rid} is approved but not set up yet: it has no cloud region",
+            )
     tenant_row = await tenant_store.load_tenant(conn, tenant_id)
     if (
         tenant_row is not None

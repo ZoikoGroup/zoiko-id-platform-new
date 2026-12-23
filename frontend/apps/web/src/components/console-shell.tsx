@@ -30,7 +30,6 @@ import {
   ScanFace,
   Settings,
   ShieldCheck,
-  ShieldOff,
   TriangleAlert,
   // UserLock,
   Users,
@@ -120,7 +119,6 @@ const NAV: NavGroup[] = [
       { id: "my-verification", label: "Identity Verification", href: "/account/verification", icon: ScanFace },
       { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", icon: LifeBuoy },
       { id: "my-idv", label: "Passport Identity Check", href: "/account/identity-proofing", icon: ScanFace },
-      { id: "my-privacy", label: "Privacy", href: "/account/privacy", icon: ShieldOff },
     ],
   },
 ];

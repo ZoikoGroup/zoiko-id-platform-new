@@ -59,7 +59,8 @@ export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclar
   );
   const optional = kind === "RESTORE";
   const valid = (optional || company !== null) && chosen !== "";
-  const home = options.data?.servers.find((s) => s.cell_id === company?.home_cell_id)?.name ?? company?.home_cell_id;
+  const homeServer = options.data?.servers.find((s) => s.cell_id === company?.home_cell_id);
+  const home = homeServer?.name ?? company?.home_cell_id;
   return (
     <Dialog
       isOpen
@@ -119,7 +120,13 @@ export function Declare({ onClose, onDeclared }: { onClose: () => void; onDeclar
         {!optional && !company ? null : options.data ? (
           servers.length === 0 ? (
             <Banner tone="info" title={kind === "FAILOVER" ? `${company?.name} has no backup server` : "There is no other server"}>
-              {kind === "FAILOVER" ? "There is nowhere to switch this company to. A backup server has to be set up for it first." : "There is nowhere to move this company to."}
+              {kind === "FAILOVER"
+                ? homeServer?.recovery_ready === false
+                  ? homeServer.recovery_gaps?.some((g) => g.startsWith("RECOVERY_CELL_NOT_PROVISIONED"))
+                    ? `There is nowhere to switch this company to: the backup server for ${home ?? "its server"} is approved but has not been set up yet. It can be used once the infrastructure team has built it.`
+                    : `There is nowhere to switch this company to: ${home ?? "its server"} has no approved backup server yet. Setting one up, and Legal approval where it is in another country, is an infrastructure and compliance task.`
+                  : "There is nowhere to switch this company to. A backup server has to be set up for it first."
+                : "There is nowhere to move this company to."}
             </Banner>
           ) : (
           <RadioCards
