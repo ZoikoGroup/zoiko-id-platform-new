@@ -282,3 +282,22 @@ def test_switched_off_asks_nobody_for_a_passkey_even_when_the_caller_forces_it()
         )
     )  # fmt: skip
     assert out is None
+
+
+def test_with_the_passkey_optional_a_challenge_says_nothing_is_required(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The web page asks for a challenge first; when a passkey is optional the answer is `required: false`, so the page goes straight on and never opens a passkey prompt."""
+
+    class _Who:
+        security_state = "NORMAL"
+
+    monkeypatch.setattr(su, "who_of", lambda caller: _Who())
+    monkeypatch.setenv("ZID_STEP_UP_ENFORCEMENT", "off")
+    body = su.ChallengeIn(
+        action="approve-or-reject-a-sensitive-change", resource="approval-case:c-1"
+    )
+    out = asyncio.run(
+        su.create_challenge(body, _Request("POST", "/v1/step-up/challenges"), _Caller())
+    )  # type: ignore[arg-type]
+    assert out["required"] is False and out["reasons"] == ["passkey-optional"]

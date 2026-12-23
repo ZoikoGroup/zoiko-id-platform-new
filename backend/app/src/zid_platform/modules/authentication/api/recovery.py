@@ -33,6 +33,7 @@ from zid_platform.modules.authentication.domain.assurance import AAL, effective_
 from zid_platform.modules.authentication.domain.recovery import LockboxPolicy, RecoveryError
 from zid_platform.modules.authentication.infrastructure import recovery_store
 from zid_platform.modules.session.ports import client_tenant
+from zid_platform.passkey_policy import passkey_optional
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["recovery"])
@@ -94,6 +95,7 @@ async def issue_codes(request: Request, caller: CallerDep) -> dict[str, Any]:
     if (
         effective_level(AAL(min(caller.authn.level, 2)), auth_time=caller.authn.auth_time, now=now)
         < AAL.Z3
+        and not passkey_optional()
     ):
         raise ZidError(
             "STEP_UP_REQUIRED", "A fresh strong authentication is required.", http_status=403

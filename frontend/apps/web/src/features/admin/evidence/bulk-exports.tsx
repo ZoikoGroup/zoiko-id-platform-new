@@ -76,7 +76,7 @@ function NewExportDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
       <div className="space-y-4">
         <RiskBadge risk="R3" />
         <Banner tone="info" title="This asks you to sign in again">
-          A bulk export is a critical action, so you are asked to confirm with your passkey. Every receipt in it also leaves its own custody record.
+          A bulk export is a critical action, so you may be asked to confirm with your passkey. Every receipt in it also leaves its own custody record.
         </Banner>
         <TextField
           label="Receipt IDs"

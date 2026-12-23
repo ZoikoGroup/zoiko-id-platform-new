@@ -69,6 +69,7 @@ from zid_platform.modules.session.ports import (
     client_tenant,
     load_session_by_handle,
 )
+from zid_platform.passkey_policy import passkey_optional
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["federation"])
@@ -217,7 +218,10 @@ async def link(connection_id: uuid.UUID, body: LinkIn, request: Request) -> dict
         or now >= session.expires_at
     ):
         raise ZidError("SESSION_REQUIRED", "Authentication failed.", http_status=401)
-    if effective_level(AAL(session.aal), auth_time=session.auth_time, now=now) < AAL.Z3:
+    if (
+        effective_level(AAL(session.aal), auth_time=session.auth_time, now=now) < AAL.Z3
+        and not passkey_optional()
+    ):
         raise ZidError(
             "STEP_UP_REQUIRED", "A fresh strong authentication is required.", http_status=403
         )

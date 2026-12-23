@@ -47,6 +47,7 @@ from zid_platform.modules.privacy.application import registry, service
 from zid_platform.modules.privacy.domain.model import PrivacyError
 from zid_platform.modules.privacy.infrastructure import store
 from zid_platform.modules.privacy.infrastructure.packs import packs
+from zid_platform.passkey_policy import passkey_optional
 from zid_platform.protected import approved_by_second_admin, protected_action
 
 router = APIRouter(prefix="/v1/privacy", tags=["privacy"])
@@ -335,7 +336,9 @@ async def package(request_id: uuid.UUID, request: Request, caller: CallerDep) ->
     """Delivery needs a fresh strong authentication (§15 "step-up authenticated delivery")."""
     me = _me(caller)
     age = _age(caller)
-    if caller.authn.level < 2 or age is None or age > timedelta(minutes=15):
+    if (
+        caller.authn.level < 2 or age is None or age > timedelta(minutes=15)
+    ) and not passkey_optional():
         raise ZidError(
             "STEP_UP_REQUIRED",
             "Sign in again to download your data.",
