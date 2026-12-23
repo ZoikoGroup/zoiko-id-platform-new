@@ -32,6 +32,7 @@ from zid_platform.modules.tenant.ports import ConsoleClient, self_signup
 from zid_platform.settings import Settings
 
 NOTICE = "2026-11-03"
+PASSWORD = "a long enough password"
 LINK = re.compile(r"[?&]t=([A-Za-z0-9_-]+)")
 
 
@@ -81,7 +82,7 @@ class World:
         nonce: str | None = "auto",
         **extra: Any,
     ) -> Any:
-        body = {"country": country, "journey": journey, "email": email, "notice_version": NOTICE,
+        body = {"country": country, "journey": journey, "email": email, "notice_version": NOTICE, "password": PASSWORD,
                 "nonce": self.nonce() if nonce == "auto" else nonce, **extra}  # fmt: skip
         return self.http.post("/v1/registration/intents", json=body)
 
@@ -178,17 +179,17 @@ def test_a_person_signs_up_into_an_active_account_that_is_not_verified(world: Wo
     assert (body["account"], body["identity"], body["next_step"], body["then"]) == (
         "ACTIVE",
         "NOT_VERIFIED",
-        "ENROLL_AUTHENTICATOR",
+        "SIGN_IN",
         "PERSONAL_WORKSPACE",
     )
     assert (
-        body["enrollment_ticket"]
+        body["enrollment_ticket"] is None
         and body["address"] == "j***@example.com"
         and body["workspace"].startswith("u-")
     )
     assert (
         w.http.get("/v1/registration/status", params={"request_id": ref}).json()["next_step"]
-        == "ENROLL_AUTHENTICATOR"
+        == "PERSONAL_WORKSPACE"
     )
     # sign-in from any browser: the address finds the workspace it lives in; an unknown address finds nothing; the call is rate limited
     found = w.http.post(
@@ -336,7 +337,7 @@ def test_organization_intent_makes_no_verified_organization_and_no_owner(world: 
     ref = w.start("founder@example.org", journey="ORGANIZATION").json()["request_id"]
     token, _ = w.link()
     body = w.confirm(ref, token).json()
-    assert body["then"] == "ORGANIZATION_CLAIM" and body["next_step"] == "ENROLL_AUTHENTICATOR"
+    assert body["then"] == "ORGANIZATION_CLAIM" and body["next_step"] == "SIGN_IN"
     row = w.rows(
         "SELECT account_tenant_id, account_principal_id FROM platform.registration_intent WHERE request_ref = :r",
         r=ref,
@@ -344,8 +345,8 @@ def test_organization_intent_makes_no_verified_organization_and_no_owner(world: 
     t, p = str(row.account_tenant_id), str(row.account_principal_id)
     assert (
         w.http.get("/v1/registration/status", params={"request_id": ref}).json()["next_step"]
-        == "ENROLL_AUTHENTICATOR"
-    )  # not yet: no authenticator
+        == "ORGANIZATION_CLAIM"
+    )  # a way to sign in exists (the chosen password), so the claim step is next
     give_passkey(w.rt_url, t, p)
     s = w.http.get("/v1/registration/status", params={"request_id": ref}).json()
     assert (
@@ -420,7 +421,8 @@ def test_an_invited_person_is_routed_to_their_invitation_and_cannot_pick_a_role(
     assert (
         body["then"] == "ACCEPT_INVITATION"
         and body["workspace"] is None
-        and body["enrollment_ticket"]
+        and body["enrollment_ticket"] is None
+        and body["next_step"] == "SIGN_IN"
     )
     assert not {"organization", "organization_name", "display_name", "role", "tenant_id"} & set(
         body
@@ -448,49 +450,41 @@ def test_an_invited_person_is_routed_to_their_invitation_and_cannot_pick_a_role(
     assert [(r.role, r.status) for r in role.all()] == [
         ("OPERATOR", "INVITED")
     ]  # the role the inviter issued, not one the person chose
-    # an invitation index entry for the same address is used once
-    again = w.start("invitee@example.com").json()["request_id"]
-    assert w.sender.sent[-1][0] == "invitee@example.com" or True
-    assert (
-        w.http.get("/v1/registration/status", params={"request_id": again}).json()["next_step"]
-        == "VERIFY_EMAIL"
-    )
+    # the invited address now has an account, so signing up with it again is refused plainly (the invitation was used once)
+    again = w.start("invitee@example.com")
+    assert again.status_code == 409 and code(again) == "EMAIL_ALREADY_REGISTERED"
 
 
 # ----------------------------------------------------------------------------------------------- AC-04
 
 
-def test_a_known_and_an_unknown_address_get_indistinguishable_answers(world: World) -> None:
-    """AC-04: same status, same body shape, same message, and the same status route; only the person with the inbox ever knows."""
+def test_an_address_that_already_has_an_account_is_told_so_on_the_register_button(
+    world: World,
+) -> None:
+    """The person is told at once to use another address or sign in. Nothing is stored or mailed for the refused request, and a request
+    without a valid anti-abuse nonce still gets the generic held answer, so a script cannot use this to list accounts."""
     w = world
     first = w.start("known@example.com")
-    ref = first.json()["request_id"]
-    w.confirm(ref, w.link()[0])  # the address now has an account
+    w.confirm(first.json()["request_id"], w.link()[0])  # the address now has an account
     sent_before = len(w.sender.sent)
-    known = w.start("known@example.com")
-    unknown = w.start("stranger@example.com")
-    assert known.status_code == unknown.status_code == 202
+    before = w.rows("SELECT count(*) AS n FROM platform.registration_intent")[0].n
+
+    again = w.start("Known@Example.com")  # the same address, however it is written
+    assert again.status_code == 409 and code(again) == "EMAIL_ALREADY_REGISTERED"
+    assert "already registered" in again.json()["error"]["message"]
+    assert len(w.sender.sent) == sent_before  # nothing mailed
     assert (
-        set(known.json()) == set(unknown.json())
-        and known.json()["message"] == unknown.json()["message"]
-    )
-    assert (
-        len(w.sender.sent) == sent_before + 1
-    )  # only the unknown address was mailed; the caller cannot see that
-    kref, uref = known.json()["request_id"], unknown.json()["request_id"]
-    ks = w.http.get("/v1/registration/status", params={"request_id": kref}).json()
-    us = w.http.get("/v1/registration/status", params={"request_id": uref}).json()
-    assert {k: v for k, v in ks.items() if k not in ("request_id", "expires_at")} == {
-        k: v for k, v in us.items() if k not in ("request_id", "expires_at")
-    }
-    # a link can never be made out of the known address's request
-    assert code(w.confirm(kref, "A" * 43)) == "LINK_INVALID"
-    # resend answers the same for a known request, an unknown one and a malformed one
-    answers = {
-        w.http.post("/v1/registration/resend", json={"request_id": r}).json()["message"]
-        for r in (kref, uref, "x" * 24, "short")
-    }
-    assert answers == {"If this address can be used, check your inbox for next steps."}
+        w.rows("SELECT count(*) AS n FROM platform.registration_intent")[0].n == before
+    )  # nothing stored
+
+    stranger = w.start("stranger@example.com")
+    assert stranger.status_code == 202 and len(w.sender.sent) == sent_before + 1
+
+    # without a valid nonce the answer is the same generic one as for any address: nothing about accounts is shown
+    held = w.start("known@example.com", nonce=None)
+    assert held.status_code == 202
+    assert held.json()["message"] == "If this address can be used, check your inbox for next steps."
+    assert len(w.sender.sent) == sent_before + 1
 
 
 # ----------------------------------------------------------------------------------------------- AC-05
@@ -607,6 +601,7 @@ def test_the_region_is_resolved_before_anything_about_the_person_is_stored(world
                 "journey": "PERSONAL",
                 "email": "x@example.com",
                 "notice_version": NOTICE,
+                "password": PASSWORD,
                 "nonce": w.nonce(),
             },
         )
@@ -634,6 +629,7 @@ def test_the_region_is_resolved_before_anything_about_the_person_is_stored(world
             "journey": "PERSONAL",
             "email": "n@example.com",
             "notice_version": "1999-01-01",
+            "password": PASSWORD,
             "nonce": w.nonce(),
         },
     )
@@ -656,6 +652,7 @@ def test_refresh_double_clicks_and_races_cannot_make_duplicates(world: World) ->
         "journey": "PERSONAL",
         "email": "dup@example.com",
         "notice_version": NOTICE,
+        "password": PASSWORD,
     }
     one = w.http.post("/v1/registration/intents", headers=key, json={**body, "nonce": w.nonce()})
     two = w.http.post("/v1/registration/intents", headers=key, json={**body, "nonce": w.nonce()})
@@ -949,6 +946,7 @@ def test_basic_registration_asks_for_no_biometric_address_proof_phone_or_card(wo
         "journey": "PERSONAL",
         "email": "ok@example.com",
         "notice_version": NOTICE,
+        "password": PASSWORD,
         "nonce": w.nonce(),
     }
     for extra in (
@@ -1030,6 +1028,7 @@ def test_person_first_sign_up_is_off_without_a_registration_tenant(rt_url: str) 
                     "journey": "PERSONAL",
                     "email": "a@example.com",
                     "notice_version": NOTICE,
+                    "password": PASSWORD,
                 },
             ).json()["error"]["code"]
             == "REGISTRATION_DISABLED"
@@ -1154,3 +1153,92 @@ def test_a_country_the_registry_has_closed_stores_nothing_and_says_where_to_go(
         svc, "registry", lambda: real
     )  # opened again by editing the registry, no code change
     assert w.start("open.again@example.com", country="GB").status_code == 202
+
+
+# ------------------------------------------------------------------------- email and password sign-up
+
+
+def test_the_chosen_password_is_held_as_a_hash_until_the_link_is_used_then_moves_to_the_account(
+    world: World,
+) -> None:
+    """Sign-up takes an email and a password: no passkey is made. The password is only ever a hash, on the open request, and it moves
+    to the new account's own credential the moment the inbox is proved."""
+    from zid_platform.modules.authentication.domain import password as pw
+
+    w = world
+    ref = w.start("pw.person@example.com").json()["request_id"]
+    held = w.rows(
+        "SELECT password_hash FROM platform.registration_intent WHERE request_ref = :r", r=ref
+    )[0].password_hash
+    assert (
+        held and PASSWORD not in held and pw.valid_hash(held)
+    )  # a salted hash, never the password
+
+    token, _ = w.link()
+    body = w.confirm(ref, token).json()
+    assert body["next_step"] == "SIGN_IN" and body["enrollment_ticket"] is None
+
+    after = w.rows(
+        "SELECT password_hash, account_tenant_id, account_principal_id FROM platform.registration_intent WHERE request_ref = :r",
+        r=ref,
+    )[0]
+    assert after.password_hash is None  # the request keeps no credential once it is used
+    t, p = str(after.account_tenant_id), str(after.account_principal_id)
+
+    async def credential(c: Any) -> Any:
+        return (
+            await c.execute(
+                text("SELECT password_hash FROM authn.password_credential WHERE principal_id = :p"),
+                {"p": uuid.UUID(p)},
+            )
+        ).scalar_one()
+
+    stored = w.run(credential, t)
+    assert pw.verify_password(PASSWORD, stored) and not pw.verify_password(
+        "another password!", stored
+    )
+    # no passkey exists, and the request still completes: a password is a way to sign in
+    state = w.http.get("/v1/registration/status", params={"request_id": ref}).json()
+    assert (state["state"], state["next_step"]) == ("COMPLETED", "PERSONAL_WORKSPACE")
+
+
+def test_a_password_that_does_not_qualify_stores_nothing_and_sends_nothing(world: World) -> None:
+    w = world
+    for bad in ("short", "x" * 129, " " * 14):
+        r = w.start("weak@example.com", password=bad)
+        assert r.status_code == 422 and code(r) == "PASSWORD_INVALID", bad
+    assert not w.sender.sent
+    assert not w.rows(
+        "SELECT 1 FROM platform.registration_intent WHERE email_pending = 'weak@example.com'"
+    )
+
+
+def test_a_client_that_sends_no_password_still_gets_the_one_passkey_route(world: World) -> None:
+    """The password is optional on the wire, so older clients keep working: no password means no hash is held and the passkey ticket is issued."""
+    w = world
+    sent = w.http.post(
+        "/v1/registration/intents",
+        json={"country": "GB", "journey": "PERSONAL", "email": "legacy@example.com",
+              "notice_version": NOTICE, "nonce": w.nonce()},
+    )  # fmt: skip
+    assert sent.status_code == 202
+    ref = sent.json()["request_id"]
+    assert (
+        w.rows(
+            "SELECT password_hash FROM platform.registration_intent WHERE request_ref = :r", r=ref
+        )[0].password_hash
+        is None
+    )
+    body = w.confirm(ref, w.link()[0]).json()
+    assert body["next_step"] == "ENROLL_AUTHENTICATOR" and body["enrollment_ticket"]
+
+
+def test_an_abandoned_request_drops_the_password_hash_with_the_address(world: World) -> None:
+    w = world
+    ref = w.start("gone@example.com").json()["request_id"]
+    w.plain(lambda c: svc.sweep(c, w.env(), now=datetime.now(UTC) + timedelta(days=2)))
+    row = w.rows(
+        "SELECT state, email_pending, password_hash FROM platform.registration_intent WHERE request_ref = :r",
+        r=ref,
+    )[0]
+    assert (row.state, row.email_pending, row.password_hash) == ("EXPIRED", None, None)

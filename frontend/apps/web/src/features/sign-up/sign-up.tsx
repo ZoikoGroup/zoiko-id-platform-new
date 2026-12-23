@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { RegistrationCapabilities } from "@zoiko/api-client";
 import { Banner, Button, ButtonLink, Card, TextField } from "@zoiko/ui";
-import { Fingerprint, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { AuthFrame } from "@/features/sign-in/auth-frame";
@@ -16,6 +16,8 @@ import {
   countryState,
   filterCountries,
   GENERIC_MESSAGE,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
   serverMessage,
   validate,
   type FieldError,
@@ -51,6 +53,8 @@ function SignUpForm() {
   const [country, setCountry] = useState("");
   const [search, setSearch] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -82,7 +86,7 @@ function SignUpForm() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (pending) return; // one submission at a time
-    const found = validate({ journey, country, email });
+    const found = validate({ journey, country, email, password, confirmPassword });
     setErrors(found);
     setFailure(null);
     if (found.length > 0 || !caps.data || !canSubmit(state)) {
@@ -99,6 +103,7 @@ function SignUpForm() {
           country,
           journey,
           email: email.trim(),
+          password,
           locale: locale.slice(0, 35),
           notice_version: caps.data.notice_version,
           nonce: caps.data.nonce,
@@ -106,7 +111,8 @@ function SignUpForm() {
       });
       const body = (await res.json().catch(() => ({}))) as { request_id?: string; error?: { code?: string } };
       if (res.status !== 202 || !body.request_id) {
-        setFailure(serverMessage(body.error?.code));
+        if (body.error?.code === "EMAIL_ALREADY_REGISTERED") setErrors([{ field: "email", message: serverMessage(body.error.code) }]); // shown under the email field, with the sign-in link below
+        else setFailure(serverMessage(body.error?.code));
         if (body.error?.code === "NOTICE_VERSION_STALE") void caps.refetch();
         idempotency.current = crypto.randomUUID(); // a corrected resubmission is a new request; a refresh is not
         setPending(false);
@@ -114,6 +120,8 @@ function SignUpForm() {
         return;
       }
       setRequestId(body.request_id); // the server also holds it in an HttpOnly cookie for a resumed tab
+      setPassword(""); // the browser keeps no copy once the server has it
+      setConfirmPassword("");
     } catch {
       setFailure("The service is temporarily unavailable. Please try again.");
       setPending(false);
@@ -147,8 +155,8 @@ function SignUpForm() {
         <h1 className="font-display text-[1.5rem] font-bold tracking-tight text-ink sm:text-[1.75rem]">Create your Zoiko iD.</h1>
         <p className="mt-1 text-sm text-ink-muted">Your secure starting point for digital trust.</p>
       </div>
-      <Banner tone="info" icon={Fingerprint} title="No password to remember">
-        After you confirm your email you create a passkey: your fingerprint, face or screen lock signs you in. You can add an email and password later, in your profile.
+      <Banner tone="info" icon={KeyRound} title="Sign in with your email and password">
+        Choose a password now and confirm your email. That is all you need to sign in. You can add a passkey later, from your profile, if you want one.
       </Banner>
 
       {messages.length > 0 ? (
@@ -251,6 +259,28 @@ function SignUpForm() {
             description="We'll send one link to confirm this inbox is yours."
           />
 
+          <TextField
+            inputClassName="min-h-11"
+            label="Password"
+            type="password"
+            isRequired
+            autoComplete="new-password"
+            value={password}
+            onChange={setPassword}
+            errorMessage={errorFor("password")}
+            description={`${PASSWORD_MIN} to ${PASSWORD_MAX} characters. A few random words is a good password.`}
+          />
+          <TextField
+            inputClassName="min-h-11"
+            label="Confirm password"
+            type="password"
+            isRequired
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            errorMessage={errorFor("confirmPassword")}
+          />
+
           <Button type="submit" size="lg" className="w-full min-h-11" pending={pending} isDisabled={!caps.data || state.kind === "unavailable" || state.kind === "other_region"} icon={<ShieldCheck aria-hidden className="size-5" />}>
             {pending ? "Continuing…" : "Continue securely"}
           </Button>
@@ -282,7 +312,7 @@ function SignUpForm() {
   );
 }
 
-/** The registration screen: the same split page as sign-in, with the passkey as the way you will sign in. */
+/** The registration screen: the same split page as sign-in, with your email and password as the way you will sign in. */
 export function SignUp() {
   return (
     <AuthFrame tab="register">

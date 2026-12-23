@@ -105,15 +105,57 @@ describe("the sign-up form", () => {
     await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
     await waitFor(() => expect(screen.queryByText("Not available yet")).toBeNull());
     await user.type(screen.getByLabelText(/Email address/), "jane@example.com");
+    await user.type(screen.getByLabelText(/^Password/), "correct horse battery");
+    await user.type(screen.getByLabelText(/^Confirm password/), "correct horse battery");
     await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole("button", { name: "Continue securely" }));
     expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
     expect(screen.getAllByText("If this address can be used, check your inbox for next steps.").length).toBeGreaterThan(0);
     const sent = calls.find((c) => c.url.includes("/intents"))!;
-    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ country: "GB", journey: "ORGANIZATION", email: "jane@example.com", notice_version: "2026-11-03", nonce: "nonce-1" });
+    expect(JSON.parse(String(sent.init?.body))).toMatchObject({ country: "GB", journey: "ORGANIZATION", email: "jane@example.com", password: "correct horse battery", notice_version: "2026-11-03", nonce: "nonce-1" });
     expect((sent.init?.headers as Record<string, string>)["idempotency-key"]).toMatch(/[0-9a-f-]{36}/);
     expect(JSON.stringify(sent.init?.body)).not.toMatch(/tenant|role|assurance|home_cell/); // nothing the server derives is sent
     expect(screen.getByRole("button", { name: "Use a different email address" })).toBeTruthy();
+  });
+
+  it("asks for a password of the right length that matches, and sends nothing until it does", async () => {
+    const user = userEvent.setup();
+    render(wrap(<SignUp />));
+    await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
+    await waitFor(() => expect(screen.queryByText("Not available yet")).toBeNull());
+    await user.type(screen.getByLabelText(/Email address/), "jane@example.com");
+    await user.type(screen.getByLabelText(/^Password/), "too short");
+    await user.type(screen.getByLabelText(/^Confirm password/), "too short");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole("button", { name: "Continue securely" }));
+    expect((await screen.findAllByText("Choose a password of 12 to 128 characters.")).length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.url.includes("/intents"))).toBe(false);
+    await user.clear(screen.getByLabelText(/^Password/));
+    await user.type(screen.getByLabelText(/^Password/), "a long enough password");
+    await user.click(screen.getByRole("button", { name: "Continue securely" }));
+    expect((await screen.findAllByText("The two passwords do not match.")).length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.url.includes("/intents"))).toBe(false);
+  });
+
+  it("tells the person at once when the email already has an account, and keeps what they typed", async () => {
+    replies = (url) =>
+      url.includes("/intents")
+        ? { status: 409, body: { error: { code: "EMAIL_ALREADY_REGISTERED", message: "This email is already registered." } } }
+        : url.includes("/capabilities")
+          ? { status: 200, body: capsFor({ code: "GB", account: "AVAILABLE", routing: { state: "HERE", url: null }, organization_claims: "AVAILABLE", message: null }) }
+          : { status: 404, body: {} };
+    const user = userEvent.setup();
+    render(wrap(<SignUp />));
+    await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
+    await user.type(screen.getByLabelText(/Email address/), "taken@example.com");
+    await user.type(screen.getByLabelText(/^Password/), "correct horse battery");
+    await user.type(screen.getByLabelText(/^Confirm password/), "correct horse battery");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole("button", { name: "Continue securely" }));
+    expect((await screen.findAllByText("This email is already registered. Use another email address, or sign in.")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("heading", { name: "Check your email" })).toBeNull();
+    expect((screen.getByLabelText(/Email address/) as HTMLInputElement).value).toBe("taken@example.com");
+    expect(screen.getByRole("link", { name: /Already have a Zoiko iD\? Sign in/ })).toBeTruthy();
   });
 
   it("keeps what was typed when the server refuses recoverably", async () => {
@@ -127,6 +169,8 @@ describe("the sign-up form", () => {
     render(wrap(<SignUp />));
     await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
     await user.type(screen.getByLabelText(/Email address/), "kept@example.com");
+    await user.type(screen.getByLabelText(/^Password/), "correct horse battery");
+    await user.type(screen.getByLabelText(/^Confirm password/), "correct horse battery");
     await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole("button", { name: "Continue securely" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/privacy notice was updated/);
@@ -153,6 +197,15 @@ describe("the emailed link", () => {
     expect(screen.getByRole("link", { name: "Request a new link" }).getAttribute("href")).toBe("/sign-up");
     const sent = calls.find((c) => c.url.includes("/confirm"))!;
     expect(JSON.parse(String(sent.init?.body))).toEqual({ token: "T".repeat(43) }); // the link's token alone: no request id, no email
+  });
+
+  it("finishes at sign-in, with no passkey step, when the person chose a password at sign-up", async () => {
+    replies = () => ({ status: 200, body: { request_id: "R".repeat(24), account: "ACTIVE", identity: "NOT_VERIFIED", next_step: "SIGN_IN", then: "ORGANIZATION_CLAIM", enrollment_ticket: null, enrollment_ticket_expires_at: null, console_client_id: "c1", workspace: "u-1", address: "j***@example.com" } });
+    render(wrap(<Verify token={"T".repeat(43)} held={null} />));
+    expect(await screen.findByRole("heading", { name: "Email confirmed" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
+    expect(screen.queryByTestId("enroll")).toBeNull();
+    expect(document.body.textContent).toMatch(/email address and the password you chose/);
   });
 
   it("goes to the passkey step with the masked address and the account facts kept apart", () => {

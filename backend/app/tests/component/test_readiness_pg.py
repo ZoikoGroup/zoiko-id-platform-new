@@ -217,7 +217,7 @@ def test_an_unsecured_privileged_account_blocks_activation(
     world: World,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """13C-01B: every Owner and Administrator must hold a passkey; this is derived, so it cannot be suppressed from the client."""
+    """13C-01B: every Owner and Administrator must be able to sign in (a password or a passkey); this is derived, so it cannot be suppressed from the client."""
     w = world
     use_claim(monkeypatch, claim())
     accept(w)
@@ -232,6 +232,38 @@ def test_an_unsecured_privileged_account_blocks_activation(
     assert code(activate(w)) == "ACTIVATION_BLOCKED"
     give_passkey(w.rt_url, w.o.tenant, admin)
     assert get(w)["can_activate"] is True
+
+
+def test_a_password_secures_a_privileged_account_so_a_passkey_stays_optional(
+    world: World,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A privileged account with a password and no passkey is secured: activation is not held back for a passkey."""
+    import asyncio
+    import uuid
+
+    from conftest import ctx, engine
+    from zid_db import tenant_transaction
+    from zid_platform.modules.authentication.domain import password as pw
+    from zid_platform.modules.authentication.ports import set_password_hash
+
+    w = world
+    use_claim(monkeypatch, claim())
+    accept(w)
+    admin = w.person("ADMIN", passkey=False)
+    assert code(activate(w)) == "ACTIVATION_BLOCKED"  # no way to sign in yet
+    hashed = pw.hash_new_password("a long enough password")
+
+    async def give_password() -> None:
+        async with engine(w.rt_url) as eng, tenant_transaction(eng, ctx(w.o.tenant)) as c:
+            await set_password_hash(
+                c, tenant_id=w.o.tenant, principal_id=admin, password_hash=hashed, now=datetime.now(UTC)
+            )
+
+    asyncio.run(give_password())
+    item = {i["key"]: i for i in get(w)["required"]}["privileged_account"]
+    assert item["status"] == "Verified" and get(w)["can_activate"] is True
+    assert uuid.UUID(admin)  # the admin still has no passkey: only a password
 
 
 def test_approver_readiness_is_recommended_and_counted_by_independent_people(

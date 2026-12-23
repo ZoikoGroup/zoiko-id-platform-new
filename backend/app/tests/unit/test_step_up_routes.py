@@ -270,3 +270,15 @@ def test_shadow_logs_and_lets_the_request_through(monkeypatch: pytest.MonkeyPatc
             )
         )
     assert any("step-up shadow" in r.getMessage() for r in logged.records)
+
+
+def test_switched_off_asks_nobody_for_a_passkey_even_when_the_caller_forces_it() -> None:
+    """An approval vote forces a proof whatever the switch says, except `off`: with the platform switch off nobody is asked for a passkey."""
+    request = _Request("POST", "/v1/approval-cases/c-1/votes", mode="off")
+    out = asyncio.run(
+        su.require_step_up(
+            request, object(), _Caller(), action="approve-or-reject-a-sensitive-change",  # type: ignore[arg-type]
+            resource="approval-case:c-1", change={"vote": "APPROVE"}, force_enforce=True,
+        )
+    )  # fmt: skip
+    assert out is None

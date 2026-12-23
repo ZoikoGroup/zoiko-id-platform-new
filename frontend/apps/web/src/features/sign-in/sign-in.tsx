@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@zoiko/api-client";
+import { ApiError, createFlowApi, createTransport } from "@zoiko/api-client";
 import { Banner } from "@zoiko/ui";
 import { Building2, ChevronRight, Eye, EyeOff, Fingerprint, Lock, Mail } from "lucide-react";
 import Link from "next/link";
@@ -96,7 +96,7 @@ export function SignIn({
 
   /** The browser has no workspace this server knows (a new browser or computer), but the person has typed their email address: ask the cell which workspace that address belongs to,
    * save it, and reload the page on it, so they only have to press Log in again. False when the address has no account here. */
-  async function findWorkspaceFor(address: string): Promise<boolean> {
+  async function findWorkspaceFor(address: string, typed?: { email: string; password: string }): Promise<boolean> {
     const res = await fetch("/api/workspace", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -104,6 +104,19 @@ export function SignIn({
       body: JSON.stringify({ email: address }),
     }).catch(() => null);
     if (!res?.ok) return false;
+    // The person already typed their email and password, so use them once more on the workspace just found instead of asking again.
+    // The page's own sign-in is bound to the old workspace, so a second one is made for the new one; nothing is kept or stored.
+    const found = (await res.json().catch(() => ({}))) as { console_client_id?: unknown };
+    if (typed && typeof found.console_client_id === "string") {
+      try {
+        await createFlowApi(createTransport({ baseUrl: "" }), found.console_client_id).passwordSignIn(typed.email, typed.password);
+        await completeAppSession();
+        window.location.assign(target);
+        return true;
+      } catch {
+        // it did not sign in (a wrong password, a lock): fall through to the reloaded page, which now knows the workspace
+      }
+    }
     window.location.assign(`/sign-in?reason=workspace_found&returnTo=${encodeURIComponent(target)}`);
     return true;
   }
@@ -149,7 +162,7 @@ export function SignIn({
       window.location.assign(target);
     } catch (err) {
       if (err instanceof ApiError && err.code === "CLIENT_UNKNOWN") {
-        if (await findWorkspaceFor(email.trim())) return;
+        if (await findWorkspaceFor(email.trim(), { email: email.trim(), password })) return;
         await forgetWorkspace();
         return;
       }
@@ -198,57 +211,6 @@ export function SignIn({
             Use a current version of Chrome, Edge, Safari or Firefox, sign in with your organization, or use your email and password below.
           </Banner>
         ) : null}
-
-        <div className="space-y-1.5">
-          <button type="button" disabled={!supported || pwPending || pending} onClick={() => void signInWithPasskey()} className={ROW}>
-            <Fingerprint aria-hidden className="size-5 text-brand-700" />
-            <span className="flex-1">{pending ? "Waiting for your passkey…" : "Sign in with a passkey"}</span>
-            <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
-          </button>
-          {google ? (
-            <a href={`/auth/federation/${encodeURIComponent(google.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
-              <GoogleMark />
-              <span className="flex-1">Continue with Google</span>
-              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
-            </a>
-          ) : (
-            <button type="button" onClick={() => setNote("google")} className={ROW}>
-              <GoogleMark />
-              <span className="flex-1">Continue with Google</span>
-              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
-            </button>
-          )}
-          {company.map((c) => (
-            <a key={c.id} href={`/auth/federation/${encodeURIComponent(c.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
-              <Building2 aria-hidden className="size-5 text-ink-muted" />
-              <span className="flex-1">Continue with {c.label.replace(/^(sign[ -]?in|log ?in)( with| to)?[ ]+/i, "")}</span>
-              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
-            </a>
-          ))}
-          {company.length === 0 ? (
-            <button type="button" onClick={() => (workspace === null ? setChoosing(true) : setNote("sso"))} className={ROW}>
-              <Building2 aria-hidden className="size-5 text-ink-muted" />
-              <span className="flex-1">Continue with Company SSO</span>
-              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
-            </button>
-          ) : null}
-          {note === "google" ? (
-            <p role="status" className="text-xs text-ink-muted">
-              Google sign-in is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
-            </p>
-          ) : null}
-          {note === "sso" && company.length === 0 ? (
-            <p role="status" className="text-xs text-ink-muted">
-              Single sign-on is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
-            </p>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-3 text-xs text-ink-subtle">
-          <span className="h-px flex-1 bg-border" />
-          or continue with
-          <span className="h-px flex-1 bg-border" />
-        </div>
 
         <form className="space-y-2" onSubmit={(e) => void signInWithPassword(e)} aria-label="Sign in with email and password">
           <div>
@@ -307,6 +269,57 @@ export function SignIn({
             {pwPending ? "Signing in…" : "Log In"}
           </button>
         </form>
+
+        <div className="flex items-center gap-3 text-xs text-ink-subtle">
+          <span className="h-px flex-1 bg-border" />
+          or sign in another way
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <div className="space-y-1.5">
+          <button type="button" disabled={!supported || pwPending || pending} onClick={() => void signInWithPasskey()} className={ROW}>
+            <Fingerprint aria-hidden className="size-5 text-brand-700" />
+            <span className="flex-1">{pending ? "Waiting for your passkey…" : "Sign in with a passkey"}</span>
+            <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+          </button>
+          {google ? (
+            <a href={`/auth/federation/${encodeURIComponent(google.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
+              <GoogleMark />
+              <span className="flex-1">Continue with Google</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </a>
+          ) : (
+            <button type="button" onClick={() => setNote("google")} className={ROW}>
+              <GoogleMark />
+              <span className="flex-1">Continue with Google</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </button>
+          )}
+          {company.map((c) => (
+            <a key={c.id} href={`/auth/federation/${encodeURIComponent(c.id)}?returnTo=${encodeURIComponent(target)}`} className={ROW}>
+              <Building2 aria-hidden className="size-5 text-ink-muted" />
+              <span className="flex-1">Continue with {c.label.replace(/^(sign[ -]?in|log ?in)( with| to)?[ ]+/i, "")}</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </a>
+          ))}
+          {company.length === 0 ? (
+            <button type="button" onClick={() => (workspace === null ? setChoosing(true) : setNote("sso"))} className={ROW}>
+              <Building2 aria-hidden className="size-5 text-ink-muted" />
+              <span className="flex-1">Continue with Company SSO</span>
+              <ChevronRight aria-hidden className="size-4 text-ink-subtle" />
+            </button>
+          ) : null}
+          {note === "google" ? (
+            <p role="status" className="text-xs text-ink-muted">
+              Google sign-in is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
+            </p>
+          ) : null}
+          {note === "sso" && company.length === 0 ? (
+            <p role="status" className="text-xs text-ink-muted">
+              Single sign-on is not set up for {workspace ?? "this workspace"} yet. An administrator adds it under Integrations; until then use your passkey or your email and password.
+            </p>
+          ) : null}
+        </div>
 
         <p className="text-center text-sm text-ink-muted">
           New to Zoiko iD?{" "}

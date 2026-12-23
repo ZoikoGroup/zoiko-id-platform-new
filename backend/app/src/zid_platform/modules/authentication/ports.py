@@ -14,6 +14,7 @@ from zid_platform.modules.authentication.domain.assurance import (
     map_assurance,
     step_up_needed,
 )
+from zid_platform.modules.authentication.domain.authenticator import AuthnError
 from zid_platform.modules.authentication.infrastructure.link_store import (
     Link,
     find_active,
@@ -107,17 +108,21 @@ async def passkey_summary(
 
 __all__ = [
     "AAL",
+    "AuthnError",
     "Link",
     "MappingProfile",
     "create_external_link",
     "effective_level",
     "external_links_for_principal",
     "find_external_link",
+    "has_password",
+    "hash_new_password",
     "issue_enrollment_ticket",
     "map_assurance",
     "passkey_summary",
     "revoke_external_link",
     "revoke_for_security",
+    "set_password_hash",
     "step_up_needed",
     "touch_external_link",
 ]
@@ -139,6 +144,37 @@ async def live_recovery_ticket(conn: AsyncConnection, ticket: str, now: datetime
 
     found = await peek_ticket(conn, ticket, now)
     return found.principal_id if found is not None and found.purpose == "RECOVERY" else None
+
+
+async def hash_new_password(password: str) -> str:
+    """Check a new password (12 to 128 characters, not blank) and return its salted scrypt hash. Raises `AuthnError` (PASSWORD_TOO_SHORT or
+    PASSWORD_TOO_LONG) when it does not qualify. The work runs in a thread so it does not block the event loop."""
+    import asyncio
+
+    from zid_platform.modules.authentication.domain import password as pw
+
+    return await asyncio.to_thread(pw.hash_new_password, password)
+
+
+async def set_password_hash(
+    conn: AsyncConnection, *, tenant_id: str, principal_id: str, password_hash: str, now: datetime
+) -> None:
+    """Attach an already-made password hash to an account, so the person can sign in with their confirmed email and this password.
+    Sign-up calls it only after the inbox was proved. Refuses anything that is not a hash this module made."""
+    from zid_platform.modules.authentication.domain import password as pw
+    from zid_platform.modules.authentication.infrastructure import password_store
+
+    if not pw.valid_hash(password_hash):
+        raise ValueError("not a password hash")
+    await password_store.set_hash(conn, tenant_id, principal_id, password_hash, now)
+
+
+async def has_password(conn: AsyncConnection, *, tenant_id: str, principal_id: str) -> bool:
+    """Whether the account has a password to sign in with (the connection is scoped to the account's tenant)."""
+    from zid_platform.modules.authentication.infrastructure import password_store
+
+    cred = await password_store.get(conn, tenant_id, principal_id)
+    return cred is not None and cred.password_hash is not None
 
 
 def operator_login() -> Any:

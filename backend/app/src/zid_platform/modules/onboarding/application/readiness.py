@@ -18,7 +18,7 @@ import yaml
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_outbox import emit, next_version
 
-from zid_platform.modules.authentication.ports import passkey_summary
+from zid_platform.modules.authentication.ports import has_password, passkey_summary
 from zid_platform.modules.evidence.ports import AuditFacts, EvidenceClass, record_audit
 from zid_platform.modules.onboarding.domain.readiness import (
     ACTIVATION_REFUSED,
@@ -135,7 +135,12 @@ async def gather(
         r.principal_id for r in roles if r.role.value in _PRIVILEGED and r.status.value in _LIVE
     }
     with_keys = set(await passkey_summary(conn, sorted(privileged))) if privileged else set()
-    missing = len(privileged - with_keys)
+    # a passkey is optional: an account counts as secured when it has a passkey or a password to sign in with
+    without_key = sorted(privileged - with_keys)
+    with_password = {
+        p for p in without_key if await has_password(conn, tenant_id=tenant_id, principal_id=p)
+    }
+    missing = len(without_key) - len(with_password)
     g = await governance_status(conn, tenant_id)
     actor_approves = any(
         r.principal_id == actor and r.role.value in _APPROVING and r.status.value == "ACTIVE"
