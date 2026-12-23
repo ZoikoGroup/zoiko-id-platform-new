@@ -35,7 +35,15 @@ export function Answer({ c }: { c: IdvCase }) {
   if (state === "RESTART") {
     return (
       <Banner tone="warn" title="Please start a new check">
-        <p>This check was stopped and cannot continue, so photographs sent to it now will not change the answer. This is not a finding against you. Choose "Choose a different document" below and start again.</p>
+        <div className="space-y-2">
+          <p>This check was stopped and cannot continue, so photographs sent to it now will not change the answer. This is not a finding against you. Choose "Choose a different document" below and start again.</p>
+          {reasons.length ? (
+            <>
+              <p className="font-medium">Why it was stopped:</p>
+              <ul className="list-disc pl-5">{reasons.map((t) => <li key={t}>{t}</li>)}</ul>
+            </>
+          ) : null}
+        </div>
       </Banner>
     );
   }

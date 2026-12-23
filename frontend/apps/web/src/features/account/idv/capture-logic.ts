@@ -23,7 +23,7 @@ export function analyseFrame(rgba: ArrayLike<number>, width: number, height: num
     grey[i] = g;
     sum += g;
     if (g >= 245) glare += 1;
-    if (g <= 20) dark += 1;
+    if (g < 40) dark += 1; // the server counts grey levels 0 to 39 as near-black, so the hint and the verdict agree
   }
   let mean = 0;
   let m2 = 0;
