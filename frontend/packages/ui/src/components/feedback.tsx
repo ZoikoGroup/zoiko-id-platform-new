@@ -31,13 +31,19 @@ const bannerTone = {
 
 export type BannerTone = keyof typeof bannerTone;
 
-/** Operational/security banner with an action. `onDismiss` only where dismissal policy allows (§20). */
+/** Banners the person has closed in this browser session. Kept in memory on purpose: nothing is written to web storage (§29), so a full reload shows them again. */
+const closedBanners = new Set<string>();
+
+/** Operational/security banner with an action. Notices (info, ok, warn) get a close button of their own, and a closed one stays closed while the app is open,
+ * across pages; errors (danger) and live announcements are never closable by default. Pass `onDismiss` to take over, or `dismissible={false}` to pin one. */
 export function Banner({
   tone = "info",
   title,
   children,
   action,
   onDismiss,
+  dismissible,
+  dismissKey,
   icon,
   className,
   live,
@@ -47,6 +53,10 @@ export function Banner({
   children?: ReactNode;
   action?: ReactNode;
   onDismiss?: () => void;
+  /** Force the close button on or off. Default: on for info, ok and warn notices that are not live announcements. */
+  dismissible?: boolean;
+  /** What "the same banner" means when it is closed; defaults to the title when that is plain text. */
+  dismissKey?: string;
   icon?: LucideIcon;
   className?: string;
   /** Announce politely/assertively; defaults to none for static page notices. */
@@ -54,6 +64,16 @@ export function Banner({
 }) {
   const t = bannerTone[tone];
   const Icon = icon ?? t.icon;
+  const key = dismissKey ?? (typeof title === "string" ? title : null);
+  const auto = !onDismiss && key !== null && (dismissible ?? (tone !== "danger" && !live));
+  const [closed, setClosed] = useState(() => key !== null && closedBanners.has(key));
+  if (auto && closed) return null;
+  const close = auto
+    ? () => {
+        if (key !== null) closedBanners.add(key);
+        setClosed(true);
+      }
+    : onDismiss;
   return (
     <div
       role={live === "assertive" ? "alert" : live === "polite" ? "status" : undefined}
@@ -65,8 +85,8 @@ export function Banner({
         {children ? <div className={cn(title && "mt-0.5", "text-ink-muted")}>{children}</div> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
-      {onDismiss ? (
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 rounded p-0.5 text-ink-subtle hover:bg-surface/60 hover:text-ink">
+      {close ? (
+        <button type="button" onClick={close} aria-label="Dismiss" className="shrink-0 rounded p-0.5 text-ink-subtle hover:bg-surface/60 hover:text-ink">
           <X aria-hidden className="size-4" />
         </button>
       ) : null}

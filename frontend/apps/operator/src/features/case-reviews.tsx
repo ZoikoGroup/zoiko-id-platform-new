@@ -138,7 +138,12 @@ function KybCaseSummary({ caseId }: { caseId: string }) {
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-ink-muted">Where it stands</dt>
-              <dd className="font-medium">{c.status}</dd>
+              <dd className="font-medium">{c.status === "VERIFIED" && c.reasons.includes("LEI_REFERENCE_ONLY") ? "FOUND AS AN LEI RECORD ONLY" : c.status}</dd>
+              {c.status === "VERIFIED" && c.reasons.includes("LEI_REFERENCE_ONLY") ? (
+                <dd className="mt-1 text-xs text-ink-muted">
+                  No register confirmed this company, so the applicant still sees &quot;Pending&quot;. It completes when a certificate that matches the claim is read, or when you rule Verified here.
+                </dd>
+              ) : null}
             </div>
             <div>
               <dt className="text-ink-muted">Sent for review</dt>
