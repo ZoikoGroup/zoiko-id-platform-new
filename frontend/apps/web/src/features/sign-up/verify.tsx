@@ -11,13 +11,15 @@ import { accountLabels, EXPIRED_MESSAGE } from "./logic";
 
 type Phase =
   | { kind: "confirming" }
+  | { kind: "done" }
   | { kind: "enroll"; ticket: string; address: string }
   | { kind: "invalid" }
   | { kind: "idle" };
 
-/** The emailed link: redeems its single-use token (the only thing the URL carries), then runs the passkey enrollment from the returned
- * ticket. The ticket is kept in this tab's session storage for the reload that lets the new account's workspace cookie take effect, and
- * is removed the moment it is read. Every way a link can fail shows the same message and never says whose account it was. */
+/** The emailed link: redeems its single-use token (the only thing the URL carries). A person who chose a password at sign-up is now done and
+ * signs in with that email and password; no passkey is made here (they can add one later, from their profile). Only an account without a
+ * password (an invitation) still runs the one-passkey enrollment from the returned ticket, which is kept in an HttpOnly cookie for the reload
+ * that lets the new account's workspace cookie take effect. Every way a link can fail shows the same message and never says whose account it was. */
 export function Verify({ token, held }: { token: string | null; held: { ticket: string; address: string } | null }) {
   const [phase, setPhase] = useState<Phase>(
     token ? { kind: "confirming" } : held ? { kind: "enroll", ticket: held.ticket, address: held.address } : { kind: "idle" },
@@ -37,6 +39,12 @@ export function Verify({ token, held }: { token: string | null; held: { ticket: 
           body: JSON.stringify({ token }),
         });
         const body = (await res.json().catch(() => ({}))) as Partial<RegistrationConfirmed>;
+        if (res.status === 200 && body.next_step === "SIGN_IN") {
+          // the account is ready and its password is set: drop the link's token from the address bar and tell the person to sign in
+          window.history.replaceState(null, "", "/sign-up/verify");
+          setPhase({ kind: "done" });
+          return;
+        }
         if (res.status !== 200 || !body.enrollment_ticket) {
           setPhase({ kind: "invalid" });
           return;
@@ -55,6 +63,25 @@ export function Verify({ token, held }: { token: string | null; held: { ticket: 
       <div className="space-y-3 text-center" role="status">
         <h1 className="text-2xl font-semibold tracking-tight text-ink">Confirming your email…</h1>
         <p className="text-sm text-ink-muted">One moment.</p>
+      </div>
+    );
+  }
+  if (phase.kind === "done") {
+    const labels = accountLabels({ account: "ACTIVE", identity: "NOT_VERIFIED" });
+    return (
+      <div className="space-y-5 text-center">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Email confirmed</h1>
+          <p className="text-sm text-ink-muted">Your account is ready. Sign in with your email address and the password you chose.</p>
+          <ul className="flex flex-wrap justify-center gap-2 text-xs font-medium" aria-label="Your account">
+            <li className="inline-flex min-h-7 items-center rounded-full border border-ok-fg/30 px-2.5 text-ok-fg">{labels.account}</li>
+            <li className="inline-flex min-h-7 items-center rounded-full border border-border px-2.5 text-ink-muted">{labels.identity}</li>
+          </ul>
+        </div>
+        <ButtonLink href="/sign-in" size="lg" className="w-full min-h-11">
+          Sign in
+        </ButtonLink>
+        <p className="text-xs text-ink-subtle">You can add a passkey later from your profile if you would like one.</p>
       </div>
     );
   }

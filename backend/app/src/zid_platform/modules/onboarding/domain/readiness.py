@@ -2,7 +2,7 @@
 
 Readiness is derived from independent facts, never stored as an editable flag: four trust assertions (legal entity, person identity,
 representative authority, screening) each keep their own state, and three required setup items (organizational controls accepted, every
-privileged account secured with a passkey, region and policy confirmed) are checked by the server. Approver readiness is recommended and
+privileged account able to sign in (a password or a passkey; a passkey is optional), region and policy confirmed) are checked by the server. Approver readiness is recommended and
 required only before A1 and A2 changes can run; its absence never blocks ordinary use. A match in a register, a declaration or a payment
 never makes any of these true. A provider outage, a held case, a stale check or a missing fact is never "verified".
 """
@@ -159,10 +159,10 @@ def project(
             setup.privileged_accounts_secured,
             None
             if setup.privileged_accounts_secured
-            else f"{setup.privileged_without_passkey} privileged account(s) have no passkey yet.",
+            else f"{setup.privileged_without_passkey} privileged account(s) have no way to sign in yet.",
             None
             if setup.privileged_accounts_secured
-            else "Add a passkey to each Owner and Administrator",
+            else "Set a password (or add a passkey) for each Owner and Administrator",
         ),
         Item(
             "region_policy",

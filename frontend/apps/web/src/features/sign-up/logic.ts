@@ -46,8 +46,8 @@ export function filterCountries(query: string, locale = "en"): { code: string; n
 
 // ------------------------------------------------------------------------------------------------ validation
 
-export type FormValues = { journey: Journey | null; country: string; email: string };
-export type FieldError = { field: "journey" | "country" | "email"; message: string };
+export type FormValues = { journey: Journey | null; country: string; email: string; password: string; confirmPassword: string };
+export type FieldError = { field: "journey" | "country" | "email" | "password" | "confirmPassword"; message: string };
 
 /** A shape check only: one @, no spaces or control characters, a dotted domain. Unicode is allowed; the server decides what is valid. */
 export function emailLooksValid(raw: string): boolean {
@@ -58,11 +58,21 @@ export function emailLooksValid(raw: string): boolean {
   return local.length >= 1 && local.length <= 64 && /^[^.][^\s]*\.[^.\s]{2,}$/.test(domain) && !domain.includes("..");
 }
 
+/** The same rule the server applies: length is what matters, with no composition tricks. */
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 128;
+export const PASSWORD_RULE = `Choose a password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`;
+export function passwordLengthOk(p: string): boolean {
+  return p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX && p.trim().length > 0;
+}
+
 export function validate(v: FormValues): FieldError[] {
   const out: FieldError[] = [];
   if (!v.journey) out.push({ field: "journey", message: "Choose For an organization." });
   if (!v.country || !COUNTRY_CODES.includes(v.country)) out.push({ field: "country", message: "Choose the country you live in." });
   if (!emailLooksValid(v.email)) out.push({ field: "email", message: "Enter a valid email address." });
+  if (!passwordLengthOk(v.password)) out.push({ field: "password", message: PASSWORD_RULE });
+  else if (v.password !== v.confirmPassword) out.push({ field: "confirmPassword", message: "The two passwords do not match." });
   return out;
 }
 
@@ -86,6 +96,8 @@ export const canSubmit = (s: CountryState) => s.kind === "ok";
 /** The server's refusal codes in the document's words. An unknown code gets a neutral message, never the raw code. */
 const SERVER_MESSAGES: Record<string, string> = {
   COUNTRY_INVALID: "Choose the country you live in.",
+  PASSWORD_INVALID: PASSWORD_RULE,
+  EMAIL_ALREADY_REGISTERED: "This email is already registered. Use another email address, or sign in.",
   EMAIL_INVALID: "Enter a valid email address.",
   INTENT_INVALID: "Choose For myself or For an organization.",
   NOTICE_VERSION_STALE: "The privacy notice was updated. Read the current notice and continue.",

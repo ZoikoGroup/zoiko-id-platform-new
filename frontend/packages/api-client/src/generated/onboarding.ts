@@ -1497,6 +1497,8 @@ export interface components {
             nonce?: string | null;
             /** Notice Version */
             notice_version: string;
+            /** Password */
+            password?: string | null;
             /** Replaces */
             replaces?: string | null;
         };

@@ -74,7 +74,7 @@ SWEEP: dict[str, str] = {
         "WHERE status = 'REQUESTED' AND expires_at <= :now"
     ),
     "platform.registration_intent": (
-        "UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, updated_at = :now "
+        "UPDATE platform.registration_intent SET state = 'EXPIRED', token_hash = NULL, email_pending = NULL, password_hash = NULL, updated_at = :now "
         "WHERE state IN ('INITIATED', 'VERIFICATION_SENT') AND expires_at <= :now"
     ),
     "cred.presentation_record.claims": (
