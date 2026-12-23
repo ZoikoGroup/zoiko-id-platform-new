@@ -33,9 +33,13 @@ from zid_db import in_tenant
 from zid_outbox import emit, next_version
 
 from zid_platform.modules.authentication.ports import (
+    AuthnError,
+    has_password,
+    hash_new_password,
     issue_enrollment_ticket,
     live_recovery_ticket,
     passkey_summary,
+    set_password_hash,
     start_email_recovery,
 )
 from zid_platform.modules.communication.ports import address_hash, set_principal_contact
@@ -399,6 +403,7 @@ async def initiate(
     idempotency_key: str | None,
     now: datetime,
     replaces: str | None = None,
+    password: str | None = None,
 ) -> Initiated:
     """Validate, route, and only then store. The caller gets the same answer for a new address, a known one, a flooded one and a held one.
 
@@ -409,6 +414,16 @@ async def initiate(
     kind = journey_of(journey)
     address = canonical_email(email)
     tag = locale_of(locale)
+    password_hash: str | None = None
+    if password is not None:
+        # Checked and hashed for every request, whatever the address is, so a known address cannot be told from a new one by the time it takes.
+        # Only the hash is ever kept, and only on a request that sends a link; it moves to the account when the inbox is proved.
+        try:
+            password_hash = await hash_new_password(password)
+        except AuthnError as e:
+            raise RegistrationError(
+                "PASSWORD_INVALID", "The password must be 12 to 128 characters."
+            ) from e
     if (
         notice_version != env.notice_version
     ):  # the legal notice the person saw is not the current one: nothing is stored
@@ -452,6 +467,13 @@ async def initiate(
                     {"reason": "ADDRESS_CHANGED"},
                 )
         known = await store.account_for(conn, env.registration_tenant, email_hash) is not None
+        if known and not risky:
+            # The person is told at once, on the Register button, so they can sign in or use another address. A request without a valid
+            # anti-abuse nonce never gets this answer (it is held as before), and the per-client limit still bounds how often it can be asked.
+            raise RegistrationError(
+                "EMAIL_ALREADY_REGISTERED",
+                "This email is already registered. Use another email address, or sign in.",
+            )
         flooded = (
             await store.sent_last_hour(
                 conn, env.registration_tenant, email_hash, now - timedelta(hours=1)
@@ -485,6 +507,7 @@ async def initiate(
             existing_account=known,
             now=now,
             expires_at=now + INTENT_TTL,
+            password_hash=password_hash if will_send else None,
         )
         await _event(
             conn,
@@ -565,6 +588,7 @@ class Confirmed:
     invitation: bool
     account: str = "ACTIVE"
     identity: str = "NOT_VERIFIED"
+    password_set: bool = False  # the person chose a password at sign-up, so they sign in with email and password; no passkey is needed
 
 
 def _invalid(persist: bool = False) -> RegistrationError:
@@ -646,6 +670,16 @@ async def confirm(
             await set_fields(
                 conn, account_tenant, signup_journey=rec.journey.value
             )  # what the dashboard offers first; it grants nothing
+    if rec.password_hash:
+        # the inbox is proved: the password the person chose at sign-up becomes the account's sign-in, as a hash (never the password)
+        async with in_tenant(conn, account_tenant):
+            await set_password_hash(
+                conn,
+                tenant_id=account_tenant,
+                principal_id=account_principal,
+                password_hash=rec.password_hash,
+                now=now,
+            )
     async with in_tenant(conn, env.registration_tenant):
         if not await store.insert_account(
             conn,
@@ -681,6 +715,7 @@ async def confirm(
         workspace,
         mask(address),
         invitation_tenant is not None,
+        password_set=bool(rec.password_hash),
     )
 
 
@@ -733,7 +768,10 @@ async def status(conn: AsyncConnection, env: Env, request_ref: str, *, now: date
     enrolled = False
     if state is State.VERIFIED and rec.account_tenant_id and rec.account_principal_id:
         async with in_tenant(conn, rec.account_tenant_id):
-            enrolled = bool(await passkey_summary(conn, [rec.account_principal_id]))
+            # a way to sign in exists: a password chosen at sign-up, or a passkey (added later, or by an invitation)
+            enrolled = await has_password(
+                conn, tenant_id=rec.account_tenant_id, principal_id=rec.account_principal_id
+            ) or bool(await passkey_summary(conn, [rec.account_principal_id]))
         if enrolled:
             async with in_tenant(conn, env.registration_tenant):
                 await store.set_state(conn, rec.intent_id, State.COMPLETED, now)

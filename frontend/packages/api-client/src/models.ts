@@ -2338,6 +2338,8 @@ export type RegistrationIntentIn = {
   country: string;
   journey: "PERSONAL" | "ORGANIZATION";
   email: string;
+  /** The password the person signs in with (12 to 128 characters). Only its hash is kept, and only until the emailed link is used. */
+  password: string;
   locale?: string;
   notice_version: string;
   nonce: string;
@@ -2366,10 +2368,11 @@ export type RegistrationConfirmed = {
   request_id: string;
   account: "ACTIVE";
   identity: "NOT_VERIFIED";
-  next_step: "ENROLL_AUTHENTICATOR";
+  /** SIGN_IN when the person chose a password at sign-up (no passkey is needed); ENROLL_AUTHENTICATOR for an invitation without one. */
+  next_step: "SIGN_IN" | "ENROLL_AUTHENTICATOR";
   then: "PERSONAL_WORKSPACE" | "ORGANIZATION_CLAIM" | "ACCEPT_INVITATION";
-  enrollment_ticket: string;
-  enrollment_ticket_expires_at: string;
+  enrollment_ticket: string | null;
+  enrollment_ticket_expires_at: string | null;
   console_client_id: string | null;
   workspace: string | null;
   address: string;

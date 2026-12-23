@@ -132,7 +132,7 @@ export const HOLD_WORDS: Record<string, string> = {
   POLICY_CHANGED: "The policy this request was made under has changed, so it cannot run. The approvals are kept; start a new request.",
   REGION_CHANGED: "The data region changed since this request was made, so it cannot run. Start a new request.",
   TENANT_NOT_SERVING: "The organization is suspended or closed, so nothing can be applied right now.",
-  INCOMING_OWNER_STRONG_AUTHENTICATOR: "The incoming Owner no longer has a passkey, so the change cannot run.",
+  INCOMING_OWNER_STRONG_AUTHENTICATOR: "The incoming Owner no longer has a password or a passkey, so the change cannot run.",
   AGENT_PENDING_APPROVAL: "The agent is no longer waiting for approval, so the change cannot run.",
 };
 export const holdWords = (code: string | null | undefined) => (code ? (HOLD_WORDS[code] ?? `The change is held: ${code.replace(/_/g, " ").toLowerCase()}.`) : null);

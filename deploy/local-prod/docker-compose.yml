@@ -65,6 +65,7 @@ x-backend: &backend
     ZID_VERIFY_SELF_SERVE_GO_LIVE: "on" # production opens BY ITSELF once the person's own identity check, the company check and a PAID plan are complete: no operator, no sandbox test. Off keeps the request an operator approves.
     ZID_VERIFY_ACTIVE_LIVENESS: "on" # the live check asks the person to turn their head as instructed and the server judges the recording (not independently certified)
     ZID_VERIFY_DOC_INTEGRITY: "enforce" # the edited-document check (CR-196): Photoshop, Canva and AI files are refused, other editors go to manual review. Needs the ocr image rebuilt, or every check goes to manual review. "shadow" only logs; "off" disables it.
+    ZID_STEP_UP_ENFORCEMENT: "off" # nobody is asked for a passkey: sign-in with email and password is enough, a passkey is optional. "shadow" logs only; "enforce" asks for a passkey on sensitive actions.
     ZID_VERIFY_LIVENESS_VERTICAL: "off" # "on" lets the challenge also ask for up and down (engineering thresholds, not measured on real captures)
     ZID_VERIFY_SINGLE_APPROVER: "on" # the person who asked for a Verify API go-live, price or production credential may also approve it (one operator and one company user can test end to end)
     ZID_VERIFY_ANALYTICS_MIN_GROUP: ${ZID_VERIFY_ANALYTICS_MIN_GROUP:-20} # Command Center withholds any group smaller than this (default 20). A rehearsal with a handful of real sessions sets 2 in .env to see its own figures; production keeps 20.

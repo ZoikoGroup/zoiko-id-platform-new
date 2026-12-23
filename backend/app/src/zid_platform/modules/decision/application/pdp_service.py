@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -75,6 +76,7 @@ async def evaluate_request(
     release: PolicyRelease | None = None,
     catalog: Mapping[str, Mapping[str, Any]],
     record: bool = True,
+    authn_floor: Mapping[RiskClass, tuple[int, timedelta]] | None = None,
 ) -> Decision:
     async def principal_fact() -> PrincipalFact:
         p, _ = await load_principal(conn, executor_id)
@@ -143,6 +145,7 @@ async def evaluate_request(
         relation=relation,
         mandate=mandate,
         policy=policy,
+        authn_floor=authn_floor,
     )
     if record:
         await record_decision(conn, req, executor_id, decision)

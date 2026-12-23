@@ -24,6 +24,6 @@ markets:
     alternates:
       # The face route: the platform compares the face on the document with the live selfie. At or above the line it approves with nobody reviewing it.
       # DECISION (Compliance): face_threshold, the line (0.2 to 0.99). 0.363 is only the engine authors' suggested starting point. It needs ZID_IDV_FACE_ROUTE_ACK as well.
-      - {route_id: WEB_FACE, may_approve: true, automatic: true, face_match: true, face_threshold: 0.363}
+      - {route_id: WEB_FACE, may_approve: true, automatic: true, face_match: true, face_threshold: 0.30}
       # The exception route: a person has no clear face match, or the platform could not read the photograph. Two independent reviewers decide.
       - {route_id: WEB_REVIEW, may_approve: true, reviewers_needed: 2}

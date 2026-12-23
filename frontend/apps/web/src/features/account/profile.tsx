@@ -138,7 +138,7 @@ function EmailAndPassword() {
         {(s) => (
           <Section>
             <Banner tone="info" title="A password is a lighter sign-in">
-              Signing in with a password works for everyday use. Sensitive actions, such as changing security settings or approving something, still ask for your passkey. Adding or changing these needs a fresh passkey check.
+              Signing in with a password works for everyday use. Sensitive actions, such as changing security settings or approving something, may ask for your passkey, depending on how your platform is set up.
             </Banner>
             <KeyValues
               columns={2}

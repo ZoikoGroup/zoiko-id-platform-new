@@ -21,6 +21,7 @@ from zid_platform.modules.authentication.domain.authenticator import (
 )
 from zid_platform.modules.authentication.infrastructure import authenticator_store as store
 from zid_platform.modules.principal.ports import bump_security_revision
+from zid_platform.passkey_policy import passkey_optional
 
 
 async def revoke_own(
@@ -32,7 +33,10 @@ async def revoke_own(
     auth_time: datetime,
     now: datetime,
 ) -> None:
-    if effective_level(AAL(min(aal, 2)), auth_time=auth_time, now=now) < AAL.Z3:
+    if (
+        effective_level(AAL(min(aal, 2)), auth_time=auth_time, now=now) < AAL.Z3
+        and not passkey_optional()
+    ):
         raise AuthnError("STEP_UP_REQUIRED")
     target = await store.load(conn, authenticator_id)
     if target is None or target.principal_id != principal_id:

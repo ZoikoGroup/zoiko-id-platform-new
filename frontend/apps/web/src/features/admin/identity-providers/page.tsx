@@ -14,7 +14,7 @@ export function IdentityProvidersPage() {
         description="Let people sign in with your company's OpenID Connect or SAML 2.0 identity provider. Pick a protocol and follow the steps."
       />
       <Banner tone="info" icon={Fingerprint} className="mb-6">
-        Changes here affect how everyone signs in, so we ask you to confirm with your passkey before saving each one.
+        Changes here affect how everyone signs in, so you may be asked to confirm with your passkey before saving each one.
       </Banner>
       <Tabs
         label="Identity provider configuration"

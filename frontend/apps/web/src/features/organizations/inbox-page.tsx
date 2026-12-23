@@ -32,7 +32,7 @@ const APPROVAL_RULES = [
   { num: "01", title: "Sensitive changes (A1)", detail: "Require one independent approver other than the requester." },
   { num: "02", title: "Critical changes (A2)", detail: "Require two independent approvers before execution." },
   { num: "03", title: "Independence enforced", detail: "A requester can never vote on their own request." },
-  { num: "04", title: "Passkey verification", detail: "Every Approve or Reject vote requires fresh passkey step-up." },
+  { num: "04", title: "Passkey verification", detail: "An Approve or Reject vote may ask for a fresh passkey check, depending on how your platform is set up." },
   { num: "05", title: "Explicit apply step", detail: "Nothing changes until an approved request is applied." },
 ] as const;
 
