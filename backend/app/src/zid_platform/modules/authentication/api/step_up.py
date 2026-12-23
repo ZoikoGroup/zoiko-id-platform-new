@@ -253,10 +253,12 @@ async def require_step_up(
     bound to exactly this command and (for S2) unused; it is spent in this transaction. In `shadow` a missing or bad proof is logged and
     does not block; in `enforce` it is refused with `STEP_UP_REQUIRED` or the specific reason, and the refusal is recorded even though
     this transaction rolls back. `force_enforce` is for commands whose own record forbids a shadow period (an approval vote): the proof is
-    required whatever the platform-wide switch says."""
-    mode = "enforce" if force_enforce else _enforcement(request)
+    required whatever the switch says, except `off`, which asks nobody for a passkey."""
+    mode = _enforcement(request)
     if mode == "off":
-        return None
+        return None  # the platform switch is off: nobody is asked for a passkey, not even for an approval vote
+    if force_enforce:
+        mode = "enforce"
     if await _operator_password_session(request, conn, caller):
         return None  # the operator's password sign-in is their proof; they have no passkey (CR-035)
     cat = step_up_catalogue()
