@@ -5,13 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const calls: unknown[][] = [];
 let backups: string[] = [];
+let homeReady: boolean | undefined;
+let homeGaps: string[] | undefined;
 vi.mock("@/lib/op", () => ({
   ApiErrorView: () => null,
   QueryView: () => null,
   useCellQuery: () => ({
     data: {
       companies: [{ tenant_id: "t-1", workspace: "tesco-plc", name: "TESCO PLC", home_cell_id: "uk-1", recovery_cells: backups }],
-      servers: [{ cell_id: "uk-1", name: "United Kingdom (London)" }, { cell_id: "eu-1-dr", name: "Ireland (Dublin)" }],
+      servers: [{ cell_id: "uk-1", name: "United Kingdom (London)", recovery_ready: homeReady, recovery_gaps: homeGaps }, { cell_id: "eu-1-dr", name: "Ireland (Dublin)" }],
     },
   }),
   useCellMutation: (fn: (api: unknown) => unknown) => ({
@@ -27,6 +29,8 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   backups = [];
+  homeReady = undefined;
+  homeGaps = undefined;
 });
 
 async function pickTesco() {
@@ -42,6 +46,20 @@ describe("starting a recovery", () => {
     await pickTesco();
     expect(screen.getByText("TESCO PLC has no backup server")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("explains that the region itself has no approved backup server yet", async () => {
+    homeReady = false;
+    await pickTesco();
+    expect(screen.getByText(/has no approved backup server yet/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("says when the approved backup server has not been set up yet", async () => {
+    homeReady = false;
+    homeGaps = ["RECOVERY_CELL_NOT_PROVISIONED:uk-1-dr"];
+    await pickTesco();
+    expect(screen.getByText(/approved but has not been set up yet/)).toBeTruthy();
   });
 
   it("offers only the company's backup server, and starts with it", async () => {

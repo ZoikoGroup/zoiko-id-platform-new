@@ -11,14 +11,12 @@ import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components"
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { SecurityStateSection } from "../signals/security-state";
-import { StreamsSection } from "../signals/streams";
 import { TrustRoomSection } from "@/features/trust-room/room";
 
 import { AuditSection } from "./audit";
 import { BulkExportsSection } from "./bulk-exports";
 import { CasesSection } from "./cases";
 import { HoldsSection } from "./holds";
-import { KeysSection, ResolveHandleSection } from "./keys-identity";
 import { ProvenanceSection } from "./provenance";
 import { ReceiptsSection } from "./receipts";
 import { SecurityPostureSection, type SecurityTabId } from "./security-posture";
@@ -32,7 +30,7 @@ import {
   TrustInspectorSection,
 } from "./wf08-sections";
 
-const VALID_TABS = new Set<SecurityTabId>(["posture", "incidents", "access-reviews", "audit", "evidence", "settings"]);
+const VALID_TABS = new Set<SecurityTabId>(["posture", "incidents", "access-reviews", "audit", "evidence"]);
 
 function parseTab(raw: string | null): SecurityTabId {
   return raw && VALID_TABS.has(raw as SecurityTabId) ? (raw as SecurityTabId) : "posture";
@@ -205,17 +203,6 @@ function EvidencePageInner() {
           <StatusListSection />
           <TrustInspectorSection />
           <ClaimsRegisterSection />
-        </div>
-      ),
-    },
-    {
-      id: "settings",
-      label: "Settings",
-      content: (
-        <div className="space-y-5">
-          <StreamsSection />
-          <KeysSection />
-          <ResolveHandleSection />
         </div>
       ),
     },

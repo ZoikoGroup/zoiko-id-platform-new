@@ -860,6 +860,8 @@ export type CellView = {
   legal_zone: string | null;
   supported_profiles: string[];
   approved_recovery_cells: string[];
+  /** False for a cell declared in the catalog that has no cloud region yet: it cannot be chosen or used. */
+  provisioned?: boolean;
   recovery_only: boolean;
   /** A plain place name for people, such as "United Kingdom (London)". Never the cell id. */
   display_name?: string | null;

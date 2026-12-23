@@ -213,7 +213,14 @@ class Invite(BaseModel):
 class OwnerChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     principal_id: uuid.UUID
-    approval_request_id: str = Field(min_length=1, max_length=64)
+    # Not needed when the cell runs owner approval and the caller is the company's OWNER (CR-036): see `_owner_or_second_admin`.
+    approval_request_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class OwnerRemoval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: str | None = Field(default=None, min_length=1, max_length=64)
+    reason_code: str = Field(default="OWNER_REQUEST", pattern=r"^[A-Z][A-Z0-9_]{1,63}$")
 
 
 class Approved(BaseModel):
@@ -748,13 +755,52 @@ async def grant_privileged_role(
 
 # ------------------------------------------------------------------------------------ owners
 
+# Recorded as the approver of an owner change the OWNER made alone. The same value onboarding records (CR-036); the database refuses an approver equal
+# to the author, and nobody who did not act is named. A unit test pins the two constants equal.
+OWNER_APPROVER = "00000000-0000-4000-8000-0000000000d2"
+
+
+async def _owner_or_second_admin(
+    request: Request,
+    conn: Any,
+    caller: Caller,
+    *,
+    action: str,
+    resource: str,
+    change: str,
+    approval_request_id: str | None,
+) -> str:
+    """The approver of an owner change. Owner approval (ZID_ONBOARDING_APPROVAL=owner): the company's own active OWNER acts alone, their authority is
+    checked as always and the change is recorded as approved by OWNER_APPROVER. Anyone else, and every cell not running owner approval, still needs an
+    independent second administrator's approval bound to exactly this change."""
+    if getattr(request.app.state, "onboarding_approval", "second_admin") == "owner":
+        roles = await service.live_roles(conn, _principal(caller))
+        if any(a.role is Role.OWNER and a.status is RoleStatus.ACTIVE for a in roles):
+            await protected_action(conn, caller, action=action, resource=resource, change=change)
+            return OWNER_APPROVER
+    if not approval_request_id:
+        raise ZidError(
+            "APPROVAL_REQUIRED",
+            "A second administrator must approve this change first.",
+            http_status=403,
+        )
+    return await approved_by_second_admin(
+        conn,
+        caller,
+        action=action,
+        resource=resource,
+        change=change,
+        approval_request_id=approval_request_id,
+    )
+
 
 @router.post("/v1/tenant/owners", status_code=201)
 async def add_owner(body: OwnerChange, request: Request, caller: CallerDep) -> dict[str, Any]:
     tenant = caller.ctx.tenant_id or ""
     _a2_gate("ownership-transfer-or-replacement")
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        approver = await approved_by_second_admin(
+        approver = await _owner_or_second_admin(
+            request,
             conn,
             caller,
             action="tenant.owner.change",
@@ -785,12 +831,13 @@ async def add_owner(body: OwnerChange, request: Request, caller: CallerDep) -> d
 
 @router.post("/v1/tenant/owners/{principal_id}:remove")
 async def remove_owner(
-    principal_id: uuid.UUID, body: Approved, request: Request, caller: CallerDep
+    principal_id: uuid.UUID, body: OwnerRemoval, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     tenant = caller.ctx.tenant_id or ""
     _a2_gate("removal-of-last-owner-or-control-chain")
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
-        approver = await approved_by_second_admin(
+        approver = await _owner_or_second_admin(
+            request,
             conn,
             caller,
             action="tenant.owner.change",

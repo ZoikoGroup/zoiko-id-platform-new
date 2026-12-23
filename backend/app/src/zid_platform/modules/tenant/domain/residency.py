@@ -49,6 +49,11 @@ class Cell:
         None  # a plain place name for people ("United Kingdom (London)"); never the cell id
     )
 
+    @property
+    def provisioned(self) -> bool:
+        """A cell with no cloud region is declared in the catalog but does not exist yet: it is never offered, chosen or targeted."""
+        return bool(self.region)
+
 
 @dataclass(frozen=True, slots=True)
 class Placement:

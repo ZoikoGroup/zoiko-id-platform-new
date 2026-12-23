@@ -258,6 +258,11 @@ async def declare(
         raise ResilienceError(
             "RECOVERY_TARGET_INVALID", f"There is no server called {target_cell_id}."
         )
+    if not cell_catalog().cells[target_cell_id].provisioned:
+        raise ResilienceError(
+            "RECOVERY_TARGET_INVALID",
+            f"{target_cell_id} is not set up yet: it has no cloud region.",
+        )
     epoch: int | None = None
     source = target_cell_id
     if tenant_id:

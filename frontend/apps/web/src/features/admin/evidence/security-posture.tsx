@@ -7,7 +7,7 @@ import Link from "next/link";
 
 import { ApiErrorView, useCellQuery } from "@/lib/cell";
 
-export type SecurityTabId = "posture" | "incidents" | "access-reviews" | "audit" | "evidence" | "settings";
+export type SecurityTabId = "posture" | "incidents" | "access-reviews" | "audit" | "evidence";
 
 const SEVERITY_ORDER: Record<PlatformAlert["severity"], number> = {
   CRITICAL: 0,
@@ -292,9 +292,6 @@ export function SecurityPostureSection({
             )}
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button variant="secondary" onPress={() => onGoTab("settings")}>
-                Review coverage
-              </Button>
               <Button variant="secondary" onPress={() => onGoTab("audit")}>
                 View audit
               </Button>
