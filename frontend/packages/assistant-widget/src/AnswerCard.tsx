@@ -4,7 +4,7 @@ import { useReveal } from "./useReveal";
 
 import type { AssistantClient } from "./client";
 import { COPY } from "./copy";
-import { ArrowRightIcon } from "./icons";
+import { ArrowRightIcon, SpeakerIcon, StopSquareIcon } from "./icons";
 import type { AnswerPacket, FeedbackRating, HandoffPurpose } from "./types";
 
 export interface AnswerCardProps {
@@ -19,6 +19,10 @@ export interface AnswerCardProps {
   /** Flow the text in letter by letter (a display effect over the finished answer). Off for earlier chats and for answers already shown. */
   animate?: boolean;
   onRevealed?: () => void;
+  /** Reads the answer aloud (or stops it while it is being read). Absent where the browser cannot speak: no button is shown. */
+  onSpeak?: () => void;
+  /** This answer is being read aloud right now. */
+  speaking?: boolean;
 }
 
 /** The answer text, flowing in like water: the newest letters are faint and settle as the text moves on. The full text is also given to
@@ -45,7 +49,7 @@ function Flow({ text, animate, onDone }: { text: string; animate: boolean; onDon
 /** One validated answer packet, as a chat bubble. `answer_text` is written as a text node: no HTML, no Markdown, ever (ADR-13). A link
  * exists only when the server issued a link id for it, and it always goes through `/out/{link_id}`. A plain ANSWER carries no badge; any
  * other decision (cannot confirm, declined, escalated) is labelled, so a restricted answer is never mistaken for a normal one. */
-export function AnswerCard({ packet, client, flags, onHandoff, logo, time, animate = false, onRevealed }: AnswerCardProps) {
+export function AnswerCard({ packet, client, flags, onHandoff, logo, time, animate = false, onRevealed, onSpeak, speaking = false }: AnswerCardProps) {
   const [settled, setSettled] = useState(!animate);
   const [rated, setRated] = useState<null | "sent" | "failed">(null);
   const label = COPY.decision[packet.decision] ?? COPY.decision.ABSTAIN;
@@ -115,6 +119,11 @@ export function AnswerCard({ packet, client, flags, onHandoff, logo, time, anima
         </article>
         <div className={`zpa-meta zpa-settle${settled ? " zpa-settled" : ""}`}>
           <time className="zpa-time">{time}</time>
+          {onSpeak ? (
+            <button type="button" className={speaking ? "zpa-speak zpa-speaking" : "zpa-speak"} onClick={onSpeak} aria-pressed={speaking} aria-label={speaking ? COPY.speakStop : COPY.speak} title={speaking ? COPY.speakStop : COPY.speak}>
+              {speaking ? <StopSquareIcon /> : <SpeakerIcon />}
+            </button>
+          ) : null}
           <span className="zpa-feedback">
             {rated === "sent" ? (
               <span role="status" className="zpa-muted">{COPY.feedbackThanks}</span>
