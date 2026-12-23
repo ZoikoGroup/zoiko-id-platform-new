@@ -65,7 +65,7 @@ function NewTemplate({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
         <TextField label="Name" isRequired value={name} onChange={setName} placeholder="Supplier payments up to 5,000" />
         <TextField label="Actions" isRequired multiline rows={2} mono value={actions} onChange={setActions} placeholder="payment.release" description="One per line." />
         <TextField label="Resources" isRequired multiline rows={2} mono value={resources} onChange={setResources} placeholder="payment:*" description="One per line." />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TextField label="Value limit (optional)" value={amount} onChange={setAmount} placeholder="5000" />
           <TextField label="Currency" value={currency} onChange={setCurrency} />
         </div>

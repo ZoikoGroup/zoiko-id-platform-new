@@ -68,7 +68,7 @@ function GiveDialog({ isOpen, onClose, maxDays, defaultDays, people, initial, re
             </Checkbox>
           ))}
         </fieldset>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TextField label="Largest amount they may approve" isRequired value={d.amount} onChange={(v) => setD((x) => ({ ...x, amount: v }))} placeholder="5000" />
           <TextField label="Currency" value={d.currency} onChange={(v) => setD((x) => ({ ...x, currency: v }))} />
         </div>
@@ -217,7 +217,7 @@ function AskDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
             </Checkbox>
           ))}
         </fieldset>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TextField label="Largest amount" isRequired value={amount} onChange={setAmount} placeholder="5000" />
           <TextField label="Currency" value={currency} onChange={setCurrency} />
         </div>

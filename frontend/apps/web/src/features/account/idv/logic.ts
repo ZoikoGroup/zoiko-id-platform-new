@@ -85,12 +85,14 @@ export function docKindOf(c: Pick<IdvCase, "route">): DocKind {
 export const FACE_ATTEMPTS = 3;
 
 export type SimpleState = "VERIFIED" | "REJECTED" | "WAITING" | "RETAKE" | "SEND" | "RESTART";
-export function simpleState(c: Pick<IdvCase, "route" | "decision" | "signals">): SimpleState {
+/** The reason the platform records when a person asks for an operator to look at the last two photographs. */
+export const SENT_FOR_REVIEW = "SENT_FOR_PERSON_REVIEW";
+export function simpleState(c: Pick<IdvCase, "route" | "decision" | "signals"> & { reasons?: readonly string[] }): SimpleState {
   if (c.decision === "APPROVED") return "VERIFIED";
   if (c.decision === "REJECTED") return "REJECTED";
   if (c.signals.optical === "NOT_STARTED") return "SEND";
   // the face-match route has no reviewers: a check the platform marked for review (a flagged capture) cannot recover, and sending photographs into it again changes nothing, so a new one is needed
-  if (isFace(c.route) && c.decision === "REVIEW_REQUIRED") return "RESTART";
+  if (isFace(c.route) && c.decision === "REVIEW_REQUIRED") return c.reasons?.includes(SENT_FOR_REVIEW) ? "WAITING" : "RESTART";
   return isAuto(c.route) || isFace(c.route) ? "RETAKE" : "WAITING"; // an automatic check nobody reviews asks for a better photograph; the other waits for two reviewers
 }
 

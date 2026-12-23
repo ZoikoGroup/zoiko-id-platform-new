@@ -89,7 +89,7 @@ def test_domains_applications_connectors(rt_url: str, owner_url: str) -> None:
         assert r.status_code == 200 and r.json()["status"] == "VERIFIED", r.text
 
         gates = api.get("/v1/onboarding/gates", headers=a.bearer(a.owner)).json()["gates"]
-        assert {g["gate_id"]: g["status"] for g in gates}["tenant.domain"] == "PASS"
+        assert "tenant.domain" not in {g["gate_id"] for g in gates}  # a verified domain is no longer an onboarding gate
 
         # tenant B proves control too, but A holds the domain: no first-come capture either way
         r = api.post("/v1/tenant/domains", json={"domain": domain}, headers=b.bearer(b.owner))

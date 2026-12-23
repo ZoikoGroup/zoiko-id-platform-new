@@ -278,7 +278,7 @@ def with_details(api: Any, who: dict[str, str], details: dict[str, Any]) -> Any:
     return api.post(f"/v1/idv/cases/{case}/document-image", headers=who, json=body)
 
 
-def test_typed_details_that_are_on_the_document_are_reported_and_a_contradiction_is_refused_before_anything_is_decided(
+def test_typed_details_that_are_on_the_document_are_reported_and_a_contradiction_counts_as_a_failed_try(
     rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from zid_platform.modules.verification.api import idv_cases
@@ -300,11 +300,12 @@ def test_typed_details_that_are_on_the_document_are_reported_and_a_contradiction
         assert good.status_code == 200 and good.json()["decision"] == "APPROVED", good.text
         assert good.json()["details"] == {"name": "MATCH", "number": "MATCH", "birth_date": "MATCH"}
         bad = with_details(api, me, {"name": "Someone Else"})
-        assert (
-            bad.status_code == 422
-            and bad.json()["error"]["code"] == "DETAILS_DO_NOT_MATCH_DOCUMENT"
-            and "name" in bad.json()["error"]["message"]
-        )
+        # a detail that is not on the photograph is a failed try (it is counted), never an approval
+        assert bad.status_code == 200, bad.text
+        assert bad.json()["decision"] != "APPROVED"
+        assert bad.json()["face_problem"] == "DETAILS_NOT_ON_DOCUMENT"
+        assert bad.json()["details_not_found"] == ["name"]
+        assert bad.json()["attempts"].get("CAPTURE", 0) >= 1
 
 
 def test_a_new_case_does_not_reset_a_persons_attempts(

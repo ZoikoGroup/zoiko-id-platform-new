@@ -128,3 +128,12 @@ describe("wording for what the face route can refuse", () => {
     }
   });
 });
+
+describe("a check sent for review", () => {
+  it("waits for a person, but a review-required face check that was not sent still needs a new check", async () => {
+    const { simpleState } = await import("./logic");
+    const review = { route: "WEB_FACE", decision: "REVIEW_REQUIRED", signals: { ...sig, optical: "PASS" } };
+    expect(simpleState({ ...review, reasons: ["SENT_FOR_PERSON_REVIEW"] } as never)).toBe("WAITING");
+    expect(simpleState({ ...review, reasons: ["CAPTURE_INJECTION_RISK"] } as never)).toBe("RESTART");
+  });
+});

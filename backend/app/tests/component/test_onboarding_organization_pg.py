@@ -339,7 +339,6 @@ def test_organization_gate_registry_root_seeding_and_refresh(
         assert {x["gate_id"]: x["status"] for x in g["gates"]} == {
             "tenant.owner": "PASS",
             "residency.placement": "PENDING",
-            "tenant.domain": "PENDING",
         }
         # the seeded authority covers tenant administration, never business signing authority
         assert api.post("/v1/tenant/members", json={}, headers=bearer(owner)).status_code == 201

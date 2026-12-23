@@ -1744,6 +1744,11 @@ tables:
     module: verification
     tenant_scoped: true
     source: "CR-188 (the screen, document type and country a person reached in the identity wizard; no photograph or personal detail; lapses after 30 days)"
+  verify.idv_review_queue:
+    role: cell
+    module: verification
+    tenant_scoped: true
+    source: "CR-190 (an identity check a person sent for an operator's look after every photo try failed: the case, when, and how it ended; no photograph or personal detail; the photographs are kept seven days in the vault)"
   verify.idv_case:
     role: cell
     module: verification

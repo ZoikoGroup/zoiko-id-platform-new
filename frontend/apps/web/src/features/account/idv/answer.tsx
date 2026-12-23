@@ -47,6 +47,7 @@ export function Answer({ c }: { c: IdvCase }) {
       </Banner>
     );
   }
+  if (state === "WAITING" && isFace(c.route)) return <Banner tone="info" title="Sent for review">A person is looking at your last two photographs. This page updates by itself when they have decided. This is not a finding against you.</Banner>;
   if (state === "WAITING") return <Banner tone="info" title="Sent for review">Your photograph is with two reviewers who work independently of each other. This page updates by itself when they have decided.</Banner>;
   if (state === "RETAKE") {
     return (

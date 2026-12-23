@@ -35,7 +35,6 @@ import { useCompanyCheck } from "./use-company-check";
 
 import {
   ApprovalStep,
-  DOMAINS_KEY,
   GATES_KEY,
   GateList,
   LIFECYCLE,
@@ -407,7 +406,6 @@ function SideCard({ icon: Icon, title, children }: { icon: LucideIcon; title: st
 function Wizard({ tenant, environment }: { tenant: TenantView; environment: EnvironmentKind }) {
   const gates = useCellQuery(GATES_KEY, (api) => api.onboarding.gates(), { refetchInterval: 15_000 });
   const plans = useCellQuery(PLANS_KEY, (api) => api.onboarding.plans());
-  const domains = useCellQuery(DOMAINS_KEY, (api) => api.tenant.domains());
   const apps = useCellQuery(APPS_KEY, (api) => api.integration.applications());
   const connectors = useCellQuery(["integration", "connectors"], (api) => api.integration.connectors());
   // Step 1 is done when the company check of the latest claim is complete, as the server reports it. Not the stage, and not the KYB grade.
@@ -417,7 +415,6 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
   const plan = plans.data?.items.find((p) => p.status !== "SUPERSEDED") ?? null;
   const at = lifecycleIndex(tenant.status);
   const past = (s: string) => at > lifecycleIndex(s);
-  const verifiedDomains = domains.data?.items.filter((d) => d.status === "VERIFIED").length ?? 0;
   const activeApps = apps.data?.items.filter((a) => a.status === "ACTIVE" && a.pep_client_id).length ?? 0;
   const { idps, sources } = connectorCounts(connectors.data?.items);
 
@@ -469,19 +466,15 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
     },
     {
       n: 2,
-      id: "domains",
-      title: "Domains & residency",
-      short: "Domains",
+      id: "residency",
+      title: "Residency",
+      short: "Residency",
       icon: Globe,
-      state: state(verifiedDomains > 0 && past("CONFIGURING"), tenant.status === "CONFIGURING"),
-      needsAction: blockedBy(["tenant.domain", "residency.placement"]),
-      description: `${plural(verifiedDomains, "verified domain")}. Residency sets where your data lives.`,
-      info: plural(verifiedDomains, "verified domain"),
+      state: state(past("CONFIGURING"), tenant.status === "CONFIGURING"),
+      needsAction: blockedBy(["residency.placement"]),
+      description: "Residency sets where your data lives.",
       content: (
         <div className="flex flex-wrap gap-2">
-          <ButtonLink href="/admin/domains" variant="secondary" size="sm">
-            Domains
-          </ButtonLink>
           <ButtonLink href="/admin/residency" variant="secondary" size="sm">
             Residency
           </ButtonLink>
@@ -680,7 +673,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
               {failing.length > 3 ? <p className="mt-2 text-xs text-ink-muted">{failing.length - 3} more in the gates list below.</p> : null}
             </section>
   ) : null;
-  const loading = gates.isPending || plans.isPending || domains.isPending || apps.isPending || connectors.isPending || company.pending;
+  const loading = gates.isPending || plans.isPending || apps.isPending || connectors.isPending || company.pending;
   const dash = <span aria-label="Loading">—</span>;
   const stageLabel = at >= 0 ? (LIFECYCLE[at]?.label ?? tenant.status) : tenant.status.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
   const modeLabel = MODES.find((m) => m.id === tenant.deployment_mode)?.label ?? tenant.deployment_mode;

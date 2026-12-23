@@ -642,6 +642,7 @@ def create_app(
             router as country_openings_router,
         )
         from .modules.operator_access.api.face_lab import router as face_lab_router
+        from .modules.operator_access.api.idv_reviews import router as idv_reviews_router
         from .modules.operator_access.api.kyb_cases import router as kyb_cases_router
         from .modules.operator_access.api.kyb_policy import router as kyb_policy_router
         from .modules.operator_access.api.lockbox import router as lockbox_router
@@ -920,6 +921,7 @@ def create_app(
             screening_gates_router,
             screening_watches_router,
             screening_cases_router,
+            idv_reviews_router,
             regulatory_biometric_methods_router,
             regulatory_check_methods_router,
             regulatory_conformance_router,
