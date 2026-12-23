@@ -1,16 +1,17 @@
 #!/bin/sh
 # Roll the APP VM to a new release: verify the signed images by digest, migrate as the owner role, restart, wait for readiness.
-#   ./deploy.sh sha256:<backend-digest> [sha256:<web-digest> [sha256:<operator-digest> [sha256:<ocr-digest> [sha256:<face-digest>]]]]
-# Digests come from the release workflow (build-image.yml, build-frontend-image.yml, build-sidecar-image.yml). Each image must carry the keyless cosign signature of exactly
+#   ./deploy.sh sha256:<backend-digest> [sha256:<web-digest> [sha256:<operator-digest> [sha256:<ocr-digest> [sha256:<face-digest> [sha256:<assistant-digest>]]]]]
+# Digests come from the release workflow (build-image.yml, build-frontend-image.yml, build-sidecar-image.yml, build-assistant-image.yml). Each image must carry the keyless cosign signature of exactly
 # that workflow on main (DEC-G4); an unsigned or differently built image is refused before anything restarts. ZID_PROFILES (default "edge events")
 # picks the compose profiles. After a release that adds a schema, also run `./db-init.sh post` from a machine that reaches the database VM.
 set -eu
 cd "$(dirname "$0")"
-DIGEST="${1:?usage: deploy.sh sha256:<backend> [sha256:<web> [sha256:<operator> [sha256:<ocr> [sha256:<face>]]]]}"
+DIGEST="${1:?usage: deploy.sh sha256:<backend> [sha256:<web> [sha256:<operator> [sha256:<ocr> [sha256:<face> [sha256:<assistant>]]]]]}"
 WEB_DIGEST="${2:-}"
 OPERATOR_DIGEST="${3:-}"
 OCR_DIGEST="${4:-}"
 FACE_DIGEST="${5:-}"
+ASSISTANT_DIGEST="${6:-}"
 REPO="${GITHUB_REPOSITORY:-ZoikoGroup/zoiko-id-platform-new}"
 ISSUER=https://token.actions.githubusercontent.com
 PROFILES="${ZID_PROFILES:-edge events}"
@@ -52,6 +53,13 @@ if [ -n "$FACE_DIGEST" ]; then
   FACE="${ZID_FACE_REPO:-ghcr.io/zoikogroup/zoiko-id-face}@${FACE_DIGEST}"
   verify "$FACE" build-sidecar-image.yml
   sed -i "s|^ZID_FACE_IMAGE=.*|ZID_FACE_IMAGE=${FACE}|" .env
+fi
+
+if [ -n "$ASSISTANT_DIGEST" ]; then           # the public assistant is a separate image, built and signed by build-assistant-image.yml
+  ASSISTANT="${ZID_ASSISTANT_REPO:-ghcr.io/zoikogroup/zoiko-id-assistant}@${ASSISTANT_DIGEST}"
+  verify "$ASSISTANT" build-assistant-image.yml
+  grep -q '^ZID_ASSISTANT_IMAGE=' .env || echo "ZID_ASSISTANT_IMAGE=" >> .env
+  sed -i "s|^ZID_ASSISTANT_IMAGE=.*|ZID_ASSISTANT_IMAGE=${ASSISTANT}|" .env
 fi
 
 docker compose pull
