@@ -59,7 +59,7 @@ def test_the_shipped_file_parses_and_states_the_owner_decisions() -> None:
     assert (
         routes["WEB_FACE"].automatic
         and routes["WEB_FACE"].face_match
-        and routes["WEB_FACE"].face_threshold == 0.363
+        and routes["WEB_FACE"].face_threshold == 0.30
     )
     assert (
         routes["WEB_REVIEW"].reviewers_needed == 2

@@ -257,7 +257,11 @@ def test_a_password_secures_a_privileged_account_so_a_passkey_stays_optional(
     async def give_password() -> None:
         async with engine(w.rt_url) as eng, tenant_transaction(eng, ctx(w.o.tenant)) as c:
             await set_password_hash(
-                c, tenant_id=w.o.tenant, principal_id=admin, password_hash=hashed, now=datetime.now(UTC)
+                c,
+                tenant_id=w.o.tenant,
+                principal_id=admin,
+                password_hash=hashed,
+                now=datetime.now(UTC),
             )
 
     asyncio.run(give_password())
