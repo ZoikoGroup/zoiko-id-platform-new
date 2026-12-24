@@ -195,7 +195,7 @@ function PlatformPlans() {
   return (
     <div className="space-y-2 border-t border-border p-4">
       <h3 className="text-sm font-semibold">Platform plan prices</h3>
-      <p className="text-sm text-ink-muted">Infrastructure Starter $299 a month and Professional $999 a month, with decisions above those included at $0.03 and $0.01 each. A company already on a plan keeps the price it signed.</p>
+      <p className="text-sm text-ink-muted">Infrastructure Starter $299 a month and Professional $999 a month, with decisions above those included at $0.03 and $0.01 each. Enterprise SSO and directory sync (SCIM) become $49 a month per connection on both plans. A company already on a plan keeps the price it signed.</p>
       <Button size="sm" variant="secondary" pending={apply.isPending} onPress={() => apply.mutate(undefined as never)}>Use the directive prices for the platform plans</Button>
       {apply.error ? <ApiErrorView error={apply.error} title="The platform prices were not changed" /> : null}
     </div>

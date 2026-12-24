@@ -536,15 +536,16 @@ async def set_plan_price(body: PlanPriceBody, request: Request, op: OperatorDep)
 @router.post("/v1/commercial/plan-prices:apply-directive", status_code=201)
 async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict[str, Any]:
     """Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
-    and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Every other line is kept as it is. Like one price set by hand,
+    and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Every other line is kept as it is. Like one price set by hand,
     the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed."""
     now = datetime.now(UTC)
     row = (directive_book().get("prices") or {}).get("US") or {}
     try:
         fees = {"LAUNCH": Decimal(str(row["INFRA-START"])), "BUSINESS": Decimal(str(row["INFRA-PRO"]))}
         excess = {"LAUNCH": Decimal(str(row["API-DEC"])), "BUSINESS": Decimal(str(row["API-100K"]))}
+        connections = {"ZID-FED": Decimal(str(row["AUTHN-SSO"])), "ZID-SCIM": Decimal(str(row["AUTHN-SCIM"]))}
     except (KeyError, ArithmeticError) as e:
-        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for an infrastructure option.", http_status=409) from e
+        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for an infrastructure option, Enterprise SSO or directory sync.", http_status=409) from e
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         current = await store.approved_price_book(conn, now)
@@ -562,7 +563,7 @@ async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict
         draft_id = str(draft["price_book_id"])
         changed: list[dict[str, str]] = []
         for plan in ("LAUNCH", "BUSINESS"):
-            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000)):
+            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000), *connections.items()):
                 prev = have.get((item, plan))
                 if prev is None:
                     raise _fail(CommercialError("PLAN_LINE_MISSING", f"The approved price book has no {item} line for {plan}."))

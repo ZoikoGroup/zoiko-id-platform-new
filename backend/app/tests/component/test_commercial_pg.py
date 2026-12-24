@@ -684,6 +684,10 @@ def test_the_operator_surface_needs_grants_and_a_second_approver(
             ("BUSINESS", "ZID-BASE", "999"),
             ("LAUNCH", "ZID-PDP", "300"),
             ("BUSINESS", "ZID-PDP", "100"),
+            ("LAUNCH", "ZID-FED", "49"),  # Enterprise SSO and directory sync: the directive's 49 per connection per month, not the old 149
+            ("BUSINESS", "ZID-FED", "49"),
+            ("LAUNCH", "ZID-SCIM", "49"),
+            ("BUSINESS", "ZID-SCIM", "49"),
         }
         dbook = api.get(
             f"/v1/commercial/price-books/{directive['price_book_id']}", headers=o.bearer(alice)
@@ -692,6 +696,8 @@ def test_the_operator_surface_needs_grants_and_a_second_approver(
         assert line[("ZID-BASE", "BUSINESS")]["unit_rate"] == "999"
         assert line[("ZID-PDP", "BUSINESS")]["unit_rate"] == "100"
         assert line[("ZID-PDP", "BUSINESS")]["unit_divisor"] == 10000  # still per 10,000
+        assert line[("ZID-SCIM", "BUSINESS")]["unit_rate"] == "49"
+        assert line[("ZID-SCIM", "SCALE")]["unit_rate"] == "125"  # Scale is off sale: its connection price is carried over
         assert line[("ZID-BASE", "SCALE")]["unit_rate"] == "4999"  # every other line is carried over
         assert api.post("/v1/commercial/plan-prices:apply-directive").status_code == 401
 
