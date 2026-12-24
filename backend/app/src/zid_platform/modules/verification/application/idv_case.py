@@ -97,6 +97,8 @@ def signals_to_dict(s: Signals) -> dict[str, Any]:
         "reject_code": s.reject_code,
         "declared_matches_document": s.declared_matches_document,
         "document_review": s.document_review,
+        "review_requested": s.review_requested,
+        "review_approved_by": s.review_approved_by,
     }
 
 
@@ -123,6 +125,8 @@ def signals_from_dict(d: dict[str, Any]) -> Signals:
         reject_code=d.get("reject_code"),
         declared_matches_document=d.get("declared_matches_document", "UNKNOWN"),
         document_review=bool(d.get("document_review", False)),
+        review_requested=bool(d.get("review_requested", False)),
+        review_approved_by=d.get("review_approved_by"),
     )
 
 
@@ -294,7 +298,7 @@ async def _commit(
             await idv_claims.issue(
                 conn, tenant_id=str(tenant), case_id=c.case_id, applicant=c.applicant, market=c.market, policy_version=c.policy_version,
                 policy_hash=c.policy_hash, assertions=tuple(result.allowed_assertions), valid_days=rules.result_valid_days, now=now,
-                automatic=any(a.route_id == c.route and a.automatic for a in rules.policy.alternates),
+                automatic=any(a.route_id == c.route and a.automatic for a in rules.policy.alternates) and not signals.review_approved_by,
             )  # fmt: skip
         await emit(
             conn,
@@ -787,6 +791,52 @@ async def reject_case(
         raise CaseError("CODE_INVALID", "Give one of the defined reasons for rejecting.")
     return await _commit(
         conn, c, replace(c.signals, reject_code=code), rules, trigger="reviewer_rejected", now=now
+    )
+
+
+async def request_review(
+    conn: AsyncConnection, case_id: str, rules: MarketRules, *, applicant: str, now: datetime
+) -> Case:
+    """After every try the market allows has failed on the face-match route, the applicant may ask for a person to look at the last two photographs. Nothing here approves anyone."""
+    c = await _require_open(conn, case_id)
+    if c.applicant != applicant:
+        raise CaseError("NOT_YOUR_CASE", "Only the applicant asks for a review.")
+    on_face_route = any(a.route_id == c.route and a.face_match for a in rules.policy.alternates)
+    if not on_face_route:
+        raise CaseError("ONLY_ON_FACE_ROUTE", "A review is offered only after photo checks fail.")
+    if c.signals.review_requested:
+        raise CaseError("REVIEW_ALREADY_REQUESTED", "This case is already with a reviewer.")
+    if (
+        c.decision is Decision.APPROVED
+        or c.attempts.get("CAPTURE", 0) < rules.retry.max_capture_attempts
+    ):
+        raise CaseError(
+            "REVIEW_NOT_AVAILABLE_YET", "A review can be asked for after all the tries are used."
+        )
+    return await _commit(
+        conn,
+        c,
+        replace(c.signals, review_requested=True),
+        rules,
+        trigger="review_requested",
+        now=now,
+    )
+
+
+async def approve_review(
+    conn: AsyncConnection, case_id: str, rules: MarketRules, *, reviewer: str, now: datetime
+) -> Case:
+    """The operator who looked at both photographs accepts them. Only a case that was sent for review can be approved this way."""
+    c = await _reviewer_act(conn, case_id, reviewer)
+    if not c.signals.review_requested:
+        raise CaseError("REVIEW_NOT_REQUESTED", "This case was not sent for review.")
+    return await _commit(
+        conn,
+        c,
+        replace(c.signals, review_approved_by=reviewer),
+        rules,
+        trigger="review_approved",
+        now=now,
     )
 
 

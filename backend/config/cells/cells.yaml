@@ -38,10 +38,22 @@ cells:
       subprocessors: {region: europe-west2, country: GB, dedicated: false}
       analytics: {region: europe-west2, country: GB, dedicated: false}
     recovery:
-      approved_recovery_cells: []        # doc default: cross-border transfer is DENY until approved (TENANCY §0.1)
+      approved_recovery_cells: [uk-1-dr]   # same legal zone (UK). Approved on paper only: uk-1-dr has no cloud region yet, so it is NOT PROVISIONED and cannot be chosen or used (posture.py)
       in_region_posture: "Multi-AZ quorum + PITR/backups inside europe-west2"
       cross_jurisdiction_candidate: eu-1  # allowed ONLY per tenant contract + Legal approval (open question Q1)
       if_no_cross_region_recovery: "Tenant explicitly accepts a different RTO/RPO for regional disaster (ARCH §15.3)"
+  # U.K. recovery cell (recovery-only, same legal zone as uk-1). DECLARED, NOT PROVISIONED: SRE has not chosen a cloud provider or region
+  # (a U.K. location other than uk-1's europe-west2), so `provider` and `region` are deliberately empty and nothing is invented. While the region
+  # is empty the platform refuses it everywhere: it is not offered as a server, a company cannot name it as a recovery cell and an operation cannot
+  # target it. Set both once SRE has built it, then record its readiness. A recovery cell in another country (eu-1-dr) is a cross-border
+  # transfer and needs Legal's recorded approval first; it is not configured.
+  uk-1-dr:
+    provider: null               # SRE to confirm
+    region: null                 # SRE to confirm
+    display_name: "United Kingdom (Recovery)"
+    jurisdiction: {country: GB, legal_zone: UK}
+    role: recovery_only
+    pre_provisioned_tiers: [T1, T2, T3]
   # Local development cell (docker compose sets ZID_CELL_ID=local-1). It is in the catalogue so a local company can
   # be placed and the residency gate can pass end to end; it is not a production cell and carries no regional promise.
   local-1:

@@ -3,6 +3,7 @@
 import { Badge, Banner, PageHeader, Tabs } from "@zoiko/ui";
 import { ScanFace, ShieldCheck } from "lucide-react";
 
+import { IdentityReviewsView } from "@/features/identity/identity-reviews";
 import { useDirectMode } from "@/features/commercial/mode";
 import { ReviewHoldsView } from "@/features/commercial/review-holds";
 import { VerifyCasesView } from "@/features/commercial/verify-cases";
@@ -34,11 +35,12 @@ export function IdentityOpsPage() {
         }
       />
       <Banner tone="info" className="mb-5">
-        Photographs of a person are never shown here. A company's own team opens them, with a reason, and each opening is recorded.
+        Photographs of a person are shown only on the Identity reviews tab, for a check the person sent for review after every try failed. Each one is kept 7 days, and each opening is recorded.
       </Banner>
       <Tabs
         label="Identity verification"
         tabs={[
+          { id: "reviews", label: "Identity reviews", content: <IdentityReviewsView /> },
           { id: "go-live", label: "Production access", content: <VerifyGoLiveView /> },
           { id: "logos", label: "Logos", content: <VerifyLogosView /> },
           { id: "cases", label: "Disputes and appeals", content: <VerifyCasesView /> },

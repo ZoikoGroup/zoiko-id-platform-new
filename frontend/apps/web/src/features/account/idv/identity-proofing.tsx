@@ -3,13 +3,14 @@
 import { type IdvCase } from "@zoiko/api-client";
 import { Banner, Button, Card, LoadingRows, PageHeader, TextField } from "@zoiko/ui";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AutoContinue } from "@/components/auto-continue";
 import { useCellMutation, useCellQuery } from "@/lib/cell";
 import { safeNext } from "@/lib/continue";
 
 import { Answer } from "./answer";
+import { reloadForCameraPolicy } from "./camera-policy";
 import { DocumentCapture } from "./document-capture";
 import { Failed } from "./failed";
 import { PassEnrollmentCard } from "./pass-enrollment";
@@ -126,6 +127,7 @@ const PROBLEM: Record<string, string> = {
   NO_FACE_REFERENCE: "no face was found in the document photograph. Photograph the card flat and sharp, so the printed photo is clear.",
   MULTIPLE_FACES_PROBE: "more than one face is in your live photograph. Only you should be in the picture.",
   MULTIPLE_FACES_REFERENCE: "the document photograph shows more than one face and the main one could not be chosen. Crop to the card, or photograph the front only.",
+  DETAILS_NOT_ON_DOCUMENT: "a detail you typed (name, document number or date of birth) is not on the document photograph. This try was used. Check the details, and photograph the card flat and sharp.",
   IMAGE_UNREADABLE: "one of the photographs could not be read. Use a JPEG or PNG.",
 };
 
@@ -177,6 +179,26 @@ function WithdrawConsent({ c }: { c: IdvCase }) {
   );
 }
 
+/** After every try has failed there are two ways on: wait 24 hours for new tries, or ask for a person to look at the last two photographs. The platform holds those photographs for 7 days, so this works after a reload too. */
+function ReviewOffer({ c }: { c: IdvCase }) {
+  const send = useCellMutation<void, unknown>((api) => api.idv.sendForReview(c.case_id), { invalidate: [MY_IDV_KEY], success: "Sent for review" });
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-surface-sunken/40 p-4">
+      <p className="font-medium">What would you like to do?</p>
+      <ul className="list-disc space-y-2 pl-5">
+        <li>
+          <span className="font-medium">Wait 24 hours.</span> You get new tries then. Nothing else is needed.
+        </li>
+        <li>
+          <span className="font-medium">Send for review.</span> A person looks at the last two photographs you took (your document and your selfie) and decides. We keep those two photographs for 7 days, only for this review.
+        </li>
+      </ul>
+      <Button pending={send.isPending} onPress={() => send.mutate()}>Send for review</Button>
+      {send.error ? <Failed error={send.error} /> : null}
+    </div>
+  );
+}
+
 function Check({ c }: { c: IdvCase }) {
   const state = simpleState(c);
   const exhausted = state === "RETAKE" && isFace(c.route) && (c.attempts?.CAPTURE ?? 0) >= FACE_ATTEMPTS;
@@ -185,6 +207,7 @@ function Check({ c }: { c: IdvCase }) {
     <Card title={isFace(c.route) ? "Identity verification" : `${DOC_LABEL[docKindOf(c)]} verification`}>
       <div className="space-y-4 text-sm">
         <Answer c={c} />
+        {exhausted ? <ReviewOffer c={c} /> : null}
         {exhausted ? null : state === "SEND" || state === "RETAKE" ? <Capture c={c} /> : null}
         {state === "VERIFIED" ? <PassEnrollmentCard c={c} /> : null}
         {c.decision !== "ABANDONED" ? <WithdrawConsent c={c} /> : null}
@@ -202,6 +225,10 @@ function Check({ c }: { c: IdvCase }) {
 }
 
 export function IdentityProofingPage() {
+  // arriving from another screen without a full page load keeps that screen's policy, which blocks the camera: load this page from the server once so the camera works
+  useEffect(() => {
+    reloadForCameraPolicy();
+  }, []);
   const q = useCellQuery(MY_IDV_KEY, (api) => api.idv.cases(true), { refetchInterval: 5000 });
   // `?next=` is where a step that sent the person here (a company claim) wants them back once a check is approved.
   const next = safeNext(useSearchParams().get("next"));

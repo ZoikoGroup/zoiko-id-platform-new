@@ -73,6 +73,7 @@ DIRECT_CUSTOMER_DATA_CAPABILITIES = frozenset(
         "screening.case.senior",
         "screening.case.legal",
         "screening.evidence.approve",
+        "idv.review.case",
     }
 )
 # What a deployed cell must be told to run in direct mode (ZID_OPERATOR_DIRECT_ACK).

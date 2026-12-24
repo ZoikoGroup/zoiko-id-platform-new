@@ -194,7 +194,7 @@ export function IssueGrantDialog({ onClose, onIssued }: { onClose: () => void; o
 
         <div className="grid gap-4 sm:grid-cols-2">
           <PrincipalField label="Grantee" isRequired value={f.grantee} onChange={set("grantee")} description="Who receives the authority." />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <TextField label="Value limit" value={f.amount} onChange={set("amount")} inputMode="decimal" mono placeholder="10000.00" description="The most they may approve." />
             <Select
               label="Currency"

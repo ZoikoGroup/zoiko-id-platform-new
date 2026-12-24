@@ -279,10 +279,15 @@ function StepRow({ step, n, current, last }: { step: CompanyStep; n: number; cur
 /** A founder with one passkey and no recovery codes can lock the whole company out by losing one device (AUTH-001
  * recovery): until there is a second passkey or recovery codes, say so. Dismissing hides it until the page is opened
  * again (nothing is kept in web storage, §29), so the reminder returns until it is fixed. */
+let recoveryPromptClosed = false;
 function RecoveryPrompt() {
   const passkeys = useCellQuery(["authn", "authenticators"], (api) => api.me.authenticators());
   const codes = useCellQuery(["authn", "recovery-status"], (api) => api.me.recoveryCodeStatus());
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissedNow] = useState(recoveryPromptClosed);
+  const setDismissed = (v: boolean) => {
+    recoveryPromptClosed = v; // kept for the session so it stays closed when you come back to this page
+    setDismissedNow(v);
+  };
   const active = (passkeys.data?.items ?? []).filter((a) => a.status === "ACTIVE").length;
   if (dismissed || !passkeys.data || !codes.data || active !== 1 || codes.data.codes_remaining > 0) return null; // the warning is about a single passkey; none at all is a different story
   return (

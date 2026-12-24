@@ -32,13 +32,6 @@ export function companySteps(f: CompanyFacts): CompanyStep[] {
       done: f.companyVerified === true,
     },
     {
-      id: "domain",
-      title: "Add a domain",
-      description: "Add and verify your company domain.",
-      href: "/admin/domains",
-      done: (f.domains ?? []).some((d) => d.status === "VERIFIED"),
-    },
-    {
       id: "application",
       title: "Register an application",
       description: "Add the first application that will use Zoiko iD.",

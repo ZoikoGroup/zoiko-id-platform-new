@@ -31,7 +31,6 @@ export const PAGES: readonly GuidePage[] = [
   { id: "my-verification", label: "Identity Verification", href: "/account/verification", group: "My Account", keywords: "identity verification verify myself" },
   { id: "my-idv", label: "Passport Identity Check", href: "/account/identity-proofing", group: "My Account", keywords: "passport identity check chip selfie document photo notice consent proofing" },
   { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", group: "My Account", keywords: "recovery codes backup account recovery" },
-  { id: "my-privacy", label: "Privacy", href: "/account/privacy", group: "My Account", keywords: "privacy my data consent rights preferences" },
   { id: "idp", label: "Identity Providers (OIDC/SAML)", href: "/admin/identity-providers", group: "Administration", keywords: "identity providers sso federation saml oidc enterprise single sign-on" },
   { id: "verification", label: "Profiles & Providers", href: "/admin/verification", group: "Verify", keywords: "verification verifications adapters profiles kyc" },
   { id: "authority", label: "Authority & Approvals", href: "/admin/authority", group: "Identity & Authority", keywords: "authority delegation delegate grants" },

@@ -209,8 +209,12 @@ def test_a_governed_migration_needs_two_approvers_stays_in_policy_and_ends_with_
         async with engine(owner_url) as eng, eng.begin() as c:
             rows = (
                 await c.execute(
-                    text("SELECT event_type FROM events.outbox_event WHERE event_type = ANY(:n)"),
-                    {"n": [f"com.zoiko.id.{n}.v1" for n in names]},
+                    # this company's events only: another test in the same database may finish a migration of its own
+                    text(
+                        "SELECT event_type FROM events.outbox_event"
+                        " WHERE event_type = ANY(:n) AND tenant_id::text = :t"
+                    ),
+                    {"n": [f"com.zoiko.id.{n}.v1" for n in names], "t": customer},
                 )
             ).all()
             return {r.event_type[len("com.zoiko.id.") : -len(".v1")] for r in rows}

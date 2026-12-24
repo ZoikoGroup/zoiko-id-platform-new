@@ -6,8 +6,9 @@ import { AnswerCard } from "./AnswerCard";
 import { AssistantApiError, createAssistantClient, DEFAULT_API_BASE } from "./client";
 import { COPY as BASE_COPY, DEFAULT_AUDIENCES, type Audience } from "./copy";
 import { trapTab, uuid } from "./focus";
-import { ArrowRightIcon, ChatIcon, ChevronRightIcon, ClockIcon, CloseIcon, ExpandIcon, LockIcon, MinusIcon, MoonIcon, NamedIcon, PlusIcon, SendIcon, ShieldCheckIcon, ShrinkIcon, SunIcon, TrashIcon, UserIcon, toneFor } from "./icons";
+import { ArrowRightIcon, ChatIcon, ChevronRightIcon, ClockIcon, CloseIcon, ExpandIcon, LockIcon, MicIcon, MinusIcon, MoonIcon, NamedIcon, PlusIcon, SendIcon, ShieldCheckIcon, ShrinkIcon, SunIcon, TrashIcon, UserIcon, toneFor } from "./icons";
 import { HelpLinks, Intake } from "./Intake";
+import { useVoice } from "./useVoice";
 import type { AnswerPacket, Bootstrap, HandoffPurpose, IntakeConfig, IntakePurposeConfig } from "./types";
 import "./styles.css";
 
@@ -76,6 +77,14 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
   const id = useId();
+  // Voice. Speaking a question turns on "read the answer aloud" for that one question only; a typed question is read only when the
+  // speaker button on the answer is pressed. `voiceAsked` is a ref so the choice is made at send time, never changed by a re-render.
+  const sendRef = useRef<(text: string, viaVoice?: boolean) => Promise<void>>(async () => undefined);
+  const voice = useVoice({
+    locale,
+    onInterim: (t) => setDraft(t),
+    onTranscript: (t) => void sendRef.current(t, true),
+  });
 
   const data = load.state === "ready" ? load.data : null;
   const mark = logo ?? <ChatIcon />;
@@ -143,9 +152,11 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
     hasSession.current = true;
   }
 
-  async function send(raw: string) {
+  async function send(raw: string, viaVoice = false) {
     const text = raw.trim();
     if (!text || pending || !chatOn) return;
+    voice.stopListening(true);
+    voice.stopSpeaking();
     if (text.length > maxChars) {
       setMsgs((m) => [...m, { id: uuid(), at: Date.now(), kind: "notice", tone: "error", text: COPY.tooLong(maxChars), help: false }]);
       return;
@@ -171,7 +182,9 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
           throw err;
         }
       }
-      setMsgs((m) => [...m, { id: uuid(), at: Date.now(), kind: "assistant", packet }]);
+      const answerId = uuid();
+      setMsgs((m) => [...m, { id: answerId, at: Date.now(), kind: "assistant", packet }]);
+      if (viaVoice) voice.speak(answerId, packet.answer_text); // asked by voice: the answer is read without another click
     } catch (err) {
       const e = err instanceof AssistantApiError ? err : null;
       if (e?.code === "CANCELLED") {
@@ -198,11 +211,17 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
     }
   }
 
+  useEffect(() => {
+    sendRef.current = send;
+  });
+
   function cancelPending() {
     abortRef.current?.abort();
   }
 
   async function forget() {
+    voice.stopListening(true);
+    voice.stopSpeaking();
     try {
       await client.deleteSession();
     } catch {
@@ -217,6 +236,8 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
   /** New chat: the current conversation moves to this window's history, the server session is deleted and the next question starts fresh. */
   async function newChat() {
     if (pending) return;
+    voice.stopListening(true);
+    voice.stopSpeaking();
     if (msgs.some((m) => m.kind === "user")) setPast((p) => [msgs, ...p].slice(0, 10));
     if (hasSession.current) {
       try {
@@ -234,6 +255,8 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
   /** Close (X) ends the chat: the server session and everything shown here are cleared (ADR-07). Minimize only hides the panel. */
   async function endChat() {
     abortRef.current?.abort();
+    voice.stopListening(true);
+    voice.stopSpeaking();
     setOpen(false);
     if (hasSession.current) {
       try {
@@ -262,6 +285,8 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
   function onPanelKey(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
       e.stopPropagation();
+      voice.stopListening(true);
+      voice.stopSpeaking();
       setOpen(false); // minimize: the conversation stays
       return;
     }
@@ -281,7 +306,7 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
                     ) : m.kind === "blocked" ? (
                       <p key={m.id} className="zpa-msg zpa-user zpa-blocked">{COPY.blocked}</p>
                     ) : m.kind === "assistant" ? (
-                      <AnswerCard key={m.id} packet={m.packet} client={client} flags={flags} onHandoff={(p) => void startHandoff(p)} logo={mark} time={clock(m.at)} animate={animate && !shown.current.has(m.id)} onRevealed={() => shown.current.add(m.id)} />
+                      <AnswerCard key={m.id} packet={m.packet} client={client} flags={flags} onHandoff={(p) => void startHandoff(p)} logo={mark} time={clock(m.at)} animate={animate && !shown.current.has(m.id)} onRevealed={() => shown.current.add(m.id)} onSpeak={animate && voice.speakSupported ? () => (voice.speakingKey === m.id ? voice.stopSpeaking() : voice.speak(m.id, m.packet.answer_text)) : undefined} speaking={voice.speakingKey === m.id} />
                     ) : (
                       <div key={m.id} className={`zpa-notice-msg zpa-${m.tone}`}>
                         <p>{m.text}</p>
@@ -340,7 +365,7 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
                   {large ? <ShrinkIcon /> : <ExpandIcon />}
                 </button>
               ) : null}
-              <button type="button" className="zpa-icon-btn" onClick={() => setOpen(false)} aria-label={COPY.minimize}>
+              <button type="button" className="zpa-icon-btn" onClick={() => { voice.stopListening(true); voice.stopSpeaking(); setOpen(false); }} aria-label={COPY.minimize}>
                 <MinusIcon />
               </button>
               <button type="button" className="zpa-icon-btn" onClick={() => void endChat()} aria-label={COPY.close}>
@@ -512,10 +537,25 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
                         }
                       }}
                     />
+                    {voice.micSupported ? (
+                      <button
+                        type="button"
+                        className={voice.listening ? "zpa-mic zpa-listening" : "zpa-mic"}
+                        onClick={() => (voice.listening ? voice.stopListening() : voice.startListening())}
+                        disabled={pending}
+                        aria-pressed={voice.listening}
+                        aria-label={voice.listening ? COPY.micStop : COPY.mic}
+                        title={voice.listening ? COPY.micStop : COPY.mic}
+                      >
+                        <MicIcon />
+                      </button>
+                    ) : null}
                     <button type="submit" className="zpa-send" aria-label={COPY.send} disabled={pending || draft.trim().length === 0}>
                       <SendIcon />
                     </button>
                   </div>
+                  {voice.listening ? <p role="status" className="zpa-voice-note">{COPY.micListening}</p> : null}
+                  {voice.micProblem ? <p role="alert" className="zpa-voice-note zpa-voice-error">{voice.micProblem === "denied" ? COPY.micDenied : COPY.micFailed}</p> : null}
                   <span id={`${id}-hint`} className="zpa-sr">{COPY.inputHint} {draft.length}/{maxChars}</span>
                   {draft.length > maxChars * 0.8 ? <span className="zpa-count" aria-hidden="true">{draft.length}/{maxChars}</span> : null}
                   <p className="zpa-privacy">

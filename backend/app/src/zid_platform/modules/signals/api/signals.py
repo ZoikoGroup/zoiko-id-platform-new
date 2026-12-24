@@ -9,7 +9,7 @@ GET  /ssf/streams/{id}                             read a stream            (sig
 POST /ssf/streams/{id}:enable | :disable           enable / quarantine      (signals.stream.manage)
 POST /ssf/streams/{id}/subjects                    map an opaque subject    (signals.stream.manage)
 POST /signals                                      trusted internal source  (scope signals:publish)
-GET  /security-state/{subject_type}/{id}           current state (self, or scope security-state:read)
+GET  /security-state/{subject_type}/{id}           current state (self, a signals reader, or scope security-state:read)
 POST /security-state/{subject_type}/{id}:reevaluate governed override       (security_state.override)
 """
 
@@ -342,9 +342,17 @@ async def read_state(
     subject_type: SubjectType, subject_id: uuid.UUID, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     own = subject_type == "PRINCIPAL" and str(subject_id) == caller.ctx.principal_id
-    if not own and "security-state:read" not in caller.scope:
-        raise ZidError("SCOPE_INSUFFICIENT", "security-state:read is required.", http_status=403)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        if not own and "security-state:read" not in caller.scope:
+            # A person signed in to the console holds no OAuth scopes: another subject's state is a governed read,
+            # allowed to the people the PDP allows to read signals, the same check that guards the streams and the
+            # posture. An API client may still hold the security-state:read scope instead.
+            await protected_action(
+                conn,
+                caller,
+                action="signals.stream.read",
+                resource=f"security_state:{subject_type}:{subject_id}",
+            )
         return await state_service.read(conn, subject_type, str(subject_id))
 
 

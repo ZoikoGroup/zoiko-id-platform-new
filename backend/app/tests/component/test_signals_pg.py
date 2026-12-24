@@ -101,7 +101,7 @@ def test_ssf_receiver_rules_state_and_transmitter(rt_url: str, owner_url: str) -
                 c,
                 tenant,
                 admin,
-                ["signals.stream.manage", "security_state.override"],
+                ["signals.stream.manage", "signals.stream.read", "security_state.override"],
                 ["ssf_stream:*", "security_state:*"],
             )
 
@@ -319,6 +319,15 @@ def test_ssf_receiver_rules_state_and_transmitter(rt_url: str, owner_url: str) -
             f"/security-state/PRINCIPAL/{alice}:reevaluate",
             headers=bearer(bob, asyncio.run(new_session(bob))),
             json={"state": "TRUSTED", "reason": "trying"},
+        )
+        assert r.status_code == 403
+
+        # reading ANOTHER subject's state: a signed-in administrator may (no OAuth scope needed), an ordinary member may not
+        r = http.get(f"/security-state/PRINCIPAL/{alice}", headers=adm)
+        assert r.status_code == 200 and r.json()["state"] == "TRUSTED", r.text
+        r = http.get(
+            f"/security-state/PRINCIPAL/{alice}",
+            headers=bearer(bob, asyncio.run(new_session(bob))),
         )
         assert r.status_code == 403
 

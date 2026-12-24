@@ -6,6 +6,7 @@ import {
   Banner,
   Button,
   Card,
+  Checkbox,
   DataTable,
   DateTime,
   Dialog,
@@ -115,6 +116,7 @@ const PROFILE_LABELS: Record<string, string> = {
   "SRP-2": "SRP-2 Sovereign controlled",
   "SRP-3": "SRP-3 Dedicated sovereign",
 };
+const MAX_RECOVERY_CELLS = 5;
 const PACKS = [
   { id: "uk-gdpr", label: "UK GDPR" },
   { id: "eu-gdpr", label: "EU GDPR" },
@@ -142,13 +144,16 @@ function ProfileDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
   const profiles = cell?.supported_profiles ?? [];
   const [profileChoice, setProfileChoice] = useState<string | null>(null);
   const profile = profileChoice && profiles.includes(profileChoice) ? profileChoice : (profiles.includes("SRP-1") ? "SRP-1" : (profiles[0] ?? "SRP-1"));
-  const [recovery, setRecovery] = useState("");
+  const [recoveryChoice, setRecoveryChoice] = useState<string[]>([]);
   const [operators, setOperators] = useState("");
   const [packChoice, setPackChoice] = useState<string | null>(null);
   const pack = packChoice ?? packFor(cell?.legal_zone);
   const [legal, setLegal] = useState("");
 
-  const recoveryCells = listInput(recovery);
+  // The only backups a company may name are the ones its region's catalog entry approves, at most 5. One that is approved but not set up yet is shown, not selectable.
+  const approved = cell?.approved_recovery_cells ?? [];
+  const available = approved.filter((id) => cells.data?.items.find((c) => c.cell_id === id)?.provisioned !== false);
+  const recoveryCells = recoveryChoice.filter((id) => available.includes(id)).slice(0, MAX_RECOVERY_CELLS);
   const operatorList = listInput(operators).map((j) => j.toUpperCase());
   const save = useCellMutation(
     (api, approvalRequestId: string | null) =>
@@ -207,7 +212,31 @@ function ProfileDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => vo
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">More options <span className="font-normal text-ink-subtle">(optional; most people skip these)</span></summary>
         <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
         <Select label="Legal pack" value={pack} onChange={setPackChoice} options={PACKS} />
-        <TextField label="Recovery cells (optional)" value={recovery} onChange={setRecovery} mono description="Leave empty unless your cell lists approved recovery cells." />
+        <div className="sm:col-span-2 space-y-2">
+          <div className="text-sm font-medium text-ink">Backup servers (optional)</div>
+          {approved.length === 0 ? (
+            <p className="text-sm text-ink-muted">This region has no approved backup server, so there is nothing to choose.</p>
+          ) : (
+            <>
+              {approved.map((id) => {
+                const entry = cells.data?.items.find((c) => c.cell_id === id);
+                const ready = entry?.provisioned !== false;
+                return (
+                  <Checkbox
+                    key={id}
+                    isDisabled={!ready || (!recoveryChoice.includes(id) && recoveryCells.length >= MAX_RECOVERY_CELLS)}
+                    isSelected={recoveryChoice.includes(id) && ready}
+                    onChange={(on) => setRecoveryChoice((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)))}
+                    description={ready ? id : "Approved, but not set up yet. It can be chosen once it exists."}
+                  >
+                    {entry?.display_name ?? id}
+                  </Checkbox>
+                );
+              })}
+              <p className="text-xs text-ink-subtle">Only backups approved for this region are listed. Up to {MAX_RECOVERY_CELLS}.</p>
+            </>
+          )}
+        </div>
         {profile === "SRP-2" || profile === "SRP-3" ? (
           <TextField label="Operator jurisdictions" value={operators} onChange={setOperators} mono description="Country codes, e.g. GB. Required for this profile." />
         ) : null}

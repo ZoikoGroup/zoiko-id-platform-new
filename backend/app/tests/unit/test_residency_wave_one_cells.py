@@ -21,7 +21,7 @@ from zid_platform.modules.tenant.infrastructure.catalog import catalog
 
 CAT = catalog()
 # (home cell, its approved recovery cell or None when none is approved yet)
-WAVE_ONE = [("us-1", "us-1-dr"), ("eu-1", "eu-1-dr"), ("uk-1", None)]
+WAVE_ONE = [("us-1", "us-1-dr"), ("eu-1", "eu-1-dr"), ("uk-1", "uk-1-dr")]
 HOMES = [home for home, _ in WAVE_ONE]
 # the places each kind of tenant data lives: tenancy, evidence, audit, backups, keys, suppliers, support
 DATA_HOMES = (

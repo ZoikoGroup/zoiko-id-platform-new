@@ -38,6 +38,7 @@ from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import require_operator
 from zid_platform.modules.resilience.application import service
 from zid_platform.modules.resilience.application.service import Actor, ResilienceSettings
+from zid_platform.modules.resilience.domain.posture import posture_of
 from zid_platform.modules.resilience.domain.runbooks import (
     RUNBOOKS,
     Kind,
@@ -308,11 +309,18 @@ async def recovery_options(
                         "recovery_cells": list(r.permitted_recovery_cells) if r else [],
                     }
                 )
+    cells = cell_catalog().cells
     return {
         "companies": companies,
         "servers": [
-            {"cell_id": c.cell_id, "name": c.display_name or c.cell_id}
-            for c in cell_catalog().cells.values()
+            {
+                "cell_id": c.cell_id,
+                "name": c.display_name or c.cell_id,
+                "recovery_only": c.recovery_only,
+                **posture_of(c, cells).view(),
+            }
+            for c in cells.values()
+            if c.provisioned
         ],
     }
 

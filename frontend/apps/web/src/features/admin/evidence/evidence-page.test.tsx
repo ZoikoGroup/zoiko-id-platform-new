@@ -118,13 +118,13 @@ import { EvidencePage } from "./evidence-page";
 afterEach(cleanup);
 
 describe("EvidencePage (Security & Audit)", () => {
-  it("renders unified Security & Audit header, 6 tabs, live Measured controls, Priority actions, Telemetry coverage, and callouts", () => {
+  it("renders unified Security & Audit header, 5 tabs, live Measured controls, Priority actions, Telemetry coverage, and callouts", () => {
     render(<EvidencePage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Security & Audit" })).toBeTruthy();
     expect(screen.getByText("Region: local-1")).toBeTruthy();
 
-    for (const label of ["Posture", "Incidents", "Access reviews", "Audit", "Evidence", "Settings"]) {
+    for (const label of ["Posture", "Incidents", "Access reviews", "Audit", "Evidence"]) {
       expect(screen.getByRole("tab", { name: label })).toBeTruthy();
     }
 
@@ -144,7 +144,7 @@ describe("EvidencePage (Security & Audit)", () => {
     expect(screen.getByText("Missing heartbeat · last reliable time unknown")).toBeTruthy();
     expect(screen.getByText(/1 eligible principal not enrolled \(2 service accounts counted separately\)/)).toBeTruthy();
 
-    expect(screen.getByRole("button", { name: "Review coverage" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review coverage" })).toBeNull();
     expect(screen.getByRole("button", { name: "View audit" })).toBeTruthy();
     expect(screen.getByText("MISSING TELEMETRY IS UNKNOWN")).toBeTruthy();
     expect(screen.getByText("TENANT-SCOPED")).toBeTruthy();

@@ -860,6 +860,8 @@ export type CellView = {
   legal_zone: string | null;
   supported_profiles: string[];
   approved_recovery_cells: string[];
+  /** False for a cell declared in the catalog that has no cloud region yet: it cannot be chosen or used. */
+  provisioned?: boolean;
   recovery_only: boolean;
   /** A plain place name for people, such as "United Kingdom (London)". Never the cell id. */
   display_name?: string | null;
@@ -4987,6 +4989,27 @@ export type IdvCase = {
 };
 export type IdvCaseDetail = IdvCase & { history: { version: number; decision: IdvDecision; reasons: string[]; trigger: string; decided_at: string }[] };
 
+
+/* ---------------------------------------------------------------- identity checks sent for review (CR-190) */
+
+export type IdvReviewQueueItem = { case_id: string; requested_at: string; status: "OPEN" | "APPROVED" | "REJECTED"; photos_kept_until: string; decided_at: string | null; decision_code: string | null };
+export type IdvReviewPhotoInfo = { has_photo: boolean; expired?: boolean; captured_at?: string; expires_at?: string };
+export type IdvReviewCase = {
+  case_id: string;
+  market: string;
+  route: string;
+  decision: string;
+  state: string;
+  reasons: string[];
+  attempts: Record<string, number>;
+  created_at: string;
+  face: string;
+  review: { status: "OPEN" | "APPROVED" | "REJECTED"; requested_at: string; photos_kept_until: string; decided_at: string | null; decision_code: string | null };
+  photos: { document: IdvReviewPhotoInfo; selfie: IdvReviewPhotoInfo };
+  reject_codes: string[];
+};
+export type IdvReviewGrant = { grant_id: string; expires_at: string; reads_left: number };
+export type IdvReviewPhoto = { content_type: string; image_base64: string; reads_left: number };
 
 /* ---------------------------------------------------------------- screening cases (WF06 S04, S05, S09, CR-113) */
 

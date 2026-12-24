@@ -5,8 +5,6 @@ import type {
   ConnectorAuthProfile,
   ConnectorCapability,
   ConnectorType,
-  LoginRoute,
-  RouteKind,
 } from "@zoiko/api-client";
 import {
   Banner,
@@ -22,11 +20,10 @@ import {
   RelativeTime,
   Select,
   StatusBadge,
-  Tabs,
   TextField,
   type Column,
 } from "@zoiko/ui";
-import { Cable, Globe, KeyRound, Plus, Route } from "lucide-react";
+import { Cable, Globe, KeyRound, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
@@ -35,7 +32,6 @@ import { ApprovalStep } from "./shared";
 import { UserText } from "@/lib/user-text";
 
 const CONNECTORS_KEY = ["integration", "connectors"];
-const ROUTES_KEY = ["integration", "routes"];
 
 const TYPES: { id: ConnectorType; label: string; prefix?: string }[] = [
   { id: "OIDC_IDP", label: "OpenID Connect identity provider", prefix: "federation_connection:" },
@@ -319,115 +315,22 @@ function ConnectorsSection() {
   );
 }
 
-/* ------------------------------------------------------------------------------ login routing */
-
-function RoutingSection() {
-  const routes = useCellQuery(ROUTES_KEY, (api) => api.integration.routes());
-  const [kind, setKind] = useState<RouteKind>("DOMAIN");
-  const [match, setMatch] = useState("");
-  const [connection, setConnection] = useState("");
-  const [probe, setProbe] = useState("");
-  const add = useCellMutation(
-    (api) => api.integration.addRoute({ kind, match: match.trim().toLowerCase(), connection_ref: connection.trim() }),
-    {
-      invalidate: [ROUTES_KEY],
-      success: "Route added",
-      onSuccess: () => {
-        setMatch("");
-        setConnection("");
-      },
-    },
-  );
-  const resolve = useCellMutation((api, d: string) => api.integration.resolveRoute({ login_domain: d }));
-  const columns: Column<LoginRoute>[] = [
-    { key: "kind", header: "When", render: (r) => (r.kind === "DOMAIN" ? "E-mail domain is" : "Application is") },
-    { key: "match", header: "Match", render: (r) => <span className="font-mono text-sm">{r.match}</span>, sortValue: (r) => r.match },
-    { key: "conn", header: "Send to", render: (r) => <span className="font-mono text-xs">{r.connection_ref}</span> },
-  ];
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-muted">
-        With several identity providers, routing decides which one a person signs in with: by the application they come from, else by their e-mail
-        domain. People with no matching route sign in with their passkey.
-      </p>
-      <Card padded={false}>
-        <QueryView query={routes}>
-          {(r) =>
-            r.items.length ? (
-              <DataTable caption="Login routes" columns={columns} rows={r.items} rowKey={(x) => x.rule_id} />
-            ) : (
-              <EmptyState title="No routes" icon={Route} compact>
-                Everyone signs in with their passkey.
-              </EmptyState>
-            )
-          }
-        </QueryView>
-      </Card>
-      <Card title="Add a route">
-        <div className="grid gap-3 sm:grid-cols-[12rem_1fr_1fr_auto] sm:items-end">
-          <Select
-            label="When"
-            value={kind}
-            onChange={(v) => setKind(v as RouteKind)}
-            options={[
-              { id: "DOMAIN", label: "E-mail domain" },
-              { id: "APPLICATION", label: "Application" },
-            ]}
-          />
-          <TextField label={kind === "DOMAIN" ? "Domain" : "Application ID"} mono value={match} onChange={setMatch} placeholder={kind === "DOMAIN" ? "example.com" : ""} />
-          <TextField label="Identity provider connection" mono value={connection} onChange={setConnection} placeholder="federation connection id" />
-          <Button pending={add.isPending} isDisabled={!match.trim() || connection.trim().length < 10} onPress={() => add.mutate(undefined)}>
-            Add
-          </Button>
-        </div>
-        {add.error ? <div className="mt-3"><ApiErrorView error={add.error} title="The route was not added" /></div> : null}
-      </Card>
-      <Card title="Test routing">
-        <div className="flex flex-wrap items-end gap-3">
-          <TextField label="E-mail domain" mono value={probe} onChange={setProbe} placeholder="example.com" className="min-w-0 flex-1 basis-56" />
-          <Button variant="secondary" pending={resolve.isPending} isDisabled={!probe.trim()} onPress={() => resolve.mutate(probe.trim().toLowerCase())}>
-            Resolve
-          </Button>
-        </div>
-        {resolve.data ? (
-          <p className="mt-3 text-sm text-ink">
-            {resolve.data.connection_ref ? (
-              <>
-                Signs in with <Code>{resolve.data.connection_ref}</Code>
-              </>
-            ) : (
-              "No route: signs in with a passkey."
-            )}
-          </p>
-        ) : null}
-        {resolve.error ? <ApiErrorView error={resolve.error} /> : null}
-      </Card>
-    </div>
-  );
-}
-
 /** Integrations (UX-001 §15; OVERLAY-001 §11, §14-15, §24): connectors and their health, write-only
- * credentials, and multi-IdP login routing. */
+ * credentials. */
 export function IntegrationsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Globe}
         title="Integrations"
-        description="The systems your company already runs and how Zoiko iD uses them: connectors and sign-in routing."
+        description="The systems your company already runs and how Zoiko iD connects to them."
         actions={
           <ButtonLink href="/admin/applications" variant="secondary">
             Applications
           </ButtonLink>
         }
       />
-      <Tabs
-        label="Integrations"
-        tabs={[
-          { id: "connectors", label: "Connectors", content: <ConnectorsSection /> },
-          { id: "routing", label: "Sign-in routing", content: <RoutingSection /> },
-        ]}
-      />
+      <ConnectorsSection />
     </div>
   );
 }
