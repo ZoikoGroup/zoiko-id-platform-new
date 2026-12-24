@@ -25,8 +25,19 @@ from zid_errors import ZidError
 
 from zid_platform.api_auth import request_engine
 from zid_platform.modules.operator_access.ports import require_operator
-from zid_platform.modules.verification.ports import CaseError, idv_review
 from zid_platform.operator_actions import Actions
+
+
+class _Verification:
+    """The verification module's public interface, imported on first use (avoids a dependency cycle at import time)."""
+
+    def __getattr__(self, name: str) -> Any:
+        import zid_platform.modules.verification.ports as ports  # noqa: PLR0402
+
+        return getattr(ports, name)
+
+
+v = _Verification()
 
 CAPABILITY = "idv.review.case"
 CasePath = Annotated[uuid.UUID, Path()]
@@ -50,7 +61,7 @@ actions = Actions(
         "POLICY_CHANGED_SINCE_OPENED": 409,
         "MARKET_POLICY_NOT_PUBLISHED": 422,
     },
-    errors=lambda: (CaseError,),
+    errors=lambda: (v.CaseError,),
     refused_code="IDV_REVIEW_REFUSED",
     capability_hint="the identity review capability",
 )
@@ -68,10 +79,10 @@ class RejectIn(BaseModel):
 
 
 async def _tenant_of(conn: Any, case_id: uuid.UUID) -> str:
-    tenant = await idv_review.locate(conn, str(case_id))
+    tenant = await v.idv_review.locate(conn, str(case_id))
     if tenant is None:
         raise ZidError("CASE_NOT_FOUND", "There is no such case.", http_status=404)
-    return tenant
+    return str(tenant)
 
 
 @router.get("/v1/idv/review/queue")
@@ -82,7 +93,7 @@ async def queue(
 ) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await actions.need(conn, op, CAPABILITY, "idv:review-queue")
-        return {"items": await idv_review.queue(conn, status=status)}
+        return {"items": await v.idv_review.queue(conn, status=status)}
 
 
 @router.get("/v1/idv/review/cases/{case_id}")
@@ -93,8 +104,8 @@ async def case(case_id: CasePath, request: Request, op: OperatorDep) -> dict[str
         tenant = await _tenant_of(conn, case_id)
         try:
             async with in_tenant(conn, tenant):
-                detail = await idv_review.detail(conn, str(case_id), now=now)
-        except CaseError as e:
+                detail: dict[str, Any] = await v.idv_review.detail(conn, str(case_id), now=now)
+        except v.CaseError as e:
             raise actions.fail(e) from e
         await actions.audit(
             conn, op, event="idv.review.case_viewed", action="read_restricted", target_type="idv_case", target=str(case_id),
@@ -110,7 +121,7 @@ async def photo_access(
     async def work(conn: Any, now: datetime) -> tuple[dict[str, Any], str, dict[str, Any]]:
         tenant = await _tenant_of(conn, case_id)
         async with in_tenant(conn, tenant):
-            grant = await idv_review.open_photo(
+            grant = await v.idv_review.open_photo(
                 conn, tenant, str(case_id), kind=body.kind, reviewer=str(op.principal_id), reason=body.reason, now=now
             )  # fmt: skip
         return grant, str(case_id), {"kind": body.kind, "reason": body.reason.strip()}
@@ -130,7 +141,7 @@ async def photo_read(
         tenant = await _tenant_of(conn, case_id)
         try:
             async with in_tenant(conn, tenant):
-                got = await idv_review.read_photo(
+                got = await v.idv_review.read_photo(
                     conn,
                     tenant,
                     str(case_id),
@@ -138,7 +149,7 @@ async def photo_read(
                     reviewer=str(op.principal_id),
                     now=now,
                 )
-        except CaseError as e:
+        except v.CaseError as e:
             raise actions.fail(e) from e
         await actions.audit(
             conn, op, event="idv.review.photo_read", action="read_restricted", target_type="idv_case", target=str(case_id),
@@ -156,7 +167,7 @@ async def approve(case_id: CasePath, request: Request, op: OperatorDep) -> dict[
     async def work(conn: Any, now: datetime) -> tuple[dict[str, Any], str, dict[str, Any]]:
         tenant = await _tenant_of(conn, case_id)
         async with in_tenant(conn, tenant):
-            out = await idv_review.approve(
+            out = await v.idv_review.approve(
                 conn, request.app.state, str(case_id), reviewer=str(op.principal_id), now=now
             )
         return out, str(case_id), {"decision": out["decision"]}
@@ -173,7 +184,7 @@ async def reject(
     async def work(conn: Any, now: datetime) -> tuple[dict[str, Any], str, dict[str, Any]]:
         tenant = await _tenant_of(conn, case_id)
         async with in_tenant(conn, tenant):
-            out = await idv_review.reject(
+            out = await v.idv_review.reject(
                 conn, request.app.state, str(case_id), reviewer=str(op.principal_id), code=body.code, now=now
             )  # fmt: skip
         return out, str(case_id), {"decision": out["decision"], "code": body.code}

@@ -940,12 +940,22 @@ export interface components {
         /** OwnerChange */
         OwnerChange: {
             /** Approval Request Id */
-            approval_request_id: string;
+            approval_request_id?: string | null;
             /**
              * Principal Id
              * Format: uuid
              */
             principal_id: string;
+        };
+        /** OwnerRemoval */
+        OwnerRemoval: {
+            /** Approval Request Id */
+            approval_request_id?: string | null;
+            /**
+             * Reason Code
+             * @default OWNER_REQUEST
+             */
+            reason_code: string;
         };
         /** PersonName */
         PersonName: {
@@ -2547,7 +2557,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Approved"];
+                "application/json": components["schemas"]["OwnerRemoval"];
             };
         };
         responses: {
