@@ -2,6 +2,7 @@
 
 import type { Mandate, MandateStatus } from "@zoiko/api-client";
 import { Button, CopyId, Dialog, Select } from "@zoiko/ui";
+import Link from "next/link";
 import { useState } from "react";
 
 import { ApiErrorView, useCellMutation } from "@/lib/cell";
@@ -94,6 +95,15 @@ export function StatusChangeDialog({ mandate, move, onClose }: { mandate: Mandat
           Mandate <CopyId value={mandate.mandate_id} label="mandate" />
         </p>
         <p>{copy.body}</p>
+        {move === "activate" ? (
+          <p>
+            Before it can be activated, the person who hands on the authority must confirm its exact terms.{" "}
+            <Link className="font-medium text-brand-700 underline" href="/admin/agents/controls">
+              Confirm it in Agent controls
+            </Link>
+            .
+          </p>
+        ) : null}
         {move === "activate" ? (
           <Select
             label="Check the source grant at risk class"
