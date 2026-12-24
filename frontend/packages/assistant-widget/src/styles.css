@@ -157,6 +157,15 @@
 .zpa-inputbox .zpa-inputbox textarea, .zpa-panel .zpa-inputbox textarea { box-shadow: none; flex: 1; width: auto; min-height: 36px; max-height: 120px; padding: 7px 0; border: 0; background: transparent; color: var(--zpa-fg); font: inherit; resize: none; outline: none; }
 .zpa-inputbox textarea::placeholder { color: var(--zpa-muted); }
 .zpa-send { display: inline-grid; place-items: center; width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; background: linear-gradient(135deg, var(--zpa-teal), var(--zpa-teal-2)); color: #fff; cursor: pointer; font-size: 21px; box-shadow: 0 4px 12px rgba(11, 127, 141, 0.35); }
+.zpa-mic { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 1.5px solid var(--zpa-line); border-radius: 50%; background: var(--zpa-surface); color: var(--zpa-ink); cursor: pointer; font-size: 19px; }
+.zpa-mic:hover:not([disabled]) { border-color: var(--zpa-blue); color: var(--zpa-link); }
+.zpa-mic[disabled] { opacity: 0.5; cursor: not-allowed; }
+.zpa-mic.zpa-listening { background: #d92d20; border-color: #d92d20; color: #fff; }
+.zpa-voice-note { margin: 4px 2px 0; font-size: 12.5px; color: var(--zpa-muted); }
+.zpa-voice-error { color: var(--zpa-err-fg); }
+.zpa-speak { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--zpa-muted); cursor: pointer; font-size: 16px; }
+.zpa-speak:hover { color: var(--zpa-link); background: var(--zpa-soft); }
+.zpa-speak.zpa-speaking { color: var(--zpa-blue); background: var(--zpa-sky); }
 .zpa-send[disabled] { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 .zpa-count { position: absolute; right: 24px; top: -4px; font-size: 11px; color: var(--zpa-muted); background: var(--zpa-surface); padding: 0 4px; }
 .zpa-privacy { margin: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--zpa-muted); text-align: center; }
@@ -199,7 +208,7 @@
   .zpa-stack { max-width: 88%; }
 }
 @media (forced-colors: active) {
-  .zpa-launcher, .zpa-btn, .zpa-chip, .zpa-tile, .zpa-send { border: 2px solid ButtonText; }
+  .zpa-launcher, .zpa-btn, .zpa-chip, .zpa-tile, .zpa-send, .zpa-mic, .zpa-speak { border: 2px solid ButtonText; }
 }
 
 /* history and read-only transcripts */
@@ -263,6 +272,8 @@
   .zpa-tiles > .zpa-tile:nth-child(2) { animation-delay: 180ms; }
   .zpa-tiles > .zpa-tile:nth-child(3) { animation-delay: 240ms; }
   .zpa-tiles > .zpa-tile:nth-child(4) { animation-delay: 300ms; }
+  .zpa-mic.zpa-listening { animation: zpa-listen 1.2s ease-out infinite; }
+  @keyframes zpa-listen { 0% { box-shadow: 0 0 0 0 rgba(217, 45, 32, 0.5); } 100% { box-shadow: 0 0 0 12px rgba(217, 45, 32, 0); } }
   @keyframes zpa-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
   /* hover and press feedback */
