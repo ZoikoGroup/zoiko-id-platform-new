@@ -14,16 +14,22 @@ export function cameraBlockedByPolicy(doc: Document = document): boolean {
   }
 }
 
-const FLAG = "zid:camera-policy-reload";
+const MARK = "_cp";
 
-/** Reloads this page once, from the server, when the camera is blocked by a policy left over from the page the person came from. Returns true when it started the reload. */
+/** Reloads this page once, from the server, when the camera is blocked by a policy left over from the page the person came from. Returns true when it started the reload.
+ * The "only once" memory is a mark in the address (browser storage is not used for this): the reload goes to the same page with the mark, and a page that carries the mark is never reloaded again. */
 export function reloadForCameraPolicy(doc: Document = document, win: Window = window): boolean {
+  const url = new URL(win.location.href);
+  const marked = url.searchParams.has(MARK);
   if (!cameraBlockedByPolicy(doc)) {
-    win.sessionStorage.removeItem(FLAG);
+    if (marked) {
+      url.searchParams.delete(MARK);
+      win.history.replaceState(win.history.state, "", `${url.pathname}${url.search}${url.hash}`); // the camera works now: tidy the address
+    }
     return false;
   }
-  if (win.sessionStorage.getItem(FLAG)) return false; // already tried once: do not loop
-  win.sessionStorage.setItem(FLAG, "1");
-  win.location.reload();
+  if (marked) return false; // already tried once: do not loop
+  url.searchParams.set(MARK, "1");
+  win.location.replace(url.toString()); // a full load from the server, so this page's own policy applies
   return true;
 }
