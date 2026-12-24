@@ -4047,8 +4047,14 @@ export type PublicLeadOut = { reference: string; status: string; duplicate: bool
 
 export type RateCardSummary = { card_id: string; version: number; status: "DRAFT" | "ACTIVE" | "SUPERSEDED" | "WITHDRAWN"; effective_from: string | null; activated_at: string | null; note: string | null };
 export type RateCardLine = {
-  family: string; country: string; period: PricingPeriod; currency: string; charge_unit: string; included_units: number; unit_amount: string;
+  family: string; sku: string; country: string; period: PricingPeriod; currency: string; charge_unit: string; included_units: number; unit_amount: string;
   minimum_amount: string | null; minimum_model: "FLOOR" | "PLATFORM_FEE" | null; source_ref: string;
+};
+/** What the price directive prices: its markets (each with its currency) and its SKUs by service family. Read only. */
+export type RateCatalogue = {
+  version: string | null;
+  markets: { market: string; currency: string }[];
+  skus: { sku: string; family: string; label: string; unit: string; charge_type: "M" | "A" | "FLOOR"; covers: string; included_units: number; overage_sku: string | null }[];
 };
 export type RateCardDetail = RateCardSummary & {
   lines: RateCardLine[]; approvals: { role: "CFO" | "CCO" | "FOUNDER"; approver: string; approved_at: string | null }[]; missing_approvals: string[];

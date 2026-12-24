@@ -103,6 +103,7 @@ from zid_platform.modules.commercial.domain import family_rates as family_rates_
 from zid_platform.modules.commercial.domain import family_text as family_text_model
 from zid_platform.modules.commercial.domain import market_matrix as market_matrix_model
 from zid_platform.modules.commercial.domain import partner as partner_model
+from zid_platform.modules.commercial.domain import rate_directive as rate_directive_rules
 from zid_platform.modules.commercial.domain import recon_import
 from zid_platform.modules.commercial.domain.billable import (
     METERS,
@@ -161,6 +162,11 @@ from zid_platform.modules.commercial.infrastructure import (
 from zid_platform.modules.commercial.infrastructure.family_registry import family_registry
 from zid_platform.modules.commercial.infrastructure.finance_config import finance_policy
 from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
+from zid_platform.modules.commercial.infrastructure.rate_directive_config import (
+    directive_book,
+    directive_markets,
+    directive_skus,
+)
 
 record_vendor_check = vendors.record_check
 tenant_vendor_cost = vendors.tenant_cost_since
@@ -359,6 +365,9 @@ __all__ = [
     "configure_org_state",
     "credential_usage_sink",
     "decide_feature_entitlement",
+    "directive_book",
+    "directive_markets",
+    "directive_skus",
     "disputes",
     "eligibility",
     "enforce_new_company",
@@ -412,6 +421,7 @@ __all__ = [
     "pricing_governance",
     "profitability_service",
     "purchase_order_store",
+    "rate_directive_rules",
     "recon",
     "recon_import",
     "reconcile",

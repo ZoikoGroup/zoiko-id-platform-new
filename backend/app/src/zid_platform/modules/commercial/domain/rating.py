@@ -23,8 +23,9 @@ from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from itertools import pairwise
 
-MINOR_UNITS = {"USD": 2, "EUR": 2, "GBP": 2, "JPY": 0}
-SYMBOLS = {"USD": "$", "EUR": "EUR ", "GBP": "GBP ", "JPY": "JPY "}
+# The price directive (ZID-COM-PRC-001) sells in ten markets: each of these currencies has two minor-unit places.
+MINOR_UNITS = {"USD": 2, "EUR": 2, "GBP": 2, "JPY": 0, "INR": 2, "CAD": 2, "ZAR": 2, "KES": 2, "NGN": 2, "AUD": 2, "SGD": 2}
+SYMBOLS = {"USD": "$", "EUR": "EUR ", "GBP": "GBP ", "JPY": "JPY ", "INR": "INR ", "CAD": "CAD ", "ZAR": "ZAR ", "KES": "KES ", "NGN": "NGN ", "AUD": "AUD ", "SGD": "SGD "}
 
 METER_SKU = {
     "MAH": "ZID-HUM",

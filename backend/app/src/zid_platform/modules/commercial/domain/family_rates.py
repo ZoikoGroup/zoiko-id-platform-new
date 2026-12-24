@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
 from zid_platform.modules.commercial.domain.rating import MINOR_UNITS, quantize
 
+SKU_RE = re.compile(r"^[A-Z][A-Z0-9-]{2,15}$")
 PERIODS = ("MONTHLY", "ANNUAL")
 MODELS = ("FLOOR", "PLATFORM_FEE")
 ESTIMATE_TTL_S = 3600
@@ -42,6 +44,7 @@ class Rate:
     unit_amount: Decimal
     minimum_amount: Decimal | None
     minimum_model: str | None
+    sku: str = ""  # "" for the family-level line; a SKU id for a line that prices one SKU inside the family (ZID-COM-PRC-001)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,8 @@ def rate_problems(r: Rate) -> list[str]:
         out.append("NO_PRICE")
     if not r.charge_unit.strip() or len(r.charge_unit.strip()) < 3:
         out.append("CHARGE_UNIT_MISSING")
+    if r.sku and not SKU_RE.match(r.sku):
+        out.append("SKU_INVALID")
     return out
 
 

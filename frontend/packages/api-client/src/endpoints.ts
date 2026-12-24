@@ -1533,6 +1533,8 @@ export function createOperatorApi(t: Transport) {
       /** Family rate cards, newest first, and one with its lines and signatures. There are no default rates. */
       rateCards: () => get<M.Items<M.RateCardSummary>>("/v1/commercial/family-rate-cards"),
       rateCard: (id: string) => get<M.RateCardDetail>(`/v1/commercial/family-rate-cards/${seg(id)}`),
+      /** The markets and SKUs of the price directive, for the rate card editor. */
+      rateCatalogue: () => get<M.RateCatalogue>("/v1/commercial/rate-catalogue"),
       /** Whether the public pricing page's packaging is approved: the file's hash, who has signed it and who is still needed. */
       pricingPage: () => get<M.PricingPageState>("/v1/commercial/pricing-page"),
       /** The privacy notice texts for the inquiry form and the one visitors are shown now. */

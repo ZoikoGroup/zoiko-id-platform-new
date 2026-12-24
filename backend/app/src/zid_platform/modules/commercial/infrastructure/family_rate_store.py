@@ -17,14 +17,14 @@ from zid_platform.modules.commercial.domain.catalogue import CommercialError
 from zid_platform.modules.commercial.domain.family_rates import Rate
 
 ROLES = ("CFO", "CCO", "FOUNDER")
-_COLS = "family, country, period, currency, charge_unit, included_units, unit_amount, minimum_amount, minimum_model, source_ref"
+_COLS = "family, sku, country, period, currency, charge_unit, included_units, unit_amount, minimum_amount, minimum_model, source_ref"
 
 
 def _rate(r: Any) -> Rate:
     return Rate(
         family=r["family"], country=r["country"], period=r["period"], currency=r["currency"], charge_unit=r["charge_unit"],
         included_units=int(r["included_units"]), unit_amount=Decimal(r["unit_amount"]),
-        minimum_amount=Decimal(r["minimum_amount"]) if r["minimum_amount"] is not None else None, minimum_model=r["minimum_model"],
+        minimum_amount=Decimal(r["minimum_amount"]) if r["minimum_amount"] is not None else None, minimum_model=r["minimum_model"], sku=r["sku"],
     )  # fmt: skip
 
 
@@ -59,7 +59,7 @@ async def lines(conn: AsyncConnection, card_id: str) -> list[tuple[Rate, str]]:
     """The rate lines of a card with the source reference of each."""
     rows = (
         await conn.execute(
-            text(f"SELECT {_COLS} FROM commercial.family_rate WHERE card_id = :i ORDER BY family, country, period"),
+            text(f"SELECT {_COLS} FROM commercial.family_rate WHERE card_id = :i ORDER BY family, sku, country, period"),
             {"i": uuid.UUID(card_id)},
         )
     ).mappings().all()  # fmt: skip
@@ -99,7 +99,16 @@ async def active_rates(
     c = await active(conn, now)
     if c is None:
         return None, {}
-    return c, {(r.family, r.country, r.period): r for r, _ in await lines(conn, str(c["card_id"]))}
+    # the public estimator reads the family-level lines only; a line that prices one SKU is read by sku_rates()
+    return c, {(r.family, r.country, r.period): r for r, _ in await lines(conn, str(c["card_id"])) if not r.sku}
+
+
+async def sku_rates(conn: AsyncConnection, now: datetime) -> tuple[dict[str, Any] | None, list[Rate]]:
+    """The ACTIVE card in force at `now` and the lines that price one SKU."""
+    c = await active(conn, now)
+    if c is None:
+        return None, []
+    return c, [r for r, _ in await lines(conn, str(c["card_id"])) if r.sku]
 
 
 async def create_draft(
@@ -141,14 +150,14 @@ async def put_line(conn: AsyncConnection, card_id: str, rate: Rate, source_ref: 
         async with conn.begin_nested():
             await conn.execute(
                 text(
-                    f"INSERT INTO commercial.family_rate (card_id, {_COLS}) VALUES (:m, :family, :country, :period, :currency, :charge_unit, :included_units, "
+                    f"INSERT INTO commercial.family_rate (card_id, {_COLS}) VALUES (:m, :family, :sku, :country, :period, :currency, :charge_unit, :included_units, "
                     ":unit_amount, :minimum_amount, :minimum_model, :source_ref) "
-                    "ON CONFLICT (card_id, family, country, period) DO UPDATE SET currency = EXCLUDED.currency, charge_unit = EXCLUDED.charge_unit, "
+                    "ON CONFLICT (card_id, family, country, period, sku) DO UPDATE SET currency = EXCLUDED.currency, charge_unit = EXCLUDED.charge_unit, "
                     "included_units = EXCLUDED.included_units, unit_amount = EXCLUDED.unit_amount, minimum_amount = EXCLUDED.minimum_amount, "
                     "minimum_model = EXCLUDED.minimum_model, source_ref = EXCLUDED.source_ref"
                 ),
                 {
-                    "m": uuid.UUID(card_id), "family": rate.family, "country": rate.country, "period": rate.period, "currency": rate.currency,
+                    "m": uuid.UUID(card_id), "family": rate.family, "sku": rate.sku, "country": rate.country, "period": rate.period, "currency": rate.currency,
                     "charge_unit": rate.charge_unit.strip(), "included_units": rate.included_units, "unit_amount": rate.unit_amount,
                     "minimum_amount": rate.minimum_amount, "minimum_model": rate.minimum_model, "source_ref": source_ref.strip(),
                 },

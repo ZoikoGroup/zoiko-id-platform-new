@@ -60,6 +60,9 @@ from zid_platform.modules.commercial.ports import (
     assurance,
     billable_event_adjusted,
     billable_store,
+    directive_book,
+    directive_markets,
+    directive_skus,
     enforcement_store,
     entitlement_changed,
     family_rate_store,
@@ -107,6 +110,9 @@ from zid_platform.modules.commercial.ports import (
 )
 from zid_platform.modules.commercial.ports import (
     family_rates_model as rate_model,
+)
+from zid_platform.modules.commercial.ports import (
+    rate_directive_rules as directive_rules,
 )
 from zid_platform.modules.evidence.ports import current_runtime
 from zid_platform.modules.operator_access.ports import (
@@ -1355,6 +1361,7 @@ async def withdraw_public_notice(
 class RateLineBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     family: str = Field(pattern=r"^[A-Z]{2,8}$")
+    sku: str = Field(default="", pattern=r"^(|[A-Z][A-Z0-9-]{2,15})$")
     country: str = Field(pattern=r"^[A-Z]{2}$")
     period: Literal["MONTHLY", "ANNUAL"]
     currency: str = Field(pattern=r"^[A-Z]{3}$")
@@ -1387,12 +1394,19 @@ def _rate_of(b: RateLineBody) -> rate_model.Rate:
         b.unit_amount,
         b.minimum_amount,
         b.minimum_model,
+        b.sku,
     )
 
 
 def _rate_problems(b: RateLineBody, registry: Any) -> list[str]:
     found = rate_model.rate_problems(_rate_of(b))
-    if registry.get(b.family) is None:
+    if b.sku:  # a line that prices one SKU is checked against the directive catalogue: the SKU must exist and belong to the family named
+        info = directive_skus().get(b.sku)
+        if info is None:
+            found = ["SKU_UNKNOWN", *found]
+        elif info.family != b.family:
+            found = ["SKU_FAMILY_MISMATCH", *found]
+    elif registry.get(b.family) is None:
         found = ["FAMILY_UNKNOWN", *found]
     return found
 
@@ -1422,7 +1436,7 @@ async def get_rate_card(card_id: uuid.UUID, request: Request, op: OperatorDep) -
         "card_id": str(c["card_id"]), "version": c["version"], "status": c["status"], "effective_from": _iso(c["effective_from"]), "note": c["note"],
         "lines": [
             {
-                "family": r.family, "country": r.country, "period": r.period, "currency": r.currency, "charge_unit": r.charge_unit,
+                "family": r.family, "sku": r.sku, "country": r.country, "period": r.period, "currency": r.currency, "charge_unit": r.charge_unit,
                 "included_units": r.included_units, "unit_amount": str(r.unit_amount),
                 "minimum_amount": str(r.minimum_amount) if r.minimum_amount is not None else None, "minimum_model": r.minimum_model, "source_ref": ref,
             }
@@ -1456,16 +1470,16 @@ async def import_rate_lines(
     """Add or replace up to 500 rate lines of a DRAFT card at once. All or nothing, with every problem listed by line."""
     registry = family_registry()
     problems: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
+    seen: set[tuple[str, str, str, str]] = set()
     for i, b in enumerate(body.lines, start=1):
         found = _rate_problems(b, registry)
-        key = (b.family, b.country, b.period)
+        key = (b.family, b.country, b.period, b.sku)
         if key in seen:
             found = [*found, "DUPLICATE_IN_IMPORT"]
         seen.add(key)
         if found:
             problems.append(
-                {"line": i, "key": f"{b.family} {b.country} {b.period}", "problems": found}
+                {"line": i, "key": f"{b.family} {b.sku} {b.country} {b.period}".replace("  ", " "), "problems": found}
             )
     if problems:
         raise ZidError(
@@ -1583,6 +1597,85 @@ async def withdraw_rate_card(
         except CommercialError as e:
             raise _fail(e) from e
     return {"card_id": str(card_id), "status": "WITHDRAWN"}
+
+
+class DirectiveLoadBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    markets: list[str] | None = Field(default=None, max_length=20)
+
+
+@router.get("/v1/commercial/rate-catalogue")
+async def rate_catalogue(op: OperatorDep) -> dict[str, Any]:
+    """What the price directive prices: its markets (with currency) and its SKUs by service family, with the unit and what each covers. Read-only; the prices themselves are rate-card lines."""
+    book = directive_book()
+    return {
+        "version": book.get("version"),
+        "markets": [{"market": m.market, "currency": m.currency} for m in directive_markets().values()],
+        "skus": [
+            {
+                "sku": i.sku, "family": i.family, "label": i.label, "unit": i.unit, "charge_type": i.charge_type, "covers": i.covers,
+                "included_units": i.included_units, "overage_sku": i.overage_sku,
+            }
+            for i in directive_skus().values()
+        ],
+    }  # fmt: skip
+
+
+@router.post("/v1/commercial/family-rate-cards:load-directive", status_code=201)
+async def load_directive_rate_card(
+    body: DirectiveLoadBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    """A new DRAFT rate card holding the directive's proposed prices (ZID-COM-PRC-001 V1.0) for the markets asked for, or all ten. It prices nothing until its three approvals make it live."""
+    try:
+        built = directive_rules.lines_for(directive_skus(), directive_book(), body.markets)
+    except directive_rules.DirectiveError as e:
+        raise ZidError(e.code, f"The directive prices could not be loaded: {e.detail or e.code}.", http_status=422) from e
+    async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
+        await _require(conn, op, "commercial.catalog.manage", None, "commercial:finance")
+        try:
+            head = await family_rate_store.create_draft(
+                conn, copy_of=None, created_by=str(op.principal_id), note="Directive prices ZID-COM-PRC-001 V1.0 (proposed)"
+            )
+            for rate, ref in built:
+                await family_rate_store.put_line(conn, head["card_id"], rate, ref)
+            await log_change(
+                conn, kind="RATE_CARD_DIRECTIVE_LOADED", ref=head["card_id"], tenant_id=None, actor=op.principal_id, detail={"lines": len(built)}
+            )
+        except CommercialError as e:
+            raise _fail(e) from e
+    return {**head, "lines_written": len(built)}
+
+
+@router.post("/v1/commercial/family-rate-cards/{card_id}:go-live")
+async def go_live_rate_card(
+    card_id: uuid.UUID, body: ApproveBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    """One step for a single operator: records the CFO, CCO and Founder approvals under their stand-ins and makes the card live, replacing the live one. Only where one operator may take every
+    side of an approval (direct mode or the single-approver setting); otherwise the three people sign in turn. The change log records the operator."""
+    now = datetime.now(UTC)
+    if not single_operator.enabled():
+        raise ZidError(
+            "SINGLE_OPERATOR_ONLY",
+            "Making a rate card live in one step needs the single-operator setting; here each approval is signed by its own person.",
+            http_status=409,
+        )
+    async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
+        await _require(conn, op, "commercial.catalog.manage", None, "commercial:finance")
+        try:
+            signed = {a["role"] for a in await family_rate_store.approvals(conn, str(card_id))}
+            for role in family_rate_store.ROLES:
+                if role not in signed:
+                    await family_rate_store.approve(conn, str(card_id), role=role, approver=_approver(op, f"rate.card:{role}"))
+            await family_rate_store.activate(
+                conn, str(card_id), activator=single_operator.counterparty(str(op.principal_id)), effective_from=body.effective_from or now, now=now
+            )
+            await log_change(
+                conn, kind="RATE_CARD_ACTIVATED", ref=str(card_id), tenant_id=None, actor=op.principal_id,
+                detail={"approvals": "taken together by one operator"},
+            )  # fmt: skip
+        except CommercialError as e:
+            raise _fail(e) from e
+    return {"card_id": str(card_id), "status": "ACTIVE"}
 
 
 @router.get("/v1/commercial/quote-requests")

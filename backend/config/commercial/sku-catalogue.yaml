@@ -1,0 +1,77 @@
+# The 36 staged SKUs and what each one prices (ZID-COM-PRC-001 V1.0, pages 4, 9, 10 and 11; design: docs/specs/global-price-book-design.md).
+#
+# A SKU is a unit of rating, not a promise that anything is sold: it can be sold only in a market whose price book is ACTIVE, whose seller, merchant and tax registration are recorded,
+# and whose `tax_class` Tax has approved. `tax_class` is null here on purpose: "tax_class=unmapped until approved" (page 14). A SKU with no tax class is never published.
+#
+# family:      one of the sixteen service families (service-families.yaml). PLAN-* are spend floors and carry no family.
+# charge_type: M      counts toward the monthly spend floor (eligible usage)
+#              A      additive: charged outside the floor
+#              FLOOR  the monthly minimum itself; "a minimum spend floor, NOT an additional platform fee"
+# unit:        the canonical billing unit (page 9 and 10); the trigger is in the chargeability rules (page 4).
+version: "ZID-COM-PRC-001-V1.0"
+skus:
+  - {id: IDV-STD, family: IDV, label: Standard IDV, unit: completed case, charge_type: M, covers: "Document + liveness + face match; no manual reviewer or screening."}
+  - {id: IDV-ENH, family: IDV, label: Enhanced IDV, unit: completed case, charge_type: M, covers: "Standard + designated fraud checks and one human escalation when needed."}
+  - {id: IDV-CMP, family: IDV, label: Compliance IDV, unit: completed case, charge_type: M, covers: "Standard + initial sanctions/PEP and one standard proof-of-address; no ongoing monitoring or hybrid review."}
+  - {id: DOC-01, family: DOC, label: Document authenticity, unit: assessed document, charge_type: M, covers: "Standalone OCR/authenticity; not charged inside IDV."}
+  - {id: BIO-01, family: BIO, label: Liveness and face match, unit: performed step, charge_type: M, covers: "Standalone authorized biometric operation; not charged inside IDV."}
+  - {id: DOC-POA, family: DOC, label: Proof of address, unit: assessed proof, charge_type: M, covers: "Standard document check; not inside IDV-CMP."}
+  - {id: DOC-NFC, family: DOC, label: NFC chip validation, unit: completed check, charge_type: M, covers: "Only supported documents; explicit add-on where not included."}
+  - {id: BIO-AGE, family: BIO, label: Age estimation, unit: completed check, charge_type: M, covers: "Age policy and assessed method; not legal proof of age."}
+  - {id: KYB-BASE, family: KYB, label: Company registry, unit: entity check, charge_type: M, covers: "One registry, basic existence/status; no UBO or authority assertion."}
+  - {id: KYB-UBO, family: KYB, label: UBO source check, unit: natural person, charge_type: M, covers: "One entitled source per person; IDV/screening separately only if ordered."}
+  - {id: SCR-INIT, family: SCR, label: Sanctions and PEP, unit: screened subject, charge_type: M, covers: "One initial licensed screening; not charged inside IDV-CMP."}
+  - {id: SCR-MEDIA, family: SCR, label: Adverse media, unit: screened subject, charge_type: M, covers: "Licensed source with review route; not proof of misconduct."}
+  - {id: SCR-MON, family: SCR, label: Ongoing screening, unit: subject per month, charge_type: M, covers: "One monitored subject per billing month within approved cadence."}
+  - {id: QUAL-01, family: QUAL, label: Academic credential, unit: credential check, charge_type: M, covers: "Approved automated issuer/institution source; custom/manual fee quote."}
+  - {id: PRO-01, family: PRO, label: Professional license, unit: license check, charge_type: M, covers: "Approved regulator source; distinct validity and standing."}
+  - {id: WORK-EMP, family: WORK, label: Employment verification, unit: employer check, charge_type: M, covers: "Approved source and authorized employment claim; manual quote."}
+  - {id: WORK-INS, family: WORK, label: Insurance verification, unit: coverage check, charge_type: M, covers: "Approved source; not underwriting or guarantee."}
+  - {id: AUTHN-MAU, family: AUTHN, label: External active person, unit: identity per month, charge_type: M, covers: "Monthly unique active external person; no charge for customer console operators."}
+  - {id: AUTHN-SSO, family: AUTHN, label: Enterprise SSO, unit: connection per month, charge_type: M, covers: "One configured, active external SAML/OIDC connection."}
+  - {id: AUTHN-SCIM, family: AUTHN, label: Directory sync, unit: connection per month, charge_type: M, covers: "One active SCIM connection; no duplicate provisioning event charge."}
+  - {id: DELEG-MAN, family: DELEG, label: Active delegated mandate, unit: mandate per month, charge_type: M, covers: "Bill once per active mandate in period; expire/revoke by policy."}
+  - {id: DELEG-VER, family: DELEG, label: Corporate authority proof, unit: finalized claim, charge_type: M, covers: "One evidence-backed scoped authority claim; source costs gated."}
+  - {id: DELEG-AGT, family: DELEG, label: Agent and workload governance, unit: principal per month, charge_type: M, covers: "One active governed nonhuman principal; not the same actor as a human MAU."}
+  - {id: VC-ISS, family: VC, label: Credential issuance, unit: issued credential, charge_type: M, covers: "Authorized issuer; valid issuance; no implied qualified vLEI."}
+  - {id: VC-VER, family: VC, label: Credential presentation, unit: verified presentation, charge_type: M, covers: "Cryptographic validation/status; the proof may be invalid; no raw data access."}
+  - {id: SIGN-SES, family: SIGN, label: Ordinary e-signature, unit: completed envelope, charge_type: M, covers: "Up to 3 signers; no AES/QES designation."}
+  - {id: EVID-PLUS, family: EVID, label: Custom evidence export, unit: export package, charge_type: M, covers: "Optional enhanced report only; the standard receipt and rights export are included."}
+  - {id: API-DEC, family: API, label: Policy evaluation or Starter excess, unit: executed decision, charge_type: A, covers: "Standalone external policy evaluation or INFRA-START overage. Never both; no duplicate auth/IDV charge."}
+  - {id: API-100K, family: API, label: Infrastructure 100k overage, unit: excess decision, charge_type: A, covers: "Only INFRA-PRO; not API-DEC simultaneously."}
+  - {id: REV-01, family: REV, label: Additional manual review, unit: completed review, charge_type: A, covers: "Explicit separately ordered reviewer task; the IDV-ENH included review is not billed."}
+  - {id: REV-RC, family: REV, label: Scheduled identity recheck, unit: completed case, charge_type: M, covers: "Same scope as the standard check; separate approved recheck cadence."}
+  - {id: API-EMAIL, family: API, label: Email verification, unit: performed check, charge_type: M, covers: "One legitimate, authorized check; bounded attempts."}
+  - {id: INFRA-START, family: API, label: Infrastructure Starter, unit: tenant per month, charge_type: A, covers: "10,000 external policy decisions included; overage API-DEC; authentication scope per order."}
+  - {id: INFRA-PRO, family: API, label: Infrastructure Professional, unit: tenant per month, charge_type: A, covers: "100,000 external policy decisions included; overage API-100K; authentication scope per order."}
+  - {id: PLAN-ESS, family: null, label: Essentials minimum, unit: tenant per month, charge_type: FLOOR, covers: "Minimum spend floor, not an additional platform fee."}
+  - {id: PLAN-BUS, family: null, label: Business minimum, unit: tenant per month, charge_type: FLOOR, covers: "Minimum spend floor, not an additional platform fee."}
+
+# Bundle rules (page 4, "Bundle rules (P0)"): a parent is charged and every child inside the same case is INCLUDED and charges nothing. A bundle can never charge a line it includes.
+inclusions:
+  IDV-ENH: [IDV-STD]            # plus its one included reviewer escalation, which is never billed as REV-01
+  IDV-CMP: [IDV-STD, DOC-01, BIO-01, SCR-INIT, DOC-POA]
+
+# Infrastructure options (page 3): a tenant holds at most one; included decisions are used first, then the overage SKU applies, never both overage SKUs.
+infrastructure:
+  INFRA-START: {included_decisions: 10000, overage_sku: API-DEC}
+  INFRA-PRO: {included_decisions: 100000, overage_sku: API-100K}
+
+# Verification plans (page 3): the monthly floor and the SKUs that count toward it. Pre-tax month = max(floor, eligible M usage) + A charges.
+# Enterprise and Embedded Partner are custom or quote only: no numeric minimum and no invented wholesale discount.
+plans:
+  ESSENTIALS: {floor_sku: PLAN-ESS, allowed_idv: [IDV-STD, IDV-ENH]}
+  BUSINESS: {floor_sku: PLAN-BUS, allowed_idv: [IDV-STD, IDV-ENH, IDV-CMP]}
+
+# Quote-only (page 11): a null price, never zero. These must never be rated at zero and never sold automatically.
+quote_only:
+  - KYB complex ownership graph, premium registry or UBO, sanctioned high-cost data sources
+  - Specialist or manual academic, professional, employer or insurer checks
+  - Biometric or identity checks that need exceptional provider fees
+  - SMS and phone OTP (carrier pricing)
+  - Complex fraud or transaction monitoring, Travel Rule
+  - Advanced or qualified electronic signing
+  - Qualified vLEI or regulated credentials
+  - Dedicated or sovereign (SOV) environments
+  - Custom retention, SLA, integrations, migration, professional services
+  - Partner wholesale and institutional programmes
