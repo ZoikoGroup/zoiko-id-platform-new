@@ -263,3 +263,12 @@ def test_gauge_holds_the_last_value_and_is_exposed() -> None:
     text = r.exposition()
     assert "# TYPE zid_outbox_oldest_unpublished_seconds gauge" in text
     assert 'zid_outbox_oldest_unpublished_seconds{lane="priority"} 1.25' in text
+
+
+def test_http_client_request_lines_are_not_logged_at_info() -> None:
+    # a signed download link carries its token in the query string: httpx would write it at INFO
+    from zid_telemetry import configure_logging
+
+    configure_logging("t", "c")
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() == logging.WARNING

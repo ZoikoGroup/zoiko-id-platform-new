@@ -64,6 +64,9 @@ def configure_logging(service: str, cell_id: str, level: str = "INFO") -> None:
     root.setLevel(level)
     for noisy in ("uvicorn.access",):  # replaced by our request log line
         logging.getLogger(noisy).disabled = True
+    # httpx logs every request URL at INFO, and a signed download link (a sanctions list, a storage URL) carries its token and signature in the query string: only warnings and errors are kept
+    for chatty in ("httpx", "httpcore"):
+        logging.getLogger(chatty).setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> logging.Logger:
