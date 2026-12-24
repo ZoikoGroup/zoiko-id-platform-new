@@ -8,12 +8,12 @@
 	request_header -X-Zid-Proxy-Auth
 }
 
-# Console on https://<ZID_CONSOLE_HOST>.<domain> (default id). Passkeys belong to <domain> itself, so any host name under it works, but the
+# Console on https://<ZID_CONSOLE_HOST>.<domain> (default app). Passkeys belong to <domain> itself, so any host name under it works, but the
 # console must have exactly one: the cell lists only this origin (ZID_WEBAUTHN_ORIGINS) and its sign-in cookies are for this host alone.
-{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN} {
+{$ZID_CONSOLE_HOST:app}.{$ZID_DOMAIN} {
 	import no_forwarded_cert
 	encode zstd gzip
-	# Operator Console: the same host, under /operator (https://id.<domain>/operator/sign-in). Only the allowed source addresses reach it; everyone else gets a 403 for this path alone.
+	# Operator Console: the same host, under /operator (https://app.<domain>/operator/sign-in). Only the allowed source addresses reach it; everyone else gets a 403 for this path alone.
 	@operator path /operator /operator/*
 	handle @operator {
 		@allowed remote_ip {$OPERATOR_ALLOWED_CIDRS:127.0.0.1/32}
@@ -30,36 +30,5 @@
 			lb_try_duration 10s
 			lb_try_interval 250ms
 		}
-	}
-}
-
-# Cell API: OAuth/OIDC, passkeys, AuthZEN, the protected APIs
-api.{$ZID_DOMAIN} {
-	import no_forwarded_cert
-	encode zstd gzip
-	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
-	handle {
-		reverse_proxy cell:8000 {
-			lb_try_duration 10s
-			lb_try_interval 250ms
-		}
-	}
-}
-
-# Public Trust Center (ZID-CP-WF12): read-only pages and the security.txt file, on their own host, no sign-in. Only these paths reach the web app from the internet on this host;
-# everything else is a plain 404 so the console is never served here. The data comes from the cell's /public/* routes, which the web app reads server-side.
-trust.{$ZID_DOMAIN} {
-	import no_forwarded_cert
-	encode zstd gzip
-	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
-	@public path /trust /trust/* /.well-known/security.txt /_next/* /favicon.ico
-	handle @public {
-		reverse_proxy web:3000 {
-			lb_try_duration 10s
-			lb_try_interval 250ms
-		}
-	}
-	handle {
-		respond 404
 	}
 }
