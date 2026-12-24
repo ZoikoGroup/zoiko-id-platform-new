@@ -36,3 +36,11 @@ Status: ENGINEERING DECISIONS, for the owners to confirm. Each one says what was
 ## Built from these decisions
 
 - The month's statement counts each ACTIVE governed agent as one `DELEG-AGT` a month at the live rate card price (0.50 in the US). The count comes from the machine module's port, so the commercial module never reads agent tables.
+
+## 6. Production applications: limited by plan, not priced, Starter equals free: keep
+
+- Limits today: Developer 1, Starter 1, Professional 2, Scale 3, Enterprise by contract. Only production applications count, across every kind together. Test applications are not limited by the plan.
+- The directive has no SKU for an application or an environment (dedicated and sovereign environments are outside the standard list), so applications are limited by plan and never charged for. We do not invent a price.
+- These numbers are the earlier plan values, kept when the plans moved to the directive. They are proposals until the owners confirm them. Starter allows the same single production application as the free plan; the first plan with 2 is Professional.
+- At the limit the company sees "This needs a different plan" with the Ask for an upgrade button (`ENTITLEMENT_REQUIRED`, shown by the shared error view on the add application screen).
+- To change it: owners confirm the numbers; a migration sets `production_environments` per plan and `test_commercial_pg.py` (the section 6 pins) changes with it.
