@@ -70,7 +70,9 @@ from zid_platform.modules.commercial.domain import family_rates as rate_rules
 from zid_platform.modules.commercial.domain import family_text as family_text_model
 from zid_platform.modules.commercial.domain import market_availability as availability
 from zid_platform.modules.commercial.domain import market_matrix as market_matrix_model
+from zid_platform.modules.commercial.domain import rate_directive as directive_rules
 from zid_platform.modules.commercial.domain import sales_lead as lead_rules
+from zid_platform.modules.commercial.domain import sku_rating
 from zid_platform.modules.commercial.domain import solution as solution_model
 from zid_platform.modules.commercial.domain.billable import METERS, window_month
 from zid_platform.modules.commercial.domain.budgets import BudgetError
@@ -571,6 +573,74 @@ async def public_sku_prices(
             "rate_card": {"version": card["version"], "effective_from": _iso(card["effective_from"])} if card else None,
             "skus": items,
             "note": "List prices, non-binding. A signed quote or order form is the only binding price.",
+        },
+        headers=_NO_STORE,
+    )  # fmt: skip
+
+
+class SkuEstimateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    market: Annotated[str, Field(pattern=r"^[A-Z]{2}$")] | None = None
+    payer_country: Annotated[str, Field(pattern=r"^[A-Z]{2}$")] | None = None
+    plan: Literal["ESSENTIALS", "BUSINESS"] | None = None
+    infrastructure: Literal["INFRA-START", "INFRA-PRO"] | None = None
+    decisions: int = Field(default=0, ge=0, le=1_000_000_000)
+    # expected units in one month for each SKU
+    volumes: dict[str, int] = Field(default_factory=dict, max_length=40)
+
+
+_FLOOR_OF = {"ESSENTIALS": "PLAN-ESS", "BUSINESS": "PLAN-BUS"}
+
+
+@router.post("/v1/public/pricing/sku-estimate")
+async def public_sku_estimate(body: SkuEstimateIn, request: Request) -> JSONResponse:
+    """Public: a non-binding month from the ACTIVE rate card's SKU lines, by the directive's formula: the larger of the plan minimum and eligible M usage, plus A charges, plus an infrastructure option
+    billed on its own. The market is named, or comes from the payer's country (the UK, the EU and the eight other markets of the directive); a country the directive does not price, or a market with no live
+    price, answers Quote required and is never guessed. An estimate, never a quote, an invoice or a charge."""
+    _address_rate_limit(request, _estimate_recent, 60)
+    market = body.market or directive_rules.market_of(body.payer_country)
+    now = datetime.now(UTC)
+    async with request_engine(request).begin() as conn:
+        card, lines = await family_rate_store.sku_rates(conn, now)
+    rates = {r.sku: r for r in lines if market and r.country == market and r.period == "MONTHLY"}
+    if not market or not rates:
+        return JSONResponse(
+            {
+                "quote_required": True,
+                "market": market,
+                "reason": "The directive does not price this country, or no price is live for it yet. Ask us for a quote.",
+                "as_of": now.isoformat(),
+            },
+            headers=_NO_STORE,
+        )  # fmt: skip
+    info = directive_skus()
+    kinds = {k: v.charge_type for k, v in info.items()}
+    try:
+        est = sku_rating.estimate(
+            rates, kinds, volumes=body.volumes, floor_sku=_FLOOR_OF.get(body.plan or ""),
+            infrastructure=body.infrastructure, decisions=body.decisions,
+        )  # fmt: skip
+    except sku_rating.SkuRatingError as e:
+        raise ZidError(e.code, f"{e.code.replace('_', ' ').capitalize()}. {e.detail}".strip(), http_status=422) from e
+    return JSONResponse(
+        {
+            "quote_required": False,
+            "market": market,
+            "currency": est.currency,
+            "rate_card": {"version": card["version"], "effective_from": _iso(card["effective_from"])} if card else None,
+            "lines": [
+                {
+                    "sku": x.sku, "label": info[x.sku].label if x.sku in info else x.sku, "kind": x.kind, "units": x.units,
+                    "unit_amount": str(x.unit_amount), "amount": str(x.amount), "note": x.note,
+                }
+                for x in est.lines
+            ],
+            "m_usage": str(est.m_usage), "floor": str(est.floor) if est.floor is not None else None,
+            "shortfall": str(est.shortfall), "additive": str(est.a_total), "infrastructure": str(est.infrastructure_total),
+            "total": str(est.total),
+            "formula": "max(monthly minimum, eligible M usage) + A charges + infrastructure option",
+            "note": "An estimate before tax, not a quote or an invoice. A signed order is the only binding price.",
+            "as_of": now.isoformat(),
         },
         headers=_NO_STORE,
     )  # fmt: skip

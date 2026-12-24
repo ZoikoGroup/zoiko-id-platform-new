@@ -1,3 +1,5 @@
+import { SkuEstimator } from "./sku-estimator";
+
 export type SkuPriceList = {
   market: string;
   currency: string | null;
@@ -49,6 +51,7 @@ export function SkuPrices({ list, market }: { list: SkuPriceList | null; market:
             </table>
           ))}
           <p className="text-xs text-ink-muted">Rate card v{list.rate_card?.version}, {list.currency}. {list.note}</p>
+          <SkuEstimator list={list} market={market} />
         </div>
       )}
     </section>

@@ -78,3 +78,28 @@ export function pickCard<T extends { card_id: string; status: string; version: n
   const byNewest = [...cards].sort((a, b) => b.version - a.version);
   return byNewest.find((c) => c.status === "ACTIVE") ?? byNewest.find((c) => c.status === "DRAFT") ?? byNewest[0];
 }
+
+export type TierChange = { tier: "essentials" | "business" | "advanced"; name: string; charge: string; minimum: string; same: boolean };
+
+const TIER_SOURCE = [
+  { tier: "essentials", name: "Essentials", unit: "IDV-STD", floor: "PLAN-ESS" },
+  { tier: "business", name: "Business", unit: "IDV-ENH", floor: "PLAN-BUS" },
+  { tier: "advanced", name: "Advanced", unit: "IDV-CMP", floor: null },
+] as const;
+
+/** What the identity verification tiers would be if they took the live rate card's prices: the per-check price of the standard, enhanced and complete checks, and the plan minimums. Advanced has no
+ * minimum SKU in the directive, so it keeps the minimum it has. Only a USD market can be applied (the tier list is in one currency). `same` says the tier already has those numbers. */
+export function tierChanges(lines: RateCardLine[], market: string, tiers: { tier: string; charge: string; minimum_monthly: string; currency: string }[]): TierChange[] {
+  const at = (sku: string) => lines.find((l) => l.sku === sku && l.country === market);
+  const out: TierChange[] = [];
+  for (const t of TIER_SOURCE) {
+    const unit = at(t.unit);
+    const now = tiers.find((x) => x.tier === t.tier);
+    const floor = t.floor ? at(t.floor)?.minimum_amount : now?.minimum_monthly;
+    if (!unit || unit.currency !== "USD" || floor == null) continue;
+    const charge = String(Number(unit.unit_amount));
+    const minimum = String(Number(floor));
+    out.push({ tier: t.tier, name: t.name, charge, minimum, same: Boolean(now) && Number(now?.charge) === Number(charge) && Number(now?.minimum_monthly) === Number(minimum) });
+  }
+  return out;
+}

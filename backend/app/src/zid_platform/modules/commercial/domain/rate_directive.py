@@ -141,3 +141,22 @@ def _line(
         family=info.family, country=market, period=PERIOD, currency=currency, charge_unit=info.unit, included_units=included,
         unit_amount=unit_amount, minimum_amount=minimum, minimum_model=model, sku=info.sku,
     )  # fmt: skip
+
+
+# The directive prices ten markets. A payer's country is one of them, or belongs to the EU market, or has none (then it is quote only: nothing is inferred from a locale).
+EU_COUNTRIES = frozenset(
+    ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
+)
+OWN_MARKETS = frozenset(["US", "IN", "CA", "ZA", "KE", "NG", "AU", "SG"])
+
+
+def market_of(country: str | None) -> str | None:
+    """The directive market for a payer's two-letter country, or None when the directive prices no market for it."""
+    c = (country or "").strip().upper()
+    if c in OWN_MARKETS:
+        return c
+    if c in ("GB", "UK"):
+        return "UK"
+    if c in EU_COUNTRIES or c == "EU":
+        return "EU"
+    return None

@@ -1,7 +1,7 @@
 import type { RateCardLine, RateCatalogue } from "@zoiko/api-client";
 import { describe, expect, it } from "vitest";
 
-import { describeCharge, editableField, groupByFamily, lineBody, marketsOf, money, pickCard, validAmount } from "./rate-card-logic";
+import { describeCharge, editableField, groupByFamily, lineBody, marketsOf, money, pickCard, tierChanges, validAmount } from "./rate-card-logic";
 
 const base: RateCardLine = {
   family: "IDV", sku: "IDV-STD", country: "US", period: "MONTHLY", currency: "USD", charge_unit: "completed case", included_units: 0, unit_amount: "0.950000",
@@ -63,5 +63,26 @@ describe("rate card logic", () => {
     expect(pickCard(cards)?.card_id).toBe("b");
     expect(pickCard(cards.filter((c) => c.status !== "ACTIVE"))?.card_id).toBe("c");
     expect(pickCard([])).toBeUndefined();
+  });
+});
+
+describe("identity tiers from the rate card", () => {
+  const unit = (sku: string, amount: string): RateCardLine => ({ ...base, sku, unit_amount: amount });
+  const lines = [unit("IDV-STD", "0.950000"), unit("IDV-ENH", "1.450000"), unit("IDV-CMP", "1.850000"), floor, { ...floor, sku: "PLAN-BUS", minimum_amount: "149.000000" }, uk];
+  const tiers = [
+    { tier: "essentials", charge: "0.950000", minimum_monthly: "49.00", currency: "USD" },
+    { tier: "business", charge: "1.290000", minimum_monthly: "149.00", currency: "USD" },
+    { tier: "advanced", charge: "1.790000", minimum_monthly: "299.00", currency: "USD" },
+  ];
+  it("proposes the card's prices, keeps Advanced's minimum, and says which tiers already match", () => {
+    expect(tierChanges(lines, "US", tiers)).toEqual([
+      { tier: "essentials", name: "Essentials", charge: "0.95", minimum: "49", same: true },
+      { tier: "business", name: "Business", charge: "1.45", minimum: "149", same: false },
+      { tier: "advanced", name: "Advanced", charge: "1.85", minimum: "299", same: false },
+    ]);
+  });
+  it("offers nothing for a market that is not in dollars or has no such lines", () => {
+    expect(tierChanges(lines, "UK", tiers)).toEqual([]);
+    expect(tierChanges([], "US", tiers)).toEqual([]);
   });
 });

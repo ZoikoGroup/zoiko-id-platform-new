@@ -9,7 +9,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op
 
 import { COMMERCIAL_KEY } from "./keys";
 import { useSingleApprover } from "./mode";
-import { describeCharge, editableField, groupByFamily, lineBody, marketsOf, money, pickCard, validAmount } from "./rate-card-logic";
+import { describeCharge, editableField, groupByFamily, lineBody, marketsOf, money, pickCard, tierChanges, validAmount } from "./rate-card-logic";
 
 const CARDS_KEY = [...COMMERCIAL_KEY, "rate-cards"];
 
@@ -143,8 +143,42 @@ function Body({ c, catalogue, onOpen }: { c: RateCardDetail; catalogue: Paramete
       <p className="border-t border-border px-4 py-3 text-xs text-ink-muted">
         {c.effective_from ? `Effective from ${new Date(c.effective_from).toLocaleString("en-GB")}.` : "Not yet effective."} <Badge size="xs">{c.lines.filter((l) => l.sku).length} SKU prices</Badge>
       </p>
+      <IdentityTiers c={c} market={market} />
       {editing ? <EditPrice card={c} line={editing} onClose={() => setEditing(null)} /> : null}
     </Card>
+  );
+}
+
+/** The identity verification tiers beside the live rate card: when they differ, one button gives the tiers the card's prices. Each change is a new row in the tier history, so nothing is lost. */
+function IdentityTiers({ c, market }: { c: RateCardDetail; market: string }) {
+  const tiers = useCellQuery([...COMMERCIAL_KEY, "verify-tiers"], (api) => api.commercial.verifyTiers());
+  const changes = tierChanges(c.lines, market, tiers.data?.tiers ?? []);
+  const todo = changes.filter((x) => !x.same);
+  const apply = useCellMutation(
+    async (api) => {
+      for (const x of todo) await api.commercial.verifyTierSet(x.tier, { charge: x.charge, minimum_monthly: x.minimum, note: `Rate card v${c.version} (ZID-COM-PRC-001)` });
+      return null;
+    },
+    { invalidate: [COMMERCIAL_KEY], success: "Identity verification prices updated" },
+  );
+  if (c.status !== "ACTIVE" || changes.length === 0) return null;
+  return (
+    <div className="space-y-2 border-t border-border p-4">
+      <h3 className="text-sm font-semibold">Identity verification prices</h3>
+      {todo.length === 0 ? (
+        <p className="text-sm text-ink-muted">The identity verification tiers already match this rate card.</p>
+      ) : (
+        <>
+          <ul className="text-sm text-ink-muted">
+            {todo.map((x) => (
+              <li key={x.tier}>{x.name}: {money(x.charge, "USD")} per check, {money(x.minimum, "USD")} minimum a month</li>
+            ))}
+          </ul>
+          <Button size="sm" pending={apply.isPending} onPress={() => apply.mutate(undefined as never)}>Use these for identity verification</Button>
+        </>
+      )}
+      {apply.error ? <ApiErrorView error={apply.error} title="The identity prices were not updated" /> : null}
+    </div>
   );
 }
 

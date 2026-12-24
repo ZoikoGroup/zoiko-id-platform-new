@@ -159,3 +159,28 @@ def test_the_operator_loads_edits_and_makes_the_directive_prices_live(rt_url: st
         none = http.get("/v1/public/pricing/sku-prices?market=NG").json()
         assert none["skus"] == [] and none["currency"] is None
         assert http.get("/v1/public/pricing/sku-prices?market=usa").status_code == 422
+        # the estimate by the directive's formula: the minimum is a floor, a country maps to its market, and what is not priced says Quote required
+        est = "/v1/public/pricing/sku-estimate"
+        under = http.post(
+            est, json={"market": "US", "plan": "ESSENTIALS", "volumes": {"IDV-STD": 10}}
+        ).json()
+        assert (under["total"], under["shortfall"], under["m_usage"]) == (
+            "49.00",
+            "39.40",
+            "9.60",
+        )  # 10 x 0.96, the edited price
+        assert [x["kind"] for x in under["lines"]] == ["USAGE_M", "FLOOR_SHORTFALL"]
+        infra = http.post(
+            est, json={"payer_country": "US", "infrastructure": "INFRA-START", "decisions": 12_000}
+        ).json()
+        assert infra["total"] == "359.00" and infra["currency"] == "USD"
+        assert (
+            http.post(est, json={"payer_country": "GB"}).json()["quote_required"] is True
+        )  # UK has no live line on this card
+        assert http.post(est, json={"payer_country": "BR"}).json()["quote_required"] is True
+        twice = http.post(
+            est, json={"market": "US", "infrastructure": "INFRA-PRO", "volumes": {"API-DEC": 1}}
+        )
+        assert (
+            twice.status_code == 422 and twice.json()["error"]["code"] == "DECISIONS_DOUBLE_COUNTED"
+        ), twice.text
