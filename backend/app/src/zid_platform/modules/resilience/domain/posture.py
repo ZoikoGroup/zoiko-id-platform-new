@@ -15,11 +15,17 @@ from typing import Any, Protocol
 
 
 class CellLike(Protocol):
-    cell_id: str
-    legal_zone: str | None
-    region: str | None
-    approved_recovery_cells: tuple[str, ...]
-    recovery_only: bool
+    # read-only members, so a frozen dataclass such as `Cell` satisfies the protocol
+    @property
+    def cell_id(self) -> str: ...
+    @property
+    def legal_zone(self) -> str | None: ...
+    @property
+    def region(self) -> str | None: ...
+    @property
+    def approved_recovery_cells(self) -> tuple[str, ...]: ...
+    @property
+    def recovery_only(self) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)

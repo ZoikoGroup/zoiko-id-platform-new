@@ -364,10 +364,17 @@
         "additionalProperties": false,
         "properties": {
           "approval_request_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Approval Request Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Request Id"
           },
           "principal_id": {
             "format": "uuid",
@@ -376,10 +383,35 @@
           }
         },
         "required": [
-          "principal_id",
-          "approval_request_id"
+          "principal_id"
         ],
         "title": "OwnerChange",
+        "type": "object"
+      },
+      "OwnerRemoval": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_request_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Request Id"
+          },
+          "reason_code": {
+            "default": "OWNER_REQUEST",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "title": "OwnerRemoval",
         "type": "object"
       },
       "PersonName": {
@@ -2886,7 +2918,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Approved"
+                "$ref": "#/components/schemas/OwnerRemoval"
               }
             }
           },
