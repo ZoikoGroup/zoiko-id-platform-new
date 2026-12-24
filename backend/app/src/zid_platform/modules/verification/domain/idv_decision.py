@@ -353,6 +353,14 @@ def decide(s: Signals, p: Policy) -> Result:
                 Decision.REJECTED if p.reject_on_optical_fail else Decision.REVIEW_REQUIRED,
                 "DOCUMENT_MANIPULATION_INDICATED",
             )
+        elif s.optical is Optical.REVIEW and face_route and s.review_approved_by and s.review_requested:
+            reasons.append(
+                "APPROVED_AFTER_PERSON_REVIEW"
+            )  # the applicant asked for a person after the retakes ran out; a named operator saw both photographs and approved
+        elif s.optical is Optical.REVIEW and face_route and s.review_requested:
+            lower(
+                Decision.REVIEW_REQUIRED, "SENT_FOR_PERSON_REVIEW"
+            )  # the applicant asked for a person after the retakes ran out: the case waits for the operator and does not ask for another retake
         elif s.optical is Optical.REVIEW:
             lower(
                 Decision.INDETERMINATE if automatic else Decision.REVIEW_REQUIRED, "OPTICAL_REVIEW"

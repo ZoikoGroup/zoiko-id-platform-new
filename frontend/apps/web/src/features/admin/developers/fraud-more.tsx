@@ -7,7 +7,7 @@ import { useState } from "react";
 import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import {
-  BLOCK_REASONS, BLOCK_STATE, blockButtons, buildQueryParams, EDGE_TYPES, expiryFromDays, layoutGraph, parseTargets, PROPOSAL_TYPES, QUERY_STATE, queryButtons, RISKS, shareText, SOURCE_STATE, STRENGTHS,
+  BLOCK_REASONS, BLOCK_STATE, blockButtons, buildQueryParams, EDGE_TYPES, expiryFromDays, layoutGraph, parseTargets, PROPOSAL_TYPES, QUERY_STATE, queryButtons, RISKS, STRENGTHS,
 } from "./fraud-more-logic";
 
 const KEY = ["admin", "developers", "verify-api", "fraud"];
@@ -265,50 +265,6 @@ export function GraphView() {
           )}
         </QueryView>
       ) : null}
-    </div>
-  );
-}
-
-/** Is the graph being fed, what has it been right about, and every number defined once. */
-export function QualityAndNumbers() {
-  const quality = useCellQuery([...KEY, "quality"], (api) => api.verifyApi.fraudQuality());
-  const analytics = useCellQuery([...KEY, "analytics"], (api) => api.verifyApi.fraudAnalytics());
-  const metrics = useCellQuery([...KEY, "metrics"], (api) => api.verifyApi.fraudMetrics());
-  return (
-    <div className="space-y-4">
-      <QueryView query={quality}>
-        {(d) => (
-          <Card title="Data quality" description="A source that goes quiet is missing data. It is never shown as the risk going down.">
-            {d.warning ? <Banner tone="warn" title="Missing data">{d.warning}</Banner> : null}
-            <p className="mt-2 text-sm">{d.coverage.with_observation} of {d.coverage.sessions} sessions read in ({shareText(d.coverage.share_observed)}). Last 24 hours: {d.last_24h.sessions} sessions, {d.last_24h.observations_read} read.</p>
-            <DataTable caption="Sources" columns={[{ key: "s", header: "Source", render: (r) => r.source }, { key: "st", header: "State", render: (r) => SOURCE_STATE[r.state] ?? r.state }, { key: "l", header: "Last read", render: (r) => r.last_ingested ?? "never" }]} rows={d.sources} rowKey={(r) => r.source} empty="No sources." />
-            {d.quarantined.length ? <ul className="mt-2 list-disc pl-5 text-sm">{d.quarantined.map((x) => <li key={x.source + x.reason}>{x.count} from {x.source} set aside: {x.reason}</li>)}</ul> : null}
-            <p className="mt-2 text-xs text-ink-muted">{d.retention.note} {d.retention.expiring_within_30_days} signals expire within 30 days.</p>
-          </Card>
-        )}
-      </QueryView>
-      <QueryView query={analytics}>
-        {(a) => (
-          <Card title="What the graph got right and wrong" description={a.fairness_note}>
-            <p className="text-sm">Reviewed by a person: {String(a.quality.labelled)}. Precision: {shareText(a.quality.precision)}{a.quality.reliable === false ? " (too few reviews to rely on)" : ""}. Inconclusive {a.inconclusive}, not reviewed {a.unreviewed}. Average handling {a.mean_handling_hours ?? "n/a"} hours over {a.handled_leads} leads.</p>
-            {[["By rule", a.by_rule], ["By country", a.by_country]].map(([title, rows]) => (
-              <DataTable key={String(title)} caption={String(title)} columns={[{ key: "g", header: "Group", render: (r) => r.group }, { key: "n", header: "Reviewed", render: (r) => String(r.labelled) }, { key: "c", header: "Confirmed", render: (r) => shareText(r.confirmed_share) }]} rows={rows as typeof a.by_rule} rowKey={(r) => r.group} empty="Nothing to show yet." />
-            ))}
-            <p className="mt-2 text-xs text-ink-muted">{a.prevented_loss_note}</p>
-          </Card>
-        )}
-      </QueryView>
-      <QueryView query={metrics}>
-        {(m) => (
-          <Card title="Every number, defined" description={m.reconciliation}>
-            <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              {Object.entries(m.values).map(([k, v]) => (
-                <div key={k}><dt className="font-medium">{k.replaceAll("_", " ")}: {String(v ?? "n/a")}</dt><dd className="text-xs text-ink-muted">{m.definitions[k] ?? ""}</dd></div>
-              ))}
-            </dl>
-          </Card>
-        )}
-      </QueryView>
     </div>
   );
 }
