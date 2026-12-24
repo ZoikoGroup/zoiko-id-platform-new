@@ -37,13 +37,6 @@ api.{$ZID_DOMAIN} {
 	}
 }
 
-# Global plane: tenant locator and discovery (no personal data)
-global.{$ZID_DOMAIN} {
-	import no_forwarded_cert
-	encode zstd gzip
-	reverse_proxy cell:8000
-}
-
 # Public Trust Center (ZID-CP-WF12): read-only pages and the security.txt file, on their own host, no sign-in. Only these paths reach the web app from the internet on this host;
 # everything else is a plain 404 so the console is never served here. The data comes from the cell's /public/* routes, which the web app reads server-side.
 trust.{$ZID_DOMAIN} {
@@ -58,13 +51,3 @@ trust.{$ZID_DOMAIN} {
 		respond 404
 	}
 }
-
-# Addresses that only redirect to the console host: the old Operator Console host (to the same page under /operator; the console needs the
-# `operator` compose profile) and any full host names in ZID_CONSOLE_ALIASES (space separated, e.g. "id.example.com"), to the same page.
-operator.{$ZID_DOMAIN} {$ZID_CONSOLE_ALIASES} {
-	import no_forwarded_cert
-	@old_operator host operator.{$ZID_DOMAIN}
-	redir @old_operator https://{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN}/operator{uri} 308
-	redir https://{$ZID_CONSOLE_HOST:id}.{$ZID_DOMAIN}{uri} 308
-}
-
