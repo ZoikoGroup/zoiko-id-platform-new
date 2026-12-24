@@ -54,3 +54,29 @@ export function SkuPrices({ list, market }: { list: SkuPriceList | null; market:
     </section>
   );
 }
+
+const PLAN_SKUS = ["PLAN-ESS", "PLAN-BUS", "INFRA-START", "INFRA-PRO"] as const;
+
+/** The plans, from the live rate card: monthly minimums and the two infrastructure options, plus the plans that have no list price. */
+export function PlanSummary({ list }: { list: SkuPriceList | null }) {
+  const by = new Map((list?.skus ?? []).map((s) => [s.sku, s]));
+  const priced = PLAN_SKUS.map((k) => by.get(k)).filter((s): s is SkuPriceList["skus"][number] => s !== undefined);
+  return (
+    <section id="plans" aria-labelledby="plans-h" className="space-y-3">
+      <h2 id="plans-h" className="text-2xl font-semibold">Plans</h2>
+      <ul className="grid gap-3 md:grid-cols-2">
+        <li className="rounded-control border border-border p-3"><span className="font-medium">Developer sandbox</span><span className="block text-sm text-ink-muted">Free, for testing. No production use.</span></li>
+        {priced.map((s) => (
+          <li key={s.sku} className="rounded-control border border-border p-3">
+            <span className="font-medium">{s.label}</span>
+            <span className="block text-sm tabular-nums">{skuCharge(s)}</span>
+            {s.covers ? <span className="block text-xs text-ink-muted">{s.covers}</span> : null}
+          </li>
+        ))}
+        <li className="rounded-control border border-border p-3"><span className="font-medium">Enterprise</span><span className="block text-sm text-ink-muted">Priced by agreement. Contact sales.</span></li>
+        <li className="rounded-control border border-border p-3"><span className="font-medium">Embedded Partner</span><span className="block text-sm text-ink-muted">Quote only. Contact sales.</span></li>
+      </ul>
+      {priced.length === 0 ? <p className="text-sm text-ink-muted">Plan prices for this market are not published yet.</p> : null}
+    </section>
+  );
+}
