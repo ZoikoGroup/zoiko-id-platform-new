@@ -18,12 +18,18 @@
 	handle @operator {
 		@allowed remote_ip {$OPERATOR_ALLOWED_CIDRS:127.0.0.1/32}
 		handle @allowed {
-			reverse_proxy operator:3000
+			reverse_proxy operator:3000 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
 		}
 		respond 403
 	}
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			lb_try_duration 10s
+			lb_try_interval 250ms
+		}
 	}
 }
 
@@ -33,7 +39,10 @@ api.{$ZID_DOMAIN} {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	handle {
-		reverse_proxy cell:8000
+		reverse_proxy cell:8000 {
+			lb_try_duration 10s
+			lb_try_interval 250ms
+		}
 	}
 }
 
@@ -45,7 +54,10 @@ trust.{$ZID_DOMAIN} {
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	@public path /trust /trust/* /.well-known/security.txt /_next/* /favicon.ico
 	handle @public {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			lb_try_duration 10s
+			lb_try_interval 250ms
+		}
 	}
 	handle {
 		respond 404
