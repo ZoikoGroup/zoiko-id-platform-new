@@ -27,6 +27,8 @@ from zid_platform.modules.commercial.domain.rating import Credit, RatingError
 from zid_platform.modules.commercial.infrastructure import catalogue_store
 from zid_platform.settings import Settings
 
+pytestmark = pytest.mark.usefixtures("mechanism_plans")
+
 SEED_BOOK = "00000000-0000-4000-8000-0000000000b1"  # the proposal rates, DRAFT in the migration
 NOW = datetime.now(UTC)
 LAST = b.window_month(NOW.replace(day=1) - timedelta(days=1))

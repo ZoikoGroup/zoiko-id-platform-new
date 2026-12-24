@@ -26,6 +26,8 @@ from zid_platform.modules.commercial.domain.plan_requests import PlanRequestErro
 from zid_platform.modules.commercial.infrastructure import catalogue_store
 from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
 
+pytestmark = pytest.mark.usefixtures("mechanism_plans")
+
 D = Decimal
 DIRECT = "00000000-0000-4000-8000-0000000000d1"
 

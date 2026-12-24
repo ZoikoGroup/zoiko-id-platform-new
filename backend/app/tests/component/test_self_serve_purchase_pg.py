@@ -20,6 +20,8 @@ from zid_platform.modules.commercial.application import orders_service as orders
 from zid_platform.modules.commercial.application import self_serve_service as self_serve
 from zid_platform.modules.commercial.infrastructure import catalogue_store
 
+pytestmark = pytest.mark.usefixtures("mechanism_plans")
+
 D = Decimal
 
 

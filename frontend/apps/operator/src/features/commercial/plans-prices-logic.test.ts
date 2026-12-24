@@ -31,8 +31,8 @@ describe("words for a price", () => {
     expect(priceText("0.0155", "USD")).toBe("$0.0155");
   });
   it("says what will happen, from and to", () => {
-    expect(changeSentence(fee, "LAUNCH", "299", "349", "USD")).toBe("Launch: monthly plan fee changes from $299.00 per month to $349.00 per month.");
-    expect(changeSentence(fee, "SCALE", null, "4999", "USD")).toBe("Scale: monthly plan fee will be $4,999.00 per month.");
+    expect(changeSentence(fee, "LAUNCH", "299", "349", "USD")).toBe("Infrastructure Starter: monthly plan fee changes from $299.00 per month to $349.00 per month.");
+    expect(changeSentence(fee, "BUSINESS", null, "999", "USD")).toBe("Infrastructure Professional: monthly plan fee will be $999.00 per month.");
   });
 });
 
@@ -68,18 +68,18 @@ describe("what can be priced", () => {
 });
 
 describe("is it ready for customers", () => {
-  const all = [line("ZID-BASE", "LAUNCH", "299"), line("ZID-BASE", "BUSINESS", "1499"), line("ZID-BASE", "SCALE", "4999")];
-  it("is ready when a book is approved and the three paid plans have a fee", () => {
+  const all = [line("ZID-BASE", "LAUNCH", "299"), line("ZID-BASE", "BUSINESS", "999")];
+  it("is ready when a book is approved and both paid plans have a fee", () => {
     const checks = setupChecklist(book(), all);
-    expect(checks).toHaveLength(4);
+    expect(checks).toHaveLength(3);
     expect(readyToSell(checks)).toBe(true);
   });
   it("says exactly what is missing, in order", () => {
-    const missingOne = setupChecklist(book(), all.slice(0, 2));
+    const missingOne = setupChecklist(book(), all.slice(0, 1));
     expect(readyToSell(missingOne)).toBe(false);
-    expect(missingOne.filter((c) => !c.ok).map((c) => c.id)).toEqual(["SCALE"]);
-    expect(missingOne.find((c) => c.id === "SCALE")!.detail).toBe("Set the Scale monthly fee below.");
-    expect(setupChecklist(undefined, []).filter((c) => !c.ok)).toHaveLength(4);
+    expect(missingOne.filter((c) => !c.ok).map((c) => c.id)).toEqual(["BUSINESS"]);
+    expect(missingOne.find((c) => c.id === "BUSINESS")!.detail).toBe("Set the Infrastructure Professional monthly fee below.");
+    expect(setupChecklist(undefined, []).filter((c) => !c.ok)).toHaveLength(3);
   });
   it("does not count a free plan as priced", () => {
     const free = setupChecklist(book(), [line("ZID-BASE", "LAUNCH", "0"), ...all.slice(1)]);
@@ -109,12 +109,12 @@ describe("a price for one company", () => {
   });
 
   it("tells the operator what the company will read and what happens", () => {
-    const t = offerSentence("Acme", "SCALE", "4500", "4999", "USD", "14");
-    expect(t).toContain("Acme can buy the Scale plan for $4,500.00 a month");
-    expect(t).toContain("9.98% below the list price of $4,999.00");
+    const t = offerSentence("Acme", "BUSINESS", "899", "999", "USD", "14");
+    expect(t).toContain("Acme can buy the Infrastructure Professional plan for $899.00 a month");
+    expect(t).toContain("10.01% below the list price of $999.00");
     expect(t).toContain("next 14 days");
     expect(t).toContain("plan switches on only after the payment is confirmed");
-    expect(offerSentence("Acme", "SCALE", "4999", "4999", "USD", "7")).toContain("which is the list price");
+    expect(offerSentence("Acme", "BUSINESS", "999", "999", "USD", "7")).toContain("which is the list price");
   });
 
   it("offers a few clear lengths of time", () => {

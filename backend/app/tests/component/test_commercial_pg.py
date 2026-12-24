@@ -91,6 +91,40 @@ def settings(rt_url: str, **kw: Any) -> Settings:
     )
 
 
+def test_the_directive_platform_plans_are_in_force(rt_url: str) -> None:
+    """commercial_0050: Launch is Infrastructure Starter (299, 10,000 decisions), Business is Infrastructure Professional (999, 100,000), and Scale is off sale."""
+
+    async def read() -> dict[str, Any]:
+        async with engine(rt_url) as eng, eng.begin() as c:
+            return {r["plan_code"]: r for r in await store.plans(c)}
+
+    plans = asyncio.run(read())
+    assert (
+        plans["LAUNCH"]["label"],
+        plans["LAUNCH"]["platform_fee"],
+        plans["LAUNCH"]["policy_decisions_included"],
+    ) == (
+        "Infrastructure Starter",
+        Decimal(299),
+        10_000,
+    )
+    assert (
+        plans["BUSINESS"]["label"],
+        plans["BUSINESS"]["platform_fee"],
+        plans["BUSINESS"]["policy_decisions_included"],
+    ) == (
+        "Infrastructure Professional",
+        Decimal(999),
+        100_000,
+    )
+    assert "SCALE" not in plans and {"DEVELOPER", "ENTERPRISE"} <= set(
+        plans
+    )  # only published plans are listed
+
+
+@pytest.mark.usefixtures(
+    "mechanism_plans"
+)  # the seed of ZID-COM-001; commercial_0050 then renames two plans
 def test_seed_matches_the_proposal_and_nothing_is_priced_until_approved(
     rt_url: str, owner_url: str
 ) -> None:

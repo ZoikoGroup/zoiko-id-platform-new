@@ -178,8 +178,8 @@ function ReviewSection({ plan, current, catalog, children }: { plan: CatalogPlan
   );
 }
 
-/** The plans a company can buy here: Launch, Business and Scale. Developer is automatic and Enterprise is a contract. */
-const SELF_SERVE = new Set(["LAUNCH", "BUSINESS", "SCALE"]);
+/** The plans a company can buy here: Infrastructure Starter and Professional. Developer is automatic and Enterprise is a contract. */
+const SELF_SERVE = new Set(["LAUNCH", "BUSINESS"]);
 
 /** Buying a plan (CR-147): the exact amount from the approved price book, then Stripe's own page. The plan changes only after Stripe confirms the payment,
  * never because this page was reached. The buyer must tick that they authorise the charge; nothing is pre-ticked. */

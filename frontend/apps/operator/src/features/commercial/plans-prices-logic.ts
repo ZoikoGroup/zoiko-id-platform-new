@@ -5,14 +5,14 @@ import type { PriceBookLine, PriceBookSummary } from "@zoiko/api-client";
 
 export const PLAN_LABEL: Record<string, string> = {
   DEVELOPER: "Developer",
-  LAUNCH: "Launch",
-  BUSINESS: "Business",
-  SCALE: "Scale",
+  LAUNCH: "Infrastructure Starter",
+  BUSINESS: "Infrastructure Professional",
+  SCALE: "Scale (by contract)",
   ENTERPRISE: "Enterprise",
 };
 
 /** The plans a customer can buy online. Developer is free and automatic; Enterprise is agreed in a contract. */
-export const SELF_SERVE_PLANS = ["LAUNCH", "BUSINESS", "SCALE"] as const;
+export const SELF_SERVE_PLANS = ["LAUNCH", "BUSINESS"] as const;
 
 export type PriceItemId = "ZID-BASE" | "ZID-HUM" | "ZID-AUTH" | "ZID-PDP" | "ZID-M2M" | "ZID-VCI" | "ZID-VCP" | "ZID-FED" | "ZID-SCIM";
 
