@@ -147,7 +147,7 @@ function ReserveForm({ mandate: m, onReserved }: { mandate: Mandate; onReserved:
           <TextField label="Tool (optional)" value={tool} onChange={setTool} mono />
         )}
         <TextField label={`Value${m.currency ? ` (${m.currency})` : ""}`} value={value} onChange={setValue} inputMode="decimal" mono placeholder="0.00" isDisabled={!m.currency} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TextField label="Count" value={count} onChange={setCount} inputMode="numeric" mono placeholder="0" />
           <TextField label="Data (bytes)" value={bytes} onChange={setBytes} inputMode="numeric" mono placeholder="0" />
         </div>

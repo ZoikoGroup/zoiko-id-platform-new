@@ -243,6 +243,13 @@ def _screening_capabilities() -> tuple[Capability, ...]:
             customer_data=True,
         ),
         cap(
+            "idv.review.case",
+            "Look at the last two photographs of a person whose identity check failed three times, and approve or reject them (CR-190)",
+            two_person=False,
+            minutes=120,
+            customer_data=True,
+        ),
+        cap(
             "screening.provider.configure",
             "Register and change a licensed screening provider's contract scope, markets, regions and budget; cannot authorise its spend (CR-113)",
             two_person=False,

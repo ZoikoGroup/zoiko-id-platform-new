@@ -267,61 +267,79 @@ export function CameraStep({
 
   const mirrored = facing === "user";
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-lg font-semibold text-ink">{title}</h3>
-        <p className="mt-0.5 text-sm text-ink-muted">{hint}</p>
+    <div className="space-y-5">
+      <div className="rounded-xl border border-border bg-surface-sunken/40 p-4">
+        <h3 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">{title}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-ink-muted">{hint}</p>
       </div>
 
-      <div className="relative mx-auto w-full max-w-xl overflow-hidden rounded-2xl bg-black shadow-sm">
+      <div className="relative mx-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-slate-950 shadow-2xl ring-1 ring-white/10 sm:rounded-3xl">
         {shot && shotUrl ? (
           // the person checks the photograph with their own eyes: this is the file itself
-          <img src={shotUrl} alt={frame === "document" ? "Your document photograph" : "Your selfie"} className="block w-full object-contain" />
+          <img src={shotUrl} alt={frame === "document" ? "Your document photograph" : "Your selfie"} className="block max-h-[60vh] w-full object-contain" />
         ) : (
           <>
-            <video ref={video} playsInline muted aria-label={frame === "document" ? "Camera view of your document" : "Camera view of your face"} className={state === "live" ? `block w-full ${mirrored ? "scale-x-[-1]" : ""}` : "hidden"} />
+            <video ref={video} playsInline muted aria-label={frame === "document" ? "Camera view of your document" : "Camera view of your face"} className={state === "live" ? `block max-h-[60vh] w-full object-cover ${mirrored ? "scale-x-[-1]" : ""}` : "hidden"} />
             {state === "live" ? (
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 {frame === "face" ? (
-                  <div className={`aspect-[3/4] h-[78%] rounded-[50%] border-4 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)] ${borderFor(live.ok, progress)}`} />
+                  <div className={`relative aspect-[3/4] h-[78%] rounded-[50%] border-4 shadow-[0_0_0_9999px_rgba(0,0,0,0.48)] transition-colors duration-200 ${borderFor(live.ok, progress)}`}>
+                    <div className="absolute -inset-2 rounded-[50%] border border-dashed border-white/35" />
+                  </div>
                 ) : (
-                  <div className={`rounded-xl border-4 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)] ${borderFor(live.ok, progress)}`} style={{ width: `${(frameBox.sw / frameBox.vw) * 100}%`, height: `${(frameBox.sh / frameBox.vh) * 100}%` }} />
+                  <div
+                    className={`relative rounded-xl border-4 shadow-[0_0_0_9999px_rgba(0,0,0,0.48)] transition-colors duration-200 ${borderFor(live.ok, progress)}`}
+                    style={{ width: `${(frameBox.sw / frameBox.vw) * 100}%`, height: `${(frameBox.sh / frameBox.vh) * 100}%` }}
+                  >
+                    <span className="absolute -left-1 -top-1 size-6 rounded-tl-xl border-l-4 border-t-4 border-white/90" />
+                    <span className="absolute -right-1 -top-1 size-6 rounded-tr-xl border-r-4 border-t-4 border-white/90" />
+                    <span className="absolute -bottom-1 -left-1 size-6 rounded-bl-xl border-b-4 border-l-4 border-white/90" />
+                    <span className="absolute -bottom-1 -right-1 size-6 rounded-br-xl border-b-4 border-r-4 border-white/90" />
+                  </div>
                 )}
               </div>
             ) : (
-              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-white/90">
-                <Camera aria-hidden className="size-8" />
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/90 sm:aspect-[16/10]">
+                <span aria-hidden className="grid size-14 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15">
+                  <Camera className="size-7 text-white/80" />
+                </span>
                 {state === "starting" ? (
-                  <p role="status">Starting the camera…</p>
+                  <p role="status" className="font-medium">Starting the camera…</p>
                 ) : (
-                  <p role="status">We could not open your camera here. Allow camera access for this site, or use your device&apos;s camera below.</p>
+                  <p role="status" className="max-w-sm leading-relaxed text-white/80">We could not open your camera here. Allow camera access for this site, or use your device&apos;s camera below.</p>
                 )}
               </div>
             )}
           </>
         )}
+        {/* Thin bottom capture-lock progress bar during automatic capture */}
+        {state === "live" && !shot && progress > 0 ? (
+          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
+            <div className="h-full bg-ok-solid transition-all duration-150" style={{ width: `${Math.min(100, Math.round(progress * 100))}%` }} />
+          </div>
+        ) : null}
       </div>
 
       {state === "live" && !shot ? (
-        <p role="status" aria-live="polite" className={`mx-auto flex w-fit max-w-xl items-center gap-1.5 rounded-full px-3 py-1 text-center text-sm font-medium ${live.ok ? "bg-ok-bg text-ok-fg" : "bg-warn-bg text-warn-fg"}`}>
+        <p role="status" aria-live="polite" className={`mx-auto flex w-fit max-w-xl items-center gap-2 rounded-full px-4 py-2 text-center text-xs font-medium shadow-sm ring-1 ring-black/5 sm:text-sm ${live.ok ? "bg-ok-bg text-ok-fg" : "bg-warn-bg text-warn-fg"}`}>
           {live.ok ? <CheckCircle2 aria-hidden className="size-4 shrink-0" /> : <AlertCircle aria-hidden className="size-4 shrink-0" />}
           {live.text}
         </p>
       ) : null}
       {checking && shot ? (
-        <p role="status" aria-live="polite" className="mx-auto flex w-fit max-w-xl items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 text-center text-sm font-medium text-ok-fg">
+        <p role="status" aria-live="polite" className="mx-auto flex w-fit max-w-xl items-center gap-2 rounded-full bg-ok-bg px-4 py-2 text-center text-xs font-medium text-ok-fg shadow-sm ring-1 ring-black/5 sm:text-sm">
           <CheckCircle2 aria-hidden className="size-4 shrink-0" />
           Photo captured. Checking it… we will go on in a moment. Press Retake to take it again.
         </p>
       ) : null}
       {problem ? (
-        <p role="alert" className="mx-auto flex max-w-xl items-start gap-1.5 text-sm font-medium text-danger-fg">
+        <p role="alert" className="mx-auto flex max-w-xl items-start gap-2 rounded-xl border border-danger-fg/20 bg-danger-bg px-4 py-2.5 text-sm font-medium text-danger-fg">
           <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
           {problem}
         </p>
       ) : null}
 
-      <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between [&>*]:w-full sm:[&>*]:w-auto">
+      <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between [&>*]:w-full sm:[&>*]:w-auto">
         <Button
           variant="secondary"
           isDisabled={busy}
@@ -369,7 +387,7 @@ export function CameraStep({
 /** A button that opens the device's file picker. The real input stays in the page, spread over the button, so a keyboard or screen reader reaches it by its label. */
 function FileButton({ ariaLabel, capture, accept = "image/jpeg,image/png", onFile, icon, children }: { ariaLabel: string; accept?: string; capture?: "user" | "environment"; onFile: (f: File | undefined) => void; icon: ReactNode; children: ReactNode }) {
   return (
-    <label className="relative inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-surface-sunken focus-within:outline focus-within:outline-2 focus-within:outline-brand-600">
+    <label className="relative inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink shadow-sm transition-all duration-150 hover:border-brand-600/60 hover:bg-surface-sunken focus-within:outline focus-within:outline-2 focus-within:outline-brand-600">
       {icon}
       {children}
       <input

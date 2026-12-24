@@ -139,6 +139,10 @@ class Signals:
         None  # a reviewer on a reviewed route rejected the case, for one of a fixed set of defined failures
     )
     document_review: bool = False  # the edited-document check found something a person should look at (CR-196): it can only hold back an approval
+    review_requested: bool = False  # the applicant used up their tries on the face-match route and asked for a person to look at the photographs
+    review_approved_by: str | None = (
+        None  # the operator who looked at the photographs and accepted them: the one thing that lifts a face that did not match
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,7 +312,13 @@ def decide(s: Signals, p: Policy) -> Result:
             # the face-match route: no machine-readable lines, no typed details. A match is the one thing that approves; anything else asks for a retake and is never an
             # automatic rejection on a biometric score.
             if not (s.face is FaceMatch.MATCH and s.reference_source == "OPTICAL"):
-                if s.face is FaceMatch.NON_MATCH:
+                if s.review_approved_by:
+                    reasons.append(
+                        "APPROVED_AFTER_PERSON_REVIEW"
+                    )  # a named person saw both photographs and decided; the score stays on record, unchanged
+                elif s.review_requested:
+                    lower(Decision.REVIEW_REQUIRED, "SENT_FOR_PERSON_REVIEW")
+                elif s.face is FaceMatch.NON_MATCH:
                     lower(Decision.INDETERMINATE, "FACE_DOES_NOT_MATCH_DOCUMENT_PHOTO")
                 elif s.face is FaceMatch.INCONCLUSIVE:
                     lower(Decision.INDETERMINATE, "FACE_NOT_FOUND_OR_UNCLEAR")

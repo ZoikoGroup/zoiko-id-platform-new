@@ -201,3 +201,62 @@ def test_a_face_route_with_no_threshold_gets_a_cautious_default() -> None:
 def test_the_policy_refuses_a_face_route_that_is_not_described_properly(alt: dict) -> None:
     with pytest.raises(PolicyError):
         parse({"markets": {"GB": _doc(alt)}})
+
+
+# --- a person looks at the last two photographs (CR-190)
+
+
+def test_a_case_sent_for_review_waits_for_a_person_and_is_not_a_retake() -> None:
+    r = decide(_signals(face=FaceMatch.NON_MATCH, review_requested=True), POLICY)
+    assert r.decision is Decision.REVIEW_REQUIRED
+    assert "SENT_FOR_PERSON_REVIEW" in r.reasons
+
+
+def test_a_named_reviewer_who_accepted_the_photographs_approves_a_face_that_did_not_match() -> None:
+    r = decide(
+        _signals(face=FaceMatch.NON_MATCH, review_requested=True, review_approved_by="op-1"),
+        POLICY,
+    )
+    assert r.decision is Decision.APPROVED, r.reasons
+    assert "APPROVED_AFTER_PERSON_REVIEW" in r.reasons
+
+
+def test_a_reviewer_cannot_approve_a_case_that_other_signals_still_hold_back() -> None:
+    r = decide(
+        _signals(
+            face=FaceMatch.NON_MATCH,
+            review_requested=True,
+            review_approved_by="op-1",
+            injection_risk=True,
+        ),
+        POLICY,
+    )
+    assert r.decision is Decision.REVIEW_REQUIRED
+    assert "CAPTURE_INJECTION_RISK" in r.reasons
+
+
+def test_a_rejection_still_beats_everything() -> None:
+    r = decide(
+        _signals(
+            face=FaceMatch.NON_MATCH, review_requested=True, reject_code="DETAILS_INCONSISTENT"
+        ),
+        POLICY,
+    )
+    assert r.decision is Decision.REJECTED
+
+
+def test_a_reviewed_approval_is_never_graded_as_automatic() -> None:
+    assert grade_of((), automatic=False) != grade_of((), automatic=True)
+
+
+def test_the_review_signals_survive_storage() -> None:
+    from zid_platform.modules.verification.application.idv_case import (
+        signals_from_dict,
+        signals_to_dict,
+    )
+
+    s = _signals(face=FaceMatch.NON_MATCH, review_requested=True, review_approved_by="op-1")
+    assert signals_from_dict(signals_to_dict(s)) == s
+    old = signals_to_dict(_signals())
+    del old["review_requested"], old["review_approved_by"]
+    assert signals_from_dict(old).review_requested is False  # a case stored before this existed

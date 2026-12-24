@@ -52,7 +52,7 @@ export function BulkStartSection() {
           description={`${people.ids.length} of ${MAX_PEOPLE}. One per line.`}
           errorMessage={people.invalid.length ? `Not an ID: ${people.invalid.slice(0, 3).join(", ")}` : people.tooMany ? `At most ${MAX_PEOPLE}.` : undefined}
         />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TextField label="Purpose" value={purpose} onChange={setPurpose} />
           <TextField label="Country" value={country} onChange={setCountry} description="Two letters, e.g. GB." />
         </div>

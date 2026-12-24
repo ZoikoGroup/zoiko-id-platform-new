@@ -33,14 +33,15 @@ def sniff(content: bytes) -> str | None:
 
 async def save(
     conn: AsyncConnection, tenant_id: str, case: Case, content: bytes, *, content_type: str, checks: dict[str, str],
-    captured_at: datetime, retention_days: int | None, now: datetime,
+    captured_at: datetime, retention_days: int | None, now: datetime, retire_older: bool = True,
 ) -> str:  # fmt: skip
     if not retention_days:
         raise CaseError(
             "MEDIA_RETENTION_NOT_SET",
             "This way of verifying keeps a photograph for review, and no retention period is set for this market.",
         )
-    await supersede(conn, case.case_id, now)
+    if retire_older:
+        await supersede(conn, case.case_id, now)
     expires = now + timedelta(days=retention_days)
     object_id, digest = await review_photo.keep(
         conn, tenant_id, content=content, subject_principal_id=case.applicant, expires_at=expires
@@ -69,21 +70,41 @@ async def supersede(conn: AsyncConnection, case_id: str, now: datetime) -> None:
     )
 
 
-async def _latest(conn: AsyncConnection, case_id: str) -> Any:
+REVIEW_PHOTO_DAYS = 7  # the two photographs of a person sent for review are kept this long and no longer, whatever the market's own period is
+REVIEW_KINDS = ("document", "selfie")
+
+
+async def save_review_pair(
+    conn: AsyncConnection, tenant_id: str, case: Case, *, document: bytes, selfie: bytes, captured_at: datetime, now: datetime
+) -> None:  # fmt: skip
+    """The last attempt's two photographs, each under its own kind, kept REVIEW_PHOTO_DAYS days."""
+    for n, (kind, content) in enumerate((("document", document), ("selfie", selfie))):
+        sniffed = sniff(content)
+        if sniffed is None:
+            raise CaseError("CODE_INVALID", "The photographs must be JPEG or PNG images.")
+        await save(
+            conn, tenant_id, case, content, content_type=sniffed, checks={"kind": kind}, captured_at=captured_at,
+            retention_days=REVIEW_PHOTO_DAYS, now=now, retire_older=n == 0,
+        )  # fmt: skip
+
+
+async def _latest(conn: AsyncConnection, case_id: str, kind: str | None = None) -> Any:
     return (
         await conn.execute(
             text(
                 "SELECT media_id, vault_object_id, content_type, byte_length, checks, captured_at, expires_at FROM verify.idv_case_media "
-                "WHERE case_id = :c AND superseded_at IS NULL ORDER BY created_at DESC LIMIT 1"
+                "WHERE case_id = :c AND superseded_at IS NULL AND (CAST(:k AS text) IS NULL OR checks->>'kind' = :k) ORDER BY created_at DESC LIMIT 1"
             ),
-            {"c": uuid.UUID(case_id)},
+            {"c": uuid.UUID(case_id), "k": kind},
         )
     ).first()
 
 
-async def describe(conn: AsyncConnection, case_id: str, *, now: datetime) -> dict[str, Any]:
+async def describe(
+    conn: AsyncConnection, case_id: str, *, now: datetime, kind: str | None = None
+) -> dict[str, Any]:
     """What a reviewer's list may say about the photograph: that there is one, when it was taken, until when it is kept, and what was measured. Never the image."""
-    row = await _latest(conn, case_id)
+    row = await _latest(conn, case_id, kind)
     if row is None:
         return {"has_photo": False}
     return {
@@ -100,6 +121,7 @@ async def open_grant(
     reviewer: str,
     reason: str,
     now: datetime,
+    kind: str | None = None,
 ) -> dict[str, Any]:
     text_reason = reason.strip()
     if not 10 <= len(text_reason) <= 500:
@@ -123,7 +145,7 @@ async def open_grant(
         raise CaseError(
             "CASE_CLOSED", "The case has a final decision; its photograph is no longer opened."
         )
-    media = await _latest(conn, case_id)
+    media = await _latest(conn, case_id, kind)
     if media is None:
         raise CaseError("MEDIA_NOT_FOUND", "There is no photograph on this case.")
     if media.expires_at <= now:

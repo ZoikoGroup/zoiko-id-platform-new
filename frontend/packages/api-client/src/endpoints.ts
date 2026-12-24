@@ -1172,6 +1172,7 @@ export function createCellApi(t: Transport) {
       consent: (id: string, noticeVersion: string, consented: boolean) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/consent`, { notice_version: noticeVersion, consented }),
       withdraw: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/consent:withdraw`),
       abandon: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}:abandon`),
+      sendForReview: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/send-for-review`),
       /** A reviewer's side of a case that people decide (CR-124): the photograph is opened only with a reason, for minutes, and never appears in a list. */
       reviewView: (id: string) => get<M.IdvReview>(`/v1/idv/cases/${seg(id)}/review`),
       reviewQueue: () => get<M.IdvQueue>("/v1/idv/review-queue"),
@@ -1823,6 +1824,14 @@ export function createOperatorApi(t: Transport) {
       screeningGateClose: (recordId: string) => post<M.ScreeningGateAct>(`/v1/screening/gates/records/${seg(recordId)}:close`),
       screeningGateRelease: (recordId: string) => post<M.ScreeningGateAct>(`/v1/screening/gates/records/${seg(recordId)}:release`),
       screeningGateRescind: (recordId: string) => post<M.ScreeningGateAct>(`/v1/screening/gates/records/${seg(recordId)}:rescind`),
+
+      /** Identity checks sent to an operator after every photo try failed (CR-190): the two photographs open only with a reason, and one operator decides. */
+      idvReviewQueue: (status: "OPEN" | "APPROVED" | "REJECTED" = "OPEN") => get<{ items: M.IdvReviewQueueItem[] }>("/v1/idv/review/queue", { status }),
+      idvReviewCase: (caseId: string) => get<M.IdvReviewCase>(`/v1/idv/review/cases/${seg(caseId)}`),
+      idvReviewPhotoAccess: (caseId: string, kind: "document" | "selfie", reason: string) => post<M.IdvReviewGrant>(`/v1/idv/review/cases/${seg(caseId)}/photos:access`, { kind, reason }),
+      idvReviewPhoto: (caseId: string, grantId: string) => get<M.IdvReviewPhoto>(`/v1/idv/review/cases/${seg(caseId)}/photos/${seg(grantId)}`),
+      idvReviewApprove: (caseId: string) => post<{ case_id: string; decision: string; state: string }>(`/v1/idv/review/cases/${seg(caseId)}:approve`),
+      idvReviewReject: (caseId: string, code: string) => post<{ case_id: string; decision: string; state: string }>(`/v1/idv/review/cases/${seg(caseId)}:reject`, { code }),
 
       /** The restricted screening case queue (WF06 S04, S05, S09): a decision is proposed by one person and finalised by another. */
       screeningQueue: (state?: string, cursor?: string) => get<{ items: M.ScreeningQueueItem[]; next_cursor: string | null }>("/v1/screening/review/queue", { state, cursor }),

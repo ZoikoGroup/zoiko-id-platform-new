@@ -45,12 +45,18 @@ from zid_platform.modules.evidence.ports import (
 )
 from zid_platform.modules.tenant.ports import Role, RoleStatus, live_roles
 from zid_platform.modules.verification.application import idv_case as svc
-from zid_platform.modules.verification.application import idv_claims, idv_media, suspensions
+from zid_platform.modules.verification.application import (
+    idv_claims,
+    idv_media,
+    idv_review,
+    suspensions,
+)
 from zid_platform.modules.verification.application.idv_document import read_document
 from zid_platform.modules.verification.domain import document_details
 from zid_platform.modules.verification.domain.countries import Capability
 from zid_platform.modules.verification.domain.idv_decision import (
     ChipAuth,
+    Decision,
     NfcAccess,
     assertions,
     face_signal,
@@ -97,6 +103,10 @@ _STATUS = {
     "ONLY_ON_REVIEWED_ROUTE": 409,
     "CODE_INVALID": 422,
     "DATE_ALREADY_ESTABLISHED": 409,
+    "ONLY_ON_FACE_ROUTE": 409,
+    "REVIEW_ALREADY_REQUESTED": 409,
+    "REVIEW_NOT_AVAILABLE_YET": 409,
+    "REVIEW_NOT_REQUESTED": 409,
 }
 
 
@@ -509,6 +519,7 @@ async def _face_against_document(
     rules: MarketRules,
     caller: Caller,
     case_id: uuid.UUID,
+    held: dict[str, bytes] | None = None,
 ) -> tuple[Any, float | None, str | None]:
     """The face-match route's comparison (CR-129): the live photograph against the document's own photograph, in memory, for this one call. It needs the owner's acknowledgement, the person's
     agreement and a live photograph; the live photograph is scanned and re-encoded like the document, and neither image is kept. A face that cannot be found is a retake, never a failure."""
@@ -558,6 +569,8 @@ async def _face_against_document(
             http_status=503,
             retryable=True,
         ) from e
+    if held is not None:
+        held["selfie"] = clean_selfie
     started = time.perf_counter()
     try:
         got = await face_lab.compare(clean_selfie, document)
@@ -631,6 +644,9 @@ async def document_image(
     now = datetime.now(UTC)
     tenant = str(caller.ctx.tenant_id or "")
 
+    held: dict[
+        str, bytes
+    ] = {}  # the cleaned live photograph, so the last try's pair can be kept for a review
     shown: dict[
         str, Any
     ] = {}  # the similarity and the threshold, shown to the person on this answer only: a number, so the comparison can be seen working
@@ -646,6 +662,7 @@ async def document_image(
             None,
         )
         face = None
+        mismatch: list[str] = []
         checks = dict(reading.checks)
         shown.clear()
         if face_route is not None:
@@ -664,18 +681,27 @@ async def document_image(
                 )
                 wrong = document_details.contradicted(found)
                 if wrong:
-                    # refused before anything is decided or spent: a typing slip is corrected and sent again on the same case
-                    raise ZidError(
-                        "DETAILS_DO_NOT_MATCH_DOCUMENT",
-                        "These details are not on the document photograph: "
-                        + ", ".join(w.replace("_", " ") for w in wrong)
-                        + ". Correct them or leave them empty, then send again.",
-                        http_status=422,
-                    )
+                    # a detail typed that is not on the photograph is a failed try, not a free one: otherwise a person whose details never match could loop for ever and never reach the wait-or-review choice
+                    mismatch = wrong
                 shown["details"] = found
             face, cosine, problem = await _face_against_document(
-                request, body, selfie, clean, face_route.face_threshold, rules, caller, case_id
+                request,
+                body,
+                selfie,
+                clean,
+                face_route.face_threshold,
+                rules,
+                caller,
+                case_id,
+                held,
             )
+            if mismatch:
+                face, cosine, problem = (
+                    face_signal(None, face_route.face_threshold),
+                    None,
+                    "DETAILS_NOT_ON_DOCUMENT",
+                )
+                shown["details_not_found"] = mismatch
             shown.update(
                 face_similarity=None if cosine is None else round(cosine, 3),
                 face_threshold=face_route.face_threshold,
@@ -717,6 +743,17 @@ async def document_image(
             ),
             face=face,
         )
+        if (
+            face_route is not None
+            and out.decision is not Decision.APPROVED
+            and out.attempts.get("CAPTURE", 0) >= rules.retry.max_capture_attempts
+            and "selfie" in held
+            and kind is not None
+        ):
+            # the last try failed: keep this pair for seven days so the person can ask for a review, now or after a reload. Nobody who is verified, or who still has a try left, has a photograph kept.
+            await idv_media.save_review_pair(
+                conn, tenant, out, document=clean, selfie=held["selfie"], captured_at=now, now=now
+            )
         if keep and kind is not None:
             await idv_media.save(
                 conn,
@@ -733,6 +770,35 @@ async def document_image(
 
     result = await _mutate(request, caller, case_id, work)
     return {**result, **shown} if shown else result
+
+
+@router.post("/v1/idv/cases/{case_id}/send-for-review")
+async def send_for_review(
+    case_id: uuid.UUID, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    """After every try on the face-match route has failed, the applicant asks for a person to look at the last two photographs. The platform already holds them (kept at the last try, for seven days, only
+    for a person who used every try), so nothing is sent again and a reload loses nothing. The case joins the operator queue and stays open until an operator decides."""
+    now = datetime.now(UTC)
+    tenant = str(caller.ctx.tenant_id or "")
+
+    async def work(conn: Any, rules: MarketRules) -> svc.Case:
+        photos = [
+            await idv_media.describe(conn, str(case_id), now=now, kind=k)
+            for k in idv_media.REVIEW_KINDS
+        ]
+        if not all(p["has_photo"] and not p["expired"] for p in photos):
+            raise svc.CaseError(
+                "REVIEW_PHOTOS_NOT_HELD",
+                "The photographs from your last try are no longer held, so a review cannot be asked for. Start a new check.",
+            )
+        out = await svc.request_review(
+            conn, str(case_id), rules, applicant=str(caller.ctx.principal_id), now=now
+        )
+        until = min(datetime.fromisoformat(p["expires_at"]) for p in photos)
+        await idv_review.enqueue(conn, tenant, str(case_id), now=now, retain_until=until)
+        return out
+
+    return await _mutate(request, caller, case_id, work)
 
 
 @router.post("/v1/idv/cases/{case_id}/consent")
@@ -755,13 +821,27 @@ async def withdraw(case_id: uuid.UUID, request: Request, caller: CallerDep) -> d
     )
 
 
+def _abandon_work(case_id: uuid.UUID) -> Any:
+    async def work(conn: Any, rules: MarketRules) -> svc.Case:
+        now = datetime.now(UTC)
+        before = await svc.get(conn, str(case_id))
+        out = await svc.abandon(conn, str(case_id), rules, now=now)
+        if before is not None and not before.signals.review_requested:
+            await idv_media.supersede(
+                conn, str(case_id), now
+            )  # starting again deletes nothing a reviewer needs: no review was asked for
+        return out
+
+    return work
+
+
 @router.post("/v1/idv/cases/{case_id}:abandon")
 async def abandon(case_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
     return await _mutate(
         request,
         caller,
         case_id,
-        lambda conn, rules: svc.abandon(conn, str(case_id), rules, now=datetime.now(UTC)),
+        _abandon_work(case_id),
     )
 
 

@@ -22,7 +22,7 @@ export function AgentSetupStepper({
 }) {
   return (
     <nav aria-label="Setup stages">
-      <ol className="grid grid-cols-5 gap-2">
+      <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {STAGES.map((s, i) => {
           const reachable = i <= stageIndex(furthest);
           const isCurrent = s.id === current;
