@@ -49,6 +49,7 @@ __all__ = [
     "WorkloadLease",
     "WorkloadPrincipal",
     "activate_agent",
+    "active_agent_count",
     "agent_identity_status",
     "agent_status",
     "agents_to_review",
@@ -79,6 +80,13 @@ async def agents_to_review(
     from zid_platform.modules.machine.infrastructure import agent_store
 
     return await agent_store.review_agent_ids(conn, after=after, limit=limit)
+
+
+async def active_agent_count(conn: AsyncConnection) -> int:
+    """How many governed agents this company has running (ACTIVE). The month's statement counts them under the directive's per-agent charge. Read only."""
+    from zid_platform.modules.machine.infrastructure import agent_store
+
+    return await agent_store.count_active(conn)
 
 
 async def agent_status(conn: AsyncConnection, agent_id: str) -> str | None:

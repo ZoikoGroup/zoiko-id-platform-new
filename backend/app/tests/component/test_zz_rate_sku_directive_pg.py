@@ -247,6 +247,18 @@ def test_a_companys_month_is_worked_out_from_what_it_used_and_is_not_an_invoice(
                 # 15 checks at 0.95 = 14.25 and 12,000 standalone decisions at 0.03 = 360.00; the minimum of 49 is already met by usage
                 assert plain["invoiced"] is False and plain["status"] == "STATEMENT"
                 assert plain["usage"] == {"API-DEC": 12_000, "IDV-STD": 15}
+                # three governed agents running are three DELEG-AGT a month at 0.50 each (the module that counts them passes the number in)
+                agents = await statements.statement(
+                    c,
+                    tenant_id=tenant,
+                    month="2027-06",
+                    market="US",
+                    plan="ESSENTIALS",
+                    infrastructure=None,
+                    extra_usage={"DELEG-AGT": 3},
+                )
+                assert agents["usage"] == {"API-DEC": 12_000, "IDV-STD": 15, "DELEG-AGT": 3}
+                assert {x["sku"]: x["amount"] for x in agents["lines"]}["DELEG-AGT"] == "1.50"
                 infra = await statements.statement(
                     c,
                     tenant_id=tenant,

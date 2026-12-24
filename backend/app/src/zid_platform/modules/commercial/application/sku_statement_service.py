@@ -6,6 +6,7 @@ charges nothing and sends nothing. With an infrastructure option chosen, the dec
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -47,6 +48,7 @@ async def statement(
     market: str,
     plan: str | None,
     infrastructure: str | None,
+    extra_usage: Mapping[str, int] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     now = now or datetime.now(UTC)
@@ -64,6 +66,11 @@ async def statement(
         await billable_store.tenant_meter_units(conn, tenant_id, start.date())
     ).items():
         used[sku] = used.get(sku, 0) + n
+    for sku, n in (
+        extra_usage or {}
+    ).items():  # counted by their own module, e.g. the agents running now (DELEG-AGT)
+        if n > 0:
+            used[sku] = used.get(sku, 0) + n
     decisions = 0
     if infrastructure:
         decisions = sum(used.pop(s, 0) for s in sku_rating.DECISION_SKUS)

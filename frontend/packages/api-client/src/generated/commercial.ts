@@ -1771,7 +1771,7 @@ export interface paths {
         /**
          * Apply Directive Plan Prices
          * @description Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
-         *     and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Every other line is kept as it is. Like one price set by hand,
+         *     and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Every other line is kept as it is. Like one price set by hand,
          *     the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed.
          */
         post: operations["apply_directive_plan_prices_v1_commercial_plan_prices_apply_directive_post"];

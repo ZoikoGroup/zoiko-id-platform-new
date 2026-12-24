@@ -1421,9 +1421,15 @@ async def sku_statement(
         raise ZidError("MARKET_NOT_PRICED", "Name the market, or a payer country the directive prices.", http_status=422)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        from zid_platform.modules.machine.ports import (
+            active_agent_count,  # at call time: machine imports the commercial ports
+        )
+
+        agents = await active_agent_count(conn)  # a governed agent is one DELEG-AGT a month (the directive counts them as they are now)
         try:
             return await sku_statement_service.statement(
-                conn, tenant_id=caller.ctx.tenant_id or "", month=month, market=where, plan=plan, infrastructure=infrastructure
+                conn, tenant_id=caller.ctx.tenant_id or "", month=month, market=where, plan=plan, infrastructure=infrastructure,
+                extra_usage={"DELEG-AGT": agents},
             )
         except sku_statement_service.StatementError as e:
             raise ZidError(e.code, e.detail, http_status=422) from e
