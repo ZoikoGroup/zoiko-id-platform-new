@@ -6,6 +6,7 @@ import { count, money } from "@/features/admin/billing/shared";
 import { Calculator } from "@/features/pricing/calculator";
 import { PeopleCalculator, type PeoplePlan } from "@/features/pricing/people-calculator";
 import { ADD_ONS, DISCLAIMER, ENTERPRISE_NOTE, FAQ, GLOSSARY, HERO, PLAN_ORDER, PLATFORM_NOTE, SKU_LABEL, SUBHERO } from "@/features/pricing/copy";
+import { SKU_MARKETS, SkuPrices, type SkuPriceList } from "@/features/pricing/sku-prices";
 import { PricingExplorer } from "@/features/pricing/explorer";
 import { agentRows, contextFromLink } from "@/features/pricing/logic";
 import { server } from "@/server/bff";
@@ -49,6 +50,9 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
   const linked = token ? await load<PublicContext>(`/v1/public/pricing/context-link/${token}`) : null;
   const initialContext = linked ? contextFromLink(linked) : undefined;
   const linkProblem = token !== null && linked === null;
+  const rawMarket = (await searchParams)?.market;
+  const market = typeof rawMarket === "string" && (SKU_MARKETS as readonly string[]).includes(rawMarket) ? rawMarket : "US";
+  const skuList = await load<SkuPriceList>(`/v1/public/pricing/sku-prices?market=${market}`);
   const [structure, catalog, people] = await Promise.all([load<PublicPricingPage>("/v1/public/pricing/page"), load<Catalog>("/v1/catalog"), load<{ plans: PeoplePlan[]; currency: string; status: string }>("/v1/verify-api/pricing/people")]);
   const plans = (catalog?.plans ?? []).slice().sort((a, b) => order(a) - order(b));
   const priced = catalog?.status === "PRICED";
@@ -236,6 +240,8 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
           </>
         )}
       </section>
+
+      <SkuPrices list={skuList} market={market} />
 
       <section aria-labelledby="faq-h" className="space-y-3">
         <h2 id="faq-h" className="text-2xl font-semibold">

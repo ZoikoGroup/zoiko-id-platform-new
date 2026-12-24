@@ -91,6 +91,7 @@ from zid_platform.modules.commercial.infrastructure import (
 )
 from zid_platform.modules.commercial.infrastructure.family_registry import family_registry
 from zid_platform.modules.commercial.infrastructure.pricing_page_config import pricing_page
+from zid_platform.modules.commercial.infrastructure.rate_directive_config import directive_skus
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["commercial"])
@@ -543,6 +544,36 @@ def _rate_view(r: rate_rules.Rate) -> dict[str, Any]:
         "minimum_amount": str(r.minimum_amount) if r.minimum_amount is not None else None,
         "minimum_model": r.minimum_model,
     }
+
+
+@router.get("/v1/public/pricing/sku-prices")
+async def public_sku_prices(
+    request: Request, market: Annotated[str, Query(pattern=r"^[A-Z]{2}$")]
+) -> JSONResponse:
+    """Public: the price of each SKU in one market, from the ACTIVE rate card only (a draft is never shown). A market with no SKU line on the live card answers an empty list, never an inferred price.
+    Amounts are exact decimal strings in the market's own currency. This is a list price, not a quote: the estimate and a signed order form stay the only way to price a basket."""
+    now = datetime.now(UTC)
+    async with request_engine(request).begin() as conn:
+        card, lines = await family_rate_store.sku_rates(conn, now)
+    info = directive_skus()
+    items = [
+        {
+            "sku": r.sku, "family": r.family, "label": info[r.sku].label if r.sku in info else r.sku,
+            "covers": info[r.sku].covers if r.sku in info else "", **_rate_view(r),
+        }
+        for r in sorted(lines, key=lambda x: (x.family, x.sku))
+        if r.country == market and r.period == "MONTHLY"
+    ]  # fmt: skip
+    return JSONResponse(
+        {
+            "market": market,
+            "currency": items[0]["currency"] if items else None,
+            "rate_card": {"version": card["version"], "effective_from": _iso(card["effective_from"])} if card else None,
+            "skus": items,
+            "note": "List prices, non-binding. A signed quote or order form is the only binding price.",
+        },
+        headers=_NO_STORE,
+    )  # fmt: skip
 
 
 class EstimateIn(BaseModel):

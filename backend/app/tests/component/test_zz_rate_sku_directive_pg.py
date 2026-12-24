@@ -143,3 +143,19 @@ def test_the_operator_loads_edits_and_makes_the_directive_prices_live(rt_url: st
             ).status_code
             == 409
         )
+        # the public list shows the live card only, per market, with the label and what each SKU covers; a market the card does not price answers empty
+        pub = http.get("/v1/public/pricing/sku-prices?market=US").json()
+        std_pub = next(x for x in pub["skus"] if x["sku"] == "IDV-STD")
+        assert (pub["currency"], len(pub["skus"]), std_pub["unit_amount"]) == (
+            "USD",
+            36,
+            "0.960000",
+        )
+        assert (
+            std_pub["label"]
+            and std_pub["family"] == "IDV"
+            and pub["rate_card"]["version"] == done["version"]
+        )
+        none = http.get("/v1/public/pricing/sku-prices?market=NG").json()
+        assert none["skus"] == [] and none["currency"] is None
+        assert http.get("/v1/public/pricing/sku-prices?market=usa").status_code == 422
