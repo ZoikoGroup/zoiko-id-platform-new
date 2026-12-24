@@ -86,3 +86,20 @@ def test_a_payers_country_maps_to_a_directive_market_and_nothing_else_is_guessed
     assert m("BR") is None and m("") is None and m(None) is None and m("CH") is None
     # every market the directive prices is reachable from some payer country
     assert set(directive_markets()) == set(directive.OWN_MARKETS) | {"UK", "EU"}
+
+
+def test_only_the_meters_that_are_exactly_one_sku_feed_the_statement() -> None:
+    from zid_platform.modules.commercial.domain import sku_meters
+
+    totals = {
+        "VC_ISSUED": 3,
+        "VC_PRESENTED": 0,
+        "POLICY_DECISION": 12_000,
+        "VERIFY_CHECK_COMPLETE": 50,
+        "AUTH_EVENT": 9_999,
+        "MAH": 2,
+    }
+    assert sku_meters.usage_by_sku(totals) == {"VC-ISS": 3, "API-DEC": 12_000, "AUTHN-MAU": 2}
+    assert set(sku_meters.METER_SKU.values()) <= set(
+        directive_skus()
+    )  # every mapped SKU exists in the catalogue

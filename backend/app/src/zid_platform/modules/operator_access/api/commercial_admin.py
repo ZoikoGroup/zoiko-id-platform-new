@@ -533,6 +533,60 @@ async def set_plan_price(body: PlanPriceBody, request: Request, op: OperatorDep)
     }
 
 
+@router.post("/v1/commercial/plan-prices:apply-directive", status_code=201)
+async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict[str, Any]:
+    """Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
+    and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Every other line is kept as it is. Like one price set by hand,
+    the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed."""
+    now = datetime.now(UTC)
+    row = (directive_book().get("prices") or {}).get("US") or {}
+    try:
+        fees = {"LAUNCH": Decimal(str(row["INFRA-START"])), "BUSINESS": Decimal(str(row["INFRA-PRO"]))}
+        excess = {"LAUNCH": Decimal(str(row["API-DEC"])), "BUSINESS": Decimal(str(row["API-100K"]))}
+    except (KeyError, ArithmeticError) as e:
+        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for an infrastructure option.", http_status=409) from e
+    async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
+        await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
+        current = await store.approved_price_book(conn, now)
+        if current is None:
+            raise _fail(CommercialError("NO_APPROVED_PRICE_BOOK", "There is no approved price book to change."))
+        if str(current["currency"]) != "USD":
+            raise _fail(CommercialError("CURRENCY_MISMATCH", "The directive's US prices are in USD, and the approved price book is not."))
+        have = {(ln["sku_id"], ln["plan_code"]): ln for ln in await store.lines(conn, str(current["price_book_id"]))}
+        draft = await store.create_draft(
+            conn,
+            copy_of=str(current["price_book_id"]),
+            created_by=op.principal_id,
+            note="Infrastructure Starter and Professional at the directive prices (ZID-COM-PRC-001)",
+        )
+        draft_id = str(draft["price_book_id"])
+        changed: list[dict[str, str]] = []
+        for plan in ("LAUNCH", "BUSINESS"):
+            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000)):
+                prev = have.get((item, plan))
+                if prev is None:
+                    raise _fail(CommercialError("PLAN_LINE_MISSING", f"The approved price book has no {item} line for {plan}."))
+                await store.put_line(
+                    conn, draft_id, sku_id=item, plan_code=plan, unit_rate=amount, unit_divisor=prev["unit_divisor"],
+                    included_quantity=prev["included_quantity"], minimum_amount=prev["minimum_amount"],
+                )  # fmt: skip
+                changed.append({"plan": plan, "item": item, "from": format(prev["unit_rate"].normalize(), "f"), "to": format(amount.normalize(), "f")})
+        await log_change(
+            conn, kind="PLAN_PRICES_DIRECTIVE", ref=draft_id, tenant_id=None, actor=op.principal_id, detail={"changes": changed, "currency": "USD"}
+        )  # fmt: skip
+        if direct_mode() or single_approver():
+            try:
+                await store.approve(conn, draft_id, approver=_approver(op), effective_from=now, now=now)
+                await log_change(
+                    conn, kind="PRICE_BOOK_APPROVED", ref=draft_id, tenant_id=None, actor=op.principal_id, detail={"effective_from": now.isoformat()}
+                )  # fmt: skip
+            except CommercialError as e:
+                raise _fail(e) from e
+        b = await store.price_book(conn, draft_id)
+    assert b is not None
+    return {**_book_view(b), "changes": changed, "awaiting_approval": b["status"] == "DRAFT"}
+
+
 # --------------------------------------------------------------------------------------------- the market matrix (F06 / O01)
 
 

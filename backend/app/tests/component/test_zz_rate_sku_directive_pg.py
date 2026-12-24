@@ -9,10 +9,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from conftest import CELL, engine
+import pytest
+from conftest import CELL, ctx, engine
 from fastapi.testclient import TestClient
 from onboarding_fixture import AUD, ISS
 from operator_fixture import activate_grant, operators
+from sqlalchemy import text
 from zid_platform.main import create_app
 from zid_platform.modules.commercial.domain import rate_directive as directive
 from zid_platform.modules.commercial.domain.family_rates import Rate
@@ -184,3 +186,109 @@ def test_the_operator_loads_edits_and_makes_the_directive_prices_live(rt_url: st
         assert (
             twice.status_code == 422 and twice.json()["error"]["code"] == "DECISIONS_DOUBLE_COUNTED"
         ), twice.text
+
+
+def test_a_companys_month_is_worked_out_from_what_it_used_and_is_not_an_invoice(
+    rt_url: str,
+) -> None:
+    """Usage is recorded once per key, a month is summed by SKU, and the statement follows the directive's formula on the live card."""
+    from zid_db import tenant_transaction
+    from zid_platform.modules.commercial.application import sku_statement_service as statements
+    from zid_platform.modules.commercial.ports import record_billable
+    from zid_platform.modules.commercial.ports import sku_usage_store as usage
+
+    tenant = uid()
+    june = datetime(2027, 6, 10, 12, tzinfo=UTC)
+
+    async def go() -> None:
+        author, activator = uid(), uid()
+        async with engine(rt_url) as eng:
+            async with eng.begin() as c:
+                card = (
+                    await store.create_draft(c, copy_of=None, created_by=author, note="statement")
+                )["card_id"]
+                for rate, ref in directive.lines_for(directive_skus(), directive_book(), ["US"]):
+                    await store.put_line(c, card, rate, ref)
+                for role in store.ROLES:
+                    await store.approve(c, card, role=role, approver=uid())
+                now = datetime.now(UTC) - timedelta(seconds=5)
+                await store.activate(c, card, activator=activator, effective_from=now, now=now)
+            async with tenant_transaction(eng, ctx(tenant)) as c:
+                assert await usage.record(
+                    c, tenant_id=tenant, sku="IDV-STD", quantity=10, key="a1", at=june
+                )
+                assert not await usage.record(
+                    c, tenant_id=tenant, sku="IDV-STD", quantity=10, key="a1", at=june
+                )  # a retry counts once
+                assert await usage.record(
+                    c, tenant_id=tenant, sku="IDV-STD", quantity=5, key="a2", at=june
+                )
+                # a different month is not in June's statement
+                assert await usage.record(
+                    c,
+                    tenant_id=tenant,
+                    sku="IDV-STD",
+                    quantity=999,
+                    key="a3",
+                    at=june + timedelta(days=40),
+                )
+                assert await usage.record(
+                    c, tenant_id=tenant, sku="API-DEC", quantity=12_000, key="d1", at=june
+                )
+            async with tenant_transaction(eng, ctx(tenant)) as c:
+                plain = await statements.statement(
+                    c,
+                    tenant_id=tenant,
+                    month="2027-06",
+                    market="US",
+                    plan="ESSENTIALS",
+                    infrastructure=None,
+                )
+                # 15 checks at 0.95 = 14.25 and 12,000 standalone decisions at 0.03 = 360.00; the minimum of 49 is already met by usage
+                assert plain["invoiced"] is False and plain["status"] == "STATEMENT"
+                assert plain["usage"] == {"API-DEC": 12_000, "IDV-STD": 15}
+                infra = await statements.statement(
+                    c,
+                    tenant_id=tenant,
+                    month="2027-06",
+                    market="US",
+                    plan=None,
+                    infrastructure="INFRA-START",
+                )
+                # the decisions are the option's own quota: 299 + 2,000 above the 10,000 included at 0.03 = 359.00, and the 15 checks at 0.95
+                assert infra["usage"] == {"IDV-STD": 15, "decisions": 12_000}
+                assert infra["infrastructure"] == "359.00" and infra["total"] == "373.25"
+                with pytest.raises(statements.StatementError) as e:
+                    await statements.statement(
+                        c,
+                        tenant_id=tenant,
+                        month="2027-06",
+                        market="NG",
+                        plan=None,
+                        infrastructure=None,
+                    )
+                assert e.value.code == "MARKET_NOT_PRICED"
+                with pytest.raises(statements.StatementError) as bad:
+                    statements.month_window("2027-13")
+                assert bad.value.code == "MONTH_INVALID"
+            # a product's own billable event that is exactly one SKU feeds the statement with no second write (VC_ISSUED is one credential issued)
+            async with tenant_transaction(eng, ctx(tenant)) as c:
+                assert await record_billable(
+                    c, tenant_id=tenant, meter="VC_ISSUED", key="vc1", at=june, quantity=3
+                )
+            async with tenant_transaction(eng, ctx(tenant)) as c:
+                more = await statements.statement(
+                    c,
+                    tenant_id=tenant,
+                    month="2027-06",
+                    market="US",
+                    plan="ESSENTIALS",
+                    infrastructure=None,
+                )
+                assert more["usage"] == {"API-DEC": 12_000, "IDV-STD": 15, "VC-ISS": 3}
+            # nobody can rewrite what was used
+            async with eng.begin() as c:
+                with pytest.raises(Exception, match="append-only|permission denied|row-level"):
+                    await c.execute(text("DELETE FROM commercial.sku_usage"))
+
+    asyncio.run(go())

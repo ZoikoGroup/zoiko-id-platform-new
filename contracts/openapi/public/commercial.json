@@ -446,6 +446,28 @@
         "title": "DeletionBody",
         "type": "object"
       },
+      "DirectiveLoadBody": {
+        "additionalProperties": false,
+        "properties": {
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markets"
+          }
+        },
+        "title": "DirectiveLoadBody",
+        "type": "object"
+      },
       "DisputeDecideBody": {
         "additionalProperties": false,
         "properties": {
@@ -1811,6 +1833,12 @@
               "ANNUAL"
             ],
             "title": "Period",
+            "type": "string"
+          },
+          "sku": {
+            "default": "",
+            "pattern": "^(|[A-Z][A-Z0-9-]{2,15})$",
+            "title": "Sku",
             "type": "string"
           },
           "source_ref": {
@@ -4055,6 +4083,62 @@
         ]
       }
     },
+    "/v1/commercial/family-rate-cards/{card_id}:go-live": {
+      "post": {
+        "description": "One step for a single operator: records the CFO, CCO and Founder approvals under their stand-ins and makes the card live, replacing the live one. Only where one operator may take every\nside of an approval (direct mode or the single-approver setting); otherwise the three people sign in turn. The change log records the operator.",
+        "operationId": "go_live_rate_card_v1_commercial_family_rate_cards__card_id__go_live_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/zid_platform__modules__operator_access__api__commercial_admin__ApproveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Go Live Rate Card V1 Commercial Family Rate Cards  Card Id  Go Live Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Go Live Rate Card",
+        "tags": [
+          "commercial"
+        ]
+      }
+    },
     "/v1/commercial/family-rate-cards/{card_id}:withdraw": {
       "post": {
         "operationId": "withdraw_rate_card_v1_commercial_family_rate_cards__card_id__withdraw_post",
@@ -4095,6 +4179,50 @@
           }
         },
         "summary": "Withdraw Rate Card",
+        "tags": [
+          "commercial"
+        ]
+      }
+    },
+    "/v1/commercial/family-rate-cards:load-directive": {
+      "post": {
+        "description": "A new DRAFT rate card holding the directive's proposed prices (ZID-COM-PRC-001 V1.0) for the markets asked for, or all ten. It prices nothing until its three approvals make it live.",
+        "operationId": "load_directive_rate_card_v1_commercial_family_rate_cards_load_directive_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectiveLoadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Load Directive Rate Card V1 Commercial Family Rate Cards Load Directive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load Directive Rate Card",
         "tags": [
           "commercial"
         ]
@@ -7693,6 +7821,30 @@
         ]
       }
     },
+    "/v1/commercial/plan-prices:apply-directive": {
+      "post": {
+        "description": "Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,\nand their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Every other line is kept as it is. Like one price set by hand,\nthe book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed.",
+        "operationId": "apply_directive_plan_prices_v1_commercial_plan_prices_apply_directive_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Apply Directive Plan Prices V1 Commercial Plan Prices Apply Directive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Apply Directive Plan Prices",
+        "tags": [
+          "commercial"
+        ]
+      }
+    },
     "/v1/commercial/plan-requests": {
       "get": {
         "description": "Every company's open requests for a different plan, oldest first (CR-032).",
@@ -8705,6 +8857,30 @@
           }
         },
         "summary": "Approve Quote",
+        "tags": [
+          "commercial"
+        ]
+      }
+    },
+    "/v1/commercial/rate-catalogue": {
+      "get": {
+        "description": "What the price directive prices: its markets (with currency) and its SKUs by service family, with the unit and what each covers. Read-only; the prices themselves are rate-card lines.",
+        "operationId": "rate_catalogue_v1_commercial_rate_catalogue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rate Catalogue V1 Commercial Rate Catalogue Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Rate Catalogue",
         "tags": [
           "commercial"
         ]

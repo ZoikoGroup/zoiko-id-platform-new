@@ -157,6 +157,7 @@ from zid_platform.modules.commercial.infrastructure import (
     purchase_order_store,
     refusal_store,
     rollout_store,
+    sku_usage_store,
     solution_store,
 )
 from zid_platform.modules.commercial.infrastructure.family_registry import family_registry
@@ -440,6 +441,7 @@ __all__ = [
     "run_rating",
     "screening_usage_sink",
     "service_requests",
+    "sku_usage_store",
     "solution_store",
     "tenant_vendor_cost",
     "to_minor_units",

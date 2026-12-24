@@ -144,6 +144,7 @@ function Body({ c, catalogue, onOpen }: { c: RateCardDetail; catalogue: Paramete
         {c.effective_from ? `Effective from ${new Date(c.effective_from).toLocaleString("en-GB")}.` : "Not yet effective."} <Badge size="xs">{c.lines.filter((l) => l.sku).length} SKU prices</Badge>
       </p>
       <IdentityTiers c={c} market={market} />
+      {c.status === "ACTIVE" ? <PlatformPlans /> : null}
       {editing ? <EditPrice card={c} line={editing} onClose={() => setEditing(null)} /> : null}
     </Card>
   );
@@ -178,6 +179,25 @@ function IdentityTiers({ c, market }: { c: RateCardDetail; market: string }) {
         </>
       )}
       {apply.error ? <ApiErrorView error={apply.error} title="The identity prices were not updated" /> : null}
+    </div>
+  );
+}
+
+/** The two platform plans at the directive's prices: one new price book, approved at once when one operator runs the plane and otherwise waiting for a second operator. */
+function PlatformPlans() {
+  const apply = useCellMutation(
+    (api) => api.commercial.call("POST", "/v1/commercial/plan-prices:apply-directive", {}),
+    {
+      invalidate: [COMMERCIAL_KEY],
+      success: (r) => ((r as { awaiting_approval?: boolean }).awaiting_approval ? "A new price book is ready and waits for a second approver" : "Platform plan prices are live"),
+    },
+  );
+  return (
+    <div className="space-y-2 border-t border-border p-4">
+      <h3 className="text-sm font-semibold">Platform plan prices</h3>
+      <p className="text-sm text-ink-muted">Infrastructure Starter $299 a month and Professional $999 a month, with decisions above those included at $0.03 and $0.01 each. A company already on a plan keeps the price it signed.</p>
+      <Button size="sm" variant="secondary" pending={apply.isPending} onPress={() => apply.mutate(undefined as never)}>Use the directive prices for the platform plans</Button>
+      {apply.error ? <ApiErrorView error={apply.error} title="The platform prices were not changed" /> : null}
     </div>
   );
 }

@@ -54,6 +54,7 @@ from zid_platform.modules.commercial.application import (
     rating_service,
     recorder,
     service,
+    sku_statement_service,
     usage_reservations,
 )
 from zid_platform.modules.commercial.application import (
@@ -1399,6 +1400,33 @@ async def billing_preview(request: Request, caller: CallerDep) -> dict[str, Any]
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
         connections = {k: await f(conn) for k, f in _counts(request).items()}
         return budget_service.public(await budget_service.preview(conn, connections=connections))
+
+
+@router.get(
+    "/v1/billing/sku-statement",
+    dependencies=[Depends(billing_gate.permission("billing.overview.read"))],
+)
+async def sku_statement(
+    request: Request,
+    caller: CallerDep,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+    payer_country: Annotated[str | None, Query(pattern=r"^[A-Z]{2}$")] = None,
+    market: Annotated[str | None, Query(pattern=r"^[A-Z]{2}$")] = None,
+    plan: Annotated[Literal["ESSENTIALS", "BUSINESS"] | None, Query()] = None,
+    infrastructure: Annotated[Literal["INFRA-START", "INFRA-PRO"] | None, Query()] = None,
+) -> dict[str, Any]:
+    """The company's own month by the directive's formula, from what it used and the live rate card (ZID-COM-PRC-001). A statement, never an invoice: nothing is charged or sent."""
+    where = market or directive_rules.market_of(payer_country)
+    if where is None:
+        raise ZidError("MARKET_NOT_PRICED", "Name the market, or a payer country the directive prices.", http_status=422)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        try:
+            return await sku_statement_service.statement(
+                conn, tenant_id=caller.ctx.tenant_id or "", month=month, market=where, plan=plan, infrastructure=infrastructure
+            )
+        except sku_statement_service.StatementError as e:
+            raise ZidError(e.code, e.detail, http_status=422) from e
 
 
 class PlanRequestBody(BaseModel):

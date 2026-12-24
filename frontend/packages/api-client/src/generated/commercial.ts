@@ -438,6 +438,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commercial/family-rate-cards/{card_id}:go-live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go Live Rate Card
+         * @description One step for a single operator: records the CFO, CCO and Founder approvals under their stand-ins and makes the card live, replacing the live one. Only where one operator may take every
+         *     side of an approval (direct mode or the single-approver setting); otherwise the three people sign in turn. The change log records the operator.
+         */
+        post: operations["go_live_rate_card_v1_commercial_family_rate_cards__card_id__go_live_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commercial/family-rate-cards/{card_id}:withdraw": {
         parameters: {
             query?: never;
@@ -449,6 +470,26 @@ export interface paths {
         put?: never;
         /** Withdraw Rate Card */
         post: operations["withdraw_rate_card_v1_commercial_family_rate_cards__card_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commercial/family-rate-cards:load-directive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load Directive Rate Card
+         * @description A new DRAFT rate card holding the directive's proposed prices (ZID-COM-PRC-001 V1.0) for the markets asked for, or all ten. It prices nothing until its three approvals make it live.
+         */
+        post: operations["load_directive_rate_card_v1_commercial_family_rate_cards_load_directive_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1718,6 +1759,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commercial/plan-prices:apply-directive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Directive Plan Prices
+         * @description Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
+         *     and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Every other line is kept as it is. Like one price set by hand,
+         *     the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed.
+         */
+        post: operations["apply_directive_plan_prices_v1_commercial_plan_prices_apply_directive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commercial/plan-requests": {
         parameters: {
             query?: never;
@@ -2129,6 +2192,26 @@ export interface paths {
         put?: never;
         /** Approve Quote */
         post: operations["approve_quote_v1_commercial_quotes__quote_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commercial/rate-catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rate Catalogue
+         * @description What the price directive prices: its markets (with currency) and its SKUs by service family, with the unit and what each covers. Read-only; the prices themselves are rate-card lines.
+         */
+        get: operations["rate_catalogue_v1_commercial_rate_catalogue_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3060,6 +3143,11 @@ export interface components {
             /** Reason Ref */
             reason_ref: string;
         };
+        /** DirectiveLoadBody */
+        DirectiveLoadBody: {
+            /** Markets */
+            markets?: string[] | null;
+        };
         /** DisputeDecideBody */
         DisputeDecideBody: {
             /** Reason */
@@ -3532,6 +3620,11 @@ export interface components {
              * @enum {string}
              */
             period: "MONTHLY" | "ANNUAL";
+            /**
+             * Sku
+             * @default
+             */
+            sku: string;
             /** Source Ref */
             source_ref: string;
             /**
@@ -4698,6 +4791,43 @@ export interface operations {
             };
         };
     };
+    go_live_rate_card_v1_commercial_family_rate_cards__card_id__go_live_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["zid_platform__modules__operator_access__api__commercial_admin__ApproveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     withdraw_rate_card_v1_commercial_family_rate_cards__card_id__withdraw_post: {
         parameters: {
             query?: never;
@@ -4711,6 +4841,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_directive_rate_card_v1_commercial_family_rate_cards_load_directive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectiveLoadBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7240,6 +7405,28 @@ export interface operations {
             };
         };
     };
+    apply_directive_plan_prices_v1_commercial_plan_prices_apply_directive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     open_plan_requests_v1_commercial_plan_requests_get: {
         parameters: {
             query?: never;
@@ -7997,6 +8184,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_catalogue_v1_commercial_rate_catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
