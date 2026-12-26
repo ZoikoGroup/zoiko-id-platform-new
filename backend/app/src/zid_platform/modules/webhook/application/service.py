@@ -1,6 +1,7 @@
 """Webhook endpoint administration (ZID-EVENTS-001 §15-17, §23; API-001 §17).
 
-    register   validate URL + resolved addresses + subscribed types -> PENDING_VERIFICATION
+    register   validate URL + resolved addresses + subscribed types -> PENDING_VERIFICATION,
+               or ACTIVE at once when the caller asks (`activate`), skipping the challenge
     verify     signed challenge; only an echo activates the endpoint (ACTIVE)
     pause      ACTIVE -> PAUSED (deliveries wait); resume PAUSED -> ACTIVE
     retire     any live status -> RETIRED (terminal; queued deliveries are never sent)
@@ -83,6 +84,8 @@ async def register(
     resolve: Resolver,
     now: datetime,
     allow_http: bool = False,
+    application_id: str | None = None,
+    activate: bool = False,
 ) -> dict[str, Any]:
     types = check_event_types(event_types)
     endpoint_id = await delivery.register(
@@ -95,6 +98,8 @@ async def register(
         resolve=resolve,
         allow_http=allow_http,
         max_inflight=max_inflight,
+        application_id=application_id,
+        activate=activate,
     )
     await _record(
         conn,

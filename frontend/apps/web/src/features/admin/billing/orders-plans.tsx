@@ -184,20 +184,23 @@ const SELF_SERVE = new Set(["LAUNCH", "BUSINESS"]);
 /** Buying a plan (CR-147): the exact amount from the approved price book, then Stripe's own page. The plan changes only after Stripe confirms the payment,
  * never because this page was reached. The buyer must tick that they authorise the charge; nothing is pre-ticked. */
 function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; current: CatalogPlan | undefined; catalog: Catalog | undefined; onClose: () => void }) {
-  const offer = useCellQuery([...BILLING_KEY, "plan-offer", plan.plan], (api) => api.billing.planOffer(plan.plan));
-  const [agreed, setAgreed] = useState(false);
-  const [legalName, setLegalName] = useState("");
   const [country, setCountry] = useState("");
+  const typed = /^[A-Za-z]{2}$/.test(country.trim()) ? country.trim().toUpperCase() : "";
+  const offer = useCellQuery([...BILLING_KEY, "plan-offer", plan.plan, typed], (api) => api.billing.planOffer(plan.plan, typed || undefined), { keepPrevious: true }); // the form stays while the tax for a typed country loads
+  const [agreed, setAgreed] = useState(false);
+  const [typedName, setLegalName] = useState<string | null>(null);
   const lost = losses(current, plan);
   const o = offer.data;
   const needsDetails = Boolean(o?.needs_billing_details);
-  const detailsOk = !needsDetails || (legalName.trim().length >= 2 && /^[A-Za-z]{2}$/.test(country.trim()));
+  const askCountry = needsDetails && !o?.country_known;
+  const legalName = typedName ?? o?.suggested_legal_name ?? ""; // filled from the company record, and editable
+  const detailsOk = !needsDetails || (legalName.trim().length >= 2 && (!askCountry || typed !== ""));
   const buy = useCellMutation(
     (api) =>
       api.billing.purchasePlan(plan.plan, {
         expected_amount: o?.amount ?? "",
         expected_currency: o?.currency ?? "",
-        ...(needsDetails ? { legal_name: legalName.trim(), country: country.trim().toUpperCase() } : {}),
+        ...(needsDetails ? { legal_name: legalName.trim(), country: o?.country ?? typed } : {}),
       }),
     { onSuccess: (r) => window.location.assign(r.url) },
   );
@@ -213,8 +216,8 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
           <Button variant="secondary" isDisabled={buy.isPending} onPress={onClose}>
             Cancel
           </Button>
-          <Button pending={buy.isPending} isDisabled={!o || off || !agreed || !detailsOk} icon={<CreditCard aria-hidden className="size-4" />} onPress={() => buy.mutate(undefined)}>
-            {o ? `Pay ${money(o.amount, o.currency)} on Stripe` : "Pay on Stripe"}
+          <Button pending={buy.isPending} isDisabled={!o || off || !agreed || !detailsOk || o.total === null} icon={<CreditCard aria-hidden className="size-4" />} onPress={() => buy.mutate(undefined)}>
+            {o?.total ? `Pay ${money(o.total, o.currency)} on Stripe` : "Pay on Stripe"}
           </Button>
         </>
       }
@@ -236,12 +239,21 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
               </Banner>
             ) : null}
             <ReviewSection plan={plan} current={current} catalog={catalog}>
-              {o.negotiated ? "The table shows the list price; you pay your agreed price." : "The price is today's published price."} Tax is added where it applies and shown on Stripe's page before you pay.
+              {o.negotiated ? "The table shows the list price; you pay your agreed price." : "The price is today's published price."} Prices are before tax.
             </ReviewSection>
             <section aria-label="What you pay" className="rounded-md border border-border bg-surface-sunken p-3 text-sm">
               <p className="flex items-baseline justify-between gap-3">
                 <span className="font-medium text-ink">Due today</span>
-                <span className="text-lg font-semibold tabular-nums text-ink">{money(o.amount, o.currency)}</span>
+                <span className="text-lg font-semibold tabular-nums text-ink">{money(o.total ?? o.amount, o.currency)}</span>
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">
+                {o.total !== null
+                  ? `${money(o.amount, o.currency)} plus ${money(o.tax_amount ?? "0", o.currency)} (${o.tax_label}).`
+                  : o.country
+                    ? "Tax is not set up for your country yet, so this plan cannot be bought online."
+                    : askCountry
+                      ? "Enter your company country to see the tax and the total."
+                      : "Your billing account has no country, so this plan cannot be bought online. Ask our team to add it."}
               </p>
               <p className="mt-1 text-xs text-ink-muted">
                 This is the first month's platform fee. It renews each month and is credited against your invoice. Usage above what is included is billed on the invoice at the rates shown. You can change or end the plan at the end of a billing period.
@@ -261,13 +273,13 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
                 <div className="sm:col-span-2">
                   <TextField label="Company legal name" description="The company the invoice is issued to." value={legalName} onChange={setLegalName} />
                 </div>
-                <TextField label="Country" description="Two letters, for example DE." value={country} onChange={setCountry} />
+                {askCountry ? <TextField label="Country" description="Two letters, for example DE." value={country} onChange={setCountry} /> : null}
               </div>
             ) : (
               <p className="text-xs text-ink-muted">Invoiced to {o.billing_name}.</p>
             )}
             <Checkbox isSelected={agreed} onChange={setAgreed}>
-              I authorise this charge of {money(o.amount, o.currency)} and the monthly renewal.
+              I authorise this charge of {money(o.total ?? o.amount, o.currency)} and the monthly renewal.
             </Checkbox>
           </>
         ) : null}

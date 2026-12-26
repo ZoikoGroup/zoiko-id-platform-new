@@ -98,6 +98,7 @@ from zid_platform.modules.commercial.ports import (
     run_rating,
     service_requests,
     solution_store,
+    tax_register,
     vendors,
     verify_chain,
     verify_change_log,
@@ -293,6 +294,30 @@ async def _require(conn: Any, op: Any, capability: str, tenant: str | None, reso
             f"This needs an approved, unexpired {capability} grant.",
             http_status=403,
         )
+
+
+class TaxRateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tax_name: str | None = Field(default=None, max_length=20)
+    percent: str | None = Field(default=None, max_length=8)  # empty removes the rate; "0" charges no tax
+
+
+@router.get("/v1/commercial/tax-rates")
+async def list_tax_rates(request: Request, op: OperatorDep) -> dict[str, Any]:
+    """The tax rate in force for each billing country; every charge (identity verification, plan fees, invoices) reads these."""
+    async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
+        return {"rates": await tax_register.current(conn)}
+
+
+@router.put("/v1/commercial/tax-rates/{country}")
+async def set_tax_rate(country: str, body: TaxRateBody, request: Request, op: OperatorDep) -> dict[str, Any]:
+    async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
+        await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
+        async with operator_scope(conn):
+            try:
+                return await tax_register.set_rate(conn, op.principal_id, country, body.model_dump())
+            except tax_register.TaxRateError as e:
+                raise ZidError(e.code, e.detail, http_status=422) from e
 
 
 @router.get("/v1/commercial/price-books")
@@ -536,16 +561,19 @@ async def set_plan_price(body: PlanPriceBody, request: Request, op: OperatorDep)
 @router.post("/v1/commercial/plan-prices:apply-directive", status_code=201)
 async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict[str, Any]:
     """Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
-    and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Every other line is kept as it is. Like one price set by hand,
+    and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Usage above what a plan includes follows the services the statement already counts it as: monthly active people (AUTHN-MAU), credentials issued (VC-ISS) and credential checks (VC-VER). Every other line is kept as it is. Like one price set by hand,
     the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed."""
     now = datetime.now(UTC)
     row = (directive_book().get("prices") or {}).get("US") or {}
     try:
         fees = {"LAUNCH": Decimal(str(row["INFRA-START"])), "BUSINESS": Decimal(str(row["INFRA-PRO"]))}
         excess = {"LAUNCH": Decimal(str(row["API-DEC"])), "BUSINESS": Decimal(str(row["API-100K"]))}
-        connections = {"ZID-FED": Decimal(str(row["AUTHN-SSO"])), "ZID-SCIM": Decimal(str(row["AUTHN-SCIM"]))}
+        shared = {  # the same on both plans; meter to service as in commercial/domain/sku_meters.py
+            "ZID-FED": Decimal(str(row["AUTHN-SSO"])), "ZID-SCIM": Decimal(str(row["AUTHN-SCIM"])), "ZID-HUM": Decimal(str(row["AUTHN-MAU"])),
+            "ZID-VCI": Decimal(str(row["VC-ISS"])), "ZID-VCP": Decimal(str(row["VC-VER"])),
+        }  # fmt: skip
     except (KeyError, ArithmeticError) as e:
-        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for an infrastructure option, Enterprise SSO or directory sync.", http_status=409) from e
+        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for one of the platform plan items.", http_status=409) from e
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         current = await store.approved_price_book(conn, now)
@@ -563,7 +591,7 @@ async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict
         draft_id = str(draft["price_book_id"])
         changed: list[dict[str, str]] = []
         for plan in ("LAUNCH", "BUSINESS"):
-            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000), *connections.items()):
+            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000), *shared.items()):
                 prev = have.get((item, plan))
                 if prev is None:
                     raise _fail(CommercialError("PLAN_LINE_MISSING", f"The approved price book has no {item} line for {plan}."))

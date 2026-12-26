@@ -469,7 +469,7 @@ export function createCellApi(t: Transport) {
       insights: (query?: { days?: number; environment?: "SANDBOX" | "PRODUCTION"; application_id?: string }) => get<M.VerifyApiInsights>("/v1/verify-api/insights", query),
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
-      plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
+      plan: (country?: string) => get<M.VerifyPlanOffer>(`/v1/verify-api/plan${country ? `?country=${seg(country)}` : ""}`),
       /** This month's spend against the plan: what has been spent, the credit and the checks still left, and the last settled months. Reads only. */
       planStanding: () => get<M.VerifyPlanStanding>("/v1/verify-api/plan/standing"),
       /** Hold a plan for payment and get Stripe's page for its monthly minimum. Nothing is charged and no plan changes here. */
@@ -1074,7 +1074,7 @@ export function createCellApi(t: Transport) {
       /** Orders that wait for the first month's platform fee before the plan switches (CR-062). */
       activations: () => get<M.Items<M.ActivationWait>>("/v1/billing/activations"),
       /** What buying this plan costs today (CR-147). Reads only. */
-      planOffer: (plan: string) => get<M.PlanOffer>(`/v1/billing/plan-offers/${seg(plan)}`),
+      planOffer: (plan: string, country?: string) => get<M.PlanOffer>(`/v1/billing/plan-offers/${seg(plan)}${country ? `?country=${seg(country)}` : ""}`),
       /** Raise the order for this plan and get Stripe's page for its exact amount. The plan changes only after Stripe confirms the payment. */
       purchasePlan: (plan: string, body: M.PlanPurchaseIn) => post<M.PlanPurchased>(`/v1/billing/plans/${seg(plan)}:purchase`, body),
       /** Stripe's page for that amount: the address to send the buyer to. */
@@ -1560,6 +1560,9 @@ export function createOperatorApi(t: Transport) {
       withdrawPlanOffer: (id: string, reason?: string) =>
         post<{ request_id: string; state: string }>(`/v1/commercial/plan-requests/${seg(id)}:withdraw-offer`, { reason: reason?.trim() || null }),
       /** Prices made for one company that still wait for approval, or for the company to buy at them. */
+      /** The operator's tax register by billing country; every charge reads it. An empty percentage removes a country. */
+      taxRates: () => get<M.TaxRateList>("/v1/commercial/tax-rates"),
+      taxRateSet: (country: string, body: M.TaxRateIn) => t.request<M.TaxRateList>("PUT", `/v1/commercial/tax-rates/${seg(country)}`, { body }),
       planOffers: () => get<M.Items<M.WaitingPlanOffer>>("/v1/commercial/plan-offers"),
       /** Every company's open requests for a contracted service (dedicated isolation, sovereign service, key custody, named support), oldest first. */
       serviceRequests: () => get<M.Items<M.ServiceRequest & { tenant_id: string }>>("/v1/commercial/service-requests"),
@@ -1582,7 +1585,7 @@ export function createOperatorApi(t: Transport) {
       verifyPriceApprove: (id: string, note?: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:approve`, { note: note?.trim() || null }),
       verifyPriceReject: (id: string, note: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:reject`, { note: note.trim() }),
       /** The identity-verification price of each plan tier: read what is in force, and set a tier's price (a new row; the old one is kept). */
-      verifyTiers: () => get<M.VerifyTierList>("/operator/verify-api/people-tiers"),
+      verifyTiers: (market = "US") => get<M.VerifyTierList>(`/operator/verify-api/people-tiers?market=${seg(market)}`),
       verifyTierSet: (tier: string, body: M.VerifyTierIn) => t.request<M.VerifyTierPrice>("PUT", `/operator/verify-api/people-tiers/${seg(tier)}`, { body }),
       /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
@@ -1929,6 +1932,10 @@ export function createFlowApi(t: Transport, clientId: string) {
       post<M.SignInResult>("/authn/operator/password", { client_id: clientId, email, password }),
     /** Email + password sign-in (a lower-assurance session: sensitive actions still ask for a passkey). */
     passwordSignIn: (email: string, password: string) => post<M.SignInResult>("/authn/password/login", { client_id: clientId, email, password }),
+    /** An emailed invitation link: the address it went to, or null when the link sets up a passkey instead. */
+    invitationLookup: (ticket: string) => post<{ email: string | null }>("/authn/invitation/lookup", { client_id: clientId, ticket }),
+    /** The invitee's first password, from the emailed link. Signs them in (a lower-assurance session). */
+    invitationPassword: (ticket: string, password: string) => post<M.SignInResult>("/authn/invitation/password", { client_id: clientId, ticket, password }),
     stepUpOptions: () => post<PublicKeyCredentialRequestOptionsJSONLike>("/authn/step-up", { client_id: clientId }),
     registrationOptions: (body: Omit<RegistrationOptionsIn, "client_id">) =>
       post<PublicKeyCredentialCreationOptionsJSONLike>("/authn/webauthn/registration/options", { client_id: clientId, ...body }),

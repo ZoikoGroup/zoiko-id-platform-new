@@ -17,6 +17,7 @@ import { RateCardEditor } from "./rate-card-editor";
 import { DisputesView, ReconciliationView, RefundsView } from "./payments-page";
 import { AuditView, COMMERCIAL_KEY, ExceptionsView, PaymentEventsView, PlanRequestsView, PriceBooksView, ServiceRequestsView } from "./views";
 import { ShadowRefusalsView } from "./shadow-refusals";
+import { TaxRates } from "./tax-rates";
 
 function Actions({ group }: { group: Action["group"] }) {
   const qc = useQueryClient();
@@ -82,6 +83,7 @@ export function CommercialPage() {
                 tabs={[
                   { id: "prices", label: "Plans and prices", content: <PlansAndPrices /> },
                   { id: "regions", label: "Prices by region", content: <RateCardEditor /> },
+                  { id: "tax", label: "Tax rates", content: <TaxRates /> },
                   {
                     id: "catalogue",
                     label: "Price books (advanced)",

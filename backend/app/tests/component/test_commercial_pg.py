@@ -688,6 +688,12 @@ def test_the_operator_surface_needs_grants_and_a_second_approver(
             ("BUSINESS", "ZID-FED", "49"),
             ("LAUNCH", "ZID-SCIM", "49"),
             ("BUSINESS", "ZID-SCIM", "49"),
+            ("LAUNCH", "ZID-HUM", "0.2"),  # people, credentials issued and checked: AUTHN-MAU, VC-ISS, VC-VER
+            ("BUSINESS", "ZID-HUM", "0.2"),
+            ("LAUNCH", "ZID-VCI", "0.25"),
+            ("BUSINESS", "ZID-VCI", "0.25"),
+            ("LAUNCH", "ZID-VCP", "0.1"),
+            ("BUSINESS", "ZID-VCP", "0.1"),
         }
         dbook = api.get(
             f"/v1/commercial/price-books/{directive['price_book_id']}", headers=o.bearer(alice)

@@ -310,6 +310,9 @@ async def has_paid_plan(conn: AsyncConnection) -> bool:
     return row.first() is not None
 
 
+from zid_platform.modules.commercial.application import tax_register
+from zid_platform.modules.commercial.domain.rate_directive import market_of
+
 __all__ = [
     "METERED_EXTRAS",
     "METERS",
@@ -405,6 +408,7 @@ __all__ = [
     "market_gate",
     "market_matrix_model",
     "market_matrix_store",
+    "market_of",
     "meter_window_frozen",
     "next_month",
     "notice_store",
@@ -443,6 +447,7 @@ __all__ = [
     "service_requests",
     "sku_usage_store",
     "solution_store",
+    "tax_register",
     "tenant_vendor_cost",
     "to_minor_units",
     "usage_reservations",

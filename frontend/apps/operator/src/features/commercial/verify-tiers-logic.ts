@@ -6,9 +6,9 @@ export type TierDraft = { charge: string; minimum: string };
 export function tierProblem(d: TierDraft): string | null {
   const charge = d.charge.trim();
   const minimum = d.minimum.trim();
-  if (!/^\d{1,4}(\.\d{1,6})?$/.test(charge)) return "Give the price per verification as a number with up to 6 decimals, for example 1.29.";
+  if (!/^\d{1,6}(\.\d{1,6})?$/.test(charge)) return "Give the price per verification as a number with up to 6 decimals, for example 1.29.";
   if (Number(charge) <= 0) return "The price per verification must be above zero.";
-  if (Number(charge) > 1000) return "The price per verification is at most 1000.";
+  if (Number(charge) > 100_000) return "The price per verification is at most 100,000.";
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(minimum)) return "Give the monthly minimum as an amount with up to 2 decimals, for example 149.";
   if (Number(minimum) > 1_000_000) return "The monthly minimum is at most 1,000,000.";
   return null;

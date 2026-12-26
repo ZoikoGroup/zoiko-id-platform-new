@@ -204,3 +204,16 @@ def mechanism_plans(owner_url: str) -> Iterator[None]:
         yield
     finally:
         asyncio.run(apply(_DIRECTIVE_PLAN_VALUES))
+
+
+@pytest.fixture
+def zero_tax(rt_url: str) -> None:
+    """For tests about prices: the buyer countries they use are entered at a rate of zero, so a plan can be bought."""
+    from zid_platform.modules.commercial.ports import operator_scope, tax_register
+
+    async def work() -> None:
+        async with engine(rt_url) as eng, eng.begin() as c, operator_scope(c):
+            for country in ("GB", "US", "IN"):
+                await tax_register.set_rate(c, str(uuid.uuid4()), country, {"tax_name": "VAT", "percent": "0"})
+
+    asyncio.run(work())

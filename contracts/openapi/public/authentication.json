@@ -95,6 +95,59 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "InvitationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 512,
+            "minLength": 8,
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "ticket"
+        ],
+        "title": "InvitationIn",
+        "type": "object"
+      },
+      "InvitationPasswordIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 512,
+            "minLength": 8,
+            "title": "Ticket",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "ticket",
+          "password"
+        ],
+        "title": "InvitationPasswordIn",
+        "type": "object"
+      },
       "LiftIn": {
         "additionalProperties": false,
         "properties": {
@@ -863,6 +916,94 @@
           }
         },
         "summary": "Revoke Authenticator",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/authn/invitation/lookup": {
+      "post": {
+        "description": "Whether this invitation link can create a password, and for which address. `email` is null when it cannot (a passkey link).",
+        "operationId": "invitation_lookup_authn_invitation_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Invitation Lookup Authn Invitation Lookup Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invitation Lookup",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/authn/invitation/password": {
+      "post": {
+        "description": "The invitee creates their password from the emailed link and is signed in.",
+        "operationId": "invitation_password_authn_invitation_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationPasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Invitation Password Authn Invitation Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invitation Password",
         "tags": [
           "authentication"
         ]

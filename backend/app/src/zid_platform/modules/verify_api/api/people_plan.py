@@ -36,6 +36,8 @@ _STATUS = {
     "PLAN_STATE_INVALID": 409,
     "PAYMENT_AMOUNT_MISMATCH": 409,
     "PRICE_NOT_PUBLISHED": 409,
+    "MARKET_NOT_PRICED": 409,
+    "TAX_NOT_CONFIGURED": 409,
 }
 _PAYMENT_MESSAGES = {
     "PROVIDER_UNAVAILABLE": "We could not reach the payment provider just now. Nothing was charged or changed; please try again in a moment.",
@@ -97,7 +99,7 @@ class PeoplePlanConfirmBody(BaseModel):
 @router.get(
     "/v1/verify-api/plan", dependencies=[Depends(billing_gate.permission("billing.overview.read"))]
 )
-async def plan(request: Request, caller: CallerDep) -> dict[str, Any]:
+async def plan(request: Request, caller: CallerDep, country: str | None = None) -> dict[str, Any]:
     tenant = caller.ctx.tenant_id or ""
     payable = (
         getattr(request.app.state, "payment_setup", None) is not None
@@ -105,7 +107,11 @@ async def plan(request: Request, caller: CallerDep) -> dict[str, Any]:
     )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
-        return await svc.offer(conn, tenant, payable=payable)
+        name, home = await request.app.state.home_company(conn, tenant)
+        offer = await svc.offer(conn, tenant, payable=payable, country=home or (country or "")[:2])
+        account = await invoicing.account_of_tenant(conn, tenant)
+        known = (account or {}).get("country") or home
+        return {**offer, "country_known": bool(known), "suggested_legal_name": name}
 
 
 @router.get(
@@ -135,6 +141,7 @@ async def purchase(
         await protected_action(
             conn, caller, action="commercial.payment.manage", resource="billable:*"
         )
+        _, home = await request.app.state.home_company(conn, tenant)
         try:
             held = await svc.start(
                 conn,
@@ -145,7 +152,7 @@ async def purchase(
                 expected_currency=body.expected_currency,
                 principal=principal,
                 legal_name=body.legal_name,
-                country=body.country,
+                country=home or body.country,
             )
         except PartnerError as e:
             raise _fail(e) from e
@@ -181,6 +188,8 @@ async def purchase(
             label=f"Zoiko iD identity verification {held['label']} plan: first month's minimum",
             amount=Decimal(held["amount"]),
             currency=held["currency"],
+            tax=Decimal(held["tax_amount"]),
+            tax_label=held["tax_label"] or "",
             success_url=f"{origin}/verify-api?verifyplan=paid&sub={sid}&session_id={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{origin}/verify-api?verifyplan=cancelled",
         )

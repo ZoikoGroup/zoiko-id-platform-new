@@ -4,6 +4,23 @@
       "EndpointIn": {
         "additionalProperties": false,
         "properties": {
+          "activate": {
+            "default": false,
+            "title": "Activate",
+            "type": "boolean"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
           "event_types": {
             "items": {
               "type": "string"

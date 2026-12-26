@@ -55,6 +55,7 @@ from zid_platform.modules.tenant.infrastructure.role_matrix import (
 )
 from zid_platform.modules.tenant.infrastructure.route_map import route_matrix_enforced
 from zid_platform.modules.tenant.infrastructure.tenant_store import RoleAssignment, Tenant
+from zid_platform.passkey_policy import assurance_level
 from zid_platform.protected import approved_by_second_admin, protected_action
 
 router = APIRouter(tags=["tenant"])
@@ -171,6 +172,7 @@ async def _email_invitation(
     request: Request,
     *,
     tenant_id: str,
+    principal_id: str,
     address: str,
     ticket: str,
     expires_at: datetime,
@@ -179,10 +181,11 @@ async def _email_invitation(
     inviter: str,
     role: Role,
 ) -> dict[str, str]:
-    """Email the fixed invitation through the sender the app plugged in. Never raises: the outcome is reported and the caller still holds the link."""
+    """Email the fixed invitation through the sender the app plugged in. Never raises: the outcome is reported, and when it did not go the caller holds the link."""
     return await invitation_mail.send_invitation(
         request,
         tenant_id=tenant_id,
+        principal_id=principal_id,
         address=address,
         ticket=ticket,
         expires_at=expires_at,
@@ -253,7 +256,7 @@ async def create_tenant(
         )
     if caller.actor is not None:
         raise http(TenantError("TENANT_OWNER_UNAUTHORIZED", "Creators act only as themselves."))
-    if caller.authn.level < 2:
+    if assurance_level(caller.authn.level) < 2:
         raise ZidError(
             "STEP_UP_REQUIRED",
             "Creating a tenant needs a phishing-resistant authentication (AAL-Z2).",
@@ -507,13 +510,21 @@ async def invite_member(body: Invite, request: Request, caller: CallerDep) -> di
         out["email"] = await _email_invitation(
             request,
             tenant_id=tenant,
+            principal_id=inv.assignment.principal_id,
             address=body.email,
             ticket=inv.enrollment_ticket,
             expires_at=inv.ticket_expires_at,
             role=body.role,
             **names,
         )
+        _withhold_emailed_ticket(out)
     return out
+
+
+def _withhold_emailed_ticket(out: dict[str, Any]) -> None:
+    """A link that reached the invitee can create their password, so the inviter does not also get it."""
+    if out["email"]["status"] == "SENT":
+        out.pop("enrollment_ticket", None)
 
 
 async def _invitation_names(conn: Any, tenant: str, inviter_id: str) -> dict[str, str]:
@@ -574,7 +585,7 @@ async def reissue(assignment_id: uuid.UUID, request: Request, caller: CallerDep)
 async def email_invitation(
     assignment_id: uuid.UUID, body: InvitationEmail, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
-    """Email the fixed invitation to the address given. The invitation gets a fresh single-use ticket (the one shown earlier stops working), which is returned so the link on screen stays valid."""
+    """Email the fixed invitation to the address given. The invitation gets a fresh single-use ticket, returned only when the email did not go (an emailed link is the invitee's alone)."""
     tenant = caller.ctx.tenant_id or ""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(
@@ -591,13 +602,14 @@ async def email_invitation(
         except TenantError as e:
             raise http(e) from e
         names = await _invitation_names(conn, tenant, _principal(caller))
-    return {
+    out: dict[str, Any] = {
         **role_view(inv.assignment),
-        "enrollment_ticket": inv.enrollment_ticket,  # shown once
+        "enrollment_ticket": inv.enrollment_ticket,  # shown once, and only if the email did not go
         "enrollment_ticket_expires_at": _iso(inv.ticket_expires_at),
         "email": await _email_invitation(
             request,
             tenant_id=tenant,
+            principal_id=inv.assignment.principal_id,
             address=body.email,
             ticket=inv.enrollment_ticket,
             expires_at=inv.ticket_expires_at,
@@ -605,6 +617,8 @@ async def email_invitation(
             **names,
         ),
     }
+    _withhold_emailed_ticket(out)
+    return out
 
 
 @router.post(

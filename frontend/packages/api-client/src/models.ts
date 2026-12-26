@@ -1079,7 +1079,7 @@ export type TenantMember = TenantRole & {
 };
 /** What happened to the email, when one was asked for: SENT, or why not (NOT_CONFIGURED, INVALID_ADDRESS, FAILED, SUPPRESSED, THROTTLED, DISABLED, RENDER_FAILED, DUPLICATE). `to` is masked. */
 export type InvitationEmailResult = { status: string; to?: string };
-export type Invitation = TenantRole & { person: Person; enrollment_ticket: string; enrollment_ticket_expires_at: Iso; email?: InvitationEmailResult };
+export type Invitation = TenantRole & { person: Person; /** absent once the invitation was emailed: that link is the invitee's alone */ enrollment_ticket?: string; enrollment_ticket_expires_at: Iso; email?: InvitationEmailResult };
 export type TenantView = {
   tenant_id: string;
   display_name: string;
@@ -1799,6 +1799,7 @@ export type WebhookEndpoint = {
   url: string;
   event_types: string[];
   status: WebhookEndpointStatus | string;
+  application_id?: string | null;
   signing_key_id: string;
   max_inflight: number;
   created_by: string;
@@ -1822,7 +1823,15 @@ export type WebhookDelivery = {
   delivered_at: Iso | null;
 };
 export type WebhookEventType = { type: string; description: string };
-export type WebhookEndpointCreate = { url: string; event_types: string[]; max_inflight?: number };
+export type WebhookEndpointCreate = {
+  url: string;
+  event_types: string[];
+  max_inflight?: number;
+  /** the application whose results this address receives; none: all of them */
+  application_id?: string | null;
+  /** use it as soon as it is saved, without the signed test message */
+  activate?: boolean;
+};
 
 /* Alerts and tasks (CR-019) */
 export type AlertSeverity = "CRITICAL" | "HIGH" | "MEDIUM" | "INFO";
@@ -2571,9 +2580,17 @@ export type PlanOffer = {
   purchase_enabled: boolean;
   needs_billing_details: boolean;
   billing_name: string | null;
+  /** The buyer's country and the tax on `amount`; the last three are null when no rate is entered for it, and the plan then cannot be bought online. */
+  country: string | null;
+  /** True when the country comes from the billing account or the sign-up record, so it is not asked. */
+  country_known: boolean;
+  suggested_legal_name: string | null;
+  tax_amount: string | null;
+  tax_label: string | null;
+  total: string | null;
 };
 export type PlanPurchaseIn = { expected_amount: string; expected_currency: string; legal_name?: string; country?: string };
-export type PlanPurchased = { url: string; order_id: string; amount: string; currency: string };
+export type PlanPurchased = { url: string; order_id: string; amount: string; tax_amount: string; total: string; currency: string };
 export type BillingPayment = {
   configured: boolean;
   account_linked: boolean;
@@ -5550,9 +5567,10 @@ export type VerifyApiPrice = { price_id: string; meter: string; label: string; c
 export type VerifyApiPriceList = { items: VerifyApiPrice[]; meters: { id: string; label: string }[]; currencies: string[] };
 export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: string; effective_from: string };
 /** A company's identity-verification plan (30 Nov 2026): chosen at a price, paid up front on Stripe, switched on only by the confirmed payment. */
-export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
+/** `tax_amount`, `tax_label` and `total` are on the monthly minimum; null when no tax rate is entered for the country, and the plan then cannot be bought online. */
+export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string; tax_amount: string | null; tax_label: string | null; total: string | null };
 export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
-export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+export type VerifyPlanOffer = { market: string | null; country: string | null; country_known: boolean; suggested_legal_name: string | null; plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
 /** Where the company stands in its plan this calendar month (9 Dec 2026). Money is a decimal string in the plan's currency; counts are whole numbers. Beyond the credit nothing is blocked: it is settled monthly. */
 export type VerifyPlanStandingFigures = {
   checks_used: number;
@@ -5581,11 +5599,15 @@ export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: 
 export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
 export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };
 /** The identity-verification price of a plan tier (30 Nov 2026): per completed check, with a monthly minimum. A change adds a new price and keeps the old one. */
-export type VerifyTierPrice = { price_id: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
-export type VerifyTierList = { tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
-export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; note?: string };
+export type VerifyTierPrice = { price_id: string; tier: string; market: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
+export type VerifyTierList = { market: string; markets: { market: string; currency: string }[]; tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
+/** A tax rate an operator entered for a billing country; `percent` is a percentage such as "20". Used by every charge. */
+export type TaxRate = { country: string; tax_name: string; percent: string; set_at: Iso };
+export type TaxRateList = { rates: TaxRate[] };
+export type TaxRateIn = { tax_name?: string; percent?: string };
+export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; market?: string; note?: string };
 /** One company's settlement of one month of identity-verification checks above the minimum it paid up front. */
-export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
+export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; tax_amount: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
 export type VerifySettlementMonth = { month: string; items: VerifySettlement[] };
 export type VerifySettlementRun = { month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
 export type VerifyApiCaseIn = { kind: "DISPUTE" | "APPEAL" | "ERASURE"; reason: string; session_id?: string; customer_reference?: string };

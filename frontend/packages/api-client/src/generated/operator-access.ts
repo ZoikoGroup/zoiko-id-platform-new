@@ -2101,6 +2101,8 @@ export interface components {
             charge: string;
             /** Currency */
             currency?: string | null;
+            /** Market */
+            market?: string | null;
             /** Minimum Monthly */
             minimum_monthly: string;
             /** Note */
@@ -3130,7 +3132,9 @@ export interface operations {
     };
     list_people_tiers_operator_verify_api_people_tiers_get: {
         parameters: {
-            query?: never;
+            query?: {
+                market?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3146,6 +3150,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

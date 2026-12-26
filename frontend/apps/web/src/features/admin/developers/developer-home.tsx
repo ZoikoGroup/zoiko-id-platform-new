@@ -13,7 +13,7 @@ const NEXT_HINT: { tab: string; button: string; text: string }[] = [
   { tab: "verify-api", button: "Open applications and keys", text: "Open your application, then press Create a credential. Copy the secret straight away: it is shown only once." },
   { tab: "try", button: "Open Try it", text: "Your server trades the client ID and secret for a short-lived access token. Try it does this for you and shows the exact request." },
   { tab: "try", button: "Open Try it", text: "Create a test verification session. It returns a link where a customer photographs a document and takes a selfie." },
-  { tab: "endpoints", button: "Open the result address", text: "Paste the address on your server where we send each result and press Save and test. We send one test message and tell you in plain words what the address answered." },
+  { tab: "endpoints", button: "Open the result address", text: "Paste the address on your server where we send each result and press Save address. It is used straight away, and you can add more than one." },
   { tab: "endpoints", button: "Open the result address", text: "When a real result arrives, your server checks our signature and answers 200. Then this step turns green." },
 ];
 

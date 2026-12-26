@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError, type CellApi } from "@zoiko/api-client";
-import { useMutation, useQuery, useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryKey, type UseQueryResult, keepPreviousData } from "@tanstack/react-query";
 import { AccessUnavailable, Banner, Button, Code, Dialog, ErrorState, LoadingRows, TextField, useToast } from "@zoiko/ui";
 import { Search, ShieldOff, Stamp } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -12,9 +12,10 @@ import { askNote, isUpgradeCode, nextPlan } from "./upgrade-ask-logic";
 /** Read from the cell. `fn` receives the typed API; `enabled` gates lookups until an id is entered.
  * Protected reads (R1+ admin lists) can need a fresh passkey check: those go through the same
  * step-up prompt as writes and are retried once. */
-export function useCellQuery<T>(key: QueryKey, fn: (api: CellApi) => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number } = {}) {
+export function useCellQuery<T>(key: QueryKey, fn: (api: CellApi) => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number; keepPrevious?: boolean } = {}) {
   const { api, protect } = useRuntime();
-  return useQuery({ queryKey: key, queryFn: () => protect(() => fn(api)), ...opts });
+  const { keepPrevious, ...rest } = opts; // keepPrevious: the last answer stays on screen while a changed key loads
+  return useQuery({ queryKey: key, queryFn: () => protect(() => fn(api)), ...rest, ...(keepPrevious ? { placeholderData: keepPreviousData } : {}) });
 }
 
 /** Write to the cell through the step-up interceptor; invalidates `invalidate` keys on success. */

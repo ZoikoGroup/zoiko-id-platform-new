@@ -1771,7 +1771,7 @@ export interface paths {
         /**
          * Apply Directive Plan Prices
          * @description Give the two platform plans the directive's US prices in one new price book (ZID-COM-PRC-001): Infrastructure Starter (LAUNCH) and Professional (BUSINESS) take the INFRA-START and INFRA-PRO fees,
-         *     and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Every other line is kept as it is. Like one price set by hand,
+         *     and their policy-decision rate (per 10,000) becomes the directive's excess price per decision: API-DEC for Starter, API-100K for Professional. Their connection prices follow too: Enterprise SSO (AUTHN-SSO) and directory sync (AUTHN-SCIM) per connection per month. Usage above what a plan includes follows the services the statement already counts it as: monthly active people (AUTHN-MAU), credentials issued (VC-ISS) and credential checks (VC-VER). Every other line is kept as it is. Like one price set by hand,
          *     the book is approved at once when one operator runs the plane, and otherwise stays a DRAFT for a second operator. A company already on a plan keeps the price it signed.
          */
         post: operations["apply_directive_plan_prices_v1_commercial_plan_prices_apply_directive_post"];
@@ -2406,6 +2406,43 @@ export interface paths {
          */
         get: operations["get_shadow_refusals_v1_commercial_shadow_refusals_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commercial/tax-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tax Rates
+         * @description The tax rate in force for each billing country; every charge (identity verification, plan fees, invoices) reads these.
+         */
+        get: operations["list_tax_rates_v1_commercial_tax_rates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commercial/tax-rates/{country}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Tax Rate */
+        put: operations["set_tax_rate_v1_commercial_tax_rates__country__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3829,6 +3866,13 @@ export interface components {
         SubmissionBody: {
             /** Reference */
             reference: string;
+        };
+        /** TaxRateBody */
+        TaxRateBody: {
+            /** Percent */
+            percent?: string | null;
+            /** Tax Name */
+            tax_name?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -8563,6 +8607,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tax_rates_v1_commercial_tax_rates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    set_tax_rate_v1_commercial_tax_rates__country__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                country: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxRateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

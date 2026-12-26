@@ -56,6 +56,10 @@ class EndpointIn(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
     event_types: list[str] = Field(min_length=1, max_length=32)
     max_inflight: int = Field(default=4, ge=1, le=16)
+    # the Verify application whose results this address receives; none: every application of the company
+    application_id: uuid.UUID | None = None
+    # use the address as soon as it is saved, without the signed test message
+    activate: bool = False
 
 
 @router.get("/v1/webhooks/event-types")
@@ -105,6 +109,8 @@ async def register_endpoint(
                 resolve=resolve,
                 now=datetime.now(UTC),
                 allow_http=bool(getattr(request.app.state, "webhook_allow_http", False)),
+                application_id=str(body.application_id) if body.application_id else None,
+                activate=body.activate,
             )
     except WebhookError as e:
         raise _fail(e) from e

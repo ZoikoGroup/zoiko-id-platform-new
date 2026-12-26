@@ -249,6 +249,13 @@ export interface components {
     schemas: {
         /** EndpointIn */
         EndpointIn: {
+            /**
+             * Activate
+             * @default false
+             */
+            activate: boolean;
+            /** Application Id */
+            application_id?: string | null;
             /** Event Types */
             event_types: string[];
             /**

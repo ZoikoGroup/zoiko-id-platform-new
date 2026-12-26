@@ -20,8 +20,10 @@ from zid_platform.modules.commercial.ports import (
     PaymentResult,
     RecordingPayments,
     invoicing,
+    tax_register,
     to_minor_units,
 )
+from zid_platform.modules.commercial.ports import operator_scope as commercial_scope
 from zid_platform.modules.verify_api.application import people_plan_service as plans
 from zid_platform.modules.verify_api.application import people_settlement_service as settle
 from zid_platform.modules.verify_api.application import usage_service
@@ -62,7 +64,7 @@ async def buy(
 ) -> dict[str, Any]:
     """A company that chose a plan and paid, with the plan's start moved into the month asked for. Returns the plan's signed price."""
     async with tenant_transaction(eng, ctx(tenant)) as c:
-        offer = await plans.offer(c, tenant, payable=True)
+        offer = await plans.offer(c, tenant, payable=True, country="US")
         p = next(x for x in offer["plans"] if x["tier"] == tier)
         held = await plans.start(
             c,
@@ -73,7 +75,7 @@ async def buy(
             expected_currency="USD",
             principal=uid(),
             legal_name="Acme Ltd",
-            country="GB",
+            country="US",
         )
         sid = held["subscription"]["subscription_id"]
         await plans.activate(
@@ -125,6 +127,17 @@ def fake_counts(monkeypatch: pytest.MonkeyPatch, counts: dict[str, int]) -> None
         )
 
     monkeypatch.setattr(usage_service, "billable_checks", billable)
+
+
+@pytest.fixture(autouse=True)
+def us_tax_is_zero(rt_url: str, owner_url: str) -> None:
+    """These rules are about prices: the US buyer's rate is entered as zero. Tax has its own test."""
+
+    async def work(eng: Any, _oeng: Any) -> None:
+        async with eng.begin() as c, commercial_scope(c):
+            await tax_register.set_rate(c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": "0"})
+
+    run(rt_url, owner_url, work)
 
 
 def test_the_arithmetic_is_the_greater_of_usage_and_the_minimum_less_what_was_prepaid() -> None:
@@ -235,7 +248,7 @@ def test_a_declined_charge_is_a_failed_settlement_that_the_next_run_tries_again(
         assert second["status"] == "PAID" and second["attempts"] == 2 and not second["skipped"]
         assert len(payments.captured) == 1
         async with tenant_transaction(eng, ctx(tenant)) as c:  # the company sees its own settlement
-            mine = (await plans.offer(c, tenant, payable=True))["settlements"]
+            mine = (await plans.offer(c, tenant, payable=True, country="US"))["settlements"]
             assert [(s["month"], s["status"]) for s in mine] == [(month.isoformat()[:7], "PAID")]
 
     run(rt_url, owner_url, work)
@@ -400,5 +413,37 @@ def test_only_completed_production_checks_with_a_final_result_are_counted(
                 )
                 == 0
             )
+
+    run(rt_url, owner_url, work)
+
+
+def test_tax_is_added_to_the_settlement_and_a_country_with_no_rate_is_not_charged(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = previous_month()
+    tenant = uid()
+    payments = Payments()
+
+    async def rate(eng: Any, percent: str) -> None:
+        async with eng.begin() as c, commercial_scope(c):
+            await tax_register.set_rate(c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": percent})
+
+    async def work(eng: Any, oeng: Any) -> None:
+        await buy(eng, oeng, tenant, "business", at(month))
+        async with oeng.begin() as owner:  # a plan bought before the country was kept
+            await owner.execute(text("UPDATE verify.people_subscription SET country = NULL WHERE tenant_id = :t"), {"t": uuid.UUID(tenant)})
+        fake_counts(monkeypatch, {tenant: 5000})
+        await rate(eng, "")
+        refused = mine(await settle_month(eng, month, payments), tenant)
+        assert (refused["status"], refused["failure_code"], refused["attempts"]) == ("FAILED", "TAX_NOT_CONFIGURED", 0)
+        assert len(payments.captured) == 0
+        await rate(eng, "10")
+        done = await settle_month(eng, month, payments)
+        paid = mine(done, tenant)
+        tax = (D(paid["amount_due"]) / 10).quantize(D("0.01"))
+        assert (paid["status"], D(paid["tax_amount"])) == ("PAID", tax), paid
+        assert D(paid["amount_due"]) + tax in [amount for _, amount, _ in payments.captured]
+        charged = [i for i in done["items"] if i["status"] == "PAID" and not i["skipped"]]
+        assert D(done["total_charged"]) == sum(D(i["amount_due"]) + D(i["tax_amount"]) for i in charged)
 
     run(rt_url, owner_url, work)

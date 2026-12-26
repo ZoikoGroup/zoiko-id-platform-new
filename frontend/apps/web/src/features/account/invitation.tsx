@@ -42,7 +42,7 @@ export function PendingInvitation({ autoJoin }: { autoJoin: boolean }) {
   if (join.isSuccess) {
     return (
       <Banner tone="ok" icon={PartyPopper} title={`Welcome to ${tenant.data?.display_name ?? "the tenant"}`}>
-        Your passkey is set up and you have joined. The person who invited you can now see that you are in.
+        You have joined. The person who invited you can now see that you are in.
       </Banner>
     );
   }

@@ -81,6 +81,13 @@ describe("the invitation link screen", () => {
     expect((screen.getByRole("button", { name: "Done" }) as HTMLButtonElement).disabled).toBe(false); // no need to tick "I shared it"
   });
 
+  it("hands over no link once the invitation was emailed: it is the invitee's alone", () => {
+    mount({ ...base, enrollment_ticket: undefined, email: { status: "SENT", to: "a***@example.com" } } as Invitation);
+    expect(screen.queryByLabelText("Passkey setup link")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
+  });
+
   it("keeps Done locked until the person confirms they shared the link, when nothing was emailed", async () => {
     const user = userEvent.setup();
     mount(base);

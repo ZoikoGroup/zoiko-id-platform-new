@@ -86,11 +86,11 @@ function WaitCard({ wait, onPay, paying, onCheck, checking }: { wait: Activation
       <div className="flex flex-wrap items-center gap-4">
         <div className="min-w-48 flex-1">
           <p className="text-xl font-semibold tabular-nums text-ink">{money(wait.amount, wait.currency)}</p>
-          <p className="text-xs text-ink-muted">First month's platform fee. It is taken off your first monthly invoice, so you are not billed for it twice.</p>
+          <p className="text-xs text-ink-muted">First month's platform fee, before tax. Any tax for your country is added on Stripe's page. The fee and its tax are taken off your first monthly invoice, so you are not billed twice.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button icon={<CreditCard aria-hidden className="size-4" />} pending={paying} onPress={onPay}>
-            Pay {money(wait.amount, wait.currency)} on Stripe
+            Pay on Stripe
           </Button>
           <Button variant="secondary" pending={checking} onPress={onCheck}>
             I have paid: check now

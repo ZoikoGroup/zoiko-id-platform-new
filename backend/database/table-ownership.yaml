@@ -49,6 +49,11 @@ tables:
     module: tenant
     tenant_scoped: true
     source: "plan feature advanced.multi-org-hierarchy-group-governance: who belongs to a unit"
+  commercial.tax_rate:
+    role: cell
+    module: commercial
+    tenant_scoped: false
+    source: "the operator's tax register (26 Dec 2026): a rate per billing country for every charge; append-only, newest row in force"
   commercial.sku_usage:
     role: cell
     module: commercial

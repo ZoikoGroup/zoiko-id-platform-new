@@ -26,7 +26,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform.modules.commercial.application import invoicing_service as invoicing
 from zid_platform.modules.commercial.application import orders_service as orders
+from zid_platform.modules.commercial.application import tax_register
 from zid_platform.modules.commercial.domain.orders import OrderError, QuoteLine
 from zid_platform.modules.commercial.infrastructure import catalogue_store as store
 from zid_platform.modules.commercial.infrastructure import plan_request_store as requests
@@ -157,6 +159,17 @@ async def purchase(
             "PRICE_CHANGED",
             f"The price changed since you reviewed it. It is now {o['amount']} {o['currency']} a month. Review it again.",
         )
+    known = await invoicing.account_of_tenant(conn, tenant_id)
+    where = known.get("country") if known else country
+    if await tax_register.tax_on(conn, country=where, net=Decimal(o["amount"])) is None:
+        if not where and not known:
+            raise SelfServeError("BILLING_DETAILS_REQUIRED", "Enter your company's legal name and country so the invoice is issued to the right company.")
+        raise SelfServeError(
+            "TAX_NOT_CONFIGURED",
+            "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team."
+            if where
+            else "Your billing account has no country, so tax cannot be worked out. Nothing was charged. Ask our team to add it.",
+        )
     waiting = await _waiting_order(conn, tenant_id, o["plan"])
     if waiting is not None:
         return {**o, "order_id": waiting, "reused": True}
@@ -171,7 +184,7 @@ async def purchase(
             conn,
             legal_name=legal_name.strip(),
             kind="DIRECT",
-            country=(country or "").strip().upper() or None,
+            country=tax_register.country_code(country) or None,
             currency=o["currency"],
             reseller_of=None,
             actor=principal,

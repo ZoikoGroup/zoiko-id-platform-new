@@ -969,6 +969,7 @@ def _contact_directory() -> object:
         principals_for_address = staticmethod(communication.principals_for_address)
         principal_address_masked = staticmethod(communication.principal_address_masked)
         principal_address = staticmethod(communication.principal_address)
+        address_hash = staticmethod(communication.address_hash)
 
     return _Directory()
 
@@ -1165,6 +1166,9 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         RateTableTax.from_file(config_root / "commercial" / "tax-rate-table.yaml"),
     )
     app.state.refund_port = build_refund_port(settings)
+    from .modules.organization.ports import home_company
+
+    app.state.home_company = home_company  # the signed-up name and country, so a buyer is not asked again
     if settings.stripe_webhook_secret_file or settings.stripe_webhook_secret:
         from pathlib import Path
 

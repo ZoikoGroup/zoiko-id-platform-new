@@ -354,6 +354,28 @@ async def spend_ticket(conn: AsyncConnection, ticket_hash: bytes, now: datetime)
     )
 
 
+async def mark_emailed(conn: AsyncConnection, ticket: str, address_hash: str | None) -> None:
+    """Record (or with None, withdraw) that this ticket was emailed to the address with this keyed hash."""
+    await conn.execute(
+        text(
+            "UPDATE authn.enrollment_ticket SET emailed_address_hash = :a WHERE ticket_hash = :h AND used_at IS NULL"
+        ),
+        {"h": sha256(ticket), "a": address_hash},
+    )
+
+
+async def emailed_address_hash(conn: AsyncConnection, ticket_hash: bytes) -> str | None:
+    value = (
+        await conn.execute(
+            text(
+                "SELECT emailed_address_hash FROM authn.enrollment_ticket WHERE ticket_hash = :h"
+            ),
+            {"h": ticket_hash},
+        )
+    ).scalar()
+    return str(value) if value is not None else None
+
+
 async def current_tenant(conn: AsyncConnection) -> str:
     """The tenant this transaction runs in (`tenant_transaction` sets it); empty when none is set."""
     return str(
