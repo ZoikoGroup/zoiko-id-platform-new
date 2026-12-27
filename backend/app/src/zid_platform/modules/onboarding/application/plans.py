@@ -354,6 +354,15 @@ async def rollback(
 # ------------------------------------------------------------------------------------- stages
 
 
+# The pilot enforces read-only risk (R0) and nothing above it (CR-209).
+PILOT_MAX_RISK = 0
+
+
+def _require_pilot_risk(scope: Scope) -> None:
+    if scope.max_risk > PILOT_MAX_RISK:
+        raise OnboardingError("VALIDATION_FAILED", "A pilot stage covers R0 (read only) only.")
+
+
 async def add_stage(
     conn: AsyncConnection,
     tenant_id: str,
@@ -364,12 +373,14 @@ async def add_stage(
     actor: str,
 ) -> Stage:
     await _approved(conn, plan_id)
+    parsed = Scope.parse({"max_risk": PILOT_MAX_RISK, **scope})
+    _require_pilot_risk(parsed)
     st = await store.insert_stage(
         conn,
         tenant_id=tenant_id,
         plan_id=plan_id,
         name=name,
-        scope=Scope.parse(scope),
+        scope=parsed,
         created_by=actor,
     )
     await _record(
@@ -386,8 +397,8 @@ async def add_stage(
 async def activate_stage(
     conn: AsyncConnection, tenant_id: str, stage_id: str, *, actor: str, approver: str
 ) -> Stage:
-    """A scope starts enforcing; only while the tenant is in PILOT (§19). An R3 scope is its own
-    explicit step: nothing enables R3 because lower-risk scopes went well."""
+    """A scope starts enforcing; only while the tenant is in PILOT (§19). A stage above R0, planned
+    before CR-209, can no longer be enforced."""
     st = await store.load_stage(conn, stage_id, lock=True)
     if st is None:
         raise OnboardingError("ONBOARDING_STAGE_NOT_FOUND")
@@ -399,6 +410,7 @@ async def activate_stage(
         )
     if st.status is not StageStatus.PLANNED:
         raise OnboardingError("ONBOARDING_STAGE_STATE_INVALID", f"The stage is {st.status}.")
+    _require_pilot_risk(st.scope)
     st = await store.set_stage(conn, stage_id, StageStatus.ACTIVE, approver=approver, now=_now())
     await _record(
         conn,

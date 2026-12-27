@@ -2,7 +2,7 @@
 
 CONFIGURING -> INTEGRATING needs owner, residency and a verified domain; -> SHADOW needs an approved
 plan and an active application. In SHADOW every AuthZEN answer is EVALUATE_ONLY and recorded next to
-the incumbent's outcome; one critical false allow blocks the pilot. PILOT enforces only inside an
+the incumbent's outcome; one critical false allow blocks the pilot. PILOT enforces only R0 inside an
 approved stage scope; ACTIVE needs a rollback to have been executed and recovered from during the
 pilot. Plans are immutable once approved.
 """
@@ -172,11 +172,17 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
 
         # --- pilot: enforcement only inside an approved scope ------------------------------------
         assert evaluate(api, "DENY")["context"]["enforcement"] == "EVALUATE_ONLY"
+        above = api.post(
+            f"{base}/{plan}/stages",
+            json={"name": "Payroll writes", "scope": {"max_risk": 1}},
+            headers=o.bearer(o.owner),
+        )
+        assert above.status_code == 422 and code(above) == "VALIDATION_FAILED"  # CR-209
         r = api.post(
             f"{base}/{plan}/stages",
             json={
-                "name": "Payroll writes",
-                "scope": {"applications": [app_id], "actions": ["resource.write"], "max_risk": 1},
+                "name": "Read-only pilot",
+                "scope": {"applications": [app_id]},
             },
             headers=o.bearer(o.owner),
         )
@@ -188,11 +194,9 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
             headers=o.bearer(o.owner),
         )
         assert r.status_code == 200 and r.json()["status"] == "ACTIVE", r.text
-        assert evaluate(api, "DENY")["context"]["enforcement"] == "ENFORCE"  # OVL-21
-        assert (
-            evaluate(api, "DENY", action="invoice.approve")["context"]["enforcement"]
-            == "EVALUATE_ONLY"
-        )
+        read = evaluate(api, "DENY", action="public_metadata.read")
+        assert read["context"]["enforcement"] == "ENFORCE"  # OVL-21
+        assert evaluate(api, "DENY")["context"]["enforcement"] == "EVALUATE_ONLY"  # R1 write
 
         activate = lambda: api.post(
             f"{base}/{plan}:activate",

@@ -7,7 +7,7 @@ Pure rules, no I/O.
 - Shadow (§18, as changed by CR-200): read only. The decision is returned as EVALUATE_ONLY and
   the incumbent still decides; nothing is compared or collected, and there are no exit criteria.
 - Pilot (§19): enforcement only inside explicit stage scopes (applications, actions, risk ceiling,
-  population); R3 is never enabled by R0/R1 pilot results, only by a stage that names it.
+  population). A stage covers R0 (read only) and nothing above it (CR-209).
 - The overlay verdict (§12): a PEP that cannot enforce an obligation, or an R2/R3 request without
   the context its PEP profile requires, gets DENY; outside an enforcing scope the decision is
   returned as EVALUATE_ONLY (the incumbent still decides); SUSPENDED tenants get DENY.
