@@ -181,7 +181,7 @@ def plan_view(p: Plan) -> dict[str, Any]:
         "status": p.status.value,
         "target_mode": p.target_mode,
         "scope": p.scope,
-        "exit_criteria": p.exit_criteria.view(),
+        "exit_criteria": p.exit_criteria,
         "cutover_windows": p.cutover_windows,
         "rollback_triggers": p.rollback_triggers,
         "support": p.support,
@@ -214,7 +214,7 @@ class PlanBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_mode: str = Field(pattern=r"^O[0-3]$")
     scope: dict[str, Any] = Field(default_factory=dict)
-    exit_criteria: dict[str, Any] = Field(default_factory=dict)
+    exit_criteria: dict[str, Any] = Field(default_factory=dict)  # accepted, not used (CR-200)
     cutover_windows: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
     rollback_triggers: dict[str, Any] = Field(default_factory=dict)
     support: dict[str, Any] = Field(default_factory=dict)
@@ -244,7 +244,7 @@ async def _owner_self_approves(request: Request, conn: Any, caller: Caller) -> b
     if getattr(request.app.state, "onboarding_approval", "second_admin") != "owner":
         return False
     roles = await live_roles(conn, _me(caller))
-    return any(a.role is Role.OWNER and a.status is RoleStatus.ACTIVE for a in roles)
+    return any(a.role in (Role.OWNER, Role.ADMIN) and a.status is RoleStatus.ACTIVE for a in roles)
 
 
 async def _second_person(
@@ -292,41 +292,13 @@ async def approval_mode(request: Request, caller: CallerDep) -> dict[str, Any]:
 
 @router.get("/connection")
 async def connection_progress(request: Request, caller: CallerDep) -> dict[str, Any]:
-    """What a person needs to connect an application, in one read: where to send decisions and how far shadow is.
-
-    `shadow` is present while the company is in SHADOW or PILOT: the decisions seen so far against what the plan needs,
-    each as a plain ratio, and `ready` when every shadow gate passes. Nothing here is a secret."""
-    from zid_platform.modules.onboarding.domain.plan import shadow_gates
+    """What a person needs to connect an application, in one read: where to send decisions and the current stage."""
     from zid_platform.modules.tenant.ports import load_tenant
 
     tenant_id = caller.ctx.tenant_id or ""
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await _admin_read(conn, caller)
         tenant = await load_tenant(conn, tenant_id)
-        plan = next(
-            (p for p in await plan_store.plans(conn) if p.status.value != "SUPERSEDED"), None
-        )
-        shadow: dict[str, Any] | None = None
-        if plan is not None and tenant is not None and tenant.status.value in ("SHADOW", "PILOT"):
-            stats = await plan_store.shadow_stats(conn, plan.shadow_started_at or plan.created_at)
-            c = plan.exit_criteria
-            coverage = stats.context_complete / stats.observations if stats.observations else 0.0
-            r3 = stats.r3_context_complete / stats.r3_observations if stats.r3_observations else 1.0
-            agreement = 1 - stats.mismatches / stats.compared if stats.compared else None
-            shadow = {
-                "observations": stats.observations,
-                "observations_needed": c.min_observations,
-                "context_coverage": round(coverage, 4),
-                "context_coverage_needed": c.min_context_coverage,
-                "r3_context_coverage": round(r3, 4),
-                "r3_context_coverage_needed": c.r3_context_coverage,
-                "agreement": None if agreement is None else round(agreement, 4),
-                "agreement_needed": round(1 - c.max_mismatch_rate, 4),
-                "false_allows": stats.false_allows,
-                # WARN (too few questions so far) does not stop the pilot; any FAIL does. `enough_evidence` says whether the suggested count is met.
-                "ready": all(g.status.value in ("PASS", "WARN") for g in shadow_gates(stats, c)),
-                "enough_evidence": stats.observations >= c.min_observations,
-            }
     token_settings = getattr(request.app.state, "token_settings", None)
     api_base = str(getattr(request.app.state, "token_audience", "") or "").rstrip("/")
     issuer = str(token_settings.issuer).rstrip("/") if token_settings is not None else api_base
@@ -335,7 +307,6 @@ async def connection_progress(request: Request, caller: CallerDep) -> dict[str, 
         "evaluation_url": f"{api_base}/access/v1/evaluation",
         "token_url": f"{issuer}/oauth2/token",
         "stage": tenant.status.value if tenant is not None else None,
-        "shadow": shadow,
     }
 
 

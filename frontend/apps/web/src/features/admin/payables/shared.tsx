@@ -61,6 +61,8 @@ const EVENT_WORDS: Record<string, string> = {
   EDITED: "Corrected",
   RECHECKED: "Checked again",
   SENT_TO_PEOPLE: "An agent sent it to people",
+  AUDIT_PASSED: "Audit check passed",
+  AUDIT_FLAGGED: "Audit check: needs a look",
   FIRST_APPROVAL: "First approval",
   APPROVED: "Approved",
   HELD: "Put on hold",

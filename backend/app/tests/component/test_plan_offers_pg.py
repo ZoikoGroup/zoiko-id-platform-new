@@ -197,11 +197,11 @@ def test_a_company_buys_at_the_price_the_team_agreed_and_the_plan_switches_only_
     asyncio.run(run())
 
 
-def test_an_offer_is_never_above_the_list_price_nor_for_a_contract_plan_and_it_ends(
+def test_an_offer_is_never_above_the_list_price_and_it_ends(
     rt_url: str, owner_url: str
 ) -> None:
     cco, cfo, founder = uid(), uid(), uid()
-    tenant, other = uid(), uid()
+    tenant = uid()
 
     async def run() -> None:
         await setup(rt_url, owner_url, cco=cco, cfo=cfo, founder=founder)
@@ -223,12 +223,6 @@ def test_an_offer_is_never_above_the_list_price_nor_for_a_contract_plan_and_it_e
             same = await make(eng, rid, "1499")
             assert same["offer"]["reduction_percent"] == "0.00"
             assert (await my_price(eng, tenant, "BUSINESS"))["amount"] == "1499.00"
-
-            # a contract plan has no online price, so no offer
-            ent = await ask(eng, other, "ENTERPRISE")
-            with pytest.raises(offers.OfferError) as e:
-                await make(eng, ent, "9000")
-            assert e.value.code == "PLAN_NOT_SELF_SERVE"
 
             # an offer that has ended is ignored: the company is back to the list price
             lapsed_tenant = uid()
@@ -351,5 +345,51 @@ def test_a_request_for_a_price_must_be_a_real_amount(rt_url: str, owner_url: str
                 t, tenant, str(uuid.uuid4()), "BUSINESS", "Please call me", None
             )
             assert made["status"] == "OPEN"
+
+    asyncio.run(run())
+
+
+def test_enterprise_is_priced_by_the_operator_in_the_companys_currency(rt_url: str, owner_url: str) -> None:
+    cco, cfo, founder = uid(), uid(), uid()
+    tenant = uid()
+
+    async def run() -> None:
+        await setup(rt_url, owner_url, cco=cco, cfo=cfo, founder=founder)
+        async with engine(rt_url) as eng:
+            # without a price from the team Enterprise cannot be bought
+            with pytest.raises(self_serve.SelfServeError) as e:
+                await my_price(eng, tenant, "ENTERPRISE")
+            assert e.value.code == "PLAN_NOT_SELF_SERVE"
+
+            # the operator decides the fee: any amount, with no list price above or below it
+            rid = await ask(eng, tenant, "ENTERPRISE")
+            made = await make(eng, rid, "900")
+            assert made["offer"]["amount"] == made["offer"]["list_amount"] == "900.00"
+            assert made["offer"]["currency"] == "USD" and made["awaiting_approval"] is False
+            assert (await my_price(eng, tenant, "ENTERPRISE"))["amount"] == "900.00"
+
+            # the order is held for exactly that amount
+            held = await buy(eng, tenant, "ENTERPRISE", "900.00")
+            assert held["amount"] == "900.00"
+            async with tenant_transaction(eng, ctx(tenant)) as t:
+                waiting = await activations.waiting(t)
+                assert [(w["status"], w["amount"]) for w in waiting] == [("AWAITING", "900.00")]
+                assert await catalogue_store.active_entitlement(t) is None
+
+    asyncio.run(run())
+
+
+def test_where_two_operators_are_required_an_enterprise_price_waits_for_the_second(rt_url: str, owner_url: str) -> None:
+    cco, cfo, founder = uid(), uid(), uid()
+    tenant = uid()
+
+    async def run() -> None:
+        await setup(rt_url, owner_url, cco=cco, cfo=cfo, founder=founder)
+        async with engine(rt_url) as eng:
+            rid = await ask(eng, tenant, "ENTERPRISE")
+            made = await make(eng, rid, "15000", direct=False)
+            assert made["awaiting_approval"] is True and made["offer"]["state"] == "PENDING_APPROVAL"
+            with pytest.raises(self_serve.SelfServeError):
+                await my_price(eng, tenant, "ENTERPRISE")
 
     asyncio.run(run())

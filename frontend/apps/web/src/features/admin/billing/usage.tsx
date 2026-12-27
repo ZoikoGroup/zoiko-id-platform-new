@@ -11,6 +11,7 @@ import { QueryView, useCellQuery } from "@/lib/cell";
 import { ALLOWANCE_FIELD, BILLING_KEY, count, meterLabel, usageTone } from "./shared";
 import { AsOf } from "./as-of";
 import { MeterEvents, RatedLines } from "./usage-detail";
+import { AgentUsage } from "./agent-usage";
 
 function lastMonths(n: number): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
@@ -63,6 +64,7 @@ export function UsageSection() {
           );
         }}
       </QueryView>
+      <AgentUsage month={month} />
       <RatedLines month={month} />
       <MeterEvents month={month} />
     </div>

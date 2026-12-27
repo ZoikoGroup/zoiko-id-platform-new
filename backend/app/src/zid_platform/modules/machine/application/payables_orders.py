@@ -6,7 +6,7 @@ order and are matched to what was received. Nothing here moves money.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -33,7 +33,7 @@ async def _order(
 
 async def _move(
     conn: AsyncConnection, tenant_id: str, o: Mapping[str, Any], target: OrderStatus, *, event: str, by: str, now: datetime, reason: str | None = None,
-    data: Mapping[str, Any] | None = None, **fields: Any,
+    data: Mapping[str, Any] | None = None, actor_type: str = "HUMAN", **fields: Any,
 ) -> None:  # fmt: skip
     pd.check_order_move(o["status"], target)
     if not await store.move_order(
@@ -41,7 +41,7 @@ async def _move(
     ):
         raise PayablesError("ORDER_CHANGED", "the order changed since you read it")
     await store.add_order_event(
-        conn, tenant_id, o["request_id"], event=event, from_status=o["status"], to_status=target.value, actor=by, actor_type="HUMAN", reason=reason, data=data, now=now,
+        conn, tenant_id, o["request_id"], event=event, from_status=o["status"], to_status=target.value, actor=by, actor_type=actor_type, reason=reason, data=data, now=now,
     )  # fmt: skip
 
 
@@ -227,3 +227,61 @@ async def agent_requested(
     await store.add_order_event(
         conn, tenant_id, made["request_id"], event="REQUESTED", from_status=None, to_status="REQUESTED", actor=agent_id, actor_type="AGENT", action_id=action_id, now=now,
     )  # fmt: skip
+
+
+# ---------------------------------------------------------------- the purchase agent (purchases.approve, CR-208)
+
+
+async def order_value(conn: AsyncConnection, request_id: str) -> tuple[str, str] | None:
+    """(amount, currency) the agent's mandate must hold to approve this request; None for no such request."""
+    o = await store.get_order(conn, request_id, lock=False)
+    return (str(o["amount"]), str(o["currency"])) if o else None
+
+
+async def agent_decides(
+    conn: AsyncConnection, tenant_id: str, request_id: str, *, agent_id: str, on_behalf_of: str | None, action: Mapping[str, Any],
+    held: Mapping[str, Any] | None, now: datetime,
+) -> tuple[str, str, dict[str, Any]]:  # fmt: skip
+    """What `purchases.approve` does once the gateway allowed the call. Inside the company's purchase limit with every check passing it approves;
+    otherwise the request stays REQUESTED, with the reasons, for a person other than the one who asked."""
+    o = await store.get_order(conn, request_id)
+    if o is None:
+        return "FAILED", "ORDER_NOT_FOUND", {"error": "ORDER_NOT_FOUND"}
+    if o["status"] != OrderStatus.REQUESTED.value:
+        return "FAILED", "ORDER_NOT_WAITING", {"error": "ORDER_NOT_WAITING", "status": o["status"]}
+    policy, _ = await store.load_policy(conn)
+    amount, currency = Decimal(str(o["amount"])), str(o["currency"])
+    supplier = await store.get_supplier(conn, o["supplier_id"], lock=False) if o["supplier_id"] else None
+    repeated = supplier is not None and await store.order_repeated(
+        conn, request_id=request_id, supplier_id=o["supplier_id"], amount=amount, currency=currency,
+        since=now - timedelta(days=policy.duplicate_window_days),
+    )  # fmt: skip
+    covered = bool(
+        action.get("mandate_id")
+        and held is not None
+        and str(held.get("status")) == "RESERVED"
+        and held.get("currency") == currency
+        and Decimal(str(held.get("requested_value"))) == amount
+    )
+    reasons = pd.purchase_agent_reasons(
+        amount=amount, currency=currency, supplier_status=supplier["status"] if supplier else None, repeated=repeated, held=covered, policy=policy,
+    )  # fmt: skip
+    action_id = str(action["action_id"])
+    data = {"amount": str(amount), "currency": currency, "agent_limit": str(policy.purchase_limit), "on_behalf_of": on_behalf_of}
+    if reasons:
+        await store.add_order_event(
+            conn, tenant_id, request_id, event="SENT_TO_PEOPLE", from_status=o["status"], to_status=o["status"], actor=agent_id, actor_type="AGENT",
+            action_id=action_id, reason=" ".join(reasons)[:500], data={**data, "checks": reasons}, now=now,
+        )  # fmt: skip
+        await _audit(conn, tenant_id, "payables.order.sent_to_people", "purchase_order", request_id, agent_id, {**data, "checks": reasons}, actor_type="AGENT")
+        return "FAILED", "SENT_TO_PEOPLE", {"request_id": request_id, "status": o["status"], "sent_to_people": True, "checks": reasons}
+    note = f"The agent approved it: every check passed and {amount} {currency} is inside the agent's limit of {policy.purchase_limit} {currency}."
+    await _move(
+        conn, tenant_id, o, OrderStatus.APPROVED, event="APPROVED", by=agent_id, actor_type="AGENT", now=now, reason=note,
+        data={**data, "action_id": action_id}, approved_by=agent_id, approved_at=now, decided_reason=note,
+    )  # fmt: skip
+    await _audit(
+        conn, tenant_id, "payables.order.approve", "purchase_order", request_id, agent_id, {**data, "by_agent": True, "action_id": action_id},
+        actor_type="AGENT", evidence=EvidenceClass.E3,
+    )  # fmt: skip
+    return "EXECUTED", f"request:{request_id}", {"request_id": request_id, "status": "APPROVED"}

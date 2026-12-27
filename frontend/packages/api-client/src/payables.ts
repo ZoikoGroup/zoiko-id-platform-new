@@ -177,8 +177,14 @@ export type Order = {
   version: number;
   updated_at: string | null;
 };
-export type OrderDetail = Order & { history: HistoryEvent[]; billed: string };
+/** What the purchase agent did with a request just asked for (only on the answer to asking). `reason` is set when it could not run. */
+export type PurchaseAgentRun = { ran: boolean; approved?: boolean; checks?: string[]; reason?: string; codes?: string[]; run_id?: string };
+export type OrderDetail = Order & { history: HistoryEvent[]; billed: string; agent_run?: PurchaseAgentRun };
 export type OrderIn = { supplier_id?: string | null; vendor?: string; description: string; amount: string; currency: string };
+/** What was read from a supplier's quotation to fill in a purchase request. Nothing is kept. */
+export type ReadQuote = { suggested: Partial<Record<"vendor" | "description" | "amount" | "currency", string>>; read_fields: string[]; ocr_available: boolean };
+/** "Check this": the audit agent's verdict, or why it did not run. */
+export type AuditVerdict = { ran: boolean; passed?: boolean; checks?: string[]; records?: number; reason?: string };
 export type OrderAction = "approve" | "reject" | "order" | "receive" | "close" | "cancel";
 
 export type BatchStatus = "DRAFT" | "RELEASED" | "EXPORTED" | "PAID" | "CANCELLED";
@@ -231,6 +237,10 @@ export type Policy = {
   match_tolerance_pct: string;
   bank_hold_hours: number;
   auto_run: AutoRun | null;
+  /** The audit agent: it checks a bill or purchase after it is approved. */
+  audit_run: { agent_id: string; enabled_by: string | null } | null;
+  /** CR-208: the purchase agent and the most it approves on its own. */
+  purchase_run: (AutoRun & { limit: string }) | null;
   /** CR-191: the bill agent looks at a bill as soon as a person adds or corrects it (needs `auto_run`). */
   auto_run_on_ready: boolean;
   /** CR-191: a clearly read upload of a known supplier becomes a bill without a second step. */
@@ -250,6 +260,8 @@ export type PolicyIn = Partial<{
   match_tolerance_pct: string;
   bank_hold_hours: number;
   auto_run: { agent_id: string; mandate_id: string; represented_principal_id: string } | null;
+  audit_run: { agent_id: string } | null;
+  purchase_run: { agent_id: string; mandate_id: string; represented_principal_id: string; limit: string } | null;
   auto_run_on_ready: boolean;
   add_read_bills: boolean;
   version: number;

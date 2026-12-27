@@ -187,9 +187,12 @@ async def require_entitlement(
 ) -> Entitlement:
     result = await entitled(conn, capability, used=used, quantity=quantity, enforcement=enforcement)
     if not result.allowed:
+        at_the_limit = result.reason == "QUOTA_EXHAUSTED" and result.limit
         raise ZidError(
             "ENTITLEMENT_REQUIRED",
-            f"Your plan does not include this ({result.reason}). Contact your account manager to change plan.",
+            f"Your plan allows {result.limit} of these. Switch one off, or change plan."
+            if at_the_limit
+            else f"Your plan does not include this ({result.reason}). Contact your account manager to change plan.",
             http_status=402,
             details=[
                 ErrorDetail(field=capability, issue=str(result.reason)),

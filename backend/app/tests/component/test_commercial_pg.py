@@ -40,7 +40,7 @@ SECTION_6 = {
     "DEVELOPER": ("0", 2500, 25_000, 50_000, 0, 0, 1),
     "LAUNCH": ("299", 10_000, 150_000, 500_000, 50_000, 0, 1),
     "BUSINESS": ("1499", 50_000, 1_000_000, 5_000_000, 250_000, 1, 2),
-    "SCALE": ("4999", 250_000, 5_000_000, 25_000_000, 1_000_000, 3, 3),
+    "SCALE": ("4999", 250_000, 5_000_000, 25_000_000, 1_000_000, 2, 3),  # 2 SSO since commercial_0053
     "ENTERPRISE": ("12500", None, None, None, None, None, None),
 }
 # ZID-COM-001 §29, per plan in PLANS order. N=not available.
@@ -49,8 +49,8 @@ SECTION_29 = {
     "organizations": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
     "passkeys_mfa": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
     "oidc_oauth": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
-    "saml_sso": ("NONE", "ADD_ON", "INCLUDED", "INCLUDED", "CONTRACT"),
-    "scim": ("NONE", "ADD_ON", "ADD_ON", "ADD_ON", "CONTRACT"),
+    "saml_sso": ("NONE", "NONE", "INCLUDED", "INCLUDED", "CONTRACT"),  # commercial_0053
+    "scim": ("NONE", "NONE", "INCLUDED", "INCLUDED", "CONTRACT"),
     "policy_engine": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
     "consent_receipts": ("SANDBOX", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
     "credential_issue_verify": ("SANDBOX", "METERED", "METERED", "METERED", "CONTRACT"),
@@ -200,7 +200,9 @@ def test_seed_matches_the_proposal_and_nothing_is_priced_until_approved(
             assert seed["caps"][(plan, cap)] == mode, (plan, cap)
     assert seed["counts"] == {
         ("BUSINESS", "saml_sso"): 1,
-        ("SCALE", "saml_sso"): 3,
+        ("SCALE", "saml_sso"): 2,
+        ("BUSINESS", "scim"): 1,
+        ("SCALE", "scim"): 2,
         # commercial_0047 (30 Nov 2026, CR-045): the plan's included number of agent identities
         ("BUSINESS", "agent_identity"): 5,
         ("SCALE", "agent_identity"): 25,
@@ -330,9 +332,8 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                 assert one.allowed and one.limit == 1
                 full = await service.entitled(c, "saml_sso", used=1, enforcement="enforce")
                 assert not full.allowed and full.reason == "QUOTA_EXHAUSTED" and full.limit == 1
-                assert not (
-                    await service.entitled(c, "scim", used=0, enforcement="enforce")
-                ).allowed  # ADD_ON
+                scim = await service.entitled(c, "scim", used=0, enforcement="enforce")
+                assert scim.allowed and scim.limit == 1  # commercial_0053
                 view = await service.entitlement_view(c, used={"saml_sso": 1})
                 sso = next(x for x in view["capabilities"] if x["capability"] == "saml_sso")
                 assert view["plan"] == "BUSINESS" and (sso["limit"], sso["used"]) == (1, 1)
@@ -360,9 +361,9 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                     created_by=uid(),
                     expires_at=None,
                 )
-                assert (await service.entitled(c, "scim", used=1, enforcement="enforce")).allowed
+                assert (await service.entitled(c, "scim", used=2, enforcement="enforce")).allowed  # 1 included + 2 ordered
                 assert not (
-                    await service.entitled(c, "scim", used=2, enforcement="enforce")
+                    await service.entitled(c, "scim", used=3, enforcement="enforce")
                 ).allowed
                 idv = await service.entitled(c, "idv_kyb", enforcement="enforce")
                 assert not idv.allowed and idv.reason == "NOT_RELEASED"
@@ -394,8 +395,8 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                     ("BUSINESS", "ENDED"),
                 ]
                 assert (
-                    await service.entitled(c, "saml_sso", used=2, enforcement="enforce")
-                ).allowed  # 3 on SCALE
+                    await service.entitled(c, "saml_sso", used=1, enforcement="enforce")
+                ).allowed  # 2 on SCALE
 
                 # one active entitlement per tenant is a database rule, not a convention
                 with pytest.raises(IntegrityError):

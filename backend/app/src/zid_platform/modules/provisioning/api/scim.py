@@ -452,7 +452,11 @@ def _invalid_client() -> ZidError:
 
 async def _plan_allows_source(conn: AsyncConnection, request: Request) -> None:
     """A paid extra: a directory connection beyond the plan (CR-024). Never on a SCIM request path."""
-    enforcement: Enforcement = getattr(request.app.state, "commercial_enforcement", "shadow")
+    enforcement: Enforcement = getattr(
+        request.app.state,
+        "sso_scim_plan_enforcement",
+        getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
     await require_entitlement(
         conn, "scim", used=await count_active_sources(conn), enforcement=enforcement
     )

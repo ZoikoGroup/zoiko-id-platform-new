@@ -47,6 +47,7 @@ def parse(doc: dict[str, Any]) -> BandMatrix:
                 cells,
                 str(f.get("note", "")),
                 f.get("catalogue"),
+                bool(f.get("band_decides", False)),
             )
         )
     return build(

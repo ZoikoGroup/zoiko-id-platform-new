@@ -29,10 +29,11 @@ from zid_platform.modules.commercial.application import (
     invoicing_service,
     tax_register,
 )
+from zid_platform.modules.commercial.application import local_price_service as local_prices
 from zid_platform.modules.commercial.application import orders_service as orders
 from zid_platform.modules.commercial.application import self_serve_service as self_serve
 from zid_platform.modules.commercial.application.adapters import PaymentSetupError
-from zid_platform.modules.commercial.domain.orders import OrderError
+from zid_platform.modules.commercial.domain.orders import CUSTOM_PRICE_PLANS, OrderError
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["commercial"])
@@ -226,11 +227,14 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
     items: list[dict[str, Any]] = []
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
-        for code in self_serve.SELF_SERVE_PLANS:
+        _, home = await request.app.state.home_company(conn, tenant)
+        currency = await local_prices.company_currency(conn, tenant, home)
+        for code in (*self_serve.SELF_SERVE_PLANS, *CUSTOM_PRICE_PLANS):
             try:
-                o = await self_serve.offer(conn, tenant, code)
+                o = await self_serve.offer(conn, tenant, code, country=home)
             except self_serve.SelfServeError as e:
-                items.append({"plan": code, "buyable": False, "reason": e.code})
+                if code not in CUSTOM_PRICE_PLANS:  # Enterprise is listed only once the team has priced it
+                    items.append({"plan": code, "buyable": False, "reason": e.code})
                 continue
             items.append(
                 {
@@ -243,7 +247,7 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
                     "offer_expires_at": o["offer_expires_at"],
                 }
             )
-    return {"items": items}
+    return {"items": items, "currency": currency}
 
 
 @router.get(
@@ -260,12 +264,12 @@ async def plan_offer(plan: str, request: Request, caller: CallerDep, country: st
     )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        name, home = await request.app.state.home_company(conn, tenant)
         try:
-            offer = await self_serve.offer(conn, tenant, plan)
+            offer = await self_serve.offer(conn, tenant, plan, country=home or (country or "")[:2])
         except self_serve.SelfServeError as e:
             raise _self_serve_fail(e) from e
         account = await invoicing_service.account_of_tenant(conn, tenant)
-        name, home = await request.app.state.home_company(conn, tenant)
         where = account.get("country") if account else (home or (country or "")[:2])
         due = await tax_register.tax_on(conn, country=where, net=Decimal(offer["amount"]))
     return {

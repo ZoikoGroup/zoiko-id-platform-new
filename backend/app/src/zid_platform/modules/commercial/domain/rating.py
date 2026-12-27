@@ -66,6 +66,7 @@ class PlanTerms:
     fee_is_floor: bool
     included: Mapping[str, Decimal | None]  # meter -> allowance; None = negotiated or none
     sso_included: int | None
+    scim_included: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +249,7 @@ def rate(
     extras = connection_extras or {}
     for capability, sku in CONNECTION_SKU.items():
         active = connections.get(capability, 0)
-        included_conn = (final.plan.sso_included or 0) if capability == "saml_sso" else 0
+        included_conn = (final.plan.sso_included or 0) if capability == "saml_sso" else final.plan.scim_included
         if capability == "saml_sso" and final.plan.sso_included is None:
             continue  # negotiated
         extra = max(0, active - included_conn - extras.get(capability, 0))

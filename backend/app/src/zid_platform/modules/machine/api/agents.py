@@ -167,6 +167,7 @@ async def create_blueprint(
             action="machine.blueprint.manage",
             resource=f"blueprint:{body.blueprint_id}@{body.version}",
         )
+        await _identity_plan(conn, request, new_identity=False)
         bp = await service.create_blueprint(
             conn,
             _tenant(caller),
@@ -199,6 +200,7 @@ async def approve_blueprint(
             action="machine.blueprint.manage",
             resource=f"blueprint:{blueprint_id}@{version}",
         )
+        await _identity_plan(conn, request, new_identity=False)
         bp = await service.approve_blueprint(
             conn, _tenant(caller), blueprint_id, version, actor=_actor(caller)
         )
@@ -276,6 +278,7 @@ async def register_build(body: BuildBody, request: Request, caller: CallerDep) -
     async def go(conn: Any) -> dict[str, Any]:
         # registering is its own, lower authority so a build pipeline can hold it without being able to approve its own builds
         await protected_action(conn, caller, action="machine.build.register", resource="build:new")
+        await _identity_plan(conn, request, new_identity=False)
         return await service.register_build(
             conn, _tenant(caller), actor=_actor(caller), **body.model_dump()
         )
@@ -361,6 +364,7 @@ async def approve_build(build_id: str, request: Request, caller: CallerDep) -> d
         await protected_action(
             conn, caller, action="machine.build.manage", resource=f"build:{build_id}"
         )
+        await _identity_plan(conn, request, new_identity=False)
         return await service.approve_build(conn, _tenant(caller), build_id, actor=_actor(caller))
 
     return await _run(request, caller, go)  # type: ignore[no-any-return]
@@ -410,12 +414,25 @@ async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> 
     await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
     if new_identity:
         await require_not_restricted(conn, NEW_ENTITIES)
+        await agent_store.lock_identity_count(conn)  # two registrations at once must not both take the last place
         await require_entitlement(
             conn,
             "agent_identity",
             used=await agent_store.count_live(conn),
             enforcement=mode,  # type: ignore[arg-type]
         )
+
+
+async def _activation_plan(conn: Any, request: Request) -> None:
+    """Switching an agent on (or back on) needs the plan to cover the agents the company holds, so after a move to a smaller plan the agents above its number cannot be switched on until
+    some are retired. Agents already running are not touched."""
+    await _identity_plan(conn, request, new_identity=False)
+    await require_entitlement(
+        conn,
+        "agent_identity",
+        used=await agent_store.count_live(conn) - 1,  # the agent being switched on is already one of them
+        enforcement=getattr(request.app.state, "agent_plan_enforcement", getattr(request.app.state, "commercial_enforcement", "shadow")),
+    )
 
 
 @router.post("/agents", status_code=201)
@@ -530,6 +547,7 @@ async def activate_agent(agent_id: str, request: Request, caller: CallerDep) -> 
         await protected_action(
             conn, caller, action="machine.agent.activate", resource=f"agent:{agent_id}"
         )
+        await _activation_plan(conn, request)
         return service.profile_view(
             await service.activate(
                 conn,
@@ -592,6 +610,7 @@ async def register_tool(body: ToolBody, request: Request, caller: CallerDep) -> 
         await protected_action(
             conn, caller, action="machine.tool.manage", resource=f"tool:{body.tool_id}"
         )
+        await _identity_plan(conn, request, new_identity=False)
         tool = await service.register_tool(
             conn, _tenant(caller), actor=_actor(caller), **body.model_dump()
         )
@@ -601,12 +620,14 @@ async def register_tool(body: ToolBody, request: Request, caller: CallerDep) -> 
 
 
 async def _tool_change(
-    request: Request, caller: Caller, tool_id: str, change: str, reason: str
+    request: Request, caller: Caller, tool_id: str, change: str, reason: str, *, plan_checked: bool = False
 ) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await protected_action(
             conn, caller, action="machine.tool.manage", resource=f"tool:{tool_id}"
         )
+        if plan_checked:  # switching a tool on is new work; suspending and retiring are never behind a plan
+            await _identity_plan(conn, request, new_identity=False)
         return await service.change_tool(
             conn, _tenant(caller), tool_id, change=change, reason=reason, actor=_actor(caller)
         )
@@ -616,7 +637,7 @@ async def _tool_change(
 
 @router.post("/tools/{tool_id}:activate")
 async def activate_tool(tool_id: str, request: Request, caller: CallerDep) -> dict[str, Any]:
-    return await _tool_change(request, caller, tool_id, "activate", "REVIEWED")
+    return await _tool_change(request, caller, tool_id, "activate", "REVIEWED", plan_checked=True)
 
 
 @router.post("/tools/{tool_id}:suspend")

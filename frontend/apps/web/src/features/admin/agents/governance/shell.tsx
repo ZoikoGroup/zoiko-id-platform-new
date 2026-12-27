@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 
 import { useCellQuery } from "@/lib/cell";
 
-export type GovernanceView = "overview" | "approvals" | "signers" | "review" | "permissions" | "limits" | "monitoring" | "daara";
+import { govKey } from "./logic";
+
+export type GovernanceView = "overview" | "approvals" | "signers" | "review" | "permissions" | "limits" | "monitoring" | "daara" | "setup";
 
 const FLEET: { id: GovernanceView; label: string; href: string }[] = [
   { id: "overview", label: "Overview", href: "/admin/agents/governance" },
@@ -17,17 +19,24 @@ const FLEET: { id: GovernanceView; label: string; href: string }[] = [
   { id: "review", label: "Review queue", href: "/admin/agents/readiness" },
 ];
 const PER_AGENT: { id: GovernanceView; label: string; path: string }[] = [
+  { id: "setup", label: "Set up", path: "setup" },
   { id: "permissions", label: "Permissions", path: "permissions" },
-  { id: "limits", label: "Usage & spending", path: "limits" },
   { id: "monitoring", label: "Monitoring", path: "monitoring" },
   { id: "daara", label: "Access readiness agent", path: "daara" },
 ];
 
 /** One adaptive workspace of five pages (section 12): the same navigation everywhere, the current page marked for assistive technology. */
 export function GovernanceNav({ current, agentId }: { current: GovernanceView; agentId?: string }) {
+  const overview = useCellQuery(govKey("overview"), (a) => a.agentGovernance.overview());
+  const agent = useCellQuery(["admin", "agents", agentId], (a) => a.agents.get(agentId as string), { enabled: Boolean(agentId) });
+  // only what applies here: no signers when one person approves alone, the access readiness page only for that kind of agent
+  const alone = Boolean(overview.data?.can_approve_alone);
+  const readiness = Boolean(agent.data?.allowed_tools.includes("read_mandate_metadata"));
   const items = [
-    ...FLEET.map((f) => ({ ...f })),
-    ...(agentId ? PER_AGENT.map((p) => ({ id: p.id, label: p.label, href: `/admin/agents/governance/${agentId}/${p.path}` })) : []),
+    ...FLEET.filter((f) => f.id !== "signers" || !alone || current === "signers").map((f) => ({ ...f })),
+    ...(agentId
+      ? PER_AGENT.filter((p) => p.id !== "daara" || readiness || current === "daara").map((p) => ({ id: p.id, label: p.label, href: `/admin/agents/governance/${agentId}/${p.path}` }))
+      : []),
   ];
   return (
     <nav aria-label="Agent governance" className="mb-5">

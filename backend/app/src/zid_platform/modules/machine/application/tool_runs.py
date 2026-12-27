@@ -23,8 +23,9 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.machine.application import builtin_tools, payables
+from zid_platform.modules.machine.application import builtin_tools, payables, payables_orders
 from zid_platform.modules.machine.application import tool_gateway as gateway
+from zid_platform.modules.machine.application.run_metering import bill_agent_run
 from zid_platform.modules.machine.application.tool_actions import Settle, Sign
 from zid_platform.modules.machine.domain import builtin_tools as bt
 from zid_platform.modules.machine.domain.agents import MachineError
@@ -60,6 +61,10 @@ async def run_tool(
         )  # the mandate holds the bill's own amount (CR-190)
         if value is None:
             raise MachineError("BILL_NOT_FOUND", "no such bill")
+    elif tool_id == bt.PURCHASES_APPROVE:
+        value = await payables_orders.order_value(conn, args["request_id"])
+        if value is None:
+            raise MachineError("ORDER_NOT_FOUND", "no such purchase request")
     reservation_id: str | None = None
     hold_refused: str | None = None
     if tool.requires_mandate or tool_id in bt.NEEDS_MANDATE:
@@ -76,7 +81,7 @@ async def run_tool(
                         transaction_context=f"run:{tool_id}:{digest}", cell_id=cell_id, writer_epoch=writer_epoch, now=now,
                     )  # fmt: skip
             except ValueError as e:
-                if tool_id != bt.INVOICES_APPROVE:
+                if tool_id not in (bt.INVOICES_APPROVE, bt.PURCHASES_APPROVE):
                     raise MachineError(str(e), "the mandate cannot cover this run") from e
                 hold_refused = str(
                     e
@@ -142,4 +147,5 @@ async def run_tool(
         started_by=started_by,
         outcome=done["outcome"],
     )
+    await bill_agent_run(conn, tenant_id, agent_id, run_id, now)
     return {"allowed": True, "run_id": run_id, "started_by": started_by, **done}

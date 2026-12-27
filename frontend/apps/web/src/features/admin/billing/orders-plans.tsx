@@ -8,13 +8,13 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { losses, monthlyFee, reviewRows } from "./plan-review";
-import { BILLING_KEY, count, money } from "./shared";
+import { BILLING_KEY, allowance, count, money, planName } from "./shared";
 
 /** The signed orders behind this company's plan: what was agreed, from when, for how long. */
 export function OrdersCard() {
   const orders = useCellQuery([...BILLING_KEY, "orders"], (api) => api.billing.orders());
   const columns: Column<BillingOrder>[] = [
-    { key: "plan", header: "Plan", pinned: true, render: (o) => <span className="font-medium">{o.plan}</span>, sortValue: (o) => o.plan },
+    { key: "plan", header: "Plan", pinned: true, render: (o) => <span className="font-medium">{planName(o.plan)}</span>, sortValue: (o) => planName(o.plan) },
     { key: "status", header: "Status", render: (o) => <StatusBadge state={o.status} kind="Order" />, sortValue: (o) => o.status },
     { key: "from", header: "Effective from", render: (o) => new Date(o.effective_from).toLocaleDateString("en-GB"), sortValue: (o) => o.effective_from },
     { key: "term", header: "Term", render: (o) => `${o.term_months} months` },
@@ -56,12 +56,12 @@ function PlanCard({ plan, isCurrent, price, deal, notice, onBuy }: { plan: Catal
   const free = price.amount !== null && Number(price.amount) === 0;
   const l = plan.limits;
   const included: [string, string][] = [
-    ["People", count(l.mah_included)],
-    ["Sign-ins", count(l.auth_events_included)],
-    ["Access decisions", count(l.policy_decisions_included)],
-    ["Machine grants", count(l.m2m_grants_included)],
-    ["SSO connections", count(l.sso_included)],
-    ["Production applications", count(l.production_environments)],
+    ["People", allowance(l.mah_included)],
+    ["Sign-ins", allowance(l.auth_events_included)],
+    ["Access decisions", allowance(l.policy_decisions_included)],
+    ["Machine grants", allowance(l.m2m_grants_included)],
+    ["SSO connections", allowance(l.sso_included)],
+    ["Production applications", allowance(l.production_environments)],
   ];
   return (
     <article
@@ -80,7 +80,7 @@ function PlanCard({ plan, isCurrent, price, deal, notice, onBuy }: { plan: Catal
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0">
             <span className="text-3xl font-semibold tabular-nums text-ink">{money(deal.amount, deal.currency)}</span>
             <span className="text-sm text-ink-muted">/ month</span>
-            <span className="text-sm tabular-nums text-ink-subtle line-through">{money(deal.list, deal.currency)}</span>
+            {deal.list !== deal.amount ? <span className="text-sm tabular-nums text-ink-subtle line-through">{money(deal.list, deal.currency)}</span> : null}
           </p>
           {deal.until ? <p className="mt-0.5 text-xs text-ink-muted">Open until {new Date(deal.until).toLocaleDateString("en-GB")}</p> : null}
         </div>
@@ -234,7 +234,7 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
           <>
             {o.negotiated ? (
               <Banner tone="ok" title="This is the price our team agreed for your company">
-                {money(o.amount, o.currency)} a month instead of the list price of {money(o.list_amount, o.currency)}.
+                {money(o.amount, o.currency)} a month{o.list_amount !== o.amount ? ` instead of the list price of ${money(o.list_amount, o.currency)}` : ""}.
                 {o.offer_expires_at ? ` It is open until ${new Date(o.offer_expires_at).toLocaleDateString("en-GB")}.` : ""}
               </Banner>
             ) : null}
@@ -293,20 +293,28 @@ function BuyDialog({ plan, current, catalog, onClose }: { plan: CatalogPlan; cur
  * price and pays on Stripe; nobody has to approve it first. */
 export function PlansCard({ current }: { current: string }) {
   const access = useCellQuery([...BILLING_KEY, "access"], (api) => api.billing.access());
-  const catalog = useCellQuery([...BILLING_KEY, "catalog"], (api) => api.billing.catalog());
-  // What each plan costs this company today: the list price, or a lower price the team agreed for it. The cell also says which plans cannot be bought here.
   const offers = useCellQuery([...BILLING_KEY, "plan-offers"], (api) => api.billing.planOffers());
+  // the company's own currency: the prices shown are the ones it will be charged
+  const local = offers.data?.currency;
+  const catalog = useCellQuery([...BILLING_KEY, "catalog", local ?? "USD"], (api) => api.billing.catalog(local));
+  // What each plan costs this company today: the list price, or a lower price the team agreed for it. The cell also says which plans cannot be bought here.
   const offerOf = (code: string) => offers.data?.items.find((x) => x.plan === code);
   const dealOf = (code: string) => {
     const o = offerOf(code);
     return o?.buyable && o.negotiated && o.amount && o.list_amount ? { amount: o.amount, list: o.list_amount, currency: o.currency ?? "USD", until: o.offer_expires_at ?? null } : null;
   };
+  // A plan with no list price shows what was agreed for this company, from its newest signed order.
+  const orders = useCellQuery([...BILLING_KEY, "orders"], (api) => api.billing.orders());
+  const agreedFee = (orders.data?.items ?? [])
+    .filter((o) => o.plan === current && o.activated_at)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0]
+    ?.lines.find((l) => l.sku === "ZID-BASE")?.net_price;
   const [buying, setBuying] = useState<CatalogPlan | null>(null);
   // Buying needs the payment permission as well; the cell decides regardless. Only the bigger self-serve plans are offered for purchase: a move to a smaller one
   // takes effect at the end of a period and is arranged with our team.
   const mayBuy = !access.data?.enforced || access.data.permissions.includes("billing.payment.initiate");
   const rank = (code: string) => catalog.data?.plans.findIndex((p) => p.plan === code) ?? -1;
-  const buyable = (p: CatalogPlan) => mayBuy && Boolean(pricingReady) && SELF_SERVE.has(p.plan) && (offerOf(p.plan)?.buyable ?? rank(p.plan) > rank(current));
+  const buyable = (p: CatalogPlan) => mayBuy && Boolean(pricingReady) && (SELF_SERVE.has(p.plan) || Boolean(offerOf(p.plan)?.negotiated)) && (offerOf(p.plan)?.buyable ?? rank(p.plan) > rank(current));
   // Each plan's monthly platform fee, from the approved price book the catalogue came with (none until one is approved).
   const pricing = catalog.data?.pricing ?? null;
   const pricingReady = pricing !== null;
@@ -315,6 +323,7 @@ export function PlansCard({ current }: { current: string }) {
   const noticeFor = (p: CatalogPlan): string => {
     if (!mayBuy) return "Only an owner or billing admin can buy a plan.";
     if (!pricingReady) return "Prices are not published yet.";
+    if (offerOf(p.plan)?.reason === "PRICE_NOT_PUBLISHED") return `No online price in ${local ?? "your currency"} yet. Ask our team.`;
     return offerOf(p.plan)?.reason ?? (p.plan === "ENTERPRISE" ? "Enterprise is arranged by contract." : "This plan is not available to buy online.");
   };
   const price = (p: CatalogPlan): string => {
@@ -336,10 +345,10 @@ export function PlansCard({ current }: { current: string }) {
       ),
     },
     { key: "price", header: "Price", render: (p) => <span className="tabular-nums">{price(p)}</span>, sortValue: (p) => Number(fee.get(p.plan) ?? -1) },
-    { key: "mah", header: "People", render: (p) => count(p.limits.mah_included), sortValue: (p) => p.limits.mah_included ?? -1 },
-    { key: "auth", header: "Sign-ins", render: (p) => count(p.limits.auth_events_included), sortValue: (p) => p.limits.auth_events_included ?? -1 },
-    { key: "dec", header: "Decisions", render: (p) => count(p.limits.policy_decisions_included), sortValue: (p) => p.limits.policy_decisions_included ?? -1 },
-    { key: "sso", header: "SSO connections", render: (p) => count(p.limits.sso_included), sortValue: (p) => p.limits.sso_included ?? -1 },
+    { key: "mah", header: "People", render: (p) => allowance(p.limits.mah_included), sortValue: (p) => p.limits.mah_included ?? -1 },
+    { key: "auth", header: "Sign-ins", render: (p) => allowance(p.limits.auth_events_included), sortValue: (p) => p.limits.auth_events_included ?? -1 },
+    { key: "dec", header: "Decisions", render: (p) => allowance(p.limits.policy_decisions_included), sortValue: (p) => p.limits.policy_decisions_included ?? -1 },
+    { key: "sso", header: "SSO connections", render: (p) => allowance(p.limits.sso_included), sortValue: (p) => p.limits.sso_included ?? -1 },
     { key: "support", header: "Support", render: (p) => p.limits.support_level },
   ];
   return (
@@ -359,7 +368,7 @@ export function PlansCard({ current }: { current: string }) {
                     plan={p}
                     isCurrent={p.plan === current}
                     price={{ amount: fee.get(p.plan) ?? null, currency: pricing?.currency }}
-                    deal={dealOf(p.plan)}
+                    deal={dealOf(p.plan) ?? (p.plan === current && !fee.has(p.plan) && agreedFee && pricing ? { amount: agreedFee, list: agreedFee, currency: pricing.currency, until: null } : null)}
                     notice={noticeFor(p)}
                     onBuy={buyable(p) ? () => setBuying(p) : null}
                   />

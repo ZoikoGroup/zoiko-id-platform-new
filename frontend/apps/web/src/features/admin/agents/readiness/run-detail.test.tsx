@@ -202,48 +202,9 @@ describe("run detail", () => {
     click.mockRestore();
   });
 
-  it("shows no explanation when there is none, and says the model was not used", () => {
+  it("says nothing about AI or a model", () => {
     given();
-    expect(screen.queryByText("AI explanation")).toBeNull();
-    expect(screen.getByText("No. AI explanation is off.")).toBeTruthy();
-  });
-
-  it("labels a model explanation as not changing the result", () => {
-    given({
-      explanation: {
-        source: "MODEL",
-        text: "The run checked 12 records and flagged 2 findings.",
-        fallback_reason: null,
-        provider: "fake",
-        model: "model-x",
-        prompt_version: "daara-explain/1",
-        facts_digest: "sha256:f",
-        authoritative: false,
-      },
-    });
-    expect(screen.getByText("AI explanation")).toBeTruthy();
-    expect(screen.getByText(/does not change the result above, which is authoritative/)).toBeTruthy();
-    expect(screen.getByText("The run checked 12 records and flagged 2 findings.")).toBeTruthy();
-    expect(screen.getByText("Yes, for the explanation only (model-x)")).toBeTruthy();
-    expect(screen.getByText(/Checked 12 permitted records/)).toBeTruthy(); // the rule result is still shown, first
-  });
-
-  it("labels the fixed fallback text with its reason", () => {
-    given({
-      explanation: {
-        source: "TEMPLATE",
-        text: "This run checked 12 permitted records.",
-        fallback_reason: "UNSUPPORTED_CLAIM",
-        provider: null,
-        model: null,
-        prompt_version: "daara-explain/1",
-        facts_digest: "sha256:f",
-        authoritative: false,
-      },
-    });
-    expect(screen.getByText("Explanation (fixed text)")).toBeTruthy();
-    expect(screen.getByText(/the model's text did not match the result/)).toBeTruthy();
-    expect(screen.getByText("No. A fixed explanation was used.")).toBeTruthy();
+    expect(screen.queryByText(/AI explanation|Model used/)).toBeNull();
   });
 
   it("exposes landmarks and a single page heading", () => {

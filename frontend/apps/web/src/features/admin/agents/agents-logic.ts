@@ -59,24 +59,25 @@ export const TOOL_PRESETS: ToolPreset[] = [
     human: false,
   },
   {
-    id: "payment-prepare",
-    label: "Prepare payment batches",
-    description: "Gathers approved bills in one currency into a payment batch. A person who approved none of them releases it. Nothing is paid by the agent.",
-    toolId: "payments.prepare",
-    action: "payment.prepare",
-    risk: 3,
-    effect: "REVERSIBLE",
-    mandate: false,
-    human: false,
-  },
-  {
     id: "purchase-create",
-    label: "Create purchases",
+    label: "Record purchase requests (does not approve)",
     description: "Records a purchase request against the agent's mandate. Nothing is paid. Always needs a mandate.",
     toolId: "purchases.create",
     action: "purchase.create",
     risk: 3,
     effect: "EXTERNAL_TRANSACTION",
+    mandate: true,
+    human: false,
+  },
+  {
+    id: "purchase-approve",
+    label: "Approve purchases",
+    description:
+      "Approves a purchase someone asked for, only when the supplier is in your list, the amount is within the purchase limit and the mandate holds it; otherwise another person decides. Nothing is paid. Always needs a mandate.",
+    toolId: "purchases.approve",
+    action: "purchase.approve",
+    risk: 2,
+    effect: "REVERSIBLE",
     mandate: true,
     human: false,
   },
@@ -317,9 +318,6 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
-
-/** Model providers an agent is commonly run on. Metadata only: it is never part of identity or authority. */
-export const MODEL_PROVIDERS: Opt[] = ["Anthropic", "OpenAI", "Google", "Meta", "Mistral", "Self-hosted", "Other"].map((p) => ({ id: p, label: p }));
 
 /** Statements a person can pick when attesting a gate, so the record says what was actually checked. They can still write their own. */
 export const GATE_NOTES: Record<AgentGate, Opt[]> = {

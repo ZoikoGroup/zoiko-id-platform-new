@@ -10,11 +10,11 @@ status: PROVISIONAL
 # live in the code (domain.governance.QuotaLimits); an owner can widen the platform ceiling here once AG2-D04 is decided.
 platform_quota_ceiling:
   concurrent_runs_per_agent: 2
-  running_agents_per_tenant: 5
+  running_agents_per_tenant: 200  # the plan's agent number is the real limit (CR-202)
   runs_per_agent_day: 20
-  runs_per_tenant_day: 100
+  runs_per_tenant_day: 1000
   records_per_run: 500
-  records_per_tenant_day: 2000
+  records_per_tenant_day: 16000
   run_seconds: 300
   tool_timeout_seconds: 30
   proposals_per_run: 50

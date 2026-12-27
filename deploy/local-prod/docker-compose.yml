@@ -72,8 +72,10 @@ x-backend: &backend
     ZID_API_AGENTS: "on" # API-based agents are OFF in production unless this is set (CR-144); the rehearsal turns them on to test them
     ZID_AGENT_RUN_ROLE: zid_runtime # the worker runs each company's queued agent run AS the runtime role (row-level security applies), not as its own BYPASSRLS role (CR-142)
     ZID_AGENT_GOVERNANCE: ${ZID_AGENT_GOVERNANCE:-enforce} # enforce by default, as in production; a local .env may set shadow to test agents before their governance policy is signed (the emergency stop still blocks)
-    ZID_GOVERNANCE_TWO_PERSON: ${ZID_GOVERNANCE_TWO_PERSON:-strict} # strict by default, as in production; a local .env may set small_team so an Owner and an Admin can approve agent governance between them (the maker fills one slot, someone else the other)
+    ZID_GOVERNANCE_TWO_PERSON: ${ZID_GOVERNANCE_TWO_PERSON:-strict} # strict by default, as in production; a local .env may set small_team (an Owner and an Admin approve between them) or single_person (one Owner or Admin approves alone)
     ZID_AGENT_PLAN_ENFORCEMENT: ${ZID_AGENT_PLAN_ENFORCEMENT:-enforce} # the plan check for agent features only (CR-198): Business 5 agents, Scale 25, none below Business. inherit, off or shadow relax it
+    ZID_SSO_SCIM_PLAN_ENFORCEMENT: ${ZID_SSO_SCIM_PLAN_ENFORCEMENT:-enforce} # enterprise SSO and SCIM follow the plan (CR-199): SSO Business and above, SCIM Scale; what exists keeps working
+    ZID_COMMERCIAL_ENFORCEMENT: ${ZID_COMMERCIAL_ENFORCEMENT:-enforce} # every plan feature is refused on a plan without it (CR-199); what exists keeps working. shadow only records
     ZID_PRODUCTION_LIMIT_ENFORCEMENT: ${ZID_PRODUCTION_LIMIT_ENFORCEMENT:-inherit} # inherit (default), off, shadow or enforce: only the plan's number of production applications
     ZID_ENFORCE_NEW_COMPANIES: ${ZID_ENFORCE_NEW_COMPANIES:-false} # true: every company created from now on has its plan limits enforced; existing companies are unchanged
     ZID_DUNNING_AUTOMATIC: ${ZID_DUNNING_AUTOMATIC:-false} # true: the worker moves companies with an overdue invoice to past due, then restricted

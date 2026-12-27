@@ -1021,7 +1021,7 @@ export function createCellApi(t: Transport) {
       giveAccess: (body: { grantee_principal_id: string; bundle: M.BillingBundle; reason: string; expires_at?: string | null }) =>
         post<{ grant_id: string }>("/v1/tenant/billing-grants", body),
       revokeAccess: (grantId: string) => post<{ grant_id: string; revoked: boolean }>(`/v1/tenant/billing-grants/${seg(grantId)}:revoke`),
-      catalog: () => get<M.Catalog>("/v1/catalog"),
+      catalog: (currency?: string) => get<M.Catalog>(`/v1/catalog${currency ? `?currency=${seg(currency)}` : ""}`),
       entitlements: (tenantId: string) => get<M.EntitlementView>(`/v1/tenants/${seg(tenantId)}/entitlements`),
       /** The five-band view of what this plan includes (ZID-ENG-DEC-008). */
       effective: () => get<M.EffectiveEntitlements>("/v1/entitlements/effective"),
@@ -1062,7 +1062,7 @@ export function createCellApi(t: Transport) {
           ...(desiredAmount?.trim() ? { desired_amount: desiredAmount.trim() } : {}),
         }),
       /** What each plan costs this company today, in one call: the list price, or the lower price the team agreed for it. */
-      planOffers: () => get<M.Items<M.MyPlanPrice>>("/v1/billing/plan-offers"),
+      planOffers: () => get<M.Items<M.MyPlanPrice> & { currency?: string }>("/v1/billing/plan-offers"),
       /** What is due now and the saved card (brand and last four only). */
       payment: () => get<M.BillingPayment>("/v1/billing/payment"),
       /** Pay what is outstanding on one issued invoice with the saved card, now. One idempotency key per click. */
@@ -1302,6 +1302,8 @@ export function createCellApi(t: Transport) {
       billAction: (id: string, action: AP.BillAction, body: { reason?: string; expected_version?: number } = {}) =>
         post<AP.Bill>(`/v1/machine/payables/bills/${seg(id)}/${seg(action)}`, body),
       upload: (body: { file_name: string; content_base64: string; page_image_base64?: string | null }) => post<AP.UploadedBill>("/v1/machine/payables/files", body),
+      audit: (kind: "bills" | "orders", id: string) => post<AP.AuditVerdict>(`/v1/machine/payables/${kind}/${seg(id)}/audit`, {}),
+      readQuote: (body: { file_name: string; content_base64: string; page_image_base64?: string | null }) => post<AP.ReadQuote>("/v1/machine/payables/orders/read", body),
       document: (id: string) => t.request<Blob>("GET", `/v1/machine/payables/files/${seg(id)}`, { responseType: "blob" }),
       suppliers: () => get<{ suppliers: AP.Supplier[] }>("/v1/machine/payables/suppliers"),
       supplier: (id: string) => get<AP.SupplierDetail>(`/v1/machine/payables/suppliers/${seg(id)}`),
@@ -1316,7 +1318,7 @@ export function createCellApi(t: Transport) {
         post<{ change_id: string; status: AP.BankChange["status"]; supplier_id: string }>(`/v1/machine/payables/bank-changes/${seg(id)}/${seg(decision)}`, { reason }),
       orders: (status?: string) => get<{ orders: AP.Order[] }>("/v1/machine/payables/orders", { status }),
       order: (id: string) => get<AP.OrderDetail>(`/v1/machine/payables/orders/${seg(id)}`),
-      addOrder: (body: AP.OrderIn) => post<AP.Order>("/v1/machine/payables/orders", body),
+      addOrder: (body: AP.OrderIn) => post<AP.OrderDetail>("/v1/machine/payables/orders", body),
       orderAction: (id: string, action: AP.OrderAction, body: { reason?: string; amount?: string; po_number?: string; expected_version?: number } = {}) =>
         post<AP.Order>(`/v1/machine/payables/orders/${seg(id)}/${seg(action)}`, body),
       batches: () => get<{ batches: AP.Batch[] }>("/v1/machine/payables/batches"),
@@ -1329,6 +1331,7 @@ export function createCellApi(t: Transport) {
         post<AP.BatchDetail>(`/v1/machine/payables/batches/${seg(id)}/${seg(action)}`, body),
     },
     agents: {
+      usage: (month: string) => get<{ month: string; agents: M.AgentUsageRow[] }>("/v1/machine/agent-usage", { month }),
       list: (status?: M.AgentStatus) => get<M.Items<M.AgentItem>>("/v1/machine/agents", { status }),
       get: (id: string) => get<M.AgentDetail>(`/v1/machine/agents/${seg(id)}`),
       register: (body: M.AgentCreate) => post<M.AgentItem>("/v1/machine/agents", body),

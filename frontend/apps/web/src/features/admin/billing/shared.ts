@@ -59,3 +59,57 @@ export function budgetCheckMessage(r: { raised: unknown[]; status?: string }): s
   if (r.status === "UNPRICED") return "Budgets cannot be checked yet: no approved price book covers this month";
   return "Nothing new to report";
 }
+
+const PLAN_NAME: Record<string, string> = {
+  DEVELOPER: "Developer (free)",
+  LAUNCH: "Infrastructure Starter",
+  BUSINESS: "Infrastructure Professional",
+  SCALE: "Scale",
+  ENTERPRISE: "Enterprise",
+};
+
+export function planName(code: string): string {
+  return PLAN_NAME[code] ?? code;
+}
+
+const CAPABILITY_NAME: Record<string, string> = {
+  agent_governance: "Agent governance",
+  agent_identity: "Agents",
+  agent_principal: "Agent sign-in identities",
+  audit_export: "Audit export",
+  consent_receipts: "Consent receipts",
+  credential_issue_verify: "Issue and check credentials",
+  dedicated_region: "Dedicated region",
+  human_iam: "People and access",
+  idv_kyb: "Identity and company checks",
+  oidc_oauth: "Application sign-in (OpenID Connect)",
+  operational_sla: "Service level agreement",
+  organizations: "Organisations",
+  passkeys_mfa: "Passkeys and two-step sign-in",
+  policy_engine: "Access policies",
+  saml_sso: "Company single sign-on (SAML)",
+  scim: "Directory sync (SCIM)",
+};
+
+export function capabilityName(key: string): string {
+  return CAPABILITY_NAME[key] ?? key.replaceAll("_", " ");
+}
+
+const MODE_NAME: Record<string, string> = {
+  INCLUDED: "Included",
+  METERED: "Included, usage counted",
+  CONTRACT: "By contract",
+  ADD_ON: "Add-on",
+  QUALIFIED: "Needs approval",
+  SANDBOX: "Test use only",
+  NONE: "Not included",
+};
+
+export function modeName(mode: string): string {
+  return MODE_NAME[mode] ?? mode;
+}
+
+/** A plan's included amount. The catalogue states none for a plan whose terms are agreed per order. */
+export function allowance(value: number | null | undefined): string {
+  return value === null || value === undefined ? "Agreed per order" : count(value);
+}

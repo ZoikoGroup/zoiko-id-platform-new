@@ -413,6 +413,31 @@ async def list_anchors(request: Request, caller: CallerDep) -> dict[str, Any]:
         return {"items": [_anchor_view(a) for a in await store.list_anchors(c)]}
 
 
+def _plan_mode(request: Request) -> Any:
+    state = request.app.state
+    return getattr(
+        state, "sso_scim_plan_enforcement", getattr(state, "commercial_enforcement", "shadow")
+    )
+
+
+async def _plan_allows_sso(conn: Any, request: Request) -> None:
+    """Enterprise SSO is a paid feature (CR-199): checked where trust is added or restored. Never on a sign-in, disable or removal path."""
+    await require_feature(
+        conn, "advanced.enterprise-sso-saml-oidc-federation", enforcement=_plan_mode(request)
+    )
+
+
+async def _plan_allows_another(conn: Any, request: Request) -> None:
+    """The feature, and room for one more active connection (CR-024)."""
+    await require_entitlement(
+        conn,
+        "saml_sso",
+        used=await count_active_connections(conn),
+        enforcement=_plan_mode(request),
+    )
+    await _plan_allows_sso(conn, request)
+
+
 @router.post("/federation/trust-anchors", status_code=201)
 async def create_anchor(body: AnchorIn, request: Request, caller: CallerDep) -> dict[str, Any]:
     """Configured, pinned trust: a federation can only be joined through an anchor added here."""
@@ -426,6 +451,7 @@ async def create_anchor(body: AnchorIn, request: Request, caller: CallerDep) -> 
             change=f"anchor:{body.entity_id}",
             approval_request_id=body.approval_request_id,
         )
+        await _plan_allows_sso(conn, request)
         await require_step_up(
             request,
             conn,
@@ -462,6 +488,7 @@ async def enable_anchor(
             change="enable",
             approval_request_id=body.approval_request_id if body else None,
         )
+        await _plan_allows_sso(conn, request)
         await require_step_up(
             request,
             conn,
@@ -929,17 +956,7 @@ async def create_integration(
             approval_request_id=body.approval_request_id,
         )
         # A paid extra: an enterprise SSO connection beyond the plan (CR-024). Never on a login path.
-        await require_entitlement(
-            conn,
-            "saml_sso",
-            used=await count_active_connections(conn),
-            enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
-        )
-        await require_feature(
-            conn,
-            "advanced.enterprise-sso-saml-oidc-federation",
-            enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
-        )
+        await _plan_allows_another(conn, request)
         await require_step_up(
             request,
             conn,
@@ -1189,6 +1206,7 @@ async def set_idp_initiated(
             require_approval=body.enabled,
         )
         if body.enabled:
+            await _plan_allows_sso(conn, request)
             await require_step_up(
                 request,
                 conn,
@@ -1239,6 +1257,7 @@ async def enable(
             raise http_error(
                 "FEDERATION_CONNECTION_QUARANTINED", "this integration cannot be enabled"
             )
+        await _plan_allows_another(conn, request)
         await require_step_up(
             request,
             conn,

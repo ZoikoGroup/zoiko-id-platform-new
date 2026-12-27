@@ -26,7 +26,7 @@ import { EnvPill } from "@/components/env-pill";
 import { PageHero } from "@/components/page-hero";
 import { ApprovalsWaiting } from "@/features/approvals/guided-approval";
 import { APPS_KEY } from "@/features/onboarding/applications-page";
-import { ConnectGuide, PilotReadiness, ShadowProgress } from "@/features/onboarding/connect-guide";
+import { ConnectGuide } from "@/features/onboarding/connect-guide";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { RegionText } from "@/features/admin/residency/region-text";
 
@@ -66,8 +66,7 @@ function CreatePlan() {
     <div className="space-y-4">
       <RadioCards label="How will your company use Zoiko iD?" value={mode} onChange={(v) => setMode(v as DeploymentMode)} columns={2} options={MODES} />
       <p className="text-xs text-ink-muted">
-        The plan records the target mode and the shadow exit criteria (platform defaults: 100 shadow decisions, full high-risk context, no critical
-        false allows, p95 within 60 ms). Criteria can only be made stricter.
+        The plan records how your company will use Zoiko iD.
       </p>
       <Button pending={create.isPending} onPress={() => create.mutate(undefined)}>
         Create plan
@@ -91,7 +90,7 @@ function PlanSummary({ plan }: { plan: OnboardingPlan }) {
 }
 
 const ROLLBACK_REASONS = [
-  { id: "CRITICAL_FALSE_ALLOW", label: "Critical false allow" },
+  { id: "CRITICAL_FALSE_ALLOW", label: "Something was allowed that should not be" },
   { id: "ERROR_RATE", label: "Error or latency regression" },
   { id: "INCIDENT", label: "Open incident" },
   { id: "OWNER_DECISION", label: "Owner decision" },
@@ -568,7 +567,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
       icon: Eye,
       state: state(past("SHADOW"), tenant.status === "INTEGRATING" || tenant.status === "SHADOW"),
       needsAction: false,
-      description: "Zoiko iD evaluates decisions next to your current system without enforcing them.",
+      description: "Zoiko iD answers your application without enforcing anything. Your current system still decides.",
       content: (
         <div className="space-y-3">
           {tenant.status === "INTEGRATING" ? (
@@ -576,7 +575,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
               Start shadow
             </Button>
           ) : null}
-          {tenant.status === "SHADOW" || tenant.status === "PILOT" ? <ShadowProgress /> : null}
+          {tenant.status === "SHADOW" ? <p className="text-sm text-ink-muted">Shadow is on: nothing is being enforced. Start the pilot in step 8 when you are ready.</p> : null}
           {shadow.error ? <ApiErrorView error={shadow.error} title="Shadow did not start" /> : null}
         </div>
       ),
@@ -593,7 +592,6 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
       content:
         tenant.status === "SHADOW" && plan ? (
           <div className="space-y-3">
-            <PilotReadiness />
             <ApprovalStep
               action={ACTIVATE}
               resource={resource}
@@ -607,7 +605,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
         ) : tenant.status === "PILOT" && plan ? (
           <PilotStages plan={plan} />
         ) : (
-          <p className="text-sm text-ink-muted">Available once shadow evaluation is running.</p>
+          <p className="text-sm text-ink-muted">Available once shadow is running.</p>
         ),
     },
     {

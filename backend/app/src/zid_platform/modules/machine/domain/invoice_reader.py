@@ -175,3 +175,26 @@ def read_invoice(text: str) -> dict[str, Any]:
 
     out["found"] = sorted(k for k in out if k != "found")
     return out
+
+
+def read_quote(text: str) -> dict[str, Any]:
+    """What a supplier's quotation says, for a purchase request (CR-208): the invoice reader's vendor, amount and currency, and what is being
+    bought, taken from the lines between the "Item" or "Description" heading and the totals."""
+    out = read_invoice(text)
+    items: list[str] = []
+    inside = False
+    for line in (" ".join(x.split()) for x in text.splitlines()):
+        if not line:
+            continue
+        if re.match(r"(item|description|particulars)\b", line, re.IGNORECASE):
+            inside = True
+        elif re.match(r"(sub\s*-?\s*total|total|tax|vat|gst)\b", line, re.IGNORECASE):
+            break
+        elif inside:
+            item = re.sub(r"(\s+(?:[A-Z]{3}\s*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})+\s*$", "", line).strip()
+            if re.search(r"[A-Za-z]{2}", item):
+                items.append(item)
+    if items:
+        out["description"] = "; ".join(items)[:500]
+        out["found"] = sorted({*out["found"], "description"})
+    return out

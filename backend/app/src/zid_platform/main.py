@@ -1080,6 +1080,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
     app.state.production_limit_enforcement = settings.production_limit_mode
+    app.state.sso_scim_plan_enforcement = settings.sso_scim_plan_mode
     app.state.dunning_default_policy = (
         settings.dunning_default_policy if settings.dunning_automatic else None
     )
@@ -1185,6 +1186,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
             raise RuntimeError("the Stripe webhook signing secret is empty")
     from .modules.commercial.ports import key_auth, key_vc_issued
     from .modules.credential.ports import credentials_issued_between
+    from .modules.machine.ports import agent_runs_between, key_agent_run
     from .modules.session.ports import sessions_created_between
 
     # meter -> (authoritative rows in a window, deduplication key from a row id, principal class):
@@ -1192,6 +1194,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     app.state.commercial_sources = {
         "AUTH_EVENT": (sessions_created_between, key_auth, "HUMAN"),
         "VC_ISSUED": (credentials_issued_between, key_vc_issued, "HUMAN"),
+        "M2M_GRANT": (agent_runs_between, key_agent_run, "NON_HUMAN"),
     }
 
     async def plan_feature_gate(conn: Any, feature_id: str) -> None:

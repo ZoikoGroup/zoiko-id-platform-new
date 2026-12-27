@@ -196,8 +196,8 @@ describe("what a person given only approval rights sees (CR-195)", () => {
     const { visibleTabs } = await import("./payables-logic");
     expect(visibleTabs(["invoice.approve"])).toEqual(["bills"]);
     expect(visibleTabs(["purchase.approve"])).toEqual(["orders"]);
-    expect(visibleTabs(["payment.release"])).toEqual(["bills", "payments"]);
-    expect(visibleTabs(["invoice.approve", "purchase.approve", "payment.release"])).toEqual(["bills", "orders", "payments"]);
+    expect(visibleTabs(["payment.release"])).not.toContain("payments");
+    expect(visibleTabs(["invoice.approve", "purchase.approve", "payment.release"])).toEqual(["bills", "orders"]);
     expect(visibleTabs([])).toEqual([]);
   });
 

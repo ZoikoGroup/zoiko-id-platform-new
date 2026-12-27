@@ -37,7 +37,6 @@ export function useCellMutation<V, T>(
 }
 
 const CODE_HELP: Record<string, string> = {
-  SHADOW_EXIT_CRITERIA_FAILED: "Your application has not sent enough access questions yet. The Shadow step shows the progress and what to do next.",
   PEP_CONTEXT_INCOMPLETE: "Some questions were missing details your application said it would always send. Add them to each question.",
   PROTECTED_ACTION_DENIED: "Your authority grants do not cover this action in this tenant.",
   APPROVAL_REQUIRED: "A second administrator must approve this exact change first.",

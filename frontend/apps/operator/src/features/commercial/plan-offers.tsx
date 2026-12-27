@@ -10,18 +10,10 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/op
 
 import { COMMERCIAL_KEY } from "./keys";
 import { useDirectMode, useSingleApprover } from "./mode";
-import { OFFER_DAYS, approvedBook, lineOf, offerProblem, offerSentence, parseAmount, planLabel, priceText, PRICE_ITEMS, reductionPercent } from "./plans-prices-logic";
+import { OFFER_DAYS, offerProblem, offerSentence, parseAmount, planLabel, priceText, PRICE_ITEMS, reductionPercent } from "./plans-prices-logic";
 
-export type PlanRequestRow = PlanRequest & { tenant_id: string; company: string | null };
-
-/** The plan's list price in the approved price book, or null when there is none. */
-function useListPrice(plan: string): { list: string | null; currency: string } {
-  const books = useCellQuery([...COMMERCIAL_KEY, "books"], (api) => api.commercial.books());
-  const live = approvedBook(books.data?.items ?? []);
-  const book = useCellQuery([...COMMERCIAL_KEY, "book", live?.price_book_id ?? "none"], (api) => api.commercial.book(live!.price_book_id), { enabled: Boolean(live) });
-  const line = book.data ? lineOf(book.data.lines, "ZID-BASE", plan) : undefined;
-  return { list: line ? line.unit_rate : null, currency: live?.currency ?? "USD" };
-}
+/** `currency` is the company's own; `list_amount` is the plan's list price in it, where the plan has one; `custom_price` marks a plan priced per company (Enterprise). */
+export type PlanRequestRow = PlanRequest & { tenant_id: string; company: string | null; currency?: string; list_amount?: string | null; custom_price?: boolean };
 
 /** Answer a company's request with the monthly price it will pay. The price is typed by hand. It moves no plan and charges nothing: the company buys at it, pays on Stripe, and the plan
  * switches on only after that payment is confirmed. A price below the list price is a reduction and is held to the discount authority by the cell. */
@@ -29,14 +21,16 @@ export function OfferDialog({ request, onClose }: { request: PlanRequestRow; onC
   const direct = useDirectMode();
   const single = useSingleApprover();
   const qc = useQueryClient();
-  const { list, currency } = useListPrice(request.plan);
+  const currency = request.currency ?? "USD";
+  const list = request.list_amount ?? null;
+  const custom = request.custom_price ?? false;
   const [amount, setAmount] = useState("");
   const [days, setDays] = useState("14");
   const [note, setNote] = useState("");
   const company = request.company ?? "This company";
-  const problem = amount.trim() === "" ? null : offerProblem(amount, list);
+  const problem = amount.trim() === "" ? null : offerProblem(amount, list, custom, currency);
   const parsed = parseAmount(amount, PRICE_ITEMS[0]!);
-  const ready = list !== null && parsed.ok && !problem;
+  const ready = (custom || list !== null) && parsed.ok && !problem;
   const save = useCellMutation((api) => api.commercial.offerPlanPrice(request.request_id, { amount: parsed.ok ? parsed.value : "", valid_days: Number(days), note }), {
     invalidate: [COMMERCIAL_KEY],
     success: "Price sent to the company",
@@ -66,7 +60,7 @@ export function OfferDialog({ request, onClose }: { request: PlanRequestRow; onC
         <dl className="grid gap-3 rounded-lg border border-border bg-surface-sunken p-3 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-xs text-ink-subtle">List price</dt>
-            <dd className="font-medium text-ink">{list === null ? "None yet" : `${priceText(list, currency)} per month`}</dd>
+            <dd className="font-medium text-ink">{custom ? "Set by you" : list === null ? "None yet" : `${priceText(list, currency)} per month`}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-subtle">They asked to pay</dt>
@@ -84,13 +78,19 @@ export function OfferDialog({ request, onClose }: { request: PlanRequestRow; onC
             onChange={setAmount}
             inputMode="decimal"
             placeholder={list ?? "for example 4500"}
-            description="Type the amount yourself. Up to two decimals. Never above the list price."
+            description={custom ? `Type the monthly amount you have decided, in ${currency}. Up to two decimals.` : "Type the amount yourself. Up to two decimals. Never above the list price."}
             errorMessage={problem ?? undefined}
           />
-          <Select label="This price can be used for" options={OFFER_DAYS} value={days} onChange={setDays} description="After that the company pays the list price again." />
+          <Select label="This price can be used for" options={OFFER_DAYS} value={days} onChange={setDays} description={custom ? "After that the company needs a new price from you." : "After that the company pays the list price again."} />
         </div>
         <TextField label="Note to the company (optional)" value={note} onChange={setNote} multiline rows={3} />
-        {ready && parsed.ok && list !== null ? (
+        {ready && parsed.ok && custom ? (
+          <Banner tone="info" title="What will happen">
+            {company} can buy the {planLabel(request.plan)} plan for {priceText(parsed.value, currency)} a month, for the next {days} days. They pay that amount on Stripe, and the plan switches on only after the payment is confirmed.{" "}
+            {direct ? "You decide this price, so the company can buy at it straight away." : "A different operator must approve this price before the company can buy at it."}
+          </Banner>
+        ) : null}
+        {ready && parsed.ok && !custom && list !== null ? (
           <Banner tone="info" title="What will happen">
             {offerSentence(company, request.plan, parsed.value, list, currency, days)}{" "}
             {Number(reductionPercent(list, parsed.value)) === 0
@@ -133,9 +133,11 @@ export function PlanOffersView() {
         o.offer ? (
           <span className="tabular-nums">
             {priceText(o.offer.amount, o.offer.currency)}
-            <span className="ml-1 text-xs text-ink-subtle">
-              (list {priceText(o.offer.list_amount, o.offer.currency)}, {o.offer.reduction_percent}% below)
-            </span>
+            {o.offer.list_amount !== o.offer.amount ? (
+              <span className="ml-1 text-xs text-ink-subtle">
+                (list {priceText(o.offer.list_amount, o.offer.currency)}, {o.offer.reduction_percent}% below)
+              </span>
+            ) : null}
           </span>
         ) : (
           "—"

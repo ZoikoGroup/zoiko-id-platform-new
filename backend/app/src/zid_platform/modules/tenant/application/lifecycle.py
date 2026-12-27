@@ -736,6 +736,20 @@ async def revoke_member(
         # The account existed only for this invitation: disable it so its link can't enroll a
         # passkey any more (registration requires an ACTIVE principal).
         await set_status(conn, current.principal_id, PrincipalStatus.DISABLED)
+    from zid_platform.modules.authority.ports import (
+        GrantStatus,
+        load_grants_for_grantee,
+        revoke_grant,
+    )
+
+    # Leaving the role ends what was handed down to the person (CR-205): an Administrator holds everything the owner holds, so the rights must not outlive the role.
+    for g in await load_grants_for_grantee(conn, current.principal_id):
+        if (
+            g.tenant_id == tenant_id
+            and g.parent_grant_id is not None
+            and g.status is GrantStatus.ACTIVE
+        ):
+            await revoke_grant(conn, g.grant_id)
     tenant = await store.load_tenant(conn, tenant_id)
     assert tenant is not None
     await _member_event(conn, tenant, revoked, actor=actor)

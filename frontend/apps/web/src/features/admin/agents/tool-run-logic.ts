@@ -8,11 +8,6 @@ export const RUNNABLE_TOOLS = [
     description: "Looks at one new bill. Approves it only when every check passes, it is inside the company's agent limit and the mandate holds its amount; otherwise sends it to people. Nothing is paid.",
   },
   { id: "purchases.create", label: "Ask for a purchase", description: "Records a purchase request against the agent's mandate. A person approves it before it is ordered. Nothing is paid." },
-  {
-    id: "payments.prepare",
-    label: "Prepare a payment batch",
-    description: "Gathers approved bills in one currency into a batch. A person who approved none of them releases it; nothing is paid by the agent.",
-  },
 ] as const;
 
 /** Tools a run always gives a mandate (the cell refuses them without one). */
@@ -31,9 +26,6 @@ export type RunForm = {
   currency: string;
   mandateId: string;
   representedId: string;
-  payCurrency: string;
-  dueBy: string;
-  payOn: string;
 };
 
 export const emptyRun = (tool: RunnableTool = "evidence.lookup"): RunForm => ({
@@ -47,9 +39,6 @@ export const emptyRun = (tool: RunnableTool = "evidence.lookup"): RunForm => ({
   currency: "GBP",
   mandateId: "",
   representedId: "",
-  payCurrency: "",
-  dueBy: "",
-  payOn: "",
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,9 +52,6 @@ export function runProblems(f: RunForm): string[] {
     if (!f.targetRef.trim()) out.push("Enter the object's id.");
   } else if (f.tool === "invoices.approve") {
     if (!f.billId) out.push("Choose the bill to approve.");
-  } else if (f.tool === "payments.prepare") {
-    if (f.payCurrency.trim() && !/^[A-Z]{3}$/.test(f.payCurrency.trim())) out.push("The currency is three capital letters, such as INR.");
-    for (const [v, label] of [[f.dueBy, "due by"], [f.payOn, "pay on"]] as const) if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) out.push(`The ${label} date is not a date.`);
   } else {
     if (!f.vendor.trim()) out.push("Enter the vendor.");
     if (!f.description.trim()) out.push("Enter what is being bought.");
@@ -84,13 +70,6 @@ export function runBody(f: RunForm): { tool_id: string; arguments: Record<string
   if (f.tool === "evidence.lookup") return { tool_id: f.tool, arguments: { target_type: f.targetType.trim(), target_ref: f.targetRef.trim() } };
   const mandate = f.mandateId.trim() ? { mandate_id: f.mandateId.trim(), represented_principal_id: f.representedId.trim() } : {};
   if (f.tool === "invoices.approve") return { tool_id: f.tool, arguments: { bill_id: f.billId }, ...mandate };
-  if (f.tool === "payments.prepare") {
-    const args: Record<string, unknown> = {};
-    if (f.payCurrency.trim()) args.currency = f.payCurrency.trim();
-    if (f.dueBy) args.due_by = f.dueBy;
-    if (f.payOn) args.pay_on = f.payOn;
-    return { tool_id: f.tool, arguments: args, ...mandate };
-  }
   return {
     tool_id: f.tool,
     arguments: { vendor: f.vendor.trim(), description: f.description.trim(), amount: f.amount.trim(), currency: f.currency.trim() },

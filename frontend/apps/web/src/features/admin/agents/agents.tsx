@@ -58,7 +58,6 @@ export function AgentsSection({ onViewMandates }: { onViewMandates?: () => void 
       ),
       sortValue: (a) => a.agent_name,
     },
-    { key: "provider", header: "Model", render: (a) => <span className="text-sm">{a.model_provider}</span>, sortValue: (a) => a.model_provider },
     {
       key: "blueprint",
       header: "Blueprint",

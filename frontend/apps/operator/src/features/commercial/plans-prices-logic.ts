@@ -151,11 +151,11 @@ export const OFFER_DAYS = [
 ];
 
 /** Why an offered price cannot be sent, or null. Typed by hand, never above the list price, and the shape of an amount only: the cell and the discount authority decide the rest. */
-export function offerProblem(text: string, list: string | null): string | null {
-  if (list === null) return "There is no list price for this plan yet.";
+export function offerProblem(text: string, list: string | null, custom = false, currency = "USD"): string | null {
+  if (!custom && list === null) return "There is no list price for this plan yet.";
   const parsed = parseAmount(text, PRICE_ITEMS[0]!);
   if (!parsed.ok) return parsed.error;
-  if (Number(parsed.value) > Number(list)) return `A price for one company cannot be above the list price (${priceText(list, "USD")}). The company can buy at the list price without an offer.`;
+  if (!custom && list !== null && Number(parsed.value) > Number(list)) return `A price for one company cannot be above the list price (${priceText(list, currency)}). The company can buy at the list price without an offer.`;
   return null;
 }
 

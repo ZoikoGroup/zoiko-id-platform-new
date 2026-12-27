@@ -27,11 +27,9 @@ from zid_platform.modules.onboarding.domain.gates import (
     require_pass,
 )
 from zid_platform.modules.onboarding.domain.plan import (
-    ExitCriteria,
     PlanStatus,
     Scope,
     StageStatus,
-    shadow_gates,
 )
 from zid_platform.modules.onboarding.infrastructure import store
 from zid_platform.modules.onboarding.infrastructure.store import Plan, Stage
@@ -109,7 +107,6 @@ async def create_plan(
     if body.get("target_mode") not in _MODES:
         raise OnboardingError("VALIDATION_FAILED", "target_mode is O0..O3.")
     Scope.parse(body.get("scope") or {})
-    criteria = ExitCriteria.parse(body.get("exit_criteria"))
     tenant = await load_tenant(conn, tenant_id)
     if tenant is None:
         raise OnboardingError("TENANT_NOT_FOUND")
@@ -118,7 +115,7 @@ async def create_plan(
     p = await store.insert_plan(
         conn,
         tenant_id,
-        {**body, "exit_criteria": criteria.view(), "author": author},
+        {**body, "exit_criteria": {}, "author": author},
     )
     await _record(
         conn,
@@ -184,21 +181,9 @@ async def stage_gates(conn: AsyncConnection, tenant_id: str, plan: Plan) -> list
                 f"{apps} active application(s)",
             ),
         ]
-    if tenant.status is S.SHADOW:
-        since = plan.shadow_started_at or plan.created_at
-        return shadow_gates(await store.shadow_stats(conn, since), plan.exit_criteria)
     if tenant.status is S.PILOT:
-        since = plan.pilot_started_at or plan.created_at
-        stats = await store.shadow_stats(conn, since)
         tested = plan.rollback_tested_at is not None
         return [
-            Gate(
-                "pilot.false_allows",
-                "PILOT",
-                GateStatus.PASS if stats.false_allows == 0 else GateStatus.FAIL,
-                None if stats.false_allows == 0 else "PILOT_GATE_FAILED",
-                f"{stats.false_allows} critical false allows since pilot start",
-            ),
             Gate(
                 "pilot.rollback_tested",
                 "PILOT",

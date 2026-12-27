@@ -33,6 +33,7 @@ from zid_platform.modules.machine.infrastructure.machine_store import (
     save_blueprint,
     save_tool,
 )
+from zid_platform.modules.machine.ports import agent_runs_between, key_agent_run
 from zid_platform.modules.mandate.domain.ledger import Budget, MandateStatus
 from zid_platform.modules.mandate.domain.subagent import MandateTerms
 from zid_platform.modules.mandate.infrastructure.ledger_store import MandateRecord, create_mandate
@@ -63,6 +64,8 @@ ACTIONS = [
     "payables.bill.create",
     "payables.supplier.manage",
     "payables.policy.manage",
+    "purchase.approve",
+    "purchase.manage",
 ]
 
 
@@ -107,6 +110,7 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                 ("evidence.lookup", "evidence.read", 1, SideEffect.NONE, False),
                 ("invoices.approve", "invoice.approve", 2, SideEffect.REVERSIBLE, False),
                 ("purchases.create", "purchase.create", 3, SideEffect.EXTERNAL_TRANSACTION, True),
+                ("purchases.approve", "purchase.approve", 2, SideEffect.REVERSIBLE, True),
             )
             for tool_id, action, risk, effect, needs in tools:
                 await save_tool(
@@ -129,7 +133,7 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                     sponsor,
                     org,
                     "",
-                    frozenset({"evidence.lookup", "invoices.approve", "purchases.create"}),
+                    frozenset({"evidence.lookup", "invoices.approve", "purchases.create", "purchases.approve"}),
                     2,
                     AgentStatus.DRAFT,
                 ),
@@ -146,18 +150,18 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                 ),
             )
             await make_admin(
-                c, tenant, [person], ACTIONS, ["agent:*", "invoice:*", "supplier:*", "payables:*"]
+                c, tenant, [person], ACTIONS, ["agent:*", "invoice:*", "supplier:*", "payables:*", "purchase:*"]
             )
             await create_mandate(
                 c,
                 MandateRecord(
                     mandate_id=mid, tenant_id=t, authority_grant_id=uuid.uuid4(), represented_principal_id=uuid.UUID(person), executor_principal_id=uuid.UUID(agent), purpose_id=uuid.uuid4(),
-                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create", "invoice.approve"), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
+                    resource_scope_id=uuid.uuid4(), allowed_actions=("purchase.create", "invoice.approve", "purchase.approve"), budget=Budget(currency="GBP", value_limit=Decimal(50000)), home_cell_id=cell, status=MandateStatus.ACTIVE,
                     valid_from=now - timedelta(hours=1), valid_to=now + timedelta(days=1), created_by_principal_id=uuid.UUID(person),
                 ),
                 terms=MandateTerms(
-                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create", "invoice.approve"}),
-                    resource_scope=frozenset({"purchase:*", "invoice:*"}), tools=frozenset({"purchases.create", "invoices.approve"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
+                    mandate_id=str(mid), executor_principal_id=agent, represented_principal_id=person, purpose_id=str(uuid.uuid4()), actions=frozenset({"purchase.create", "invoice.approve", "purchase.approve"}),
+                    resource_scope=frozenset({"purchase:*", "invoice:*"}), tools=frozenset({"purchases.create", "invoices.approve", "purchases.approve"}), jurisdictions=frozenset({"GB"}), valid_from=now - timedelta(hours=1),
                     valid_to=now + timedelta(days=1), delegation_allowed=False, max_delegation_depth=0, status=MandateStatus.ACTIVE,
                 ),
             )  # fmt: skip
@@ -515,3 +519,82 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
             },
         )
         assert refused.status_code == 403
+
+        # the purchase agent (CR-208): a person asks; up to the company's limit the agent approves, anything else waits for another person
+        def ask(amount: str, vendor: str = "Acme Supplies", what: str = "Printer paper") -> Any:
+            made = http.post(
+                "/v1/machine/payables/orders",
+                headers=headers,
+                json={"vendor": vendor, "description": what, "amount": amount, "currency": "GBP"},
+            )
+            assert made.status_code == 201, made.text
+            return made.json()
+
+        assert ask("10.00")["status"] == "REQUESTED"  # no purchase agent chosen yet
+        saved = http.put(
+            "/v1/machine/payables/policy",
+            headers=headers,
+            json={
+                "purchase_run": {
+                    "agent_id": agent,
+                    "mandate_id": str(mid),
+                    "represented_principal_id": person,
+                    "limit": "500.00",
+                }
+            },
+        )
+        assert saved.status_code == 200 and saved.json()["purchase_run"]["limit"] == "500.00", saved.text
+
+        small = ask("450.00")
+        assert small["status"] == "APPROVED" and small["approved_by"] == agent, small
+        assert small["agent_run"]["approved"] is True
+
+        large = ask("900.00")
+        assert large["status"] == "REQUESTED" and large["agent_run"]["approved"] is False, large
+        assert "above the agent's limit" in " ".join(large["agent_run"]["checks"])
+        mine = http.post(
+            f"/v1/machine/payables/orders/{large['request_id']}/approve",
+            headers=headers,
+            json={"expected_version": large["version"]},
+        )
+        assert mine.json()["error"]["code"] == "APPROVER_REQUESTED_ORDER", mine.text
+
+        assert "recently" in " ".join(ask("450.00")["agent_run"]["checks"])
+        assert "supplier list" in " ".join(ask("20.00", vendor="Nobody Ltd")["agent_run"]["checks"])
+
+        # each run keeps its final result, which is what Governance shows
+        results = {r["result"].split(":")[0] for r in http.get("/v1/machine/tool-runs", headers=headers).json()["runs"]}
+        assert {"bill", "request", "SENT_TO_PEOPLE"} <= results, results
+
+        # the Usage page: the agent's runs this month and how much of its mandate limit is used
+        used = http.get(
+            f"/v1/machine/agent-usage?month={datetime.now(UTC):%Y-%m}", headers=headers
+        ).json()["agents"]
+        assert used[0]["agent_id"] == agent and used[0]["runs"] >= 3, used
+        assert used[0]["limits"][0]["limit"] == "50000.00" and float(used[0]["limits"][0]["used"]) >= 570, used
+
+        # the audit agent (CR-208): checks an approved item's trail on request, and by itself right after an approval
+        chosen = http.put(
+            "/v1/machine/payables/policy", headers=headers, json={"audit_run": {"agent_id": agent}}
+        )
+        assert chosen.status_code == 200 and chosen.json()["audit_run"]["agent_id"] == agent, chosen.text
+        for path in (f"bills/{bill}", f"orders/{small['request_id']}"):
+            checked = http.post(f"/v1/machine/payables/{path}/audit", headers=headers, json={})
+            assert checked.status_code == 200 and checked.json()["passed"] is True, checked.text
+        fresh = ask("75.00")
+        assert fresh["status"] == "APPROVED", fresh
+        assert "AUDIT_PASSED" in [e["event"] for e in fresh["history"]], fresh["history"]
+        unapproved = http.post(
+            f"/v1/machine/payables/orders/{large['request_id']}/audit", headers=headers, json={}
+        )
+        assert unapproved.json()["error"]["code"] == "NOT_APPROVED_YET", unapproved.text
+
+    # every run the platform made for an agent counts as one machine grant, once, and the repair source sees the same runs
+    async def counted() -> tuple[list[str], list[str]]:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            keys = (await c.execute(text("SELECT deduplication_key FROM commercial.billable_event WHERE meter_id = 'M2M_GRANT'"))).scalars().all()
+            runs = await agent_runs_between(c, datetime.now(UTC) - timedelta(days=1), datetime.now(UTC) + timedelta(days=1))
+        return sorted(keys), sorted(key_agent_run(rid) for rid, _ in runs)
+
+    keys, runs = asyncio.run(counted())
+    assert keys and keys == runs

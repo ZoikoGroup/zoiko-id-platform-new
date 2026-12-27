@@ -10,7 +10,6 @@ The caller's tenant comes from the authenticated context, never from the query (
 from __future__ import annotations
 
 import logging
-import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -59,7 +58,7 @@ class AccessQuery:
     transaction_context_id: str | None = None
     tool_id: str | None = None
     value: tuple[str, str] | None = None  # (amount as a decimal string, ISO currency)
-    incumbent_decision: str | None = None  # "ALLOW" | "DENY" (shadow / pilot)
+    incumbent_decision: str | None = None  # accepted from callers, not used (CR-200)
 
 
 def _value(v: tuple[str, str] | None) -> ValueLimit | None:
@@ -89,7 +88,6 @@ async def evaluate_access(
     Anything the evaluation wrote in the database is undone; only in-process counters are not."""
     ctx, authn = caller.ctx, caller.authn
     assert ctx.tenant_id is not None
-    started = time.perf_counter()
     decision_id, now = str(uuid7()), datetime.now(UTC)
     try:
         spec = action_spec(q.action, catalog)
@@ -177,19 +175,14 @@ async def evaluate_access(
         )
         verdict = await apply_overlay(
             conn,
-            tenant_id=ctx.tenant_id,  # type: ignore[arg-type]
             tenant_status=caller.tenant_status,
             client_id=caller.client_id,
             subject=executor,
             action=q.action,
             risk=int(d.risk_class),
-            decision_id=d.decision_id,
-            outcome=d.outcome.value,
             decision_allow=d.outcome.value == "ALLOW",
             obligations=[str(o["type"]) for o in d.obligations],
             present_context=present,
-            incumbent=q.incumbent_decision,
-            latency_ms=(time.perf_counter() - started) * 1000,
         )
         # One final PDP result is one billable decision: allow or deny, never a retry (CR-025). Metering is not on the
         # trust path (SVC-14): a failure to record it is logged and left for the meter reconciliation to find, and

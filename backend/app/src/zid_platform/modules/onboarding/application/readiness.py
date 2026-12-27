@@ -43,7 +43,7 @@ _POLICY = (
     / "setup-policy.yaml"
 )
 _PRIVILEGED = frozenset({"OWNER", "ADMIN"})
-_APPROVING = frozenset({"OWNER", "APPROVER"})
+_APPROVING = frozenset({"OWNER", "ADMIN", "APPROVER"})
 _LIVE = frozenset({"ACTIVE", "PENDING_VERIFICATION"})
 
 

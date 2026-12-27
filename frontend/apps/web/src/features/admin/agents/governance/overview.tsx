@@ -8,8 +8,10 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { AgentResults } from "./results";
+import { HOW_TO_CLOSE } from "./setup-logic";
 import { GovernanceNav } from "./shell";
-import { GOV_KEY, RULE_TEXT, SEVERITY_TONE, TELEMETRY, govKey, money } from "./logic";
+import { GOV_KEY, RULE_TEXT, SEVERITY_TONE, TELEMETRY, govKey } from "./logic";
 import { PauseDialog } from "./pause-dialog";
 
 const ROUTES = [
@@ -45,6 +47,23 @@ function AlertActions({ item }: { item: GovAttentionItem }) {
   );
 }
 
+function HowToClose({ item }: { item: GovAttentionItem }) {
+  const how = HOW_TO_CLOSE[item.rule];
+  if (!how) return null;
+  const href =
+    how.fix === "approvals" ? "/admin/agents/governance/approvals" : how.fix && item.agent_id ? `/admin/agents/governance/${item.agent_id}/${how.fix}` : null;
+  return (
+    <p className="mt-1 text-xs text-ink">
+      To close: {how.text}{" "}
+      {href ? (
+        <Link className="font-medium text-brand-700 underline" href={href}>
+          Fix it
+        </Link>
+      ) : null}
+    </p>
+  );
+}
+
 function Attention({ items }: { items: GovAttentionItem[] }) {
   return (
     <Card title="Requires attention" description="Computed now from live state. Each alert has an owner and a response time.">
@@ -56,6 +75,7 @@ function Attention({ items }: { items: GovAttentionItem[] }) {
               <div className="min-w-0 text-sm">
                 <p className="font-medium text-ink">{RULE_TEXT[i.rule] ?? i.rule}</p>
                 <p className="text-xs text-ink-muted">{i.detail}</p>
+                <HowToClose item={i} />
                 <p className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                   <Badge size="xs" tone={i.state === "OPEN" ? "warn" : "info"}>
                     {i.state === "ACKNOWLEDGED" ? "Acknowledged" : i.state === "ROUTED" ? `Routed${i.route ? ` to ${i.route.toLowerCase()}` : ""}` : "Open"}
@@ -83,7 +103,7 @@ function Attention({ items }: { items: GovAttentionItem[] }) {
 function RecentDecisions() {
   const events = useCellQuery(govKey("events", "fleet"), (a) => a.agentGovernance.events(null, { limit: 10 }));
   return (
-    <Card padded={false} title="Recent policy decisions" description="The newest evidence records, in the order they were written.">
+    <Card padded={false} title="Approvals and policy history" description="Who asked, who signed and what was refused. What the agents did is under Agent results.">
       <QueryView query={events}>
         {(data) => (
           <DataTable
@@ -115,7 +135,7 @@ export function GovernanceOverview() {
       header: "Agent",
       pinned: true,
       render: (a) => (
-        <Link className="font-medium text-brand-700 underline" href={`/admin/agents/governance/${a.agent_id}/permissions`}>
+        <Link className="font-medium text-brand-700 underline" href={`/admin/agents/governance/${a.agent_id}/setup`}>
           {a.name ?? a.agent_id.slice(0, 8)}
         </Link>
       ),
@@ -125,7 +145,6 @@ export function GovernanceOverview() {
     { key: "last", header: "Last evidence (UTC)", render: (a) => (a.last_evidence_at ? <span className="tabular text-xs">{a.last_evidence_at.replace("T", " ").slice(0, 19)}</span> : "None yet") },
     { key: "state", header: "State", render: (a) => <StatusBadge state={a.state} kind="Agent status" />, sortValue: (a) => a.state },
     { key: "risk", header: "Risk", render: (a) => (a.risk ? <Badge size="xs" tone={a.risk === "HIGH" ? "danger" : a.risk === "MEDIUM" ? "warn" : "neutral"}>{a.risk.toLowerCase()}</Badge> : "No policy") },
-    { key: "spend", header: "Spend today", render: (a) => <span className="tabular">{money(a.spend_today, "USD")}</span>, sortValue: (a) => Number(a.spend_today) },
     {
       key: "governed",
       header: "Governed",
@@ -138,7 +157,7 @@ export function GovernanceOverview() {
       <PageHeader
         icon={Bot}
         title="Agent governance"
-        description="What every agent may do, what it may spend, who approved it, and how to stop it. One workspace, five pages."
+        description="What every agent may do, what it may spend, who approved it, and how to stop it. Choose an agent to set it up in three steps."
         breadcrumbs={[{ label: "Agents & tools", href: "/admin/agents" }, { label: "Governance" }]}
         actions={
           <span className="flex flex-wrap gap-2">
@@ -169,11 +188,10 @@ export function GovernanceOverview() {
                   {o.telemetry.message ?? "Health is shown as unknown, not as healthy."}
                 </Banner>
               ) : null}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Summary">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Summary">
                 <Stat label="Active agents" value={o.kpis.active_agents} />
                 <Stat label="Pending approvals" value={o.kpis.pending_approvals} hint={<Link className="underline" href="/admin/agents/governance/approvals">Open the queue</Link>} />
                 <Stat label="Denied tool calls (24 h)" value={o.kpis.denied_calls_24h} hint={o.kpis.shadow_denials_24h ? `${o.kpis.shadow_denials_24h} more would be refused in enforce mode` : undefined} />
-                <Stat label="Budget used today" value={money(o.kpis.budget_used_today, "USD")} hint="Committed plus reserved" />
                 <Stat label="Risk signals" value={o.kpis.risk_signals} />
               </div>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -194,6 +212,7 @@ export function GovernanceOverview() {
                 </div>
                 <Attention items={o.requires_attention} />
               </div>
+              <AgentResults />
               <RecentDecisions />
               <p className="text-xs text-ink-subtle">
                 Data freshness: {tel.label}

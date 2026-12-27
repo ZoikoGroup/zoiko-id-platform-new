@@ -97,8 +97,6 @@ def require_owner_approval_ack(mode: str, environment: str, ack: str | None) -> 
 # Held by the OWNER but never handed down to an Administrator: they commit the company's money or identity. Changing
 # the card invoices are charged to is one of them (CR-034). To let administrators do it too, empty this set and
 # re-issue the administrators' grants (entrypoints/refresh_admin_grants.py).
-OWNER_ONLY_ACTIONS = frozenset({"commercial.payment.manage"})
-
 TENANT_ADMIN_ACTIONS = (
     "tenant.member.manage",
     "tenant.owner.change",

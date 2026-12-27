@@ -44,7 +44,7 @@ function formFrom(setup: ReadinessSetup | undefined, agentId: string, agentName:
     kinds: setup?.scope.resource_kinds ?? ["mandates", "agents"],
     maxRecords: String(setup?.scope.max_records ?? 100),
     windowDays: String(setup?.scope.warning_window_days ?? 14),
-    ai: setup?.scope.ai_explanation ?? false,
+    ai: false,
     schedule: scheduleFromText(setup?.scope.schedule),
   };
 }
@@ -344,7 +344,7 @@ function Wizard({ initialAgentId, existing, agents, agentsLoaded }: { initialAge
 
           {stage === "runtime" ? (
             <div className="space-y-4">
-              <ExecutionModeCard aiExplanation={form.ai} onAiExplanation={(ai) => edit({ ai })} error={issues.ai_explanation} schedule={form.schedule.kind === "none" ? null : scheduleSentence(form.schedule)} />
+              <ExecutionModeCard schedule={form.schedule.kind === "none" ? null : scheduleSentence(form.schedule)} />
               <ScheduleCard value={form.schedule} onChange={(schedule) => edit({ schedule })} error={issues.schedule} />
               <Banner tone="info" title="Tools are fixed">
                 Only read mandate metadata, read agent identity status and create an access review proposal. Any other tool is refused at the gateway and the worker.

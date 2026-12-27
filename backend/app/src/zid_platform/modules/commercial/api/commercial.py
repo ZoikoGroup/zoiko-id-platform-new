@@ -104,10 +104,12 @@ CallerDep = Annotated[Caller, Depends(authenticated_caller)]
 
 
 @router.get("/v1/catalog")
-async def catalog(request: Request) -> dict[str, Any]:
+async def catalog(
+    request: Request, currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")] = "USD"
+) -> dict[str, Any]:
     """Public and cached: only published plans, released capabilities and APPROVED prices. No tenant data."""
     async with request_engine(request).begin() as conn:
-        out = await service.catalogue_view(conn)
+        out = await service.catalogue_view(conn, currency=currency)
     return out
 
 
@@ -1098,8 +1100,15 @@ async def effective_entitlements(request: Request, caller: CallerDep) -> dict[st
         await protected_action(
             conn, caller, action="commercial.read", resource=f"tenant:{caller.ctx.tenant_id or ''}"
         )
+        mode = getattr(request.app.state, "commercial_enforcement", "shadow")
+        sso_scim = getattr(request.app.state, "sso_scim_plan_enforcement", mode)
         return await entitlement_resolver.effective(
-            conn, enforcement=getattr(request.app.state, "commercial_enforcement", "shadow")
+            conn,
+            enforcement=mode,
+            feature_modes={
+                "advanced.enterprise-sso-saml-oidc-federation": sso_scim,
+                "advanced.scim-automated-provisioning": sso_scim,
+            },
         )
 
 

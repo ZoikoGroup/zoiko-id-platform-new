@@ -114,12 +114,6 @@ features:
     bands: {C1: 'I', C2: 'I', C3: 'I', C4: 'I', C5: 'I'}
     note: "Quota and idempotency"
     catalogue: null
-  - id: standard.custom-domain-hosted-brand-theme
-    section: standard
-    feature: "Custom domain / hosted brand theme"
-    bands: {C1: '-', C2: 'I', C3: 'I', C4: 'I', C5: 'I'}
-    note: "Domain ownership proof"
-    catalogue: null
   - id: standard.service-identities-m2m-management
     section: standard
     feature: "Service identities (M2M) management"
@@ -138,18 +132,21 @@ features:
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "Standard five roles remain baseline"
     catalogue: organizations
+    band_decides: true
   - id: advanced.advanced-delegation-workflow-templates
     section: advanced
     feature: "Advanced delegation workflow templates"
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "Minimum legal controls at all tiers"
     catalogue: consent_receipts
+    band_decides: true
   - id: advanced.tenant-policy-automation-approval-routing
     section: advanced
     feature: "Tenant policy automation + approval routing"
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "No bypass of mandatory approvals"
     catalogue: policy_engine
+    band_decides: true
   - id: advanced.enterprise-sso-saml-oidc-federation
     section: advanced
     feature: "Enterprise SSO (SAML / OIDC federation)"
@@ -159,7 +156,7 @@ features:
   - id: advanced.scim-automated-provisioning
     section: advanced
     feature: "SCIM automated provisioning"
-    bands: {C1: '-', C2: '-', C3: '-', C4: 'I', C5: 'I'}
+    bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}  # C3 added by the product owner, 27 December 2026 (CR-199); the record printed '-'
     note: "No self-privilege escalation"
     catalogue: scim
   - id: advanced.custom-credential-schemas-trust-policies
@@ -168,6 +165,7 @@ features:
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "Schema signing / validation"
     catalogue: credential_issue_verify
+    band_decides: true
   - id: advanced.bulk-identity-company-verification
     section: advanced
     feature: "Bulk identity / company verification"
@@ -180,6 +178,7 @@ features:
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
     note: "Core evidence inspection all tiers"
     catalogue: audit_export
+    band_decides: true
   - id: advanced.multi-org-hierarchy-group-governance
     section: advanced
     feature: "Multi-org hierarchy / group governance"
@@ -207,15 +206,9 @@ features:
   - id: advanced.advanced-agent-governance-attestations
     section: advanced
     feature: "Advanced agent governance / attestations"
-    bands: {C1: '-', C2: '-', C3: '-', C4: 'I', C5: 'I'}
-    note: "Policy & audit required"
-    catalogue: agent_governance
-  - id: advanced.custom-event-streams-siem-integrations
-    section: advanced
-    feature: "Custom event streams / SIEM integrations"
     bands: {C1: '-', C2: '-', C3: 'I', C4: 'I', C5: 'I'}
-    note: "Basic security records retained"
-    catalogue: null
+    note: "Policy & audit required. Business and above since CR-203 (27 December 2026)."
+    catalogue: agent_governance
   - id: advanced.advanced-risk-dashboards
     section: advanced
     feature: "Advanced risk dashboards"
@@ -228,6 +221,7 @@ features:
     bands: {C1: '-', C2: '-', C3: '-', C4: 'I', C5: 'I'}
     note: "Never below legal minimum"
     catalogue: audit_export
+    band_decides: true
   - id: advanced.dedicated-isolation-private-deployment
     section: advanced
     feature: "Dedicated isolation / private deployment"

@@ -65,7 +65,7 @@ export const ACTION_GROUPS: ChoiceGroup[] = [
   {
     id: "agents",
     label: "Agents and tools",
-    description: "Register AI agents, the blueprints they are built from and the tools they may use.",
+    description: "Register agents, the blueprints they are built from and the tools they may use.",
     choices: [
       { id: "machine.agent.read", label: "See agents, blueprints and tools" },
       { id: "machine.agent.manage", label: "Register agents and attest their checks" },

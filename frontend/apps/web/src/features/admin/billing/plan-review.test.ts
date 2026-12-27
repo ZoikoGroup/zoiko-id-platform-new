@@ -17,7 +17,7 @@ describe("plan review", () => {
     expect(reviewRows(plan("A", 100), plan("B", null)).find((r) => r.label === "People included")).toMatchObject({ to: "Agreed per order", change: "UNKNOWN" });
   });
   it("lists what a move would take away", () => {
-    expect(losses(plan("A", 500, ["sso"]), plan("B", 100))).toEqual(["People included: 500 becomes 100", "Capability sso is not in the new plan"]);
+    expect(losses(plan("A", 500, ["sso"]), plan("B", 100))).toEqual(["People included: 500 becomes 100", "sso is not in the new plan"]);
     expect(losses(plan("A", 100), plan("B", 500))).toEqual([]);
     expect(losses(undefined, plan("B", 100))).toEqual([]);
   });

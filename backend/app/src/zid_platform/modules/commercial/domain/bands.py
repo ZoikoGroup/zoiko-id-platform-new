@@ -84,6 +84,9 @@ class Feature:
     cells: dict[str, Cell]
     note: str
     catalogue: str | None  # the Commercial Estate capability that carries it today
+    # The band alone may refuse, whatever `band_matrix_enforcement` says: the Estate capability is shared with a free
+    # feature, so its plan table cannot hold this one back (CR-204). A live operator grant still allows it.
+    band_decides: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,7 +236,9 @@ def decide_feature(
         return out("HOLD", "PROVIDER_ROUTE_OUT_OF_COVERAGE", state=state)
     if subscription_state == "SUSPENDED":
         return out("DENY", "SUSPENDED", state=state)
-    band_allows = state is State.INCLUDED or (state is State.ADD_ON and contract_active)
+    band_allows = state is State.INCLUDED or (
+        contract_active and (state is State.ADD_ON or feature.band_decides)
+    )
     band_reason: str | None = None
     if not band_allows:
         band_reason = "ADD_ON_REQUIRED" if state is State.ADD_ON else "NOT_IN_BAND"
@@ -246,7 +251,7 @@ def decide_feature(
     divergent = band_allows != estate.allowed
     if not estate.allowed:
         return out("DENY", estate.reason or "NOT_IN_PLAN", state=state, divergent=divergent)
-    if not band_allows and m.enforcement == "ENFORCE":
+    if not band_allows and (m.enforcement == "ENFORCE" or feature.band_decides):
         return out("DENY", band_reason or "NOT_IN_BAND", state=state, divergent=divergent)
     return out("ALLOW", state=state, divergent=divergent)
 

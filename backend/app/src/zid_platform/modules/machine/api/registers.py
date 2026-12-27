@@ -16,7 +16,7 @@ import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from zid_db import tenant_transaction
 from zid_errors import ErrorDetail, ZidError
@@ -24,7 +24,12 @@ from zid_errors import ErrorDetail, ZidError
 from zid_platform.api_auth import Caller, authenticated_caller, cell_writer_epoch, request_engine
 from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.modules.evidence.ports import sign_evidence
-from zid_platform.modules.machine.application import payables, tool_runs
+from zid_platform.modules.machine.application import (
+    payables,
+    payables_audit,
+    run_metering,
+    tool_runs,
+)
 from zid_platform.modules.machine.domain import builtin_tools as bt
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.payables import PayablesError
@@ -289,6 +294,8 @@ async def bill_agent_runs(
             results.append({"bill_id": bill_id, "error": "TOOL_RUN_DENIED", "codes": out["codes"]})
             continue
         res = out.get("result") or {}
+        if out["outcome"] == "EXECUTED":
+            await audit_if_approved(conn, request, caller, "bill", bill_id)
         results.append(
             {
                 "bill_id": bill_id,
@@ -298,6 +305,90 @@ async def bill_agent_runs(
             }
         )
     return results
+
+
+async def purchase_agent_run(
+    conn: Any, request: Request, caller: Caller, policy: Any, request_id: str
+) -> dict[str, Any]:
+    """CR-208: the company's purchase agent on one request a person just asked for, started by that person with their own decision for
+    `purchase.approve` on that agent. The agent approves inside the purchase limit; the gateway and mandate checks are those of any tool run."""
+    settings = getattr(request.app.state, "token_settings", None)
+    if settings is None:
+        raise ZidError("UNAUTHENTICATED", "No token issuer is configured.", http_status=503)
+    tenant = caller.ctx.tenant_id or ""
+    agent_id = policy.purchase_agent_id
+    tool = (await machine_store.load_tools(conn)).get(bt.PURCHASES_APPROVE)
+    if tool is None:
+        raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
+    decision = await protected_action(
+        conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}"
+    )
+    env = await _run_env(request, conn, tenant, settings)
+    return await tool_runs.run_tool(
+        conn, tenant, agent_id=agent_id, started_by=caller.ctx.principal_id or "", person_decision_id=decision.decision_id,
+        tool_id=bt.PURCHASES_APPROVE, arguments={"request_id": request_id}, mandate_id=policy.purchase_mandate_id,
+        represented_principal_id=policy.purchase_represented_id, purpose="purchase-agent", **env,
+    )  # fmt: skip
+
+
+async def audit_agent_run(
+    conn: Any, request: Request, caller: Caller, policy: Any, kind: str, item_id: str
+) -> dict[str, Any]:
+    """CR-208: the company's audit agent reads one approved item's trail (`evidence.lookup`), then the fixed rules give the verdict."""
+    settings = getattr(request.app.state, "token_settings", None)
+    if settings is None:
+        raise ZidError("UNAUTHENTICATED", "No token issuer is configured.", http_status=503)
+    tenant = caller.ctx.tenant_id or ""
+    agent_id = policy.audit_agent_id
+    tool = (await machine_store.load_tools(conn)).get(bt.EVIDENCE_LOOKUP)
+    if tool is None:
+        raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
+    await payables_audit.approved_item(conn, kind, item_id)
+    decision = await protected_action(conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}")
+    env = await _run_env(request, conn, tenant, settings)
+    run = await tool_runs.run_tool(
+        conn, tenant, agent_id=agent_id, started_by=caller.ctx.principal_id or "", person_decision_id=decision.decision_id,
+        tool_id=bt.EVIDENCE_LOOKUP, arguments={"target_type": payables_audit.TARGETS[kind], "target_ref": item_id, "limit": bt.LOOKUP_LIMIT_MAX},
+        mandate_id=None, represented_principal_id=None, purpose="audit-agent", **env,
+    )  # fmt: skip
+    if not run["allowed"]:
+        return {"ran": False, "reason": "TOOL_RUN_DENIED", "codes": run["codes"]}
+    if run["outcome"] != "EXECUTED":
+        return {"ran": False, "reason": (run.get("result") or {}).get("error", "FAILED")}
+    verdict = await payables_audit.record_verdict(
+        conn, tenant, kind, item_id, records=int(run["result"]["total"]), agent_id=agent_id, action_id=run["action"]["action_id"],
+        now=datetime.now(UTC),
+    )  # fmt: skip
+    return {"ran": True, "run_id": run["run_id"], **verdict}
+
+
+async def audit_if_approved(
+    conn: Any, request: Request, caller: Caller, kind: str, item_id: str
+) -> None:
+    """Right after an approval, the audit agent (when the company chose one) checks it. Never raises: the approval already happened, and
+    "Check this" on the item runs the check again and says why it did not."""
+    policy, _ = await payables_store.load_policy(conn)
+    if not policy.audit_agent_id:
+        return
+    try:
+        async with conn.begin_nested():
+            await audit_agent_run(conn, request, caller, policy, kind, item_id)
+    except (ZidError, MachineError, PayablesError):
+        return
+
+
+@router.get("/agent-usage")
+async def agent_usage(
+    request: Request, caller: CallerDep, month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+) -> dict[str, Any]:
+    """The month's runs and the mandate limits in use, agent by agent, for the Usage page."""
+    year, mon = int(month[:4]), int(month[5:])
+    start = datetime(year, mon, 1, tzinfo=UTC)
+    end = datetime(year + mon // 12, mon % 12 + 1, 1, tzinfo=UTC)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="machine.agent.read", resource="agent:*")
+        items = await run_metering.agent_usage(conn, start, end, datetime.now(UTC))
+    return {"month": month, "agents": items}
 
 
 @router.get("/tool-runs")

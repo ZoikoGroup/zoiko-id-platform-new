@@ -17,13 +17,14 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from admin_fixture import make_admin
+from admin_fixture import give_tenant_role, make_admin
 from conftest import ctx, engine
 from fastapi.testclient import TestClient
 from gateway_fixture import ISS, World, uid
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from zid_db import tenant_transaction
+from zid_platform.modules.commercial.infrastructure import catalogue_store as plans
 from zid_platform.modules.machine.application import governance as svc
 from zid_platform.modules.machine.domain import governance as g
 from zid_platform.modules.machine.infrastructure import governance_store as store
@@ -1483,3 +1484,121 @@ def test_a_live_permission_can_be_renewed_and_keeps_working_while_the_renewal_wa
     gv.approve(r, ["sec", "auth"])
     assert gv.apply(r["request_id"]).ok
     assert gv.call() == ()
+
+
+def test_twenty_five_agents_of_a_scale_company_run_at_the_same_time(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CR-202/203. Every agent a Scale plan includes is admitted when all start at once, the next one waits, and each running agent's tool call passes. The runtime proof is taken as given
+    (it has its own tests). A concurrency check on one local database, not a capacity or latency test of a deployment."""
+    gv = Gov(rt_url, owner_url)
+
+    async def proven(*_: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(svc, "_runtime_proof", proven)
+    gv.run(
+        lambda c: plans.set_entitlement(
+            c, tenant_id=gv.tenant, plan_code="SCALE", price_book_id=None, actor=uid(), now=datetime.now(UTC)
+        )
+    )
+    ids = [gv.agent]
+
+    async def more() -> None:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(gv.tenant)) as c:
+            for _ in range(25):
+                aid = str(uuid.uuid4())
+                await machine_store.save_agent(c, gv.w.profile(aid, {"docs.read"}))
+                await create_principal(
+                    c,
+                    Principal(aid, gv.tenant, PrincipalType.AI_AGENT, PrincipalStatus.ACTIVE, "uk-1", sponsor_principal_id=gv.w.sponsor),
+                )
+                ids.append(aid)
+
+    gv.w.run(more())
+    gv.w.owner("UPDATE agent.agent_profile SET status = 'ACTIVE' WHERE tenant_id = :t")
+    for aid in ids:
+        gv.agent = aid
+        gv.publish()
+    tool = gv.run(lambda c: machine_store.load_tools(c))["docs.read"]
+
+    async def together() -> tuple[list[tuple[str, svc.Outcome]], list[tuple[str, ...]]]:
+        async with engine(rt_url, size=30) as eng:
+
+            async def start(aid: str) -> tuple[str, svc.Outcome]:
+                async with tenant_transaction(eng, ctx(gv.tenant)) as c:
+                    return aid, await svc.start_run(c, gv.tenant, aid, gv.p("dev"), idempotency_key=f"load-{aid}")
+
+            async def call(aid: str) -> tuple[str, ...]:
+                async with tenant_transaction(eng, ctx(gv.tenant)) as c:
+                    return await svc.govern_tool_call(
+                        c, gv.tenant, agent_id=aid, tool=tool, resource_type="mandate", resource_id="42", purpose=PURPOSE
+                    )
+
+            runs = list(await asyncio.gather(*(start(a) for a in ids)))
+            return runs, list(await asyncio.gather(*(call(a) for a, o in runs if o.ok)))
+
+    began = time.perf_counter()
+    runs, calls = gv.w.run(together())
+    print(f"26 starts and 25 tool calls took {time.perf_counter() - began:.1f}s")
+    assert sum(o.ok for _, o in runs) == 25, [o.codes for _, o in runs if not o.ok]
+    assert [o.codes for _, o in runs if not o.ok] == [(str(g.Code.USAGE_LIMIT),)]
+    assert calls == [()] * 25, calls
+
+
+# ====================================================================== one person runs the company
+
+
+def test_single_person_mode_lets_one_owner_approve_and_restore_alone(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gv = Gov(rt_url, owner_url)
+    own = gv.p("own")
+    gv.run(lambda c: give_tenant_role(c, gv.tenant, own, "ADMIN"))
+
+    def ask(selector: str) -> dict[str, Any]:
+        d = gv.run(
+            lambda c: svc.draft_policy(
+                c,
+                gv.tenant,
+                gv.agent,
+                own,
+                leases=[gv.lease(resource_selector=selector)],
+                quotas=None,
+                region=REGION,
+                ai_enabled=False,
+                risk_tier="LOW",
+                expires_at=None,
+            )
+        )
+        return gv.run(  # type: ignore[no-any-return]
+            lambda c: svc.request_change(
+                c, gv.tenant, gv.agent, own, policy_id=d["policy_id"], reason_code="ACCESS_REVIEW"
+            )
+        )
+
+    # off by default: two signatures, and the maker signs neither
+    strict = ask("mandate:")
+    assert strict["required_slots"] == ["SECURITY", "AUTHORITY"]
+    assert not gv.decide(strict["request_id"], "own", strict["policy_hash"]).ok
+
+    monkeypatch.setenv("ZID_GOVERNANCE_TWO_PERSON", "single_person")
+    one = ask("mandate:solo:")
+    assert one["required_slots"] == ["SECURITY"]
+    # an appointed delegate who is neither Owner nor Admin does not sign alone
+    assert "SIGNER_NOT_QUALIFIED" in gv.decide(one["request_id"], "sec", one["policy_hash"]).codes
+    gv.approve(one, ["own"])
+    assert gv.apply(one["request_id"]).ok
+    assert "approval.single_person" in [e["action"] for e in gv.events()]
+
+    # the same person stops the agent and lifts the stop
+    case = gv.run(
+        lambda c: svc.pause(
+            c, gv.tenant, own, scope="AGENT", agent_id=gv.agent, reason="solo drill"
+        )
+    )["case_id"]
+    rr = gv.run(lambda c: svc.request_restore(c, gv.tenant, own, case))
+    assert rr.ok and rr.data["required_slots"] == ["SECURITY"], rr.codes
+    done = gv.decide(rr.data["request_id"], "own", rr.data["policy_hash"])
+    assert done.ok and done.data["state"] == "APPLIED", (done.codes, done.data)
+    assert gv.run(lambda c: svc.frozen_codes(c, [gv.agent])) == []

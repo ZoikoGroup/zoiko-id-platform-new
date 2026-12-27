@@ -36,6 +36,11 @@ from zid_platform.modules.machine.application.leases import (
 from zid_platform.modules.machine.application.payables_summary import (
     send_due as payables_send_due_summaries,
 )
+from zid_platform.modules.machine.application.run_metering import (
+    agent_runs_between,
+    key_agent_run,
+    runs_by_company,
+)
 from zid_platform.modules.machine.application.workload import WorkloadPrincipal, resolve_workload
 from zid_platform.modules.machine.domain.agents import MachineError
 from zid_platform.modules.machine.domain.api_agents import (
@@ -51,6 +56,7 @@ __all__ = [
     "activate_agent",
     "active_agent_count",
     "agent_identity_status",
+    "agent_runs_between",
     "agent_status",
     "agents_to_review",
     "configure_agent_governance",
@@ -60,11 +66,13 @@ __all__ = [
     "emergency_frozen",
     "governance_sweep",
     "issue_workload_lease",
+    "key_agent_run",
     "lease_problems",
     "lifecycle_sweep",
     "payables_send_due_summaries",
     "resolve_workload",
     "revoke_workload_lease",
+    "runs_by_company",
 ]
 
 

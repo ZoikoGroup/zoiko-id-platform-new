@@ -2002,6 +2002,8 @@ export type ToolRun = {
   action_id: string;
   started_by: string;
   outcome: "EXECUTED" | "FAILED";
+  /** "bill:<id>", "request:<id>", SENT_TO_PEOPLE, or why it was not done. */
+  result: string | null;
   created_at: string;
 };
 
@@ -2465,6 +2467,8 @@ export type PlanFeature = {
   reasons: string[];
   upgrade_band: string | null;
   note: string;
+  /** Whether a refusal of this feature is real here (some features have their own switch). */
+  enforced?: boolean;
 };
 export type EffectiveEntitlements = {
   plan: string;
@@ -2605,26 +2609,12 @@ export type BillingPayment = {
 };
 /** How this company's two-person onboarding steps are approved, and whether the caller may approve them alone (the owner, in owner mode). */
 export type OnboardingApprovalMode = { approval: "second_admin" | "owner"; self_approve: boolean };
-/** Where an application sends its access questions, and how far shadow has got (present in SHADOW and PILOT). */
+/** Where an application sends its access questions, and the current onboarding stage. */
 export type OnboardingConnection = {
   api_base: string;
   evaluation_url: string;
   token_url: string;
   stage: string | null;
-  shadow: {
-    observations: number;
-    observations_needed: number;
-    context_coverage: number;
-    context_coverage_needed: number;
-    r3_context_coverage: number;
-    r3_context_coverage_needed: number;
-    agreement: number | null;
-    agreement_needed: number;
-    false_allows: number;
-    ready: boolean;
-    /** True when the number of questions the plan suggests has been seen. `ready` does not wait for this. */
-    enough_evidence?: boolean;
-  } | null;
 };
 /** What an identity provider publishes about itself, found from its address (CR-038). */
 export type ProviderSettings =
@@ -4154,6 +4144,9 @@ export type GovOverview = {
   pending: GovRequest[];
   telemetry: { state: "CURRENT" | "STALE" | "UNKNOWN"; last_ingest: Iso | null; message: string | null };
   mode: "off" | "shadow" | "enforce";
+  approval_mode?: "strict" | "small_team" | "single_person";
+  /** True when this person may approve their own change (single_person, Owner or Admin). */
+  can_approve_alone?: boolean;
   as_of: Iso;
   timezone: string;
   counts_source: string;
@@ -4201,6 +4194,7 @@ export type GovEffectiveAccess = {
   effective_leases: GovLease[];
   requested: GovPolicy[];
   company_baseline: GovBaseline | null;
+  plan_limits?: Record<string, number>;
   frozen: boolean;
   hard_denies: string[];
   hierarchy: string[];
@@ -5990,4 +5984,13 @@ export type OperatorProfile = {
     method: string;
     assurance_level: number;
   };
+};
+
+/** One agent in the month's usage: its runs and how much of each live mandate's money limit is used. */
+export type AgentUsageRow = {
+  agent_id: string;
+  name: string;
+  status: string;
+  runs: number;
+  limits: { limit: string | null; used: string; currency: string | null; valid_to: string }[];
 };

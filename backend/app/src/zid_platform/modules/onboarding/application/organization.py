@@ -39,8 +39,6 @@ from zid_platform.modules.authority.ports import (
     record_grant_issuance,
 )
 from zid_platform.modules.onboarding.domain.gates import (
-    OWNER_ONLY_ACTIONS,
-    TENANT_ADMIN_ACTIONS,
     Gate,
     GateStatus,
     OnboardingError,
@@ -170,79 +168,79 @@ async def seed_administrator_grant(
     catalog: Mapping[str, Mapping[str, Any]],
     now: datetime | None = None,
 ) -> str | None:
-    """An invited Administrator accepts: the inviting owner delegates tenant administration to them.
+    """An Administrator holds every action the Owner holds (CR-205, owner decision 27 Dec 2026): nobody has to give approval access afterwards.
 
-    The grant is a child of the owner's own grant, so it can carry nothing the owner does not hold, is
-    PERSON_BOUND (it ends with the person), cannot be delegated further, and is never business authority. It is what
-    lets a second person approve the owner's protected steps. Returns the grant id, or None when the inviter holds no
-    delegable administration grant (an owner seeded before delegation existed): the role then confers nothing."""
+    Each grant is a child of one of the owner's own grants, so it can carry nothing the owner does not hold, is PERSON_BOUND (it ends with the person) and cannot be delegated
+    further. Only what the Administrator does not already hold is issued, so it is safe to repeat. Returns the first grant id issued, or None when there was nothing to issue
+    or the owner holds no delegable grant."""
     now = now or datetime.now(UTC)
-    eligible = [
-        g
-        for g in await load_grants_for_grantee(conn, inviter_principal_id)
-        if g.status is GrantStatus.ACTIVE
-        and g.delegation_allowed
-        and g.max_delegation_depth >= 1
-        and g.authority.window.valid_to is not None
-        and g.authority.window.valid_to > now
-    ]
-
-    def covers(g: Grant) -> int:
-        held = g.authority.actions
-        return (
-            len(TENANT_ADMIN_ACTIONS)
-            if not isinstance(held, frozenset)
-            else len(held & set(TENANT_ADMIN_ACTIONS))
-        )
-
-    # The grant that carries the most current administration actions, newest first: a refreshed owner grant (more
-    # actions) must win over the one issued at registration, or a new action never reaches the administrators.
-    parent = max(eligible, key=lambda g: (covers(g), g.issued_at), default=None)
-    held = parent.authority.actions if parent is not None else None
-    if parent is None or not isinstance(held, frozenset):
-        return None
-    actions = tuple(
-        a
-        for a in TENANT_ADMIN_ACTIONS
-        if a in catalog and a in held and a not in OWNER_ONLY_ACTIONS
-    )
-    if not actions:
-        return None
-    grant_id = str(uuid7())
-    issued = await issue_grant(
-        conn,
-        Grant(
-            grant_id,
-            tenant_id,
-            GrantType.ROLE_ISSUED,
-            inviter_principal_id,
-            admin_principal_id,
-            parent.represented_principal_id,
-            replace(  # everything else the owner's grant limits stays limited
-                parent.authority,
-                actions=frozenset(actions),
-                window=Window(
-                    now - timedelta(seconds=1),
-                    _earlier(now + ADMIN_GRANT_TERM, parent.authority.window.valid_to),
-                ),
-            ),
-            ContinuityMode.PERSON_BOUND,
-            GrantStatus.ACTIVE,
-            now,
-            parent_grant_id=parent.grant_id,
+    held: set[str] = set()
+    for g in await load_grants_for_grantee(conn, admin_principal_id):
+        if g.tenant_id != tenant_id or g.status is not GrantStatus.ACTIVE:
+            continue
+        end = g.authority.window.valid_to
+        if (end is None or end > now) and isinstance(g.authority.actions, frozenset):
+            held |= g.authority.actions
+    remaining = set(owner_actions(catalog)) - held
+    eligible = sorted(
+        (
+            g
+            for g in await load_grants_for_grantee(conn, inviter_principal_id)
+            if g.tenant_id == tenant_id
+            and g.status is GrantStatus.ACTIVE
+            and g.delegation_allowed
+            and g.max_delegation_depth >= 1
+            and g.authority.window.valid_to is not None
+            and g.authority.window.valid_to > now
         ),
-        risk_level=3,
-        now=now,
+        key=lambda g: g.issued_at,
+        reverse=True,
     )
-    await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
-        conn,
-        issued,
-        actor_principal_id=inviter_principal_id,
-        actor_type="HUMAN",
-        risk_level=3,
-        now=now,
-    )
-    return grant_id
+    first: str | None = None
+    for parent in eligible:
+        parent_actions = parent.authority.actions
+        if not isinstance(parent_actions, frozenset):
+            continue
+        actions = frozenset(remaining & parent_actions)
+        if not actions:
+            continue
+        grant_id = str(uuid7())
+        issued = await issue_grant(
+            conn,
+            Grant(
+                grant_id,
+                tenant_id,
+                GrantType.ROLE_ISSUED,
+                inviter_principal_id,
+                admin_principal_id,
+                parent.represented_principal_id,
+                replace(  # everything else the owner's grant limits stays limited
+                    parent.authority,
+                    actions=actions,
+                    window=Window(
+                        now - timedelta(seconds=1),
+                        _earlier(now + ADMIN_GRANT_TERM, parent.authority.window.valid_to),
+                    ),
+                ),
+                ContinuityMode.PERSON_BOUND,
+                GrantStatus.ACTIVE,
+                now,
+                parent_grant_id=parent.grant_id,
+            ),
+            risk_level=3,
+            now=now,
+        )
+        await record_grant_issuance(  # the grant carries the evidence of its own issuance (CR-143), as the grant API does
+            conn,
+            issued,
+            actor_principal_id=inviter_principal_id,
+            actor_type="HUMAN",
+            risk_level=3,
+            now=now,
+        )
+        remaining -= actions
+        first = first or grant_id
+    return first
 
 
 async def _seed_and_advance(
@@ -576,6 +574,40 @@ async def owner_grant_top_up_pass(
             out[tenant] = out.get(tenant, 0) + 1
         except Exception:
             log.exception("could not top up the owner grants of company %s", tenant)
+    return out
+
+
+async def admin_grant_top_up_pass(
+    conn: AsyncConnection, now: datetime, *, catalog: Mapping[str, Mapping[str, Any]]
+) -> dict[str, int]:
+    """CR-205: every active ADMIN holds what the Owner holds, including Administrators who joined before this and actions added later. tenant id -> Administrators topped up."""
+    pairs = (
+        await conn.execute(
+            text(
+                "SELECT DISTINCT a.tenant_id, a.principal_id, o.principal_id FROM platform.tenant_role_assignment a "
+                "JOIN platform.tenant_role_assignment o ON o.tenant_id = a.tenant_id AND o.role = 'OWNER' AND o.status = 'ACTIVE' "
+                "JOIN platform.tenant t ON t.tenant_id = a.tenant_id "
+                "WHERE a.role = 'ADMIN' AND a.status = 'ACTIVE' AND a.principal_id <> o.principal_id AND t.organization_id IS NOT NULL"
+            )
+        )
+    ).all()
+    out: dict[str, int] = {}
+    for tenant_uuid, admin_uuid, owner_uuid in pairs:
+        tenant = str(tenant_uuid)
+        try:
+            async with conn.begin_nested(), in_tenant(conn, tenant):
+                issued = await seed_administrator_grant(
+                    conn,
+                    tenant,
+                    admin_principal_id=str(admin_uuid),
+                    inviter_principal_id=str(owner_uuid),
+                    catalog=catalog,
+                    now=now,
+                )
+            if issued:
+                out[tenant] = out.get(tenant, 0) + 1
+        except Exception:
+            log.exception("could not top up the administrator grants of company %s", tenant)
     return out
 
 

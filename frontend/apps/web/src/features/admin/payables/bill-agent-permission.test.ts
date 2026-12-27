@@ -81,3 +81,23 @@ describe("renewing before the permission ends", () => {
   });
 });
 
+
+describe("the purchase agent (CR-208)", () => {
+  it("asks only to approve purchases, and ends with asking for one", async () => {
+    const { PURCHASE_JOB } = await import("./payables-logic");
+    expect(billAgentPolicy("uk-1", NOW, undefined, PURCHASE_JOB).leases).toMatchObject([
+      { tool_id: "purchases.approve", resource_kind: "purchase", resource_selector: "purchase:", purpose: "purchase-agent" },
+    ]);
+    const steps = billAgentSteps({ saved: false, autoRun: false, now: NOW, governance: null, job: PURCHASE_JOB });
+    expect(steps.map((s) => s.title)).toEqual(["Choose the agent and mandate", "Ask for a purchase"]);
+    expect(steps[0]!.text).toContain("type the limit");
+  });
+});
+
+describe("the audit verdict", () => {
+  it("is the newest one in the history, or nothing", async () => {
+    const { auditVerdict } = await import("./payables-logic");
+    expect(auditVerdict([{ event: "APPROVED", at: "1" }])).toBeNull();
+    expect(auditVerdict([{ event: "AUDIT_FLAGGED", reason: "x", at: "1" }, { event: "AUDIT_PASSED", reason: "ok", at: "2" }])).toEqual({ passed: true, text: "ok" });
+  });
+});

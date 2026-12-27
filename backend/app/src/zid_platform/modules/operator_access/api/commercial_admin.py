@@ -2010,7 +2010,23 @@ async def open_plan_requests(request: Request, op: OperatorDep) -> dict[str, Any
         tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
         operator_scope(conn),
     ):
-        return {"items": await plan_requests.open_requests(conn)}
+        items = await plan_requests.open_requests(conn)
+        for item in items:  # the company's own currency (and list price, where the plan has one) to type the price in
+            country = await _country_of(request, conn, item["tenant_id"])
+            item.update(await plan_offers.terms_for_request(conn, item["tenant_id"], item["plan"], country))
+        return {"items": items}
+
+
+async def _country_of(request: Request, conn: Any, tenant_id: str) -> str | None:
+    async with in_tenant(conn, tenant_id):
+        home = await request.app.state.home_company(conn, tenant_id)
+    country: str | None = home[1]
+    return country
+
+
+async def _country_of_request(request: Request, conn: Any, request_id: str) -> str | None:
+    row = next((r for r in await plan_requests.open_requests(conn) if str(r["request_id"]) == request_id), None)
+    return await _country_of(request, conn, row["tenant_id"]) if row else None
 
 
 async def notify_plan_answer(conn: Any, answered: dict[str, Any]) -> None:
@@ -2073,7 +2089,7 @@ class PlanOfferBody(BaseModel):
     """The monthly amount one company will pay for the plan it asked for. Never above the list price; below it is a reduction held to the discount authority."""
 
     model_config = ConfigDict(extra="forbid")
-    amount: Decimal = Field(gt=0, le=1_000_000, max_digits=12, decimal_places=2)
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)  # any currency, so no fixed ceiling beyond the column's size
     valid_days: int = Field(default=14, ge=1, le=60)
     note: str | None = Field(default=None, max_length=1000)
 
@@ -2162,6 +2178,7 @@ async def offer_plan_price(
                 direct=direct_mode(),
                 direct_approver=DIRECT_APPROVER,
                 policy_lock=_policy_lock(request),
+                country=await _country_of_request(request, conn, str(request_id)),
             )
         except (OfferError, PlanRequestError) as e:
             raise _offer_fail(e) from e

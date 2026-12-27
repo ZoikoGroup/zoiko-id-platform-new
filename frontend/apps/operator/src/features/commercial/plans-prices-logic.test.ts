@@ -106,6 +106,8 @@ describe("a price for one company", () => {
     expect(offerProblem("0", "4999")).toMatch(/more than zero/);
     expect(offerProblem("10.999", "4999")).toMatch(/two decimals/);
     expect(offerProblem("4500", null)).toMatch(/no list price/);
+    expect(offerProblem("900", null, true, "GBP")).toBeNull(); // Enterprise: the operator decides the fee
+    expect(offerProblem("0", null, true, "GBP")).toMatch(/more than zero/);
   });
 
   it("tells the operator what the company will read and what happens", () => {

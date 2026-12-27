@@ -63,7 +63,7 @@ def check_request(
         )
     if grantee_is_owner:
         raise ApprovalRightsError(
-            "APPROVAL_GRANTEE_IS_OWNER", "An Owner already holds every approval."
+            "APPROVAL_GRANTEE_IS_OWNER", "An Owner or Administrator already holds every approval."
         )
     chosen = list(dict.fromkeys(str(k).upper() for k in kinds))
     if not chosen:

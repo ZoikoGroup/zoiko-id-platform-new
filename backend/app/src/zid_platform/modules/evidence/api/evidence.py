@@ -328,6 +328,9 @@ async def bulk_export(body: BulkBody, request: Request, caller: CallerDep) -> di
             await protected_action(
                 conn, caller, action="evidence.export", resource="evidence_export:bulk"
             )
+            gate = getattr(request.app.state, "plan_feature_gate", None)
+            if gate is not None:
+                await gate(conn, "advanced.advanced-evidence-export-and-analytics")
             if _has_purpose(body.purpose):
                 await composed_step_up(
                     request,
@@ -478,15 +481,10 @@ async def export_audit_events(
 
     Pass the `next_cursor` of one answer as `after` of the next; with nothing new the cursor stays the same, so polling is safe to repeat. Every record
     carries the same fields as the audit list plus the schema name, so a collector maps it once. `format=ndjson` gives one JSON object per line with
-    the cursor in the `X-Next-Cursor` header. Plan: custom event streams / SIEM integrations."""
+    the cursor in the `X-Next-Cursor` header."""
     start = _after(after)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="evidence.read", resource="audit_record:*")
-        gate = getattr(
-            request.app.state, "plan_feature_gate", None
-        )  # handed in by main.py: evidence must not import commercial
-        if gate is not None:
-            await gate(conn, "advanced.custom-event-streams-siem-integrations")
         rows = await receipt_store.export_audit(
             conn,
             after=start,
