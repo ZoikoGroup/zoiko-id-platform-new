@@ -221,6 +221,18 @@ def test_a_named_reviewer_who_accepted_the_photographs_approves_a_face_that_did_
     assert "APPROVED_AFTER_PERSON_REVIEW" in r.reasons
 
 
+def test_a_reviewer_who_accepted_the_photographs_clears_an_unclear_document_reading() -> None:
+    held = decide(_signals(optical=Optical.REVIEW, review_requested=True), POLICY)
+    assert held.decision is Decision.REVIEW_REQUIRED
+    assert "SENT_FOR_PERSON_REVIEW" in held.reasons
+    r = decide(
+        _signals(optical=Optical.REVIEW, review_requested=True, review_approved_by="op-1"), POLICY
+    )
+    assert r.decision is Decision.APPROVED, r.reasons
+    assert "APPROVED_AFTER_PERSON_REVIEW" in r.reasons
+    assert "OPTICAL_REVIEW" not in r.reasons
+
+
 def test_a_reviewer_cannot_approve_a_case_that_other_signals_still_hold_back() -> None:
     r = decide(
         _signals(

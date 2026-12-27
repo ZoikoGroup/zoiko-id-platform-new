@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { Blocklist, GraphView, ProposeAction, QualityAndNumbers, SavedQueries } from "./fraud-more";
+import { Blocklist, GraphView, ProposeAction, SavedQueries } from "./fraud-more";
 import { ACTION_STATE, actionButtons, coverageText, FINDING, LEAD_STATE, leadActions, riskTone } from "./fraud-logic";
 
 const KEY = ["admin", "developers", "verify-api", "fraud"];
@@ -136,7 +136,7 @@ function Proposals({ me }: { me: string | null }) {
 /** The fraud graph for the company's own analysts (CR-168). Four separate duties are enforced by the cell: read, analyze, propose, approve. */
 export function FraudCard({ me = null }: { me?: string | null }) {
   const [tab, setTab] = useState("leads");
-  const tabs = [["leads", "Leads and proposals"], ["graph", "Link picture"], ["queries", "Saved queries"], ["blocklist", "Blocklist"], ["quality", "Quality and numbers"]];
+  const tabs = [["leads", "Leads and proposals"], ["graph", "Link picture"], ["queries", "Saved queries"], ["blocklist", "Blocklist"]];
   return (
     <div className="space-y-4">
       <Overview />
@@ -149,7 +149,6 @@ export function FraudCard({ me = null }: { me?: string | null }) {
       {tab === "graph" ? <GraphView /> : null}
       {tab === "queries" ? <SavedQueries me={me} /> : null}
       {tab === "blocklist" ? <Blocklist me={me} /> : null}
-      {tab === "quality" ? <QualityAndNumbers /> : null}
     </div>
   );
 }
