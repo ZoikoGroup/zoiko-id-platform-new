@@ -5564,7 +5564,7 @@ export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: str
 /** `tax_amount`, `tax_label` and `total` are on the monthly minimum; null when no tax rate is entered for the country, and the plan then cannot be bought online. */
 export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string; tax_amount: string | null; tax_label: string | null; total: string | null };
 export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
-export type VerifyPlanOffer = { market: string | null; country: string | null; country_known: boolean; suggested_legal_name: string | null; plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+export type VerifyPlanOffer = { unlimited?: VerifyUnlimited | null; market: string | null; country: string | null; country_known: boolean; suggested_legal_name: string | null; plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
 /** Where the company stands in its plan this calendar month (9 Dec 2026). Money is a decimal string in the plan's currency; counts are whole numbers. Beyond the credit nothing is blocked: it is settled monthly. */
 export type VerifyPlanStandingFigures = {
   checks_used: number;
@@ -5579,6 +5579,7 @@ export type VerifyPlanStandingFigures = {
   month_charge: string;
 };
 export type VerifyPlanStanding = {
+  unlimited?: VerifyUnlimited | null;
   month: string;
   period_start: string;
   period_end: string;
@@ -5603,7 +5604,15 @@ export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?:
 /** One company's settlement of one month of identity-verification checks above the minimum it paid up front. */
 export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; tax_amount: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
 export type VerifySettlementMonth = { month: string; items: VerifySettlement[] };
-export type VerifySettlementRun = { month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
+/** Identity verification given without limit or charge by Zoiko (CR-210). The company sees only that it has it and until when. */
+export type VerifyUnlimited = { granted_at: Iso };
+/** One verified company on the operator's list (CR-210). */
+export type VerifyUnlimitedCompany = { tenant_id: string; company: string; company_verified: boolean; production_open: boolean; checks_this_month: number; unlimited: boolean; granted_at: Iso | null; reason: string | null };
+/** What a company with unlimited access used, month by month (CR-210). `live` counts real checks, `test` the sandbox. */
+export type VerifyUnlimitedCounts = { sessions_started: number; verified: number; not_verified: number; inconclusive: number; review_required: number; canceled: number; expired: number };
+export type VerifyUnlimitedMonth = { month: string; unlimited: boolean; checks_completed: number; live: VerifyUnlimitedCounts; test: VerifyUnlimitedCounts; applications: (VerifyUnlimitedCounts & { application_id: string; application_name: string; environment: string })[] };
+export type VerifyUnlimitedUsage = { tenant_id: string; months: VerifyUnlimitedMonth[]; checks_completed: number };
+export type VerifySettlementRun = { unlimited?: number; month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
 export type VerifyApiCaseIn = { kind: "DISPUTE" | "APPEAL" | "ERASURE"; reason: string; session_id?: string; customer_reference?: string };
 
 // ---- WF08 evidence services (CR-170): authority history, status lists, disclosure-tier exports, signed what-if

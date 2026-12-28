@@ -1,13 +1,13 @@
 "use client";
 
-import type { BillingBundle, RoleMatrix, RoleMode } from "@zoiko/api-client";
+import type { RoleMatrix, RoleMode } from "@zoiko/api-client";
 import { Badge, Banner, Card, DataTable, EmptyState, type Column } from "@zoiko/ui";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 
-import { BUNDLE_COPY, MODE_LABEL, MODE_SHORT, NEVER_CONFERRED, actionsFor, myCounts, roleCopy, summarise, type RoleSummary } from "./roles-logic";
+import { MODE_LABEL, MODE_SHORT, NEVER_CONFERRED, OFFERED_ROLES, actionsFor, myCounts, roleCopy, summarise, type RoleSummary } from "./roles-logic";
 
 const MODE_TONE: Record<RoleMode, "ok" | "info" | "neutral" | "warn"> = { X: "ok", A: "warn", S: "info", R: "neutral", T: "neutral", "-": "neutral" };
 
@@ -16,7 +16,6 @@ const MODE_TONE: Record<RoleMode, "ok" | "info" | "neutral" | "warn"> = { X: "ok
 export function RolesTab() {
   const matrix = useCellQuery(["tenant", "role-matrix"], (api) => api.tenant.roleMatrix());
   const mine = useCellQuery(["tenant", "my-permissions"], (api) => api.tenant.myPermissions());
-  const access = useCellQuery(["billing", "access"], (api) => api.billing.access());
   return (
     <div className="space-y-4">
       <Banner tone="info" title="What this shows">
@@ -24,8 +23,7 @@ export function RolesTab() {
         live roles, approvals and step-up. {NEVER_CONFERRED}
       </Banner>
       {mine.data ? <YourAccess roles={mine.data.roles} counts={myCounts(mine.data)} /> : null}
-      <QueryView query={matrix}>{(m) => <Gallery m={m} />}</QueryView>
-      {access.data ? <Bundles bundles={access.data.bundles} labels={new Map(access.data.catalogue.map((c) => [c.key, c.label]))} /> : null}
+      <QueryView query={matrix}>{(m) => <Gallery m={{ ...m, roles: OFFERED_ROLES }} />}</QueryView>
     </div>
   );
 }
@@ -104,26 +102,6 @@ function RoleDetail({ m, role }: { m: RoleMatrix; role: string }) {
           ))}
         </div>
       )}
-    </Card>
-  );
-}
-
-function Bundles({ bundles, labels }: { bundles: Record<BillingBundle, string[]>; labels: Map<string, string> }) {
-  return (
-    <Card title="Billing access bundles" description="Billing is not part of any role. An Owner gives one of these to a person, with a reason and an optional end date, and can take it away at once.">
-      <div className="grid gap-3 md:grid-cols-3">
-        {(Object.keys(BUNDLE_COPY) as BillingBundle[]).map((b) => (
-          <section key={b} aria-label={BUNDLE_COPY[b].label} className="rounded-md border border-border p-3">
-            <h3 className="text-sm font-semibold text-ink">{BUNDLE_COPY[b].label}</h3>
-            <p className="mt-1 text-xs text-ink-muted">{BUNDLE_COPY[b].help}</p>
-            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs">
-              {(bundles[b] ?? []).map((k) => (
-                <li key={k}>{labels.get(k) ?? k}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
     </Card>
   );
 }

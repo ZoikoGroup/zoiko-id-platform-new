@@ -159,7 +159,7 @@ describe("the guided Create agent page", () => {
 
   it("lets any agent hold the platform's own tools at any risk: a person starts them from Run a tool, like the access readiness agent", () => {
     const invoices = { ...tool, tool_id: "invoices.approve", side_effect: "REVERSIBLE", default_risk_class: 2 } as ToolItem;
-    const purchases = { ...tool, tool_id: "purchases.create", side_effect: "EXTERNAL_TRANSACTION", default_risk_class: 3 } as ToolItem;
+    const purchases = { ...tool, tool_id: "purchases.approve", side_effect: "REVERSIBLE", default_risk_class: 2 } as ToolItem;
     expect(platformRuns(invoices)).toBe(true);
     expect(keyAgentCanUse(invoices)).toBe(true);
     expect(keyAgentCanUse(purchases)).toBe(true);

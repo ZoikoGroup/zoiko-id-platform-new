@@ -147,6 +147,7 @@ def owner_checker() -> Callable[..., Awaitable[bool]]:
     return is_owner
 
 
+from zid_platform.modules.tenant.infrastructure.company_directory import company_directory
 from zid_platform.modules.tenant.infrastructure.org_unit_store import unit_principals
 
 __all__ = [
@@ -185,6 +186,7 @@ __all__ = [
     "cell_catalog",
     "check_category_transfer",
     "check_dependency_locations",
+    "company_directory",
     "company_held_elsewhere",
     "configure_invitation_mailer",
     "configure_readiness_check",

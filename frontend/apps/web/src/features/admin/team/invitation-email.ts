@@ -13,15 +13,15 @@ export function emailNotice(result: InvitationEmailResult | undefined): EmailNot
       return { tone: "ok", title: "Invitation already emailed", body: `That email was already sent${to}.` };
     case "NOT_CONFIGURED":
     case "DISABLED":
-      return { tone: "warn", title: "Email is not switched on", body: "Nothing was sent. Copy the link and share it yourself, or ask your administrator to switch on email." };
+      return { tone: "warn", title: "Email is not switched on", body: "Nothing was sent. Ask your administrator to switch on email, then send it again." };
     case "INVALID_ADDRESS":
       return { tone: "danger", title: "That email address cannot be used", body: "Type one plain address, like name@company.com. Nothing was sent." };
     case "THROTTLED":
-      return { tone: "warn", title: "Too many emails to this address", body: "Nothing was sent now. Try again in an hour, or share the link yourself." };
+      return { tone: "warn", title: "Too many emails to this address", body: "Nothing was sent now. Try again in an hour." };
     case "SUPPRESSED":
-      return { tone: "warn", title: "This address does not receive our emails", body: "Nothing was sent. Share the link with the person another way." };
+      return { tone: "warn", title: "This address does not receive our emails", body: "Nothing was sent. Use another email address for this person." };
     default:
-      return { tone: "warn", title: "The email could not be sent right now", body: "The invitation and its link are fine. Try Send by email again, or share the link yourself." };
+      return { tone: "warn", title: "The email could not be sent right now", body: "The invitation is saved. Try Send by email again." };
   }
 }
 

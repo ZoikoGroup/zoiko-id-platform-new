@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
 from zid_platform.modules.commercial.ports import invoicing, tax_register
-from zid_platform.modules.verify_api.application import usage_service
+from zid_platform.modules.verify_api.application import unlimited_service, usage_service
 from zid_platform.modules.verify_api.application.people_tier_service import LABEL
 from zid_platform.modules.verify_api.domain.model import PartnerError
 from zid_platform.modules.verify_api.infrastructure import people_settlement_store as store
@@ -224,8 +224,15 @@ async def run_month(
     now = now or datetime.now(UTC)
     plans = await store.plans_in_month(conn, month, next_month(month))
     items: list[dict[str, Any]] = []
+    unlimited = 0
     for plan in plans:
         async with in_tenant(conn, str(plan["tenant_id"])):
+            # a company an operator gave unlimited access in this month owes nothing for it (CR-210)
+            if await unlimited_service.covers_month(
+                conn, str(plan["tenant_id"]), month, next_month(month)
+            ):
+                unlimited += 1
+                continue
             items.append(
                 await settle_company(
                     conn, plan, month, payments=payments, operator=operator, now=now, auto=auto
@@ -235,6 +242,7 @@ async def run_month(
     return {
         "month": month.isoformat()[:7],
         "companies": len(items),
+        "unlimited": unlimited,
         "charged": len(charged),
         "nothing_due": sum(1 for i in items if i["status"] == "NOTHING_DUE" and not i["skipped"]),
         "failed": sum(1 for i in items if i["status"] == "FAILED"),

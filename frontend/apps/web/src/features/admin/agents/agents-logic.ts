@@ -59,17 +59,6 @@ export const TOOL_PRESETS: ToolPreset[] = [
     human: false,
   },
   {
-    id: "purchase-create",
-    label: "Record purchase requests (does not approve)",
-    description: "Records a purchase request against the agent's mandate. Nothing is paid. Always needs a mandate.",
-    toolId: "purchases.create",
-    action: "purchase.create",
-    risk: 3,
-    effect: "EXTERNAL_TRANSACTION",
-    mandate: true,
-    human: false,
-  },
-  {
     id: "purchase-approve",
     label: "Approve purchases",
     description:

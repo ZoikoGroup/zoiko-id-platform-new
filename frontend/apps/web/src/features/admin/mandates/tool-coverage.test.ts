@@ -50,10 +50,12 @@ describe("what each agent can do with each of its tools", () => {
     const c = coverage(keyInvoicer, INVOICE, "api", []);
     expect(c.state).toBe("ready");
     expect(c.text).toContain("Run a tool");
-    const keyBuyer = agent("a-key", "buyer", "invoicer-key", ["purchases.create"]);
-    expect(coverage(keyBuyer, PURCHASE, "api", []).state).toBe("needs_mandate");
-    expect(coverage(keyBuyer, PURCHASE, "api", [mandate({ executor_principal_id: "a-key" })]).state).toBe("ready");
-    expect(mandateProblems(mandate({ executor_principal_id: "a-key" }), [keyBuyer], TOOLS, BUILDS, RELEASES)).toEqual([]);
+    const APPROVE = tool("purchases.approve", "purchase.approve", { side_effect: "REVERSIBLE", default_risk_class: 2, requires_mandate: true });
+    const keyBuyer = agent("a-key", "buyer", "invoicer-key", ["purchases.approve"]);
+    const held = mandate({ executor_principal_id: "a-key", allowed_actions: ["purchase.approve"], tools: ["purchases.approve"] });
+    expect(coverage(keyBuyer, APPROVE, "api", []).state).toBe("needs_mandate");
+    expect(coverage(keyBuyer, APPROVE, "api", [held]).state).toBe("ready");
+    expect(mandateProblems(held, [keyBuyer], [...TOOLS, APPROVE], BUILDS, RELEASES)).toEqual([]);
   });
 
   it("a tool that moves money outside always needs a mandate, and an active one covering it makes it ready", () => {

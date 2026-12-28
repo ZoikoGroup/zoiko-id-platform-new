@@ -826,6 +826,36 @@
         "title": "TierPriceBody",
         "type": "object"
       },
+      "UnlimitedGrantBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "UnlimitedGrantBody",
+        "type": "object"
+      },
+      "UnlimitedRevokeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "UnlimitedRevokeBody",
+        "type": "object"
+      },
       "UpdateBody": {
         "additionalProperties": false,
         "properties": {
@@ -2267,6 +2297,30 @@
         ]
       }
     },
+    "/operator/verify-api/companies": {
+      "get": {
+        "description": "Companies whose company verification is complete, with their unlimited access and this month's checks (CR-210).",
+        "operationId": "verified_companies_operator_verify_api_companies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verified Companies Operator Verify Api Companies Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Verified Companies",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
     "/operator/verify-api/go-live-requests": {
       "get": {
         "operationId": "open_go_live_requests_operator_verify_api_go_live_requests_get",
@@ -3124,6 +3178,162 @@
           }
         },
         "summary": "Run Settlement",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/unlimited/{tenant_id}/usage": {
+      "get": {
+        "description": "What a company with unlimited access has used over the last twelve months (CR-210).",
+        "operationId": "unlimited_usage_operator_verify_api_unlimited__tenant_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unlimited Usage Operator Verify Api Unlimited  Tenant Id  Usage Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlimited Usage",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/unlimited/{tenant_id}:grant": {
+      "post": {
+        "operationId": "grant_unlimited_operator_verify_api_unlimited__tenant_id__grant_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlimitedGrantBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Grant Unlimited Operator Verify Api Unlimited  Tenant Id  Grant Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grant Unlimited",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/unlimited/{tenant_id}:revoke": {
+      "post": {
+        "operationId": "revoke_unlimited_operator_verify_api_unlimited__tenant_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlimitedRevokeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Revoke Unlimited Operator Verify Api Unlimited  Tenant Id  Revoke Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Unlimited",
         "tags": [
           "verify-api"
         ]

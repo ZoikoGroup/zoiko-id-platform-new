@@ -278,10 +278,15 @@ def create_app(
             return None
         return await _person_claim(conn, subject_ref, now)
 
+    from .modules.tenant.ports import company_directory as _company_directory
     from .modules.verification.ports import partner_capture as _partner_capture
     from .modules.verify_api.application import live_service as _verify_live
     from .modules.verify_api.ports import go_live_service as _verify_go_live
+    from .modules.verify_api.ports import unlimited_service as _verify_unlimited
 
+    _verify_unlimited.configure_directory(
+        _company_directory
+    )  # the operator's list of verified companies (CR-210); the verify_api module imports no tenant code
     _verify_live.configure(
         lambda: _partner_capture.services_from_state(app.state)
     )  # a production session is made only where the owners have published the face route and acknowledged its limits

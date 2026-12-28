@@ -54,6 +54,8 @@ export type Inputs = {
   builds: BuildItem[];
   releases: BlueprintRelease[];
   agents: AgentItem[];
+  /** Agents already finished, when another one is being added: neither they nor their keys are picked up again. */
+  skip?: readonly string[];
   /** The readiness of the access readiness agent, once it exists. */
   detail?: AgentDetail | null;
   binding?: ApiBinding | null;
@@ -79,17 +81,18 @@ export const DAARA_KEY_NAME = "Access readiness key";
  * refuses to connect a key another live agent already holds (API_CLIENT_IN_USE). So: the key its own release is cut from, else its own named key,
  * else the newest key no other agent runs (an approved one first). API clients only.
  */
-export function chosenBuild(builds: BuildItem[], releases: BlueprintRelease[], agents: AgentItem[] = []): BuildItem | null {
+export function chosenBuild(builds: BuildItem[], releases: BlueprintRelease[], agents: AgentItem[] = [], skip: readonly string[] = []): BuildItem | null {
   const live = releases.filter((r) => r.review_status !== "REVOKED");
   const othersRun = new Set(
-    live.filter((r) => r.blueprint_id !== DAARA_BLUEPRINT && agents.some((a) => LIVE(a) && a.blueprint_id === r.blueprint_id && a.blueprint_version === r.version)).map((r) => r.artifact_digest),
+    live.filter((r) => agents.some((a) => LIVE(a) && (a.blueprint_id !== DAARA_BLUEPRINT || skip.includes(a.agent_principal_id)) && a.blueprint_id === r.blueprint_id && a.blueprint_version === r.version)).map((r) => r.artifact_digest),
   );
   const clients = builds.filter((b) => b.kind === "API_CLIENT" && b.review_status !== "REVOKED" && !othersRun.has(b.artifact_digest));
   const byNewest = [...clients].sort((a, b) => b.registered_at.localeCompare(a.registered_at));
   const fromRelease = byNewest.find((b) => live.some((r) => r.blueprint_id === DAARA_BLUEPRINT && r.artifact_digest === b.artifact_digest));
   if (fromRelease) return fromRelease;
   const own = byNewest.filter((b) => b.name === DAARA_KEY_NAME);
-  const pool = own.length ? own : byNewest;
+  // adding another agent: only a key made for this job is reused, never some other leftover key whose private half nobody kept
+  const pool = own.length || skip.length ? own : byNewest;
   return pool.find((b) => b.review_status === "APPROVED") ?? pool[0] ?? null;
 }
 
@@ -118,7 +121,7 @@ export function inChain(agent: AgentItem | undefined, me: string): boolean {
 }
 
 export function planSteps(i: Inputs): Step[] {
-  const build = chosenBuild(i.builds, i.releases, i.agents);
+  const build = chosenBuild(i.builds, i.releases, i.agents, i.skip);
   const release = daaraRelease(i.releases, build);
   const agent = daaraAgent(i.agents, release);
   const setup = agent ? i.setups.find((s) => s.agent_id === agent.agent_principal_id) : undefined;

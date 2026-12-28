@@ -26,7 +26,7 @@ from zid_platform.modules.commercial.ports import (
     to_minor_units,
 )
 from zid_platform.modules.verify_api.application import people_settlement_service as settlements
-from zid_platform.modules.verify_api.application import usage_service
+from zid_platform.modules.verify_api.application import unlimited_service, usage_service
 from zid_platform.modules.verify_api.application.people_tier_service import LABEL, TIERS
 from zid_platform.modules.verify_api.domain.model import PartnerError
 from zid_platform.modules.verify_api.domain.plan_standing import standing as plan_standing
@@ -86,6 +86,7 @@ async def offer(
             }
         )
     return {
+        "unlimited": await unlimited_service.current(conn, tenant_id),
         "market": market,
         "country": where,
         "plans": plans,
@@ -115,6 +116,7 @@ async def standing(
         "period_end": (nxt - timedelta(days=1)).isoformat(),
         "days_left": (nxt - n.date()).days,
         "plan": view(active),
+        "unlimited": await unlimited_service.current(conn, tenant_id),
         "checks_used": checks,
         "standing": None,
         "settlements": (await settlements.own(conn, tenant_id))[:6],
@@ -147,6 +149,11 @@ async def start(
         raise PartnerError(
             "PLAN_UNKNOWN",
             "Choose Essentials, Business or Advanced. Enterprise is arranged with our team.",
+        )
+    if await unlimited_service.current(conn, tenant_id) is not None:
+        raise PartnerError(
+            "UNLIMITED_ALREADY_GRANTED",
+            "Your company has unlimited identity verification, so there is no plan to buy.",
         )
     known = await invoicing.account_of_tenant(conn, tenant_id)
     where = (known or {}).get("country") or (country or "").strip().upper()
