@@ -474,9 +474,7 @@ def test_commitment_routes_over_http(rt_url: str, owner_url: str) -> None:
         bad = api.post(f"{decide}:approve", json={"snapshot_hash": "0" * 64}, headers=own)
         assert bad.status_code == 409 and bad.json()["error"]["code"] == "SNAPSHOT_CHANGED"
         r = api.post(f"{decide}:approve", json={"snapshot_hash": req["snapshot_hash"]}, headers=adm)
-        assert r.status_code == 200 and r.json()["state"] == "APPROVED", (
-            r.text
-        )
+        assert r.status_code == 200 and r.json()["state"] == "APPROVED", r.text
         # CR-205: an Administrator signs as an Owner does in the company's own approvals, so the delegation is not what is used here
         assert r.json()["approvals"][0]["authority"] == "OWNER"
         assert api.post(f"{deleg}/{did}:revoke", headers=own).status_code == 200
