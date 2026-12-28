@@ -21,6 +21,6 @@ fine for hundreds of companies, not for many thousands.
 
 ## No limits, and what happens after it is taken away
 
-There is no monthly figure, cap or expiry (migration `verify_api_0032`).
+There is no monthly figure, cap or expiry (migration `verify_api_0031`).
 
 - When unlimited access is taken away and the company has no paid plan, no new live check starts (`PRODUCT_NOT_ENTITLED`). The same "paid plan" test as go-live is used. Sandbox checks, earlier results and sessions already started are not affected. A company never given unlimited access is not affected.

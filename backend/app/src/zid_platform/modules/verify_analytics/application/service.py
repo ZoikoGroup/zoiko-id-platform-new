@@ -169,7 +169,9 @@ async def give(
 async def take_away(conn: AsyncConnection, tenant: str, actor: str, grant_id: str) -> None:
     if not ac.MANAGERS.intersection(await _roles(conn, actor)):
         raise AnalyticsError(
-            "ANALYTICS_DELEGATION_OWNER_ONLY", "Only an Owner or Administrator takes analytics access away.", 403
+            "ANALYTICS_DELEGATION_OWNER_ONLY",
+            "Only an Owner or Administrator takes analytics access away.",
+            403,
         )
     gone = await conn.execute(
         text(

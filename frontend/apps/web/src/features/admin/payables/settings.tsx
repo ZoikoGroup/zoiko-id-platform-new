@@ -72,7 +72,7 @@ function PolicyCard({ policy }: { policy: AP.Policy }) {
   return (
     <Card
       title="Approval rules"
-      description="Changing these is a high-risk action: you may be asked to confirm with your passkey."
+      description="Changing these is a high-risk action: check them before saving."
       actions={
         <Button size="sm" pending={save.isPending} onPress={submit}>
           Save rules

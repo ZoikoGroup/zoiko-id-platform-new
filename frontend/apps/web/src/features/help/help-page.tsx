@@ -52,7 +52,7 @@ export function HelpPage() {
               <strong>Something needs attention?</strong> Open <Link className="font-medium text-brand-600 hover:underline" href="/alerts">Alerts &amp; tasks</Link>. Each alert links to the object and a safe next step.
             </li>
             <li>
-              <strong>An action was refused?</strong> The message names the reason: missing authority, a fresh passkey check (step-up), or a second administrator&apos;s approval. Nothing is hidden because of a role label; the platform decides each action.
+              <strong>An action was refused?</strong> The message names the reason: missing authority, a fresh sign-in (step-up), or a second administrator&apos;s approval. Nothing is hidden because of a role label; the platform decides each action.
             </li>
             <li>
               <strong>Not receiving webhooks?</strong> Check the endpoint is Active and read the delivery log under{" "}
