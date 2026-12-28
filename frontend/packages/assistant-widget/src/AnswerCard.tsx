@@ -97,7 +97,6 @@ export function AnswerCard({ packet, client, flags, onHandoff, logo, time, anima
           {packet.decision !== "ANSWER" ? <p className="zpa-badge">{label}</p> : null}
           <p className="zpa-answer"><Flow text={packet.answer_text} animate={animate} onDone={() => { setSettled(true); onRevealed?.(); }} /></p>
           {packet.decision === "ANSWER" && packet.citations.length === 0 ? <p className="zpa-muted zpa-unverified">{COPY.notVerified}</p> : null}
-          {packet.safety.sample_content ? <p className="zpa-sample">{COPY.sample}</p> : null}
           {actions.length > 0 ? <div className={`zpa-actions zpa-settle${settled ? " zpa-settled" : ""}`}>{actions}</div> : null}
           {packet.citations.length > 0 ? (
             <div className={`zpa-sources zpa-settle${settled ? " zpa-settled" : ""}`}>
