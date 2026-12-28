@@ -235,7 +235,7 @@ def test_settings_versioning_validation_and_effects(rt_url: str, owner_url: str)
 
         # --- AUTHENTICATION: shorten only, and consistent
         assert put(http, "AUTHENTICATION", 0, {"session_absolute_hours": 13}).status_code == 422  # type: ignore[attr-defined]
-        assert put(http, "AUTHENTICATION", 0, {"session_idle_minutes": 60}).status_code == 422  # type: ignore[attr-defined]
+        assert put(http, "AUTHENTICATION", 0, {"session_idle_minutes": 181}).status_code == 422  # type: ignore[attr-defined]
         assert (
             put(
                 http, "AUTHENTICATION", 0, {"session_absolute_hours": 1, "session_idle_minutes": 90}

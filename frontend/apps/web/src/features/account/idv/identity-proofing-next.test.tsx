@@ -181,7 +181,7 @@ describe("simple identity page", () => {
     });
     mount();
     expect(await screen.findAllByRole("heading", { name: /verification$/ })).toHaveLength(1);
-    expect(screen.getByText("Identity verification")).toBeTruthy(); // the newest face-match check; the older checks on retired routes are not shown
+    expect(screen.getByText("Your identity check")).toBeTruthy(); // the newest face-match check; the older checks on retired routes are not shown
   });
 
   it("continues to the page that sent the person here once verified, never to another site", async () => {
@@ -193,7 +193,7 @@ describe("simple identity page", () => {
     for (const next of [null, "https://evil.example/", "//evil.example"]) {
       nav.next = next;
       const view = mount();
-      await screen.findByText("Verify your identity");
+      await screen.findByText("Identity verification");
       expect(screen.queryByText("Identity verified")).toBeNull();
       view.unmount();
     }

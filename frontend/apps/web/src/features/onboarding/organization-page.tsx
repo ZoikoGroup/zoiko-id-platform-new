@@ -10,7 +10,6 @@ import {
   CircleX,
   ExternalLink,
   FileText,
-  Globe,
   Layers,
   Search,
   ScanFace,
@@ -27,7 +26,7 @@ import { RegionText } from "@/features/admin/residency/region-text";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
 import { type CompanyCheck, trustItem } from "./company-check";
-import { type CarriedOrganization, DevelopmentNotice, DOMAINS_KEY, LIFECYCLE, lifecycleIndex, standing, useTenant } from "./shared";
+import { type CarriedOrganization, DevelopmentNotice, LIFECYCLE, lifecycleIndex, standing, useTenant } from "./shared";
 import { useCompanyCheck } from "./use-company-check";
 
 /** The deployment modes in the words the Onboarding page uses (OVERLAY-001 §3). */
@@ -106,7 +105,6 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
   const company = useCompanyCheck();
   // The company grade (K0 to K4) is a separate, deeper assessment, shown as information only.
   const kyb = useCellQuery(KYB_KEY, (api) => api.kyb.assertion());
-  const domains = useCellQuery(DOMAINS_KEY, (api) => api.tenant.domains());
   const apps = useCellQuery(["integration", "applications"], (api) => api.integration.applications());
 
   const s = statusOf(company.check);
@@ -118,14 +116,6 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
   const at = lifecycleIndex(tenant.status);
   const stage = at >= 0 ? (LIFECYCLE[at]?.label ?? tenant.status) : tenant.status.replace(/_/g, " ").toLowerCase();
 
-  const domainItems = domains.data?.items ?? [];
-  const domainState: [string, Tone] = domains.isPending
-    ? ["…", "neutral"]
-    : domainItems.some((d) => d.status === "VERIFIED")
-      ? ["Completed", "ok"]
-      : domainItems.some((d) => d.status === "PENDING")
-        ? ["Pending", "warn"]
-        : ["Not started", "neutral"];
   const appItems = (apps.data?.items ?? []).filter((a) => a.status !== "RETIRED");
   const appState: [string, Tone] = apps.isPending
     ? ["…", "neutral"]
@@ -204,7 +194,6 @@ function Overview({ tenant, development }: { tenant: TenantView; development: bo
         <Panel icon={Layers} title="Associated setup & dependencies">
           <ul className="divide-y divide-border px-4 sm:px-5">
             <SetupRow icon={Users} label="Onboarding" state={onboardingState} href="/admin/onboarding" />
-            <SetupRow icon={Globe} label="Domains" state={domainState} href="/admin/domains" />
             <SetupRow icon={Layers} label="Applications" state={appState} href="/admin/applications" />
           </ul>
         </Panel>

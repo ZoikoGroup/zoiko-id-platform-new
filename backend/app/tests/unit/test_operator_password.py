@@ -30,7 +30,7 @@ def test_a_hash_verifies_only_its_own_password() -> None:
 
 
 def test_a_short_password_is_refused() -> None:
-    with pytest.raises(ValueError, match="at least 12"):
+    with pytest.raises(ValueError, match="at least 8"):
         hash_password("short")
 
 

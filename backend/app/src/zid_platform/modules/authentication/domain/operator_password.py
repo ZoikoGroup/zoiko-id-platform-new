@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 _N, _R, _P = 2**14, 8, 1
 _KEY_LEN = 32
-MIN_LENGTH = 12
+MIN_LENGTH = 8
 MAX_FAILURES = 5
 LOCKOUT_SECONDS = 15 * 60
 

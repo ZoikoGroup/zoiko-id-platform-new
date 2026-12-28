@@ -1,11 +1,11 @@
 "use client";
 
-import { PageHeader, TextField } from "@zoiko/ui";
+import { PageHeader, Select, TextField } from "@zoiko/ui";
 import { CalendarDays, FileText, Globe, LayoutDashboard, Search, ServerCog, TriangleAlert, Webhook, Check, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { defaultWindow, rangeLabel, shortLabel, VIEWS, type ViewSlug, type WindowState } from "./logic";
+import { defaultWindow, rangeLabel, shortLabel, timezoneOptions, VIEWS, type ViewSlug, type WindowState } from "./logic";
 import { MetaChip } from "./parts";
 import {
   DeliveryView,
@@ -75,6 +75,7 @@ function Chips({ w }: { w: WindowState }) {
 export function CommandCenter({ view }: { view: ViewSlug }) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const [w, setW] = useState<WindowState>(() => defaultWindow(new Date(), tz));
+  const zones = useMemo(() => timezoneOptions(w.tz), [w.tz]);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -92,7 +93,7 @@ export function CommandCenter({ view }: { view: ViewSlug }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <TextField label="From" type="date" value={w.from} onChange={(v) => setW({ ...w, from: v })} />
           <TextField label="To" type="date" value={w.to} onChange={(v) => setW({ ...w, to: v })} />
-          <TextField label="Timezone" value={w.tz} onChange={(v) => setW({ ...w, tz: v })} description="Days start and end in this timezone." />
+          <Select label="Timezone" value={w.tz} options={zones} onChange={(v) => setW({ ...w, tz: v })} description="Days start and end in this timezone." />
           <TextField label="Market" value={w.market} onChange={(v) => setW({ ...w, market: v.toUpperCase().slice(0, 2) })} placeholder="All" description="Two-letter country code." />
         </div>
       </form>

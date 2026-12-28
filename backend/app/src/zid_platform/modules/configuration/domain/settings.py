@@ -19,7 +19,7 @@ AREAS = ("AUTHENTICATION", "NOTIFICATIONS", "BRANDING")
 
 # Platform defaults (session/domain/session.py SessionPolicy); a tenant may only tighten them.
 PLATFORM_ABSOLUTE_HOURS = 12
-PLATFORM_IDLE_MINUTES = 30
+PLATFORM_IDLE_MINUTES = 180
 MIN_ABSOLUTE_HOURS = 1
 MIN_IDLE_MINUTES = 5
 

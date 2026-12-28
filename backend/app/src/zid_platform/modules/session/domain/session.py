@@ -44,7 +44,7 @@ def transition(current: SessionStatus, target: SessionStatus) -> SessionStatus:
 @dataclass(frozen=True, slots=True)
 class SessionPolicy:
     absolute_ttl: timedelta = timedelta(hours=12)
-    idle_timeout: timedelta = timedelta(minutes=30)
+    idle_timeout: timedelta = timedelta(hours=3)
 
     def __post_init__(self) -> None:
         if not timedelta(0) < self.idle_timeout <= self.absolute_ttl:

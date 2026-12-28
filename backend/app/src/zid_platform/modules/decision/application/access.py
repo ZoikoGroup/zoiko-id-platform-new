@@ -27,10 +27,15 @@ from zid_platform.modules.authority.ports import ValueLimit
 from zid_platform.modules.commercial.ports import key_decision, record_billable
 from zid_platform.modules.decision.application.pdp_service import action_spec, evaluate_request
 from zid_platform.modules.decision.application.subjects import NO_PERSON, resolve_subject
-from zid_platform.modules.decision.domain.pdp import DecisionRequest, MandateFact
+from zid_platform.modules.decision.domain.pdp import (
+    PASSKEY_OPTIONAL_FLOOR,
+    DecisionRequest,
+    MandateFact,
+)
 from zid_platform.modules.decision.domain.risk import RiskClass
 from zid_platform.modules.mandate.ports import check_for_decision
 from zid_platform.modules.onboarding.ports import apply_overlay
+from zid_platform.passkey_policy import passkey_optional
 
 if TYPE_CHECKING:
     from zid_platform.api_auth import Caller
@@ -160,6 +165,8 @@ async def evaluate_access(
             authn=authn,
             security_state=caller.security_state,
             catalog=catalog,
+            # the same floor as every protected action: where a password sign-in is enough (ZID_STEP_UP_ENFORCEMENT=off) asking here must not demand a passkey either
+            authn_floor=PASSKEY_OPTIONAL_FLOOR if passkey_optional() else None,
         )
         present = frozenset(
             k

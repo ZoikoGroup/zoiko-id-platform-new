@@ -32,7 +32,7 @@ export function inTreeOrder(units: OrgUnit[]): OrgUnit[] {
 
 function AddDialog({ isOpen, parent, units, onClose }: { isOpen: boolean; parent: string; units: OrgUnit[]; onClose: () => void }) {
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<OrgUnitKind>("SUBSIDIARY");
+  const [kind, setKind] = useState<OrgUnitKind>(units.length === 0 ? "GROUP" : "SUBSIDIARY");
   const [under, setUnder] = useState(parent);
   const add = useCellMutation((api) => api.tenant.addOrgUnit({ name: name.trim(), kind, parent_unit_id: under || null }), {
     invalidate: [KEY],
@@ -62,7 +62,11 @@ function AddDialog({ isOpen, parent, units, onClose }: { isOpen: boolean; parent
       <div className="space-y-4">
         <TextField label="Name" isRequired value={name} onChange={setName} placeholder="Acme UK" />
         <Select label="Kind" value={kind} onChange={(v) => setKind(v as OrgUnitKind)} options={KINDS} />
-        <Select label="Under" value={under} onChange={setUnder} options={[{ id: "", label: "Top level" }, ...inTreeOrder(units).map((u) => ({ id: u.unit_id, label: `${"— ".repeat(u.depth)}${u.name}` }))]} />
+        {units.length === 0 ? (
+          <p className="text-sm text-ink-muted">This is the first unit, so it sits at the top level of your structure. Later units can be added under it.</p>
+        ) : (
+          <Select label="Under" value={under} onChange={setUnder} options={[{ id: "", label: "Top level (no parent unit)" }, ...inTreeOrder(units).map((u) => ({ id: u.unit_id, label: `${"— ".repeat(u.depth)}${u.name}` }))]} />
+        )}
         {add.error ? <ApiErrorView error={add.error} /> : null}
       </div>
     </Dialog>

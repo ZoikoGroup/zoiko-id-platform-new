@@ -2349,7 +2349,7 @@ export type RegistrationIntentIn = {
   country: string;
   journey: "PERSONAL" | "ORGANIZATION";
   email: string;
-  /** The password the person signs in with (12 to 128 characters). Only its hash is kept, and only until the emailed link is used. */
+  /** The password the person signs in with (8 to 128 characters). Only its hash is kept, and only until the emailed link is used. */
   password: string;
   locale?: string;
   notice_version: string;

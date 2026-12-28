@@ -12,7 +12,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { useRuntime } from "@/lib/runtime";
 
 const PASSWORD_KEY = ["me", "password"];
-const MIN = 12;
+const MIN = 8;
 const MAX = 128;
 const EMAIL_RE = /^[^@\s<>,;:"\\]{1,64}@[^@\s<>,;:"\\]+\.[A-Za-z]{2,}$/;
 

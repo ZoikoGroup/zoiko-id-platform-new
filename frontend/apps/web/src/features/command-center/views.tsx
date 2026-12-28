@@ -7,11 +7,11 @@ import { Camera, Check, CircleCheck, ClipboardCheck, GitBranch, Hourglass, Info,
 import Link from "next/link";
 import { useState } from "react";
 
-import { QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { SessionPhotographs } from "@/features/admin/developers/session-photographs";
 import { riskLevel } from "@/features/admin/developers/results-logic";
 
-import { ago, countText, failureHeadline, failureSummary, rowLabel, splitRefusals, stageShares, windowParams, type WindowState } from "./logic";
+import { ago, countText, failureHeadline, failureSummary, rowLabel, scheduleProblem, splitRefusals, stageShares, windowParams, type WindowState } from "./logic";
 import { DailyChart } from "./charts";
 import { Count, denied, Figures, FigureTile, Freshness, Hero, HeroBanner, Pill, Tile, Tiles, Withheld, type HeroStat } from "./parts";
 
@@ -221,13 +221,18 @@ export function ReportsView({ w }: Props) {
   );
   const revoke = useCellMutation((api, id: string) => api.verifyAnalytics.revokeExport(id), { invalidate: [["verify-analytics", "exports"]], success: "Export revoked" });
   const claim = useCellMutation((api, id: string) => api.verifyAnalytics.issueToken(id), {});
+  const [downloadFailed, setDownloadFailed] = useState(false);
   async function fetchScheduled(x: VA.ExportJob) {
     const t = await claim.mutateAsync(x.export_id);
     await download({ export_id: x.export_id, download_token: t.download_token, format: x.format, status: "READY", expires_at: x.expires_at });
   }
   async function download(c: VA.ExportCreated) {
     const res = await fetch(`/api/bff/v1/verify-analytics/exports/${encodeURIComponent(c.export_id)}/download`, { headers: { "X-Download-Token": c.download_token } });
-    if (!res.ok) return;
+    if (!res.ok) {
+      setDownloadFailed(true);
+      return;
+    }
+    setDownloadFailed(false);
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;
@@ -247,6 +252,7 @@ export function ReportsView({ w }: Props) {
           <Button variant="secondary" isDisabled={purpose.trim().length < 3 || freeze.isPending} onPress={() => freeze.mutate("json")}>Create JSON</Button>
         </div>
         {freeze.isError ? <Withheld error={freeze.error} /> : null}
+        {downloadFailed ? <Banner tone="warn" title="The file could not be downloaded">The link works once and may already have been used or expired. Create the export again.</Banner> : null}
         {created ? (
           <Banner tone="ok" title="Export ready">
             <Button onPress={() => void download(created)}>Download now</Button> The link works once and expires {new Date(created.expires_at).toLocaleString()}.
@@ -291,7 +297,9 @@ function Schedules({ w }: Props) {
     recipients: "", until: "",
   });
   const ids = f.recipients.split(/[\s,]+/).filter(Boolean);
-  const valid = f.purpose.trim().length >= 3 && ids.length > 0 && ids.length <= 20 && ids.every((i) => i.length === 36) && Boolean(f.until);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: w.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const problem = scheduleProblem(f, today);
+  const [tried, setTried] = useState(false);
   const create = useCellMutation((api, b: VA.ScheduleIn) => api.verifyAnalytics.createSchedule(b), { invalidate: [["verify-analytics", "schedules"]], success: "Schedule created" });
   const stop = useCellMutation((api, id: string) => api.verifyAnalytics.stopSchedule(id), { invalidate: [["verify-analytics", "schedules"]], success: "Schedule stopped" });
   const field = "mt-1 block w-full rounded border border-border px-2 py-1";
@@ -323,19 +331,20 @@ function Schedules({ w }: Props) {
           </select>
         </label>
         <TextField label="Recipients" value={f.recipients} onChange={(v) => setF({ ...f, recipients: v })} description="Member principal ids, separated by commas (up to 20). Each needs export access." />
-        <TextField label="Ends on" type="date" value={f.until} onChange={(v) => setF({ ...f, until: v })} description="Required; at most a year from today." />
+        <TextField label="Ends on" type="date" value={f.until} onChange={(v) => setF({ ...f, until: v })} description="Required; after today and at most a year from today." errorMessage={tried && problem && f.until ? problem : undefined} />
       </div>
       <p className="mt-2 text-xs text-ink-muted">Uses the window&apos;s timezone ({w.tz}){w.market ? ` and market ${w.market}` : ""}.</p>
       <div className="mt-3">
         <Button
-          isDisabled={!valid || create.isPending}
-          onPress={() => create.mutate({ purpose: f.purpose.trim(), interval: f.interval, sensitivity: f.sensitivity, format: f.format, tz: w.tz,
-            market: w.market || undefined, recipient_principal_ids: ids, expires_at: new Date(`${f.until}T23:59:59`).toISOString() })}
+          pending={create.isPending}
+          onPress={() => (problem ? setTried(true) : create.mutate({ purpose: f.purpose.trim(), interval: f.interval, sensitivity: f.sensitivity, format: f.format, tz: w.tz,
+            market: w.market || undefined, recipient_principal_ids: ids, expires_at: new Date(`${f.until}T23:59:59`).toISOString() }))}
         >
           Create schedule
         </Button>
       </div>
-      {create.isError ? <Withheld error={create.error} /> : null}
+      {tried && problem ? <p role="alert" className="mt-2 text-sm text-danger-fg">{problem}</p> : null}
+      {create.isError ? (denied(create.error) ? <Withheld error={create.error} /> : <div className="mt-2"><ApiErrorView error={create.error} title="The schedule was not created" /></div>) : null}
       <Loaded q={list}>
         {(l) => (
           <table className="mt-3 w-full text-sm">
