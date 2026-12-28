@@ -36,7 +36,7 @@ export function verdictOf(r: EvaluationResult): Verdict {
   const why = (r.context.reason_codes ?? []).map(reasonText);
   switch (r.context.outcome) {
     case "STEP_UP":
-      return { tone: "warn", title: "Allowed after you confirm it is you", why: why.length ? why : ["This action needs a fresh passkey check first."] };
+      return { tone: "warn", title: "Allowed after you confirm it is you", why: why.length ? why : ["This action needs a fresh sign-in first."] };
     case "APPROVAL_REQUIRED":
       return { tone: "info", title: "Needs a second person to approve", why: why.length ? why : ["An owner or administrator must approve this first."] };
     case "STATE_UNAVAILABLE":

@@ -20,7 +20,7 @@ export function RolesTab() {
     <div className="space-y-4">
       <Banner tone="info" title="What this shows">
         The published role policy. It tells you what a role is meant to be able to do; each request is still decided by the server at the moment it is made, with the person&apos;s
-        live roles, approvals and step-up. {NEVER_CONFERRED}
+        live roles and approvals. {NEVER_CONFERRED}
       </Banner>
       {mine.data ? <YourAccess roles={mine.data.roles} counts={myCounts(mine.data)} /> : null}
       <QueryView query={matrix}>{(m) => <Gallery m={{ ...m, roles: OFFERED_ROLES }} />}</QueryView>

@@ -2184,13 +2184,6 @@ export interface components {
         };
         /** UnlimitedGrantBody */
         UnlimitedGrantBody: {
-            /** Alert Monthly */
-            alert_monthly?: number | null;
-            /**
-             * Months
-             * @default 12
-             */
-            months: number;
             /** Reason */
             reason: string;
         };

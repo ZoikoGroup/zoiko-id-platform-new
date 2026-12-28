@@ -66,7 +66,8 @@ def check_grant(
 ) -> frozenset[str]:
     if not MANAGERS.intersection(actor_roles):
         raise AccessError(
-            "ANALYTICS_DELEGATION_OWNER_ONLY", "Only an Owner or Administrator gives analytics access."
+            "ANALYTICS_DELEGATION_OWNER_ONLY",
+            "Only an Owner or Administrator gives analytics access.",
         )
     if bundle not in BUNDLES:
         raise AccessError("ANALYTICS_BUNDLE_UNKNOWN", "Unknown analytics access bundle.")
