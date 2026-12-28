@@ -243,7 +243,7 @@ function StepRow({ n, step, current }: { n: number; step: Step; current: boolean
 }
 
 /** One page for the whole job: where the company is, whose turn it is, and the next button. Both people open this same page; each finds their own step. */
-export function GuidedSetupPage() {
+export function GuidedSetupPage({ skip }: { skip?: string[] } = {}) {
   const me = useMe();
   const tools = useCellQuery(TOOLS_KEY, (api) => api.agents.tools());
   const builds = useCellQuery(BUILDS_KEY, (api) => api.agents.builds());
@@ -252,7 +252,7 @@ export function GuidedSetupPage() {
   const setups = useCellQuery(READINESS_KEY, (api) => api.accessReadiness.setups());
   const principals = useCellQuery(["admin-picker", "principals"], (api) => api.principals.list({ limit: 200 }));
   const company = useCellQuery(["tenant", "me"], (api) => api.tenant.me());
-  const build = chosenBuild(builds.data?.items ?? [], releases.data?.items ?? [], agents.data?.items ?? []);
+  const build = chosenBuild(builds.data?.items ?? [], releases.data?.items ?? [], agents.data?.items ?? [], skip);
   const release = daaraRelease(releases.data?.items ?? [], build);
   const agent = daaraAgent(agents.data?.items ?? [], release);
   const agentId = agent?.agent_principal_id ?? "";
@@ -274,8 +274,9 @@ export function GuidedSetupPage() {
         binding: binding.data ?? null,
         setups: setups.data?.items ?? [],
         serverId,
+        skip,
       }),
-    [me, tools.data, builds.data, releases.data, agents.data, detail.data, binding.data, setups.data, serverId],
+    [skip, me, tools.data, builds.data, releases.data, agents.data, detail.data, binding.data, setups.data, serverId],
   );
   const current = stepToShow(steps);
   const { done, total } = progress(steps);
@@ -296,7 +297,7 @@ export function GuidedSetupPage() {
   return (
     <>
       <PageHeader
-        title="Set up the access readiness agent"
+        title={skip?.length ? "Add another access readiness agent" : "Set up the access readiness agent"}
         description="Checks your company's mandates against fixed rules and suggests reviews for a person. It never changes anyone's access."
         breadcrumbs={[{ label: "Agents & tools", href: "/admin/agents" }, { label: "Access readiness", href: "/admin/agents/readiness" }, { label: "Guided setup" }]}
       />

@@ -141,22 +141,31 @@ def test_small_groups_are_withheld(rt_url: str) -> None:
         )  # Q36: one session is never shown
 
 
-def make_admin_member(rt_url: str, tenant: str, principal: str) -> None:
-    """An active company Admin: analytics access goes to an active member only, and the Owner's grant is refused for anyone else."""
+def make_member(rt_url: str, tenant: str, principal: str, role: str = "MEMBER") -> None:
+    """An active person of the company: analytics access goes to an active member only."""
 
     async def go() -> None:
         async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
-            await give_tenant_role(c, tenant, principal, role="ADMIN")
+            await give_tenant_role(c, tenant, principal, role=role)
 
     asyncio.run(go())
 
 
-def test_an_administrator_without_a_grant_is_refused_until_the_owner_gives_one_and_tenants_never_mix(
+def test_an_administrator_sees_the_command_center_without_a_grant(rt_url: str) -> None:
+    o = onboard(rt_url)
+    make_member(rt_url, o.tenant, o.second, role="ADMIN")
+    with api_for(rt_url, o, verify_analytics_min_group=1) as api:
+        admin = o.bearer(o.second)
+        assert api.get(f"{P}/overview", headers=admin).status_code == 200
+        assert api.get(f"{P}/grants", headers=admin).status_code == 200
+
+
+def test_a_member_without_a_grant_is_refused_until_the_owner_gives_one_and_tenants_never_mix(
     rt_url: str,
 ) -> None:
     o = onboard(rt_url)
     other = onboard(rt_url)
-    make_admin_member(rt_url, o.tenant, o.second)
+    make_member(rt_url, o.tenant, o.second)
     load(rt_url, other.tenant, journey(other.tenant, f"vs_{uuid.uuid4()}", approved=True))
     with api_for(rt_url, o, verify_analytics_min_group=1) as api:
         admin = o.bearer(o.second)
@@ -170,7 +179,7 @@ def test_an_administrator_without_a_grant_is_refused_until_the_owner_gives_one_a
             headers=admin,
             json={"grantee_principal_id": o.second, "bundle": "AUDITOR"},
         )
-        assert self_grant.status_code == 403  # only an Owner gives analytics access
+        assert self_grant.status_code == 403  # a plain member gives nobody analytics access
         given = api.post(
             f"{P}/grants",
             headers=o.bearer(o.owner),

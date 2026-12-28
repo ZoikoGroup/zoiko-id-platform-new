@@ -203,15 +203,14 @@ def test_a_source_past_the_policy_makes_figures_provisional_and_none_is_no_data(
     assert mx.freshness([], now=NOW, stale_after=timedelta(minutes=15))[0] == "NO_DATA"
 
 
-def test_analytics_bundles_never_carry_delegation_and_only_an_owner_grants() -> None:
+def test_analytics_bundles_never_carry_delegation_and_only_an_owner_or_admin_grants() -> None:
     assert ac.allowed(("OWNER",), frozenset(), "analytics.access.delegate")
-    assert not ac.allowed(
-        ("ADMIN",), frozenset(), "analytics.read"
-    )  # an Administrator has nothing by being one
+    assert all(ac.allowed(("ADMIN",), frozenset(), k) for k in ac.PERMISSIONS)
+    assert not ac.allowed(("MEMBER",), frozenset(), "analytics.read")
     assert ac.allowed(("MEMBER",), ac.BUNDLES["AUDITOR"], "analytics.export")
     assert all("analytics.access.delegate" not in keys for keys in ac.BUNDLES.values())
     for kw in (
-        {"actor_roles": ("ADMIN",)},
+        {"actor_roles": ("MEMBER",)},
         {"grantee": "me"},
         {"grantee_is_member": False},
         {"bundle": "SUPERUSER"},

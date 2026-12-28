@@ -23,8 +23,9 @@ from zid_platform.modules.verify_api.application import (
 )
 from zid_platform.modules.verify_api.domain import go_live as g
 from zid_platform.modules.verify_api.domain import model as m
+from zid_platform.modules.verify_api.domain import unlimited as unlimited_rules
 from zid_platform.modules.verify_api.infrastructure import go_live_store as db
-from zid_platform.modules.verify_api.infrastructure import single_approver
+from zid_platform.modules.verify_api.infrastructure import single_approver, unlimited_store
 from zid_platform.modules.webhook.ports import active_endpoint_count
 
 
@@ -239,6 +240,11 @@ def self_serve_enabled() -> bool:
     }
 
 
+async def has_paid_plan(conn: AsyncConnection) -> bool:
+    """Has this company a paid plan now? The same test that opens production."""
+    return bool(_plan_source and await _plan_source(conn))
+
+
 async def self_serve_status(
     conn: AsyncConnection, tenant_id: str, principal: str | None
 ) -> dict[str, Any]:
@@ -246,6 +252,10 @@ async def self_serve_status(
     identity = bool(_person_source and principal and await _person_source(conn, principal))
     company = bool((await company_check(conn, tenant_id))["verified"])
     plan = bool(_plan_source and await _plan_source(conn))
+    if not plan:  # a company given unlimited access needs no paid plan (CR-210)
+        plan = any(
+            unlimited_rules.in_force(r) for r in await unlimited_store.history(conn, tenant_id)
+        )
     return {
         "enabled": self_serve_enabled(),
         "identity": identity,

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ queries: {} as Record<string, unknown> }));
 
 vi.mock("@/lib/cell", () => ({
-  useCellQuery: (key: string[]) => state.queries[key.includes("limits") ? "limits" : key.includes("schedule") ? "schedule" : key.includes("proposals") ? "proposals" : key.includes("runs") ? "runs" : "setups"] ?? { isPending: true, fetchStatus: "fetching" },
+  useCellQuery: (key: string[]) => state.queries[key.at(-1) === "" ? "agents" : key.includes("limits") ? "limits" : key.includes("schedule") ? "schedule" : key.includes("proposals") ? "proposals" : key.includes("runs") ? "runs" : "setups"] ?? { isPending: true, fetchStatus: "fetching" },
   useCellMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   ApiErrorView: ({ error }: { error: Error }) => <div role="alert">api error: {error.message}</div>,
 }));
@@ -84,6 +84,23 @@ describe("readiness home", () => {
     render(<ReadinessHomePage />);
     expect(screen.getAllByText("Redacted for your role").length).toBe(2);
     expect(screen.queryByText("No proposals yet.")).toBeNull();
+  });
+
+  it("shows every agent that can do the check, with its own next step", () => {
+    const agent = (id: string, name: string, over: object = {}) => ({ agent_principal_id: id, agent_name: name, blueprint_id: "daara", status: "ACTIVE", allowed_tools: ["read_mandate_metadata", "read_agent_identity_status"], ...over });
+    state.queries.setups = query({ data: { items: [setup] } });
+    state.queries.runs = query({ data: runs });
+    state.queries.proposals = query({ data: { items: [] } });
+    state.queries.agents = query({
+      data: { items: [agent("agent-1234567890", "first"), agent("agent-2", "second"), agent("agent-3", "gone", { status: "RETIRED" }), agent("agent-4", "reader only", { allowed_tools: ["read_mandate_metadata"] }), agent("agent-5", "other build", { blueprint_id: "dara-agent2" })] },
+    });
+    render(<ReadinessHomePage />);
+    expect(screen.getByRole("link", { name: "Set up second" }).getAttribute("href")).toBe("/admin/agents/readiness/agent-2/setup");
+    expect(screen.getByRole("button", { name: "Run now" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Add another agent" }).getAttribute("href")).toBe("/admin/agents/readiness/start?skip=agent-1234567890");
+    expect(screen.queryByText("gone")).toBeNull();
+    expect(screen.queryByText("reader only")).toBeNull();
+    expect(screen.queryByText("other build")).toBeNull();
   });
 
   it("has one page heading, and every link is a real link with a name", () => {

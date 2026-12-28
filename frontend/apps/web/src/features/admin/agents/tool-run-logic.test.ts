@@ -23,31 +23,17 @@ describe("runProblems", () => {
   it("offers only the agent's active mandates that list the tool", () => {
     const base = { status: "ACTIVE", executor_principal_id: "a1", tools: ["invoices.approve"], valid_to: "2999-01-01T00:00:00Z" };
     const got = mandatesFor(
-      [base, { ...base, status: "PAUSED" }, { ...base, executor_principal_id: "a2" }, { ...base, tools: ["purchases.create"] }, { ...base, valid_to: "2000-01-01T00:00:00Z" }],
+      [base, { ...base, status: "PAUSED" }, { ...base, executor_principal_id: "a2" }, { ...base, tools: ["payments.prepare"] }, { ...base, valid_to: "2000-01-01T00:00:00Z" }],
       "a1",
       "invoices.approve",
     );
     expect(got).toEqual([base]);
   });
-  it("asks for everything a purchase needs, including the mandate and the person", () => {
-    expect(runProblems(emptyRun("purchases.create")).length).toBeGreaterThanOrEqual(5);
-    const ok = { ...emptyRun("purchases.create"), vendor: "Acme", description: "Laptops", amount: "12000.00", mandateId: UUID_A, representedId: UUID_B };
-    expect(runProblems(ok)).toEqual([]);
-    expect(runProblems({ ...ok, amount: "0" })).toHaveLength(1);
-    expect(runProblems({ ...ok, mandateId: "nope" })).toHaveLength(1);
-  });
 });
 
 describe("runBody", () => {
   it("sends only what the chosen tool uses", () => {
-    expect(runBody({ ...emptyRun("invoices.approve"), billId: UUID_A, vendor: "ignored" })).toEqual({ tool_id: "invoices.approve", arguments: { bill_id: UUID_A } });
-    const purchase = runBody({ ...emptyRun("purchases.create"), vendor: " Acme ", description: "Laptops", amount: "5.00", mandateId: UUID_A, representedId: UUID_B });
-    expect(purchase).toEqual({
-      tool_id: "purchases.create",
-      arguments: { vendor: "Acme", description: "Laptops", amount: "5.00", currency: "GBP" },
-      mandate_id: UUID_A,
-      represented_principal_id: UUID_B,
-    });
+    expect(runBody({ ...emptyRun("invoices.approve"), billId: UUID_A, targetRef: "ignored" })).toEqual({ tool_id: "invoices.approve", arguments: { bill_id: UUID_A } });
   });
 });
 
