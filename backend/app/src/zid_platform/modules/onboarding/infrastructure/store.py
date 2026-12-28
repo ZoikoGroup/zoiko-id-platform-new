@@ -281,5 +281,3 @@ async def roll_back_active_stages(conn: AsyncConnection, now: datetime) -> int:
         {"now": now},
     )
     return int(r.rowcount or 0)
-
-

@@ -1,7 +1,7 @@
 "use client";
 
 import type { TaxRate } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, Checkbox, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, Checkbox } from "@zoiko/ui";
 import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/op";

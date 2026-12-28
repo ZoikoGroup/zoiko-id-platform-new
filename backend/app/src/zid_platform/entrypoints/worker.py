@@ -49,7 +49,9 @@ _settlement_looked: datetime | None = None
 Step = Callable[[AsyncConnection, datetime], Awaitable[object]]
 
 
-_last_run_billing: dict[str, datetime] = {}  # the hour the agent-run count was last brought up to date
+_last_run_billing: dict[
+    str, datetime
+] = {}  # the hour the agent-run count was last brought up to date
 
 
 def steps(settings: Settings) -> list[tuple[str, Step]]:
@@ -839,7 +841,9 @@ async def main_loop(settings: Settings, *, passes: int | None = None) -> None:
     configure_runtime(runtime_from_settings(settings))
     from zid_platform.modules.commercial.ports import configure_ledger
 
-    configure_ledger(environment=settings.environment, region=settings.cell_id)  # usage the worker records says where it was earned
+    configure_ledger(
+        environment=settings.environment, region=settings.cell_id
+    )  # usage the worker records says where it was earned
     register_evidence_replayer(catalog())
     register_privacy_stores(
         settings.registration_tenant_id

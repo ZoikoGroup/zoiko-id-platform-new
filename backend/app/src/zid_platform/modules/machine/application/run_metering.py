@@ -16,14 +16,18 @@ def key_agent_run(run_id: str) -> str:
     return key_m2m(f"agent-run:{run_id}")
 
 
-async def bill_agent_run(conn: AsyncConnection, tenant_id: str, agent_id: str, run_id: str, at: datetime) -> None:
+async def bill_agent_run(
+    conn: AsyncConnection, tenant_id: str, agent_id: str, run_id: str, at: datetime
+) -> None:
     await record_billable(
         conn, tenant_id=tenant_id, meter="M2M_GRANT", key=key_agent_run(run_id), at=at, principal_class="NON_HUMAN",
         source_request_id=f"agent:{agent_id}",  # which agent, so a customer can explain the count
     )  # fmt: skip
 
 
-async def agent_runs_between(conn: AsyncConnection, start: datetime, end: datetime) -> list[tuple[str, datetime]]:
+async def agent_runs_between(
+    conn: AsyncConnection, start: datetime, end: datetime
+) -> list[tuple[str, datetime]]:
     """(run id, when) of this tenant's platform-run agent runs in [start, end), for billing reconciliation."""
     rows = (
         await conn.execute(
@@ -37,7 +41,9 @@ async def agent_runs_between(conn: AsyncConnection, start: datetime, end: dateti
     return [(str(r[0]), r[1]) for r in rows]
 
 
-async def runs_by_company(conn: AsyncConnection, start: datetime, end: datetime) -> dict[str, list[tuple[str, datetime]]]:
+async def runs_by_company(
+    conn: AsyncConnection, start: datetime, end: datetime
+) -> dict[str, list[tuple[str, datetime]]]:
     """Worker pass (BYPASSRLS): every company's platform-run agent runs in [start, end), each kept under the company that owns it."""
     rows = (
         await conn.execute(
@@ -54,7 +60,9 @@ async def runs_by_company(conn: AsyncConnection, start: datetime, end: datetime)
     return out
 
 
-async def agent_usage(conn: AsyncConnection, start: datetime, end: datetime, now: datetime) -> list[dict[str, Any]]:
+async def agent_usage(
+    conn: AsyncConnection, start: datetime, end: datetime, now: datetime
+) -> list[dict[str, Any]]:
     """Each agent the company still has: its runs in [start, end) (one machine grant each) and how much of each live mandate limit is used."""
     agents = (
         await conn.execute(
@@ -73,7 +81,9 @@ async def agent_usage(conn: AsyncConnection, start: datetime, end: datetime, now
                 ),
                 {"s": start, "e": end},
             )
-        ).tuples().all()
+        )
+        .tuples()
+        .all()
     )
     limits: dict[str, list[dict[str, Any]]] = {}
     for m in await limits_by_executor(conn, now):

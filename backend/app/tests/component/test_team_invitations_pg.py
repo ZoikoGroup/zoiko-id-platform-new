@@ -529,7 +529,9 @@ def test_an_emailed_invitee_creates_a_password_and_needs_no_passkey(rt_url: str)
             "email": None
         }
         assert (
-            post("invitation/password", ticket=shown["enrollment_ticket"], password=good).status_code
+            post(
+                "invitation/password", ticket=shown["enrollment_ticket"], password=good
+            ).status_code
             == 401
         )
 

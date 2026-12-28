@@ -183,7 +183,9 @@ async def protected_action(
             approval_state=approval_state,
         ),
         executor_id=caller.ctx.principal_id or "",
-        authority_request=AuthorityRequest(action, resource, now, actor_assurance=assurance_level(authn.level)),
+        authority_request=AuthorityRequest(
+            action, resource, now, actor_assurance=assurance_level(authn.level)
+        ),
         authn=authn,
         security_state=fresh.state,
         catalog=catalog(),

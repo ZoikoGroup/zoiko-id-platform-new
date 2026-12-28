@@ -232,7 +232,9 @@ async def add_override(
 # ------------------------------------------------------------------------------- price books
 
 
-async def approved_price_book(conn: AsyncConnection, now: datetime, currency: str = "USD") -> dict[str, Any] | None:
+async def approved_price_book(
+    conn: AsyncConnection, now: datetime, currency: str = "USD"
+) -> dict[str, Any] | None:
     row = (
         (
             await conn.execute(
@@ -286,7 +288,12 @@ async def lines(conn: AsyncConnection, price_book_id: str) -> list[dict[str, Any
 
 
 async def create_draft(
-    conn: AsyncConnection, *, copy_of: str | None, created_by: str, note: str | None, currency: str = "USD"
+    conn: AsyncConnection,
+    *,
+    copy_of: str | None,
+    created_by: str,
+    note: str | None,
+    currency: str = "USD",
 ) -> dict[str, Any]:
     """A new DRAFT version, optionally a copy of an existing book's lines."""
     version = int(

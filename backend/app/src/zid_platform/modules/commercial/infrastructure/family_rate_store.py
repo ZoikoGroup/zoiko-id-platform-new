@@ -100,10 +100,16 @@ async def active_rates(
     if c is None:
         return None, {}
     # the public estimator reads the family-level lines only; a line that prices one SKU is read by sku_rates()
-    return c, {(r.family, r.country, r.period): r for r, _ in await lines(conn, str(c["card_id"])) if not r.sku}
+    return c, {
+        (r.family, r.country, r.period): r
+        for r, _ in await lines(conn, str(c["card_id"]))
+        if not r.sku
+    }
 
 
-async def sku_rates(conn: AsyncConnection, now: datetime) -> tuple[dict[str, Any] | None, list[Rate]]:
+async def sku_rates(
+    conn: AsyncConnection, now: datetime
+) -> tuple[dict[str, Any] | None, list[Rate]]:
     """The ACTIVE card in force at `now` and the lines that price one SKU."""
     c = await active(conn, now)
     if c is None:

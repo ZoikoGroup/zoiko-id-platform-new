@@ -118,9 +118,19 @@ def test_the_tax_we_calculated_is_its_own_line_on_the_payment_page() -> None:
 
     asyncio.run(
         stripe(handler).start_verify_plan_payment(
-            customer_ref=CUSTOMER, subscription_id="sub-1", label="Plan", amount=Decimal("119.20"), currency="GBP",
-            success_url="https://c.test/ok", cancel_url="https://c.test/no", tax=Decimal("23.84"), tax_label="VAT 20%",
+            customer_ref=CUSTOMER,
+            subscription_id="sub-1",
+            label="Plan",
+            amount=Decimal("119.20"),
+            currency="GBP",
+            success_url="https://c.test/ok",
+            cancel_url="https://c.test/no",
+            tax=Decimal("23.84"),
+            tax_label="VAT 20%",
         )
     )
     form = {k: v[0] for k, v in parse_qs(seen[0].content.decode()).items()}
-    assert (form["line_items[1][price_data][unit_amount]"], form["line_items[1][price_data][product_data][name]"]) == ("2384", "VAT 20%")
+    assert (
+        form["line_items[1][price_data][unit_amount]"],
+        form["line_items[1][price_data][product_data][name]"],
+    ) == ("2384", "VAT 20%")

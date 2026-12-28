@@ -107,15 +107,21 @@ async def upload(
     return _view(doc, duplicate=False)
 
 
-async def read_quote_file(*, content: bytes, page_image: bytes | None, scan: Any, ocr: Any) -> dict[str, Any]:
+async def read_quote_file(
+    *, content: bytes, page_image: bytes | None, scan: Any, ocr: Any
+) -> dict[str, Any]:
     """Read a supplier's quotation to fill in a purchase request (CR-208). Scanned for malware like any upload; nothing is kept."""
     if not content or len(content) > MAX_BYTES:
-        raise PayablesError("DOCUMENT_INVALID", "a quote is a PDF, PNG or JPEG file of at most 10 MB")
+        raise PayablesError(
+            "DOCUMENT_INVALID", "a quote is a PDF, PNG or JPEG file of at most 10 MB"
+        )
     kind = media_type(content)
     if kind is None:
         raise PayablesError("DOCUMENT_INVALID", "a quote is a PDF, PNG or JPEG file")
     image = content if kind != "application/pdf" else page_image
-    if image is not None and (len(image) > MAX_IMAGE or media_type(image) not in ("image/png", "image/jpeg")):
+    if image is not None and (
+        len(image) > MAX_IMAGE or media_type(image) not in ("image/png", "image/jpeg")
+    ):
         raise PayablesError("DOCUMENT_INVALID", "the page picture is a PNG or JPEG of at most 8 MB")
     for data in (content, image if image is not content else None):
         if data is None:
@@ -133,7 +139,11 @@ async def read_quote_file(*, content: bytes, page_image: bytes | None, scan: Any
         except Exception:  # noqa: BLE001 - OCR that fails means the person types the details
             fields, read = {}, False
     keep = ("vendor", "description", "amount", "currency")
-    return {"suggested": {k: fields[k] for k in keep if k in fields}, "read_fields": [k for k in keep if k in fields], "ocr_available": read}
+    return {
+        "suggested": {k: fields[k] for k in keep if k in fields},
+        "read_fields": [k for k in keep if k in fields],
+        "ocr_available": read,
+    }
 
 
 def _view(doc: Mapping[str, Any], *, duplicate: bool) -> dict[str, Any]:

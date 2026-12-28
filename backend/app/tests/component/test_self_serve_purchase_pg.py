@@ -160,7 +160,9 @@ def test_a_plan_is_bought_from_the_approved_book_and_switches_only_after_it_is_p
 async def activate_card(c: Any) -> None:
     """An ACTIVE directive card that prices the two platform options for the India."""
     author = uid()
-    card = (await rate_store.create_draft(c, copy_of=None, created_by=author, note="cr206"))["card_id"]
+    card = (await rate_store.create_draft(c, copy_of=None, created_by=author, note="cr206"))[
+        "card_id"
+    ]
     for sku, fee in (("INFRA-START", "239.20"), ("INFRA-PRO", "799.20")):
         await rate_store.put_line(
             c, card,
@@ -174,7 +176,9 @@ async def activate_card(c: Any) -> None:
     await rate_store.activate(c, card, activator=uid(), effective_from=now, now=now)
 
 
-def test_cr206_a_company_buys_and_is_rated_in_its_markets_currency(rt_url: str, owner_url: str) -> None:
+def test_cr206_a_company_buys_and_is_rated_in_its_markets_currency(
+    rt_url: str, owner_url: str
+) -> None:
     cco, cfo, founder, buyer = uid(), uid(), uid(), uid()
     tenant, american = uid(), uid()
 
@@ -187,25 +191,42 @@ def test_cr206_a_company_buys_and_is_rated_in_its_markets_currency(rt_url: str, 
                 uk = await self_serve.offer(c, tenant, "business", country="IN")
                 assert (uk["amount"], uk["currency"]) == ("799.20", "INR")
                 us = await self_serve.offer(c, american, "business", country="US")
-                assert (us["amount"], us["currency"]) == ("1499.00", "USD")  # the USD book is untouched
+                assert (us["amount"], us["currency"]) == (
+                    "1499.00",
+                    "USD",
+                )  # the USD book is untouched
                 with pytest.raises(self_serve.SelfServeError) as e:
-                    await self_serve.offer(c, tenant, "scale", country="IN")  # the card has no rupee price for Scale
+                    await self_serve.offer(
+                        c, tenant, "scale", country="IN"
+                    )  # the card has no rupee price for Scale
                 assert e.value.code == "PRICE_NOT_PUBLISHED"
                 shown = await catalogue_service.catalogue_view(c, currency="INR")
                 assert shown["pricing"]["currency"] == "INR"
-                assert {ln["plan"]: ln["unit_rate"] for ln in shown["pricing"]["lines"] if ln["sku"] == "ZID-BASE"}["LAUNCH"].startswith("239.2")
+                assert {
+                    ln["plan"]: ln["unit_rate"]
+                    for ln in shown["pricing"]["lines"]
+                    if ln["sku"] == "ZID-BASE"
+                }["LAUNCH"].startswith("239.2")
                 # usage and add-on rates are the USD book's at the card's factor for the same plan (rupee fee over dollar fee)
                 usd = await catalogue_service.catalogue_view(c)
-                dollars = {(ln["sku"], ln["plan"]): D(ln["unit_rate"]) for ln in usd["pricing"]["lines"]}
-                rupees = {(ln["sku"], ln["plan"]): D(ln["unit_rate"]) for ln in shown["pricing"]["lines"]}
+                dollars = {
+                    (ln["sku"], ln["plan"]): D(ln["unit_rate"]) for ln in usd["pricing"]["lines"]
+                }
+                rupees = {
+                    (ln["sku"], ln["plan"]): D(ln["unit_rate"]) for ln in shown["pricing"]["lines"]
+                }
                 usage = [k for k in dollars if k[0] != "ZID-BASE"]
                 assert usage and set(usage) <= set(rupees)
                 for sku, plan in usage:
                     fee_plan = plan if ("ZID-BASE", plan) in rupees else "BUSINESS"
                     factor = rupees[("ZID-BASE", fee_plan)] / dollars[("ZID-BASE", fee_plan)]
-                    assert rupees[(sku, plan)] == (dollars[(sku, plan)] * factor).quantize(D("0.000001")), (sku, plan)
+                    assert rupees[(sku, plan)] == (dollars[(sku, plan)] * factor).quantize(
+                        D("0.000001")
+                    ), (sku, plan)
                 again = await catalogue_service.catalogue_view(c, currency="INR")
-                assert again["pricing"] == shown["pricing"]  # nothing changed, so no new version is published
+                assert (
+                    again["pricing"] == shown["pricing"]
+                )  # nothing changed, so no new version is published
 
             async with eng.begin() as c:
                 held = await self_serve.purchase(
@@ -220,7 +241,9 @@ def test_cr206_a_company_buys_and_is_rated_in_its_markets_currency(rt_url: str, 
             assert done["status"] == "ACTIVATED"
             # the month is rated in one currency, the days before the purchase included
             async with tenant_transaction(eng, ctx(tenant)) as t:
-                parts = await rating_service.segments_for(t, datetime.now(UTC).date().replace(day=1))
+                parts = await rating_service.segments_for(
+                    t, datetime.now(UTC).date().replace(day=1)
+                )
             assert {bk["currency"] for _, _, _, bk in parts} == {"INR"}
 
     import asyncio

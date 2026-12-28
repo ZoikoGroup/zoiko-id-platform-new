@@ -337,7 +337,9 @@ class TierPriceBody(BaseModel):
 
 
 @router.get("/operator/verify-api/people-tiers")
-async def list_people_tiers(request: Request, op: OperatorDep, market: str = "US") -> dict[str, Any]:
+async def list_people_tiers(
+    request: Request, op: OperatorDep, market: str = "US"
+) -> dict[str, Any]:
     async with (
         tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
         operator_scope(conn),

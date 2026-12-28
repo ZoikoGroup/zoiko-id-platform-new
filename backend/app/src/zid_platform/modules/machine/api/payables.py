@@ -315,7 +315,13 @@ async def bill_action(
 
         async def approve(c: Any, t: str, d: str) -> dict[str, Any]:
             out = await payables.person_approve(
-                c, t, bid, by=by, decision_id=d, raw=raw, limit_check=_limit(c, by, "invoice.approve")
+                c,
+                t,
+                bid,
+                by=by,
+                decision_id=d,
+                raw=raw,
+                limit_check=_limit(c, by, "invoice.approve"),
             )
             if out.get("status") == "APPROVED":
                 await audit_if_approved(c, request, caller, "bill", bid)
@@ -646,7 +652,9 @@ async def _purchase_agent_on_ask(
     """CR-208: when the company chose a purchase agent, it looks at a request inside the asking person's request. Never raises: asking already
     succeeded; if the agent cannot run or does not approve, the request waits for another person and `agent_run` says why."""
     policy, _ = await store.load_policy(conn)
-    if not (policy.purchase_agent_id and policy.purchase_mandate_id and policy.purchase_represented_id):
+    if not (
+        policy.purchase_agent_id and policy.purchase_mandate_id and policy.purchase_represented_id
+    ):
         return order
     request_id = str(order["request_id"])
     try:
@@ -659,7 +667,12 @@ async def _purchase_agent_on_ask(
             agent_run = {"ran": False, "reason": "TOOL_RUN_DENIED", "codes": run["codes"]}
         else:
             res = run.get("result") or {}
-            agent_run = {"ran": True, "approved": run["outcome"] == "EXECUTED", "checks": res.get("checks", []), "run_id": run["run_id"]}
+            agent_run = {
+                "ran": True,
+                "approved": run["outcome"] == "EXECUTED",
+                "checks": res.get("checks", []),
+                "run_id": run["run_id"],
+            }
     if agent_run.get("approved"):
         await audit_if_approved(conn, request, caller, "order", request_id)
     out = await payables_orders.order_detail(conn, request_id)
@@ -759,7 +772,14 @@ async def order_action(
 
     async def work(c: Any, t: str, d: str) -> dict[str, Any]:
         return await payables_orders.order_action(
-            c, t, rid, action, raw, by=by, decision_id=d, limit_check=_limit(c, by, "purchase.approve")
+            c,
+            t,
+            rid,
+            action,
+            raw,
+            by=by,
+            decision_id=d,
+            limit_check=_limit(c, by, "purchase.approve"),
         )
 
     if action in ("approve", "reject"):

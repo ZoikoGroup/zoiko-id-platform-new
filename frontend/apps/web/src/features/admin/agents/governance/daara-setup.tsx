@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError, type DaaraDryRun, type DaaraRun } from "@zoiko/api-client";
-import { Badge, Banner, Button, Card, DataTable, EmptyState, KeyValues, Select, Switch, TextField } from "@zoiko/ui";
+import { Badge, Banner, Button, Card, DataTable, EmptyState, KeyValues, Select, TextField } from "@zoiko/ui";
 import { PlayCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";

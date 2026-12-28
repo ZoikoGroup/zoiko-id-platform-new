@@ -439,7 +439,9 @@ async def set_baseline(
         if any(g.has_wildcard(x) for x in items):
             raise GovernanceError("WILDCARD_REFUSED", "an allowlist names exact entries")
     ceiling = config().platform_quota_ceiling
-    unstated = {name: ceiling.as_dict()[name] for name in g.COMPANY_QUOTAS}  # the plan bounds these (CR-202)
+    unstated = {
+        name: ceiling.as_dict()[name] for name in g.COMPANY_QUOTAS
+    }  # the plan bounds these (CR-202)
     q = g.QuotaLimits.from_dict({**unstated, **(quotas or {})})
     if q.problems():
         raise GovernanceError("QUOTA_INVALID", ",".join(q.problems()))
@@ -1079,7 +1081,9 @@ async def list_change_requests(
         req = loaded[0]
         view = request_view(req, row, now)
         # the same rule signing uses, so the screen never refuses what the server would accept
-        blocked = g.maker_blocked(req, viewer, small_team=two_person_mode() == "small_team", single_person=single_person())
+        blocked = g.maker_blocked(
+            req, viewer, small_team=two_person_mode() == "small_team", single_person=single_person()
+        )
         view["can_review"] = bool(
             req.state is g.RequestState.PENDING
             and not blocked
@@ -1360,7 +1364,10 @@ async def propose_budget(
         policy_hash=g.digest({"budget_id": new_id, **delta}),
         base_policy_hash=None,
         delta_hash=g.digest(delta),
-        required=g.signatures_needed(g.required_slots(g.ChangeKind.BUDGET_INCREASE, above_baseline=True), single_person=single_person()),
+        required=g.signatures_needed(
+            g.required_slots(g.ChangeKind.BUDGET_INCREASE, above_baseline=True),
+            single_person=single_person(),
+        ),
         created_at=now,
         expires_at=now + config().approval_ttl,
     )
@@ -2351,7 +2358,9 @@ async def request_restore(
         policy_hash=g.digest(delta),
         base_policy_hash=None,
         delta_hash=g.digest(delta),
-        required=g.signatures_needed(g.required_slots(g.ChangeKind.RESTORE), single_person=single_person()),
+        required=g.signatures_needed(
+            g.required_slots(g.ChangeKind.RESTORE), single_person=single_person()
+        ),
         created_at=now,
         expires_at=now + config().approval_ttl,
     )
@@ -2384,9 +2393,17 @@ async def _finish_restore(
     freeze = await store.load_freeze(conn, case_id, lock=True)
     assert freeze is not None
     signers = [s.signer for s in req.signatures]
-    held = {s: await signer_slots(conn, s) for s in signers} if single_person() else await store.slots_of_many(conn, signers)
+    held = (
+        {s: await signer_slots(conn, s) for s in signers}
+        if single_person()
+        else await store.slots_of_many(conn, signers)
+    )
     problems = g.restore_blockers(
-        freeze, approvers=signers, approver_slots=held, health_checks_fresh=True, single_person=single_person()
+        freeze,
+        approvers=signers,
+        approver_slots=held,
+        health_checks_fresh=True,
+        single_person=single_person(),
     )
     if problems:
         return {"state": "APPROVED", "restore_blocked": problems}

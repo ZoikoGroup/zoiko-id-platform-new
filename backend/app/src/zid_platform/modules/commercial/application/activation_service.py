@@ -206,7 +206,9 @@ async def price_tax(conn: AsyncConnection, tenant_id: str, order_id: str) -> tup
                 "Tax is not set up for your billing country yet, so this cannot be paid online. Nothing was charged. Ask our team.",
             )
         await conn.execute(
-            text("UPDATE commercial.activation_payment SET tax_amount = :a, tax_code = :c WHERE order_id = :o"),
+            text(
+                "UPDATE commercial.activation_payment SET tax_amount = :a, tax_code = :c WHERE order_id = :o"
+            ),
             {"a": due[0], "c": due[1], "o": uuid.UUID(order_id)},
         )
     return due
@@ -250,7 +252,9 @@ async def record_payment(
         return {**_view(row), "already_recorded": True}
     if row["status"] != AWAITING:
         raise ActivationError("ACTIVATION_NOT_WAITING", "That order is not waiting for payment.")
-    if currency.upper() != row["currency"] or Decimal(amount_minor) / 100 != Decimal(row["amount"]) + Decimal(row["tax_amount"]):
+    if currency.upper() != row["currency"] or Decimal(amount_minor) / 100 != Decimal(
+        row["amount"]
+    ) + Decimal(row["tax_amount"]):
         raise ActivationError(
             "ACTIVATION_AMOUNT_MISMATCH",
             "The amount paid is not the amount asked for, so nothing was recorded.",
@@ -370,7 +374,9 @@ async def request_refund(
         "status": REFUND_DUE,
         "already_requested": False,
         "payment_ref": row["payment_ref"],
-        "amount": _money(Decimal(row["amount"]) + Decimal(row["tax_amount"])),  # what was actually paid, tax included
+        "amount": _money(
+            Decimal(row["amount"]) + Decimal(row["tax_amount"])
+        ),  # what was actually paid, tax included
         "currency": row["currency"],
     }
 

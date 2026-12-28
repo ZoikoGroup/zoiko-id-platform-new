@@ -105,9 +105,7 @@ def _transaction(request: Any, tenant_id: str) -> Any:
     return tenant_transaction(request_engine(request), ctx.with_identity(tenant_id, None))
 
 
-async def _bind(
-    request: Any, tenant_id: str, principal_id: str, address: str, ticket: str
-) -> None:
+async def _bind(request: Any, tenant_id: str, principal_id: str, address: str, ticket: str) -> None:
     """Before sending: keep the address as the invitee's own contact, and mark the ticket as the one that went to it. That ticket may then
     create a password, so the inviter is not shown it once the email has gone."""
     async with _transaction(request, tenant_id) as conn:

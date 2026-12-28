@@ -163,10 +163,20 @@ async def settle_company(
         )
         return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
     # a plan bought before tax was added keeps no country: the billing account's is used
-    country = plan["country"] or (await invoicing.account_of_tenant(conn, tenant) or {}).get("country")
+    country = plan["country"] or (await invoicing.account_of_tenant(conn, tenant) or {}).get(
+        "country"
+    )
     due = await tax_register.tax_on(conn, country=country, net=a["due"])
     if due is None:  # no rate entered: never charged as zero
-        await store.record_result(conn, sid, status="FAILED", payment_ref=None, failure_code="TAX_NOT_CONFIGURED", attempts=attempts, now=now)
+        await store.record_result(
+            conn,
+            sid,
+            status="FAILED",
+            payment_ref=None,
+            failure_code="TAX_NOT_CONFIGURED",
+            attempts=attempts,
+            now=now,
+        )
         return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
     tax_due = due[0]
     result = await payments.capture(
@@ -231,7 +241,11 @@ async def run_month(
         "already_settled": sum(1 for i in items if i["skipped"] and not i.get("held")),
         "waiting_to_retry": sum(1 for i in items if i.get("held")),
         "total_charged": format(
-            sum((Decimal(i["amount_due"]) + Decimal(i["tax_amount"]) for i in charged), Decimal("0.00")), "f"
+            sum(
+                (Decimal(i["amount_due"]) + Decimal(i["tax_amount"]) for i in charged),
+                Decimal("0.00"),
+            ),
+            "f",
         ),
         "items": items,
     }

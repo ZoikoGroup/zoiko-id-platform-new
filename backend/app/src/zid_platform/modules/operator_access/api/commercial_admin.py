@@ -299,7 +299,9 @@ async def _require(conn: Any, op: Any, capability: str, tenant: str | None, reso
 class TaxRateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tax_name: str | None = Field(default=None, max_length=20)
-    percent: str | None = Field(default=None, max_length=8)  # empty removes the rate; "0" charges no tax
+    percent: str | None = Field(
+        default=None, max_length=8
+    )  # empty removes the rate; "0" charges no tax
 
 
 @router.get("/v1/commercial/tax-rates")
@@ -310,12 +312,16 @@ async def list_tax_rates(request: Request, op: OperatorDep) -> dict[str, Any]:
 
 
 @router.put("/v1/commercial/tax-rates/{country}")
-async def set_tax_rate(country: str, body: TaxRateBody, request: Request, op: OperatorDep) -> dict[str, Any]:
+async def set_tax_rate(
+    country: str, body: TaxRateBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         async with operator_scope(conn):
             try:
-                return await tax_register.set_rate(conn, op.principal_id, country, body.model_dump())
+                return await tax_register.set_rate(
+                    conn, op.principal_id, country, body.model_dump()
+                )
             except tax_register.TaxRateError as e:
                 raise ZidError(e.code, e.detail, http_status=422) from e
 
@@ -566,22 +572,41 @@ async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict
     now = datetime.now(UTC)
     row = (directive_book().get("prices") or {}).get("US") or {}
     try:
-        fees = {"LAUNCH": Decimal(str(row["INFRA-START"])), "BUSINESS": Decimal(str(row["INFRA-PRO"]))}
+        fees = {
+            "LAUNCH": Decimal(str(row["INFRA-START"])),
+            "BUSINESS": Decimal(str(row["INFRA-PRO"])),
+        }
         excess = {"LAUNCH": Decimal(str(row["API-DEC"])), "BUSINESS": Decimal(str(row["API-100K"]))}
         shared = {  # the same on both plans; meter to service as in commercial/domain/sku_meters.py
             "ZID-FED": Decimal(str(row["AUTHN-SSO"])), "ZID-SCIM": Decimal(str(row["AUTHN-SCIM"])), "ZID-HUM": Decimal(str(row["AUTHN-MAU"])),
             "ZID-VCI": Decimal(str(row["VC-ISS"])), "ZID-VCP": Decimal(str(row["VC-VER"])),
         }  # fmt: skip
     except (KeyError, ArithmeticError) as e:
-        raise ZidError("DIRECTIVE_PRICE_MISSING", "The directive file has no US price for one of the platform plan items.", http_status=409) from e
+        raise ZidError(
+            "DIRECTIVE_PRICE_MISSING",
+            "The directive file has no US price for one of the platform plan items.",
+            http_status=409,
+        ) from e
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:catalogue")
         current = await store.approved_price_book(conn, now)
         if current is None:
-            raise _fail(CommercialError("NO_APPROVED_PRICE_BOOK", "There is no approved price book to change."))
+            raise _fail(
+                CommercialError(
+                    "NO_APPROVED_PRICE_BOOK", "There is no approved price book to change."
+                )
+            )
         if str(current["currency"]) != "USD":
-            raise _fail(CommercialError("CURRENCY_MISMATCH", "The directive's US prices are in USD, and the approved price book is not."))
-        have = {(ln["sku_id"], ln["plan_code"]): ln for ln in await store.lines(conn, str(current["price_book_id"]))}
+            raise _fail(
+                CommercialError(
+                    "CURRENCY_MISMATCH",
+                    "The directive's US prices are in USD, and the approved price book is not.",
+                )
+            )
+        have = {
+            (ln["sku_id"], ln["plan_code"]): ln
+            for ln in await store.lines(conn, str(current["price_book_id"]))
+        }
         draft = await store.create_draft(
             conn,
             copy_of=str(current["price_book_id"]),
@@ -591,21 +616,39 @@ async def apply_directive_plan_prices(request: Request, op: OperatorDep) -> dict
         draft_id = str(draft["price_book_id"])
         changed: list[dict[str, str]] = []
         for plan in ("LAUNCH", "BUSINESS"):
-            for item, amount in (("ZID-BASE", fees[plan]), ("ZID-PDP", excess[plan] * 10_000), *shared.items()):
+            for item, amount in (
+                ("ZID-BASE", fees[plan]),
+                ("ZID-PDP", excess[plan] * 10_000),
+                *shared.items(),
+            ):
                 prev = have.get((item, plan))
                 if prev is None:
-                    raise _fail(CommercialError("PLAN_LINE_MISSING", f"The approved price book has no {item} line for {plan}."))
+                    raise _fail(
+                        CommercialError(
+                            "PLAN_LINE_MISSING",
+                            f"The approved price book has no {item} line for {plan}.",
+                        )
+                    )
                 await store.put_line(
                     conn, draft_id, sku_id=item, plan_code=plan, unit_rate=amount, unit_divisor=prev["unit_divisor"],
                     included_quantity=prev["included_quantity"], minimum_amount=prev["minimum_amount"],
                 )  # fmt: skip
-                changed.append({"plan": plan, "item": item, "from": format(prev["unit_rate"].normalize(), "f"), "to": format(amount.normalize(), "f")})
+                changed.append(
+                    {
+                        "plan": plan,
+                        "item": item,
+                        "from": format(prev["unit_rate"].normalize(), "f"),
+                        "to": format(amount.normalize(), "f"),
+                    }
+                )
         await log_change(
             conn, kind="PLAN_PRICES_DIRECTIVE", ref=draft_id, tenant_id=None, actor=op.principal_id, detail={"changes": changed, "currency": "USD"}
         )  # fmt: skip
         if direct_mode() or single_approver():
             try:
-                await store.approve(conn, draft_id, approver=_approver(op), effective_from=now, now=now)
+                await store.approve(
+                    conn, draft_id, approver=_approver(op), effective_from=now, now=now
+                )
                 await log_change(
                     conn, kind="PRICE_BOOK_APPROVED", ref=draft_id, tenant_id=None, actor=op.principal_id, detail={"effective_from": now.isoformat()}
                 )  # fmt: skip
@@ -1562,7 +1605,11 @@ async def import_rate_lines(
         seen.add(key)
         if found:
             problems.append(
-                {"line": i, "key": f"{b.family} {b.sku} {b.country} {b.period}".replace("  ", " "), "problems": found}
+                {
+                    "line": i,
+                    "key": f"{b.family} {b.sku} {b.country} {b.period}".replace("  ", " "),
+                    "problems": found,
+                }
             )
     if problems:
         raise ZidError(
@@ -1712,17 +1759,29 @@ async def load_directive_rate_card(
     try:
         built = directive_rules.lines_for(directive_skus(), directive_book(), body.markets)
     except directive_rules.DirectiveError as e:
-        raise ZidError(e.code, f"The directive prices could not be loaded: {e.detail or e.code}.", http_status=422) from e
+        raise ZidError(
+            e.code,
+            f"The directive prices could not be loaded: {e.detail or e.code}.",
+            http_status=422,
+        ) from e
     async with tenant_transaction(request_engine(request), request.state.operator_ctx) as conn:
         await _require(conn, op, "commercial.catalog.manage", None, "commercial:finance")
         try:
             head = await family_rate_store.create_draft(
-                conn, copy_of=None, created_by=str(op.principal_id), note="Directive prices ZID-COM-PRC-001 V1.0 (proposed)"
+                conn,
+                copy_of=None,
+                created_by=str(op.principal_id),
+                note="Directive prices ZID-COM-PRC-001 V1.0 (proposed)",
             )
             for rate, ref in built:
                 await family_rate_store.put_line(conn, head["card_id"], rate, ref)
             await log_change(
-                conn, kind="RATE_CARD_DIRECTIVE_LOADED", ref=head["card_id"], tenant_id=None, actor=op.principal_id, detail={"lines": len(built)}
+                conn,
+                kind="RATE_CARD_DIRECTIVE_LOADED",
+                ref=head["card_id"],
+                tenant_id=None,
+                actor=op.principal_id,
+                detail={"lines": len(built)},
             )
         except CommercialError as e:
             raise _fail(e) from e
@@ -1748,9 +1807,15 @@ async def go_live_rate_card(
             signed = {a["role"] for a in await family_rate_store.approvals(conn, str(card_id))}
             for role in family_rate_store.ROLES:
                 if role not in signed:
-                    await family_rate_store.approve(conn, str(card_id), role=role, approver=_approver(op, f"rate.card:{role}"))
+                    await family_rate_store.approve(
+                        conn, str(card_id), role=role, approver=_approver(op, f"rate.card:{role}")
+                    )
             await family_rate_store.activate(
-                conn, str(card_id), activator=single_operator.counterparty(str(op.principal_id)), effective_from=body.effective_from or now, now=now
+                conn,
+                str(card_id),
+                activator=single_operator.counterparty(str(op.principal_id)),
+                effective_from=body.effective_from or now,
+                now=now,
             )
             await log_change(
                 conn, kind="RATE_CARD_ACTIVATED", ref=str(card_id), tenant_id=None, actor=op.principal_id,
@@ -2013,7 +2078,9 @@ async def open_plan_requests(request: Request, op: OperatorDep) -> dict[str, Any
         items = await plan_requests.open_requests(conn)
         for item in items:  # the company's own currency (and list price, where the plan has one) to type the price in
             country = await _country_of(request, conn, item["tenant_id"])
-            item.update(await plan_offers.terms_for_request(conn, item["tenant_id"], item["plan"], country))
+            item.update(
+                await plan_offers.terms_for_request(conn, item["tenant_id"], item["plan"], country)
+            )
         return {"items": items}
 
 
@@ -2025,7 +2092,10 @@ async def _country_of(request: Request, conn: Any, tenant_id: str) -> str | None
 
 
 async def _country_of_request(request: Request, conn: Any, request_id: str) -> str | None:
-    row = next((r for r in await plan_requests.open_requests(conn) if str(r["request_id"]) == request_id), None)
+    row = next(
+        (r for r in await plan_requests.open_requests(conn) if str(r["request_id"]) == request_id),
+        None,
+    )
     return await _country_of(request, conn, row["tenant_id"]) if row else None
 
 
@@ -2089,7 +2159,9 @@ class PlanOfferBody(BaseModel):
     """The monthly amount one company will pay for the plan it asked for. Never above the list price; below it is a reduction held to the discount authority."""
 
     model_config = ConfigDict(extra="forbid")
-    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)  # any currency, so no fixed ceiling beyond the column's size
+    amount: Decimal = Field(
+        gt=0, max_digits=12, decimal_places=2
+    )  # any currency, so no fixed ceiling beyond the column's size
     valid_days: int = Field(default=14, ge=1, le=60)
     note: str | None = Field(default=None, max_length=1000)
 

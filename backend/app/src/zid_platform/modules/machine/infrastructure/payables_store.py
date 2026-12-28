@@ -762,7 +762,13 @@ async def insert_order_by_person(
 
 
 async def order_repeated(
-    conn: AsyncConnection, *, request_id: str, supplier_id: str, amount: Decimal, currency: str, since: datetime
+    conn: AsyncConnection,
+    *,
+    request_id: str,
+    supplier_id: str,
+    amount: Decimal,
+    currency: str,
+    since: datetime,
 ) -> bool:
     """Another live request of the same amount from this supplier since `since`."""
     return bool(
@@ -772,7 +778,13 @@ async def order_repeated(
                     "SELECT EXISTS (SELECT 1 FROM agent.purchase_request WHERE supplier_id = :s AND amount = :a AND currency = :c "
                     "AND request_id <> :r AND created_at >= :since AND status NOT IN ('REJECTED', 'CANCELLED'))"
                 ),
-                {"s": uuid.UUID(supplier_id), "a": amount, "c": currency, "r": uuid.UUID(request_id), "since": since},
+                {
+                    "s": uuid.UUID(supplier_id),
+                    "a": amount,
+                    "c": currency,
+                    "r": uuid.UUID(request_id),
+                    "since": since,
+                },
             )
         ).scalar()
     )

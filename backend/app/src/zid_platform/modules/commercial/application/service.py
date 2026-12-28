@@ -134,7 +134,11 @@ async def agent_run_plan_limits(
     except Exception:
         log.exception("plan lookup for the agent run limits failed")
         return DEFAULT_PLAN, {}, False
-    return plan_code, dict(agent_run_limits().get(plan_code, {})), enforcement == "enforce" and agent_run_limits_status() == "CONFIRMED"
+    return (
+        plan_code,
+        dict(agent_run_limits().get(plan_code, {})),
+        enforcement == "enforce" and agent_run_limits_status() == "CONFIRMED",
+    )
 
 
 async def production_environments_check(
@@ -236,7 +240,9 @@ async def entitlement_view(
     }
 
 
-async def catalogue_view(conn: AsyncConnection, now: datetime | None = None, currency: str = "USD") -> dict[str, Any]:
+async def catalogue_view(
+    conn: AsyncConnection, now: datetime | None = None, currency: str = "USD"
+) -> dict[str, Any]:
     """The public catalogue: published plans, released capabilities and APPROVED prices only.
 
     A DRAFT price book is never visible. With no approved book the catalogue lists plans and capabilities but

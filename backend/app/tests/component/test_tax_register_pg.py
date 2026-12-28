@@ -27,7 +27,15 @@ def test_a_rate_is_added_to_the_first_month_and_the_invoice_that_credits_it_give
 ) -> None:
     from test_invoicing_pg import ENTITY, LAST, rated_month
 
-    ae, cco, cfo, founder, activator, drafter, issuer = uid(), uid(), uid(), uid(), uid(), uid(), uid()
+    ae, cco, cfo, founder, activator, drafter, issuer = (
+        uid(),
+        uid(),
+        uid(),
+        uid(),
+        uid(),
+        uid(),
+        uid(),
+    )
     tenant = uid()
 
     async def run() -> None:
@@ -55,18 +63,32 @@ def test_a_rate_is_added_to_the_first_month_and_the_invoice_that_credits_it_give
                 await tax_register.set_rate(c, founder, "nl", {"tax_name": "VAT", "percent": "20"})
             async with eng.begin() as c:
                 assert await activations.price_tax(c, tenant, oid) == (D("299.80"), "VAT 20%")
-                with pytest.raises(activations.ActivationError) as e:  # the fee without its tax is not enough
-                    await activations.record_payment(c, tenant, oid, payment_ref="pi_net", amount_minor=1499_00, currency="USD")
+                with pytest.raises(
+                    activations.ActivationError
+                ) as e:  # the fee without its tax is not enough
+                    await activations.record_payment(
+                        c, tenant, oid, payment_ref="pi_net", amount_minor=1499_00, currency="USD"
+                    )
                 assert e.value.code == "ACTIVATION_AMOUNT_MISMATCH"
-                await activations.record_payment(c, tenant, oid, payment_ref="pi_tax", amount_minor=1798_80, currency="USD")
+                await activations.record_payment(
+                    c, tenant, oid, payment_ref="pi_tax", amount_minor=1798_80, currency="USD"
+                )
 
         await rated_month(rt_url, tenant)
         async with engine(rt_url) as eng:
             async with tenant_transaction(eng, ctx(tenant)) as c:
-                draft = await inv.create_draft(c, tenant_id=tenant, month=LAST, issuing_entity=ENTITY, actor=drafter)
+                draft = await inv.create_draft(
+                    c, tenant_id=tenant, month=LAST, issuing_entity=ENTITY, actor=drafter
+                )
             async with tenant_transaction(eng, ctx(tenant)) as c:
                 done = await inv.issue(
-                    c, draft["invoice_id"], issuer=issuer, tax=NoTaxConfigured(), payment_terms_days=30, allow_zero_tax=False, region="global"
+                    c,
+                    draft["invoice_id"],
+                    issuer=issuer,
+                    tax=NoTaxConfigured(),
+                    payment_terms_days=30,
+                    allow_zero_tax=False,
+                    region="global",
                 )
         lines = done["lines"]
         charged = sum(Decimal(ln["net"]) for ln in lines if Decimal(ln["net"]) > 0)
@@ -96,15 +118,24 @@ def test_a_rate_is_never_edited_and_only_the_operator_writes(rt_url: str) -> Non
             with pytest.raises(Exception, match="row-level security"):
                 async with eng.begin() as c:
                     await c.execute(
-                        text("INSERT INTO commercial.tax_rate (country, tax_name, percent, set_by) VALUES ('ZZ', 'VAT', 1, :b)"),
+                        text(
+                            "INSERT INTO commercial.tax_rate (country, tax_name, percent, set_by) VALUES ('ZZ', 'VAT', 1, :b)"
+                        ),
                         {"b": uuid.uuid4()},
                     )
             async with eng.begin() as c, operator_scope(c):
-                for body in ({"tax_name": "VAT", "percent": "100"}, {"tax_name": "", "percent": "5"}, {"tax_name": "VAT", "percent": "x"}):
+                for body in (
+                    {"tax_name": "VAT", "percent": "100"},
+                    {"tax_name": "", "percent": "5"},
+                    {"tax_name": "VAT", "percent": "x"},
+                ):
                     with pytest.raises(tax_register.TaxRateError):
                         await tax_register.set_rate(c, uid(), "ZZ", body)
                 await tax_register.set_rate(c, uid(), "UK", {"tax_name": "VAT", "percent": "20"})
-                assert await tax_register.tax_on(c, country="gb", net=D("10")) == (D("2.00"), "VAT 20%")
+                assert await tax_register.tax_on(c, country="gb", net=D("10")) == (
+                    D("2.00"),
+                    "VAT 20%",
+                )
                 await tax_register.set_rate(c, uid(), "GB", {"percent": ""})
                 assert await tax_register.tax_on(c, country="GB", net=D("10")) is None
 

@@ -24,8 +24,32 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from itertools import pairwise
 
 # The price directive (ZID-COM-PRC-001) sells in ten markets: each of these currencies has two minor-unit places.
-MINOR_UNITS = {"USD": 2, "EUR": 2, "GBP": 2, "JPY": 0, "INR": 2, "CAD": 2, "ZAR": 2, "KES": 2, "NGN": 2, "AUD": 2, "SGD": 2}
-SYMBOLS = {"USD": "$", "EUR": "EUR ", "GBP": "GBP ", "JPY": "JPY ", "INR": "INR ", "CAD": "CAD ", "ZAR": "ZAR ", "KES": "KES ", "NGN": "NGN ", "AUD": "AUD ", "SGD": "SGD "}
+MINOR_UNITS = {
+    "USD": 2,
+    "EUR": 2,
+    "GBP": 2,
+    "JPY": 0,
+    "INR": 2,
+    "CAD": 2,
+    "ZAR": 2,
+    "KES": 2,
+    "NGN": 2,
+    "AUD": 2,
+    "SGD": 2,
+}
+SYMBOLS = {
+    "USD": "$",
+    "EUR": "EUR ",
+    "GBP": "GBP ",
+    "JPY": "JPY ",
+    "INR": "INR ",
+    "CAD": "CAD ",
+    "ZAR": "ZAR ",
+    "KES": "KES ",
+    "NGN": "NGN ",
+    "AUD": "AUD ",
+    "SGD": "SGD ",
+}
 
 METER_SKU = {
     "MAH": "ZID-HUM",
@@ -249,7 +273,9 @@ def rate(
     extras = connection_extras or {}
     for capability, sku in CONNECTION_SKU.items():
         active = connections.get(capability, 0)
-        included_conn = (final.plan.sso_included or 0) if capability == "saml_sso" else final.plan.scim_included
+        included_conn = (
+            (final.plan.sso_included or 0) if capability == "saml_sso" else final.plan.scim_included
+        )
         if capability == "saml_sso" and final.plan.sso_included is None:
             continue  # negotiated
         extra = max(0, active - included_conn - extras.get(capability, 0))

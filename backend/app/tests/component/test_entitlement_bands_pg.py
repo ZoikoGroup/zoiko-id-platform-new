@@ -104,7 +104,9 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
         r = http.post(
             "/v1/tenant/domains", headers=adm, json={"domain": f"acme-{uid()[:6]}.example.com"}
         )
-        assert r.status_code == 201, r.text  # verifying your own domain is part of setting a company up, on every plan (CR-199)
+        assert r.status_code == 201, (
+            r.text
+        )  # verifying your own domain is part of setting a company up, on every plan (CR-199)
         r = http.post(
             "/provisioning/sources",
             headers=adm,
@@ -127,7 +129,9 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
             g["advanced.enterprise-sso-saml-oidc-federation"]["available"]
             and g["standard.enhanced-api-throughput-allowances"]["available"]
         )
-        assert g["advanced.scim-automated-provisioning"]["available"]  # Business includes one (CR-199)
+        assert g["advanced.scim-automated-provisioning"][
+            "available"
+        ]  # Business includes one (CR-199)
 
         # acceptance 05: the downgrade is disclosed first, applies at renewal and deletes nothing
         d = http.get("/v1/entitlements/downgrade-impact?to=C1", headers=adm).json()
@@ -672,7 +676,12 @@ def test_snapshots_are_signed_bounded_and_ended_at_once_by_any_change(
             # an override opens a paid feature; revoking it closes it at once (on Launch, which includes no SCIM)
             async with tenant_transaction(eng, ctx(tenant)) as c:
                 await store.set_entitlement(
-                    c, tenant_id=tenant, plan_code="LAUNCH", price_book_id=None, actor=uid(), now=datetime.now(UTC)
+                    c,
+                    tenant_id=tenant,
+                    plan_code="LAUNCH",
+                    price_book_id=None,
+                    actor=uid(),
+                    now=datetime.now(UTC),
                 )
             async with tenant_transaction(eng, ctx(tenant)) as c:
                 await store.add_override(

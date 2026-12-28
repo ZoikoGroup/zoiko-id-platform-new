@@ -26,7 +26,9 @@ async def current(conn: AsyncConnection, market: str = "US") -> dict[str, dict[s
     return {r.tier: dict(r._mapping) for r in rows}
 
 
-async def history(conn: AsyncConnection, *, market: str = "US", limit: int = 50) -> list[dict[str, Any]]:
+async def history(
+    conn: AsyncConnection, *, market: str = "US", limit: int = 50
+) -> list[dict[str, Any]]:
     rows = (
         await conn.execute(
             text(

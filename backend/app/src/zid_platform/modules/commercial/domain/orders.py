@@ -215,7 +215,9 @@ def validate(quote: Quote, cat: Catalogue, bands: Sequence[Band]) -> Validation:
                 add("VENDOR_COST_UNCONFIRMED")
             continue
         # Enterprise is quote only: the fee agreed with this company is the price of its plan line (there is no list figure to discount from)
-        agreed = ln.agreed_price if ln.sku == "ZID-BASE" and ln.plan_code in CUSTOM_PRICE_PLANS else None
+        agreed = (
+            ln.agreed_price if ln.sku == "ZID-BASE" and ln.plan_code in CUSTOM_PRICE_PLANS else None
+        )
         price = agreed if agreed is not None else cat.prices.get((ln.sku, ln.plan_code))
         if price is None:
             if consumption != "CONTRACT":

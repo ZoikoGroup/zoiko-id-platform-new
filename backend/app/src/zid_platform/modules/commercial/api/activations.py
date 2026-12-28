@@ -233,7 +233,9 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
             try:
                 o = await self_serve.offer(conn, tenant, code, country=home)
             except self_serve.SelfServeError as e:
-                if code not in CUSTOM_PRICE_PLANS:  # Enterprise is listed only once the team has priced it
+                if (
+                    code not in CUSTOM_PRICE_PLANS
+                ):  # Enterprise is listed only once the team has priced it
                     items.append({"plan": code, "buyable": False, "reason": e.code})
                 continue
             items.append(
@@ -254,7 +256,9 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
     "/v1/billing/plan-offers/{plan}",
     dependencies=[Depends(billing_gate.permission("billing.overview.read"))],
 )
-async def plan_offer(plan: str, request: Request, caller: CallerDep, country: str | None = None) -> dict[str, Any]:
+async def plan_offer(
+    plan: str, request: Request, caller: CallerDep, country: str | None = None
+) -> dict[str, Any]:
     """The review figure for buying this plan now. Reads only; it creates nothing and charges nothing."""
     tenant = caller.ctx.tenant_id or ""
     # Buying is possible when card payments are set up on this platform (Stripe) and it has a return address; there is no region to configure.
