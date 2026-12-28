@@ -325,6 +325,10 @@ def voter_refusals(facts: CaseFacts, voter: Voter) -> tuple[str, ...]:
     if facts.beneficiary_person is not None and person == facts.beneficiary_person:
         out.append("VOTER_IS_BENEFICIARY")
     allowed = facts.policy.approvers
+    if facts.policy.scope is Scope.CUSTOMER and "OWNER" in allowed:
+        allowed = (
+            allowed | {"ADMIN"}
+        )  # CR-205: in a company's own approvals an Administrator votes wherever an Owner may; platform approvals are unchanged
     counted = [
         a
         for a in voter.authorities

@@ -19,7 +19,7 @@ function TierRow({ tier }: { tier: VerifyTierPrice }) {
   const draft = { charge, minimum };
   const problem = tierProblem(draft);
   const changed = tierChanged(draft, tier);
-  const save = useCellMutation((api) => api.commercial.verifyTierSet(tier.tier, { charge: charge.trim(), minimum_monthly: minimum.trim() }), {
+  const save = useCellMutation((api) => api.commercial.verifyTierSet(tier.tier, { charge: charge.trim(), minimum_monthly: minimum.trim(), market: tier.market }), {
     invalidate: [KEY],
     success: `${tier.name} price saved`,
     onSuccess: () => setChecked(false),
@@ -78,12 +78,23 @@ function TierRow({ tier }: { tier: VerifyTierPrice }) {
 /** The identity-verification plans (Essentials, Business, Advanced) and what each charges. Separate from the platform plan price book: a verification is priced per completed
  * check with a monthly minimum. A change adds a new price, keeps the old one, and applies to new choosers and the public estimate at once. */
 export function VerifyTiersView() {
-  const list = useCellQuery(KEY, (api) => api.commercial.verifyTiers());
+  const [market, setMarket] = useState("US");
+  const list = useCellQuery([...KEY, market], (api) => api.commercial.verifyTiers(market));
   return (
     <div className="space-y-4">
+      <label className="block text-sm font-medium text-ink">
+        Market
+        <select value={market} onChange={(e) => setMarket(e.target.value)} className="ml-3 rounded-md border border-border bg-surface px-2 py-1">
+          {(list.data?.markets ?? [{ market, currency: "" }]).map((m) => (
+            <option key={m.market} value={m.market}>
+              {m.market} {m.currency}
+            </option>
+          ))}
+        </select>
+      </label>
       <Banner tone="info" title="How these prices work">
         A company is charged the greater of its checks times the price and the monthly minimum. A change applies to companies that choose the plan from then on and to the public price
-        calculator. A company already paying for a plan keeps the price it agreed. Every change is kept with your name and the time.
+        calculator. Prices are before tax: tax rates are set under Commercial, Pricing, Tax rates. A company already paying for a plan keeps the price it agreed. Every change is kept with your name and the time.
       </Banner>
       {list.isPending ? <p className="text-sm text-ink-muted">Loading…</p> : null}
       {list.error ? <ApiErrorView error={list.error} title="The prices could not be loaded" onRetry={() => void list.refetch()} /> : null}

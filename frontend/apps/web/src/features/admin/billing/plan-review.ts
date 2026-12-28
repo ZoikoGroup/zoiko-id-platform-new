@@ -1,5 +1,7 @@
 import type { Catalog, CatalogPlan } from "@zoiko/api-client";
 
+import { capabilityName } from "./shared";
+
 /** One line of the review: what the company has now and what the plan it asks for would include. */
 export type ReviewRow = { label: string; from: string; to: string; change: "SAME" | "MORE" | "LESS" | "UNKNOWN" };
 
@@ -36,6 +38,6 @@ export function losses(from: CatalogPlan | undefined, to: CatalogPlan): string[]
   if (!from) return [];
   const out = reviewRows(from, to).filter((r) => r.change === "LESS").map((r) => `${r.label}: ${r.from} becomes ${r.to}`);
   const has = new Set(to.capabilities.map((c) => c.capability));
-  for (const c of from.capabilities) if (!has.has(c.capability)) out.push(`Capability ${c.capability} is not in the new plan`);
+  for (const c of from.capabilities) if (!has.has(c.capability)) out.push(`${capabilityName(c.capability)} is not in the new plan`);
   return out;
 }

@@ -5,6 +5,7 @@ import { Banner, Button, Card, DataTable, DateTime, Dialog, EmptyState, RiskBadg
 import { KeyRound, Pause, Play, Plug, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
+import { LockedButton } from "@/components/plan-lock";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { SOURCES_KEY, SourceError } from "./create-source-dialog";
@@ -227,9 +228,9 @@ export function DirectorySyncSection({ sources }: { sources: ProvisioningSourceI
               </Button>
             </>
           ) : (
-            <Button size="xs" variant="secondary" icon={<Play aria-hidden className="size-3.5" />} isDisabled={resume.isPending} onPress={() => resume.mutate(s.sync_id)}>
+            <LockedButton size="xs" variant="secondary" icon={<Play aria-hidden className="size-3.5" />} isDisabled={resume.isPending} onPress={() => resume.mutate(s.sync_id)}>
               Resume
-            </Button>
+            </LockedButton>
           )}
           <Button size="xs" variant="secondary" icon={<KeyRound aria-hidden className="size-3.5" />} onPress={() => setReplacing(s)}>
             Replace secret
@@ -245,9 +246,9 @@ export function DirectorySyncSection({ sources }: { sources: ProvisioningSourceI
         title="Directory sync"
         description="Keep a provisioning source in step with your company's own directory. Zoiko iD reads it on a schedule; people it lists are provisioned, and people it no longer lists are deactivated."
         actions={
-          <Button icon={<Plug aria-hidden className="size-4" />} onPress={() => setConnecting(true)}>
+          <LockedButton icon={<Plug aria-hidden className="size-4" />} onPress={() => setConnecting(true)}>
             Connect Auth0
-          </Button>
+          </LockedButton>
         }
         padded={false}
       >

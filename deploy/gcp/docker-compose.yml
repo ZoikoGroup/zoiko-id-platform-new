@@ -25,6 +25,7 @@ x-backend: &backend
     ZID_OPENBAO_JWT_ROLE: zid-platform
     ZID_OPENBAO_JWT_FILE: /run/zid/jwt
     ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
+    ZID_STEP_UP_ENFORCEMENT: ${ZID_STEP_UP_ENFORCEMENT:-off} # a passkey is optional: any sign-in may approve and change; "enforce" asks for a passkey on sensitive actions
     ZID_TOKEN_AUDIENCE: ${ZID_TOKEN_AUDIENCE_URL:-https://api.${ZID_DOMAIN}}
     ZID_PUBLIC_BASE_URL: https://api.${ZID_DOMAIN}
     ZID_CONSENT_URL: https://id.${ZID_DOMAIN}/consent
@@ -128,6 +129,7 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
+      ZID_STEP_UP_ENFORCEMENT: ${ZID_STEP_UP_ENFORCEMENT:-off} # a passkey is optional: any sign-in may approve and change; "enforce" asks for a passkey on sensitive actions
       ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-web
       ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/auth/callback
@@ -148,6 +150,7 @@ services:
     environment:
       ZID_CELL_API_URL: http://cell:8000
       ZID_TOKEN_ISSUER: ${ZID_TOKEN_ISSUER_URL:-https://api.${ZID_DOMAIN}}
+      ZID_STEP_UP_ENFORCEMENT: ${ZID_STEP_UP_ENFORCEMENT:-off} # a passkey is optional: any sign-in may approve and change; "enforce" asks for a passkey on sensitive actions
       ZID_PUBLIC_ORIGIN: https://id.${ZID_DOMAIN}
       ZID_OAUTH_CLIENT_ID: zoiko-operator
       ZID_OAUTH_REDIRECT_URI: https://id.${ZID_DOMAIN}/operator/auth/callback

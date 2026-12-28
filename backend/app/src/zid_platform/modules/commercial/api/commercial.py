@@ -54,6 +54,7 @@ from zid_platform.modules.commercial.application import (
     rating_service,
     recorder,
     service,
+    sku_statement_service,
     usage_reservations,
 )
 from zid_platform.modules.commercial.application import (
@@ -70,7 +71,9 @@ from zid_platform.modules.commercial.domain import family_rates as rate_rules
 from zid_platform.modules.commercial.domain import family_text as family_text_model
 from zid_platform.modules.commercial.domain import market_availability as availability
 from zid_platform.modules.commercial.domain import market_matrix as market_matrix_model
+from zid_platform.modules.commercial.domain import rate_directive as directive_rules
 from zid_platform.modules.commercial.domain import sales_lead as lead_rules
+from zid_platform.modules.commercial.domain import sku_rating
 from zid_platform.modules.commercial.domain import solution as solution_model
 from zid_platform.modules.commercial.domain.billable import METERS, window_month
 from zid_platform.modules.commercial.domain.budgets import BudgetError
@@ -91,6 +94,7 @@ from zid_platform.modules.commercial.infrastructure import (
 )
 from zid_platform.modules.commercial.infrastructure.family_registry import family_registry
 from zid_platform.modules.commercial.infrastructure.pricing_page_config import pricing_page
+from zid_platform.modules.commercial.infrastructure.rate_directive_config import directive_skus
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["commercial"])
@@ -100,10 +104,12 @@ CallerDep = Annotated[Caller, Depends(authenticated_caller)]
 
 
 @router.get("/v1/catalog")
-async def catalog(request: Request) -> dict[str, Any]:
+async def catalog(
+    request: Request, currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")] = "USD"
+) -> dict[str, Any]:
     """Public and cached: only published plans, released capabilities and APPROVED prices. No tenant data."""
     async with request_engine(request).begin() as conn:
-        out = await service.catalogue_view(conn)
+        out = await service.catalogue_view(conn, currency=currency)
     return out
 
 
@@ -543,6 +549,104 @@ def _rate_view(r: rate_rules.Rate) -> dict[str, Any]:
         "minimum_amount": str(r.minimum_amount) if r.minimum_amount is not None else None,
         "minimum_model": r.minimum_model,
     }
+
+
+@router.get("/v1/public/pricing/sku-prices")
+async def public_sku_prices(
+    request: Request, market: Annotated[str, Query(pattern=r"^[A-Z]{2}$")]
+) -> JSONResponse:
+    """Public: the price of each SKU in one market, from the ACTIVE rate card only (a draft is never shown). A market with no SKU line on the live card answers an empty list, never an inferred price.
+    Amounts are exact decimal strings in the market's own currency. This is a list price, not a quote: the estimate and a signed order form stay the only way to price a basket."""
+    now = datetime.now(UTC)
+    async with request_engine(request).begin() as conn:
+        card, lines = await family_rate_store.sku_rates(conn, now)
+    info = directive_skus()
+    items = [
+        {
+            "sku": r.sku, "family": r.family, "label": info[r.sku].label if r.sku in info else r.sku,
+            "covers": info[r.sku].covers if r.sku in info else "", **_rate_view(r),
+        }
+        for r in sorted(lines, key=lambda x: (x.family, x.sku))
+        if r.country == market and r.period == "MONTHLY"
+    ]  # fmt: skip
+    return JSONResponse(
+        {
+            "market": market,
+            "currency": items[0]["currency"] if items else None,
+            "rate_card": {"version": card["version"], "effective_from": _iso(card["effective_from"])} if card else None,
+            "skus": items,
+            "note": "List prices, non-binding. A signed quote or order form is the only binding price.",
+        },
+        headers=_NO_STORE,
+    )  # fmt: skip
+
+
+class SkuEstimateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    market: Annotated[str, Field(pattern=r"^[A-Z]{2}$")] | None = None
+    payer_country: Annotated[str, Field(pattern=r"^[A-Z]{2}$")] | None = None
+    plan: Literal["ESSENTIALS", "BUSINESS"] | None = None
+    infrastructure: Literal["INFRA-START", "INFRA-PRO"] | None = None
+    decisions: int = Field(default=0, ge=0, le=1_000_000_000)
+    # expected units in one month for each SKU
+    volumes: dict[str, int] = Field(default_factory=dict, max_length=40)
+
+
+_FLOOR_OF = {"ESSENTIALS": "PLAN-ESS", "BUSINESS": "PLAN-BUS"}
+
+
+@router.post("/v1/public/pricing/sku-estimate")
+async def public_sku_estimate(body: SkuEstimateIn, request: Request) -> JSONResponse:
+    """Public: a non-binding month from the ACTIVE rate card's SKU lines, by the directive's formula: the larger of the plan minimum and eligible M usage, plus A charges, plus an infrastructure option
+    billed on its own. The market is named, or comes from the payer's country (the UK, the EU and the eight other markets of the directive); a country the directive does not price, or a market with no live
+    price, answers Quote required and is never guessed. An estimate, never a quote, an invoice or a charge."""
+    _address_rate_limit(request, _estimate_recent, 60)
+    market = body.market or directive_rules.market_of(body.payer_country)
+    now = datetime.now(UTC)
+    async with request_engine(request).begin() as conn:
+        card, lines = await family_rate_store.sku_rates(conn, now)
+    rates = {r.sku: r for r in lines if market and r.country == market and r.period == "MONTHLY"}
+    if not market or not rates:
+        return JSONResponse(
+            {
+                "quote_required": True,
+                "market": market,
+                "reason": "The directive does not price this country, or no price is live for it yet. Ask us for a quote.",
+                "as_of": now.isoformat(),
+            },
+            headers=_NO_STORE,
+        )  # fmt: skip
+    info = directive_skus()
+    kinds = {k: v.charge_type for k, v in info.items()}
+    try:
+        est = sku_rating.estimate(
+            rates, kinds, volumes=body.volumes, floor_sku=_FLOOR_OF.get(body.plan or ""),
+            infrastructure=body.infrastructure, decisions=body.decisions,
+        )  # fmt: skip
+    except sku_rating.SkuRatingError as e:
+        raise ZidError(e.code, f"{e.code.replace('_', ' ').capitalize()}. {e.detail}".strip(), http_status=422) from e
+    return JSONResponse(
+        {
+            "quote_required": False,
+            "market": market,
+            "currency": est.currency,
+            "rate_card": {"version": card["version"], "effective_from": _iso(card["effective_from"])} if card else None,
+            "lines": [
+                {
+                    "sku": x.sku, "label": info[x.sku].label if x.sku in info else x.sku, "kind": x.kind, "units": x.units,
+                    "unit_amount": str(x.unit_amount), "amount": str(x.amount), "note": x.note,
+                }
+                for x in est.lines
+            ],
+            "m_usage": str(est.m_usage), "floor": str(est.floor) if est.floor is not None else None,
+            "shortfall": str(est.shortfall), "additive": str(est.a_total), "infrastructure": str(est.infrastructure_total),
+            "total": str(est.total),
+            "formula": "max(monthly minimum, eligible M usage) + A charges + infrastructure option",
+            "note": "An estimate before tax, not a quote or an invoice. A signed order is the only binding price.",
+            "as_of": now.isoformat(),
+        },
+        headers=_NO_STORE,
+    )  # fmt: skip
 
 
 class EstimateIn(BaseModel):
@@ -996,8 +1100,15 @@ async def effective_entitlements(request: Request, caller: CallerDep) -> dict[st
         await protected_action(
             conn, caller, action="commercial.read", resource=f"tenant:{caller.ctx.tenant_id or ''}"
         )
+        mode = getattr(request.app.state, "commercial_enforcement", "shadow")
+        sso_scim = getattr(request.app.state, "sso_scim_plan_enforcement", mode)
         return await entitlement_resolver.effective(
-            conn, enforcement=getattr(request.app.state, "commercial_enforcement", "shadow")
+            conn,
+            enforcement=mode,
+            feature_modes={
+                "advanced.enterprise-sso-saml-oidc-federation": sso_scim,
+                "advanced.scim-automated-provisioning": sso_scim,
+            },
         )
 
 
@@ -1298,6 +1409,39 @@ async def billing_preview(request: Request, caller: CallerDep) -> dict[str, Any]
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
         connections = {k: await f(conn) for k, f in _counts(request).items()}
         return budget_service.public(await budget_service.preview(conn, connections=connections))
+
+
+@router.get(
+    "/v1/billing/sku-statement",
+    dependencies=[Depends(billing_gate.permission("billing.overview.read"))],
+)
+async def sku_statement(
+    request: Request,
+    caller: CallerDep,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+    payer_country: Annotated[str | None, Query(pattern=r"^[A-Z]{2}$")] = None,
+    market: Annotated[str | None, Query(pattern=r"^[A-Z]{2}$")] = None,
+    plan: Annotated[Literal["ESSENTIALS", "BUSINESS"] | None, Query()] = None,
+    infrastructure: Annotated[Literal["INFRA-START", "INFRA-PRO"] | None, Query()] = None,
+) -> dict[str, Any]:
+    """The company's own month by the directive's formula, from what it used and the live rate card (ZID-COM-PRC-001). A statement, never an invoice: nothing is charged or sent."""
+    where = market or directive_rules.market_of(payer_country)
+    if where is None:
+        raise ZidError("MARKET_NOT_PRICED", "Name the market, or a payer country the directive prices.", http_status=422)
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        from zid_platform.modules.machine.ports import (
+            active_agent_count,  # at call time: machine imports the commercial ports
+        )
+
+        agents = await active_agent_count(conn)  # a governed agent is one DELEG-AGT a month (the directive counts them as they are now)
+        try:
+            return await sku_statement_service.statement(
+                conn, tenant_id=caller.ctx.tenant_id or "", month=month, market=where, plan=plan, infrastructure=infrastructure,
+                extra_usage={"DELEG-AGT": agents},
+            )
+        except sku_statement_service.StatementError as e:
+            raise ZidError(e.code, e.detail, http_status=422) from e
 
 
 class PlanRequestBody(BaseModel):

@@ -13,9 +13,11 @@ import { ActivationRefundsView, DataDeletionStatusCard } from "./gap-views";
 import { MarketView } from "./market-views";
 import { PlanOffersView } from "./plan-offers";
 import { PlansAndPrices } from "./plans-prices";
+import { RateCardEditor } from "./rate-card-editor";
 import { DisputesView, ReconciliationView, RefundsView } from "./payments-page";
 import { AuditView, COMMERCIAL_KEY, ExceptionsView, PaymentEventsView, PlanRequestsView, PriceBooksView, ServiceRequestsView } from "./views";
 import { ShadowRefusalsView } from "./shadow-refusals";
+import { TaxRates } from "./tax-rates";
 
 function Actions({ group }: { group: Action["group"] }) {
   const qc = useQueryClient();
@@ -80,6 +82,8 @@ export function CommercialPage() {
                 intro="What customers pay for each plan. Start with Plans and prices; price books are the advanced way to change the same thing."
                 tabs={[
                   { id: "prices", label: "Plans and prices", content: <PlansAndPrices /> },
+                  { id: "regions", label: "Prices by region", content: <RateCardEditor /> },
+                  { id: "tax", label: "Tax rates", content: <TaxRates /> },
                   {
                     id: "catalogue",
                     label: "Price books (advanced)",

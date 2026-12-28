@@ -20,14 +20,6 @@ describe("runProblems", () => {
     expect(runProblems(ok)).toEqual([]);
     expect(runBody(ok)).toEqual({ tool_id: "invoices.approve", arguments: { bill_id: UUID_A }, mandate_id: UUID_A, represented_principal_id: UUID_B });
   });
-  it("prepares a payment batch with only the filters given, a mandate optional", () => {
-    expect(runProblems(emptyRun("payments.prepare"))).toEqual([]);
-    expect(runProblems({ ...emptyRun("payments.prepare"), payCurrency: "eur" })).toEqual(["The currency is three capital letters, such as INR."]);
-    expect(runBody({ ...emptyRun("payments.prepare"), payCurrency: "EUR", payOn: "2026-12-20" })).toEqual({
-      tool_id: "payments.prepare",
-      arguments: { currency: "EUR", pay_on: "2026-12-20" },
-    });
-  });
   it("offers only the agent's active mandates that list the tool", () => {
     const base = { status: "ACTIVE", executor_principal_id: "a1", tools: ["invoices.approve"], valid_to: "2999-01-01T00:00:00Z" };
     const got = mandatesFor(

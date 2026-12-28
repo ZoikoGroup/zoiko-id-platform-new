@@ -15,6 +15,8 @@ from zid_platform.main import create_app
 from zid_platform.modules.commercial.ports import PlanRequestError, operator_scope, plan_requests
 from zid_platform.settings import Settings
 
+pytestmark = pytest.mark.usefixtures("mechanism_plans")
+
 RESOURCES = ["billable:*", "tenant:*"]
 
 

@@ -218,6 +218,7 @@ async def create_quote(
                 str(ln.quantity),
                 str(ln.discount_pct),
                 [str(x) for x in ln.promotions],
+                *([str(ln.agreed_price)] if ln.agreed_price is not None else []),
             ]
             for ln in lines
         ],  # the promotions are part of what an approval binds

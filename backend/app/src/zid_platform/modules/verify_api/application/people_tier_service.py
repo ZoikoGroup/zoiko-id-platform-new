@@ -19,8 +19,10 @@ from zid_platform.modules.verify_api.infrastructure import people_tier_store as 
 
 TIERS = ("essentials", "business", "advanced")
 LABEL = {"essentials": "Essentials", "business": "Business", "advanced": "Advanced"}
-MAX_CHARGE = Decimal(1000)
+MAX_CHARGE = Decimal(100_000)  # a compliance check is 2,775 in Nigerian naira
 MAX_MINIMUM = Decimal(1_000_000)
+# the markets of the price directive and the one currency each is priced in (ZID-COM-PRC-001)
+MARKETS = {"US": "USD", "UK": "GBP", "EU": "EUR", "IN": "INR", "CA": "CAD", "ZA": "ZAR", "KE": "KES", "NG": "NGN", "AU": "AUD", "SG": "SGD"}
 _RATE_PLACES = Decimal("0.000001")
 _CENT = Decimal("0.01")
 
@@ -84,6 +86,7 @@ def _view(r: dict[str, Any]) -> dict[str, Any]:
     return {
         "price_id": str(r["price_id"]),
         "tier": r["tier"],
+        "market": r["market"],
         "name": LABEL.get(r["tier"], r["tier"]),
         "currency": r["currency"],
         "charge": format(r["charge"], "f"),
@@ -109,12 +112,20 @@ async def table(conn: AsyncConnection, base: pp.Table) -> pp.Table:
     return pp.Table(version, status, currency, plans)
 
 
-async def view(conn: AsyncConnection) -> dict[str, Any]:
-    rows = await db.current(conn)
+def check_market(market: str) -> str:
+    if market not in MARKETS:
+        raise PartnerError("VALIDATION_FAILED", "Choose a market: " + ", ".join(MARKETS) + ".")
+    return market
+
+
+async def view(conn: AsyncConnection, market: str = "US") -> dict[str, Any]:
+    rows = await db.current(conn, check_market(market))
     return {
+        "market": market,
+        "markets": [{"market": m, "currency": c} for m, c in MARKETS.items()],
         "tiers": [_view(rows[t]) for t in TIERS if t in rows],
         "enterprise": {"tier": "enterprise", "name": "Enterprise", "custom": True},
-        "history": [_view(r) for r in await db.history(conn, limit=30)],
+        "history": [_view(r) for r in await db.history(conn, market=market, limit=30)],
         "note": "A change applies to companies that choose the tier from now on and to the public estimate. A company already paying for a tier keeps the price it signed.",
     }
 
@@ -122,13 +133,9 @@ async def view(conn: AsyncConnection) -> dict[str, Any]:
 async def set_price(
     conn: AsyncConnection, operator: str, tier: str, body: dict[str, Any]
 ) -> dict[str, Any]:
-    rows = await db.current(conn)
-    clean = check(
-        tier,
-        body,
-        default_currency=(rows.get(tier) or next(iter(rows.values()), {"currency": "USD"}))[
-            "currency"
-        ],
-    )
-    made = await db.insert(conn, tier=tier, set_by=operator, **clean)
+    market = check_market(str(body.get("market") or "US"))
+    clean = check(tier, body, default_currency=MARKETS[market])
+    if clean["currency"] != MARKETS[market]:
+        raise PartnerError("VALIDATION_FAILED", f"The {market} market is priced in {MARKETS[market]}.")
+    made = await db.insert(conn, tier=tier, market=market, set_by=operator, **clean)
     return _view(made)

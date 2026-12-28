@@ -103,7 +103,7 @@ export function LimitsEditor({ agentId }: { agentId: string }) {
       />
       <div className="space-y-4">
         <Banner tone="info" title="What this agent can spend today">
-          AI cost: $0 until a model is approved and finance sets a cap. External payments and paid vendor checks: never. Alerts never lift a hard cap.
+          External payments and paid vendor checks: never. Alerts never lift a hard cap.
         </Banner>
         <Tabs
           label="Usage and spending"
@@ -139,7 +139,7 @@ export function LimitsEditor({ agentId }: { agentId: string }) {
               content: (
                 <QueryView query={access}>
                   {(a) => (
-                    <Card padded={false} title="Run limits" description="The most restrictive of the agent's policy and the company baseline applies. Changing them is a policy change: request it under Permissions.">
+                    <Card padded={false} title="Run limits" description="The most restrictive value applies. Limits shared by the whole company follow the number of agents your plan includes. Changing a policy is requested under Permissions.">
                       <DataTable
                         caption="Run limits"
                         rows={Object.entries(DEFAULT_QUOTAS).map(([key, label]) => ({
@@ -147,12 +147,14 @@ export function LimitsEditor({ agentId }: { agentId: string }) {
                           label,
                           policy: a.policy?.quotas[key],
                           company: a.company_baseline?.quotas[key],
+                          plan: a.plan_limits?.[key],
                         }))}
                         rowKey={(r) => r.key}
                         columns={[
                           { key: "l", header: "Limit", pinned: true, render: (r) => r.label },
                           { key: "p", header: "This agent's policy", render: (r) => String(r.policy ?? "not set") },
                           { key: "c", header: "Company baseline", render: (r) => String(r.company ?? "not set") },
+                          { key: "n", header: "Your plan", render: (r) => String(r.plan ?? "no company limit") },
                         ]}
                       />
                     </Card>

@@ -236,6 +236,32 @@ def tightest(a: QuotaLimits, b: QuotaLimits) -> QuotaLimits:
     return QuotaLimits(**merged)
 
 
+# The limits shared by a whole company. They follow the number of agent identities its plan includes (CR-202), so that every agent the plan includes can run.
+COMPANY_QUOTAS = ("running_agents_per_tenant", "runs_per_tenant_day", "records_per_tenant_day")
+
+
+def plan_company_quotas(plan_agents: int | None) -> dict[str, int]:
+    """Running at once: every agent the plan includes. Runs a day: 5 for each. Records a day: 60 for each on a small plan (up to 5 agents), 80 on a larger one.
+    A plan whose number is not known keeps the pilot values."""
+    if not plan_agents:
+        base = QuotaLimits().as_dict()
+        return {name: base[name] for name in COMPANY_QUOTAS}
+    return {
+        "running_agents_per_tenant": plan_agents,
+        "runs_per_tenant_day": plan_agents * 5,
+        "records_per_tenant_day": plan_agents * (60 if plan_agents <= 5 else 80),
+    }
+
+
+def effective_quotas(policy: QuotaLimits, baseline: QuotaLimits, plan_agents: int | None) -> QuotaLimits:
+    """The most restrictive of the agent's policy and the company baseline. The company-wide limits are the lower of the plan's and the company baseline's:
+    one agent's policy says nothing about how many others may run."""
+    from_plan = plan_company_quotas(plan_agents)
+    own = baseline.as_dict()
+    changes: dict[str, Any] = {name: min(own[name], from_plan[name]) for name in COMPANY_QUOTAS}
+    return replace(tightest(policy, baseline), **changes)
+
+
 @dataclass(frozen=True, slots=True)
 class GovernancePolicy:
     policy_id: str
@@ -375,11 +401,18 @@ def restore_blockers(
     approvers: Sequence[str],
     approver_slots: Mapping[str, frozenset[str]],
     health_checks_fresh: bool,
+    single_person: bool = False,
 ) -> list[str]:
     """Restore is never immediate (T25): two independent qualified people who did not freeze, and fresh credential,
     policy and evidence checks. Pausing needs none of this (T24)."""
     problems: list[str] = []
     distinct = list(dict.fromkeys(approvers))
+    if single_person:  # one Owner or Admin may lift their own stop; the fresh checks still apply
+        if not any(approver_slots.get(a) for a in distinct):
+            problems.append("RESTORE_NEEDS_SECURITY")
+        if not health_checks_fresh:
+            problems.append("RESTORE_HEALTH_CHECK_STALE")
+        return problems
     if freeze.initiator in distinct:
         problems.append("RESTORE_NOT_INDEPENDENT")
     held = [approver_slots.get(a, frozenset()) for a in distinct]
@@ -760,10 +793,18 @@ def open_slots(req: ChangeRequest) -> tuple[str, ...]:
     return tuple(s for s in req.required if s not in filled)
 
 
-def maker_blocked(req: ChangeRequest, signer: str, *, small_team: bool) -> bool:
+def signatures_needed(required: tuple[str, ...], *, single_person: bool) -> tuple[str, ...]:
+    """A company run by one person needs one signature, the first of the matrix. A change nobody may approve stays unapprovable."""
+    return required[:1] if single_person else required
+
+
+def maker_blocked(req: ChangeRequest, signer: str, *, small_team: bool, single_person: bool = False) -> bool:
     """Whether separation of duties stops this person. Strict (the default): whoever wrote or requested the change never signs it.
     Small team (an Owner and an Admin with no third person): the maker may fill ONE slot, but a change is never approved by its
-    makers alone, so the last open slot needs someone who did not make it."""
+    makers alone, so the last open slot needs someone who did not make it.
+    Single person: nobody is blocked for being the maker; the caller decides who holds a slot at all."""
+    if single_person:
+        return False
     makers = {req.requested_by, *req.authors}
     if signer not in makers:
         return False
@@ -783,6 +824,7 @@ def sign_blockers(
     evidence_available: bool,
     now: datetime,
     small_team: bool = False,
+    single_person: bool = False,
 ) -> list[str]:
     """Why this person may not sign now. Every input is read at decision time on the server, never from the page (GOV04-03):
     the signer's slots and standing now, not when the screen rendered."""
@@ -795,7 +837,7 @@ def sign_blockers(
         problems.append("REQUEST_EXPIRED")
     if presented_hash != req.policy_hash:
         problems.append("SCOPE_HASH_MISMATCH")
-    if maker_blocked(req, signer, small_team=small_team):
+    if maker_blocked(req, signer, small_team=small_team, single_person=single_person):
         problems.append("SEPARATION_OF_DUTIES")
     if any(s.signer == signer for s in req.signatures):
         problems.append("ALREADY_SIGNED")
@@ -899,6 +941,7 @@ class GovernanceContext:
     usage: UsageSnapshot | None = None
     ceilings: Sequence[Ceiling] = ()
     require_approval: bool = True
+    plan_agents: int | None = None  # how many agent identities the plan includes; None when not known
 
 
 @dataclass(frozen=True, slots=True)
@@ -1015,7 +1058,7 @@ def evaluate(call: GovernedCall, ctx: GovernanceContext, *, now: datetime) -> Go
         )
     trace.append(("approval", "PASS"))
 
-    limits = tightest(pol.quotas, ctx.baseline.quotas)
+    limits = effective_quotas(pol.quotas, ctx.baseline.quotas, ctx.plan_agents)
     if ctx.usage is not None and call.records:
         verdict = records_check(limits, ctx.usage, requested=call.records, now=now)
         if verdict is not None:
@@ -1085,7 +1128,7 @@ def evaluate_run_start(
         return deny(Code.APPROVAL_REQUIRED, "no active policy")
     if ctx.approval is None or not is_effective_approval(ctx.approval, current_hash=phash, now=now):
         return deny(Code.APPROVAL_REQUIRED, "no approval is bound to the current policy hash")
-    limits = tightest(ctx.policy.quotas, ctx.baseline.quotas)
+    limits = effective_quotas(ctx.policy.quotas, ctx.baseline.quotas, ctx.plan_agents)
     verdict = start_check(limits, usage, now=now, new_agent_in_tenant=not agent_already_running)
     if verdict is not None:
         return deny(Code.USAGE_LIMIT, f"quota {verdict.quota}", quota=verdict)

@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = "subscription_id, tenant_id, tier, currency, charge, minimum_monthly, status, session_id, payment_ref, amount_minor, created_by, created_at, activated_at, ended_at"
+_COLS = "subscription_id, tenant_id, tier, currency, charge, minimum_monthly, country, tax_amount, tax_code, status, session_id, payment_ref, amount_minor, created_by, created_at, activated_at, ended_at"
 
 
 def _row(r: Any) -> dict[str, Any]:
@@ -87,13 +87,16 @@ async def insert_waiting(
     currency: str,
     charge: Decimal,
     minimum_monthly: Decimal,
+    country: str,
+    tax_amount: Decimal,
+    tax_code: str,
     created_by: str,
 ) -> dict[str, Any]:
     r = (
         await conn.execute(
             text(
-                "INSERT INTO verify.people_subscription (tenant_id, tier, currency, charge, minimum_monthly, created_by) "
-                f"VALUES (:t, :k, :c, :ch, :m, :by) RETURNING {_COLS}"
+                "INSERT INTO verify.people_subscription (tenant_id, tier, currency, charge, minimum_monthly, country, tax_amount, tax_code, created_by) "
+                f"VALUES (:t, :k, :c, :ch, :m, :co, :tx, :tc, :by) RETURNING {_COLS}"
             ),
             {
                 "t": uuid.UUID(tenant_id),
@@ -101,6 +104,9 @@ async def insert_waiting(
                 "c": currency,
                 "ch": charge,
                 "m": minimum_monthly,
+                "co": country,
+                "tx": tax_amount,
+                "tc": tax_code,
                 "by": uuid.UUID(created_by),
             },
         )

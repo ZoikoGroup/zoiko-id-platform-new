@@ -610,7 +610,7 @@ export interface paths {
         put?: never;
         /**
          * Email Invitation
-         * @description Email the fixed invitation to the address given. The invitation gets a fresh single-use ticket (the one shown earlier stops working), which is returned so the link on screen stays valid.
+         * @description Email the fixed invitation to the address given. The invitation gets a fresh single-use ticket, returned only when the email did not go (an emailed link is the invitee's alone).
          */
         post: operations["email_invitation_v1_tenant_members__assignment_id__email_invitation_post"];
         delete?: never;

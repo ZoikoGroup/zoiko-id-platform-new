@@ -178,6 +178,20 @@ async def event_totals(conn: AsyncConnection, month: date) -> dict[str, tuple[in
     return {r[0]: (int(r[1]), Decimal(r[2])) for r in rows}
 
 
+async def tenant_meter_units(conn: AsyncConnection, tenant_id: str, month: date) -> dict[str, int]:
+    """Units by meter for one company and one billing month (row security also applies)."""
+    rows = (
+        await conn.execute(
+            text(
+                "SELECT meter_id, sum(quantity) FROM commercial.billable_event "
+                "WHERE tenant_id = :t AND window_month = :w GROUP BY meter_id"
+            ),
+            {"t": uuid.UUID(tenant_id), "w": month},
+        )
+    ).all()
+    return {r[0]: int(r[1]) for r in rows}
+
+
 async def adjustment_totals(conn: AsyncConnection, month: date) -> dict[str, Decimal]:
     rows = (
         await conn.execute(

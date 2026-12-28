@@ -25,7 +25,7 @@ import {
 } from "./commitment-logic";
 import { PersonLabel, usePeople } from "../team/person-label";
 import { ACCESS_KEY } from "./access";
-import { BILLING_KEY, money } from "./shared";
+import { BILLING_KEY, money, planName } from "./shared";
 
 const KEY = [...BILLING_KEY, "commitments"] as const;
 
@@ -71,7 +71,7 @@ function NewRequest({ requests }: { requests: CommitmentRequest[] }) {
       >
         <Select
           label="Order"
-          options={[{ id: "", label: "Choose an order" }, ...options.map((o) => ({ id: o.order_id, label: `${o.plan} · ${o.term_months} months · ${o.order_id.slice(0, 8)}` }))]}
+          options={[{ id: "", label: "Choose an order" }, ...options.map((o) => ({ id: o.order_id, label: `${planName(o.plan)} · ${o.term_months} months · ${o.order_id.slice(0, 8)}` }))]}
           value={orderId}
           onChange={setOrderId}
           className="min-w-72"

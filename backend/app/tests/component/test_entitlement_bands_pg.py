@@ -79,7 +79,7 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
             "ZID-ENG-DEC-008-v1.0",
         )
         assert (
-            len(v["features"]) == 40
+            len(v["features"]) == 38
             and v["commercial_enforcement"] == "enforce"
             and v["band_matrix_enforcement"] == "REPORT_ONLY"
         )
@@ -94,9 +94,9 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
         assert (
             not scim["available"]
             and scim["label"] == "Available with upgrade"
-            and scim["upgrade_band"] == "C4"
+            and scim["upgrade_band"] == "C3"
         )
-        assert f["standard.custom-domain-hosted-brand-theme"]["upgrade_band"] == "C2"
+        assert f["standard.enhanced-api-throughput-allowances"]["upgrade_band"] == "C2"
         assert f["standard.hosted-authentication-oidc-core"]["available"]
         assert http.get("/v1/entitlements/effective").status_code == 401
 
@@ -104,8 +104,7 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
         r = http.post(
             "/v1/tenant/domains", headers=adm, json={"domain": f"acme-{uid()[:6]}.example.com"}
         )
-        assert r.status_code == 402 and r.json()["error"]["code"] == "ENTITLEMENT_REQUIRED", r.text
-        assert {d["issue"] for d in r.json()["error"]["details"]} >= {"NOT_IN_BAND", "C2"}
+        assert r.status_code == 201, r.text  # verifying your own domain is part of setting a company up, on every plan (CR-199)
         r = http.post(
             "/provisioning/sources",
             headers=adm,
@@ -126,11 +125,9 @@ def test_the_band_view_the_refusal_and_the_downgrade_disclosure(rt_url: str) -> 
         g = by_feature(up)
         assert (
             g["advanced.enterprise-sso-saml-oidc-federation"]["available"]
-            and g["standard.custom-domain-hosted-brand-theme"]["available"]
+            and g["standard.enhanced-api-throughput-allowances"]["available"]
         )
-        assert not g["advanced.scim-automated-provisioning"][
-            "available"
-        ]  # SCIM is an add-on of the Estate and C4 in the record
+        assert g["advanced.scim-automated-provisioning"]["available"]  # Business includes one (CR-199)
 
         # acceptance 05: the downgrade is disclosed first, applies at renewal and deletes nothing
         d = http.get("/v1/entitlements/downgrade-impact?to=C1", headers=adm).json()
@@ -672,7 +669,11 @@ def test_snapshots_are_signed_bounded_and_ended_at_once_by_any_change(
                 await store.set_state(c, "ACTIVE")
             out["resumed"] = (await ask(eng, SSO)).allowed
 
-            # an override opens a paid feature; revoking it closes it at once
+            # an override opens a paid feature; revoking it closes it at once (on Launch, which includes no SCIM)
+            async with tenant_transaction(eng, ctx(tenant)) as c:
+                await store.set_entitlement(
+                    c, tenant_id=tenant, plan_code="LAUNCH", price_book_id=None, actor=uid(), now=datetime.now(UTC)
+                )
             async with tenant_transaction(eng, ctx(tenant)) as c:
                 await store.add_override(
                     c,
@@ -741,7 +742,7 @@ def test_snapshots_are_signed_bounded_and_ended_at_once_by_any_change(
 
     got = asyncio.run(run())
     assert got["equivalent"] is True and got["counters"] == (1, True)
-    assert got["snap"] == ("C1", "DEVELOPER", 40, 64, float(band_matrix().snapshot_ttl_seconds))
+    assert got["snap"] == ("C1", "DEVELOPER", 38, 64, float(band_matrix().snapshot_ttl_seconds))
     assert got["upgrade"] == (False, True, "C3")
     assert got["suspended"] == (False, ("SUSPENDED",)) and got["resumed"] is True
     assert got["override_opens"] is True and got["revoked_closes"] is False

@@ -20,7 +20,7 @@ export const LIFECYCLE: { status: TenantStatus; label: string; meaning: string }
   { status: "CONFIGURING", label: "Configuring", meaning: "Residency, domains, identity providers and administrators are being set up." },
   { status: "INTEGRATING", label: "Integrating", meaning: "Applications, connectors and enforcement points are being connected and tested." },
   { status: "SHADOW", label: "Shadow", meaning: "Zoiko iD evaluates decisions next to your current system but does not enforce them." },
-  { status: "PILOT", label: "Pilot", meaning: "Decisions are enforced for an approved, scoped pilot only." },
+  { status: "PILOT", label: "Pilot", meaning: "Only read-only (R0) decisions are enforced, for the applications you choose." },
   { status: "ACTIVE", label: "Live", meaning: "Production enforcement under the approved configuration." },
 ];
 

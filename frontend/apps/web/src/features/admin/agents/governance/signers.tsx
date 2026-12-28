@@ -14,10 +14,10 @@ import { GovernanceNav } from "./shell";
 
 // From the approval matrix (machine/domain/governance.py required_slots and the restore rule).
 const SLOT_HELP: Record<GovSlot, string> = {
-  SECURITY: "Signs publishing a policy, wider scope, a restore after an emergency stop, turning AI on, and caps above the company baseline.",
+  SECURITY: "Signs publishing a policy, wider scope, a restore after an emergency stop, and caps above the company baseline.",
   AUTHORITY: "Signs publishing a policy, wider scope and a restore after an emergency stop.",
-  PRIVACY: "Signs wider scope that changes the data class, and turning AI on.",
-  FINANCE: "Signs budget and quota increases, and turning AI on.",
+  PRIVACY: "Signs wider scope that changes the data class.",
+  FINANCE: "Signs budget and quota increases.",
 };
 
 /** Who may sign agent-governance requests in each slot (CR-091 AG2-D02). Nobody gives a slot to themselves; the server checks it too. */

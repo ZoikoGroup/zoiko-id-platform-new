@@ -27,11 +27,9 @@ from zid_platform.modules.onboarding.domain.gates import (
     require_pass,
 )
 from zid_platform.modules.onboarding.domain.plan import (
-    ExitCriteria,
     PlanStatus,
     Scope,
     StageStatus,
-    shadow_gates,
 )
 from zid_platform.modules.onboarding.infrastructure import store
 from zid_platform.modules.onboarding.infrastructure.store import Plan, Stage
@@ -109,7 +107,6 @@ async def create_plan(
     if body.get("target_mode") not in _MODES:
         raise OnboardingError("VALIDATION_FAILED", "target_mode is O0..O3.")
     Scope.parse(body.get("scope") or {})
-    criteria = ExitCriteria.parse(body.get("exit_criteria"))
     tenant = await load_tenant(conn, tenant_id)
     if tenant is None:
         raise OnboardingError("TENANT_NOT_FOUND")
@@ -118,7 +115,7 @@ async def create_plan(
     p = await store.insert_plan(
         conn,
         tenant_id,
-        {**body, "exit_criteria": criteria.view(), "author": author},
+        {**body, "exit_criteria": {}, "author": author},
     )
     await _record(
         conn,
@@ -184,21 +181,9 @@ async def stage_gates(conn: AsyncConnection, tenant_id: str, plan: Plan) -> list
                 f"{apps} active application(s)",
             ),
         ]
-    if tenant.status is S.SHADOW:
-        since = plan.shadow_started_at or plan.created_at
-        return shadow_gates(await store.shadow_stats(conn, since), plan.exit_criteria)
     if tenant.status is S.PILOT:
-        since = plan.pilot_started_at or plan.created_at
-        stats = await store.shadow_stats(conn, since)
         tested = plan.rollback_tested_at is not None
         return [
-            Gate(
-                "pilot.false_allows",
-                "PILOT",
-                GateStatus.PASS if stats.false_allows == 0 else GateStatus.FAIL,
-                None if stats.false_allows == 0 else "PILOT_GATE_FAILED",
-                f"{stats.false_allows} critical false allows since pilot start",
-            ),
             Gate(
                 "pilot.rollback_tested",
                 "PILOT",
@@ -369,6 +354,15 @@ async def rollback(
 # ------------------------------------------------------------------------------------- stages
 
 
+# The pilot enforces read-only risk (R0) and nothing above it (CR-209).
+PILOT_MAX_RISK = 0
+
+
+def _require_pilot_risk(scope: Scope) -> None:
+    if scope.max_risk > PILOT_MAX_RISK:
+        raise OnboardingError("VALIDATION_FAILED", "A pilot stage covers R0 (read only) only.")
+
+
 async def add_stage(
     conn: AsyncConnection,
     tenant_id: str,
@@ -379,12 +373,14 @@ async def add_stage(
     actor: str,
 ) -> Stage:
     await _approved(conn, plan_id)
+    parsed = Scope.parse({"max_risk": PILOT_MAX_RISK, **scope})
+    _require_pilot_risk(parsed)
     st = await store.insert_stage(
         conn,
         tenant_id=tenant_id,
         plan_id=plan_id,
         name=name,
-        scope=Scope.parse(scope),
+        scope=parsed,
         created_by=actor,
     )
     await _record(
@@ -401,8 +397,8 @@ async def add_stage(
 async def activate_stage(
     conn: AsyncConnection, tenant_id: str, stage_id: str, *, actor: str, approver: str
 ) -> Stage:
-    """A scope starts enforcing; only while the tenant is in PILOT (§19). An R3 scope is its own
-    explicit step: nothing enables R3 because lower-risk scopes went well."""
+    """A scope starts enforcing; only while the tenant is in PILOT (§19). A stage above R0, planned
+    before CR-209, can no longer be enforced."""
     st = await store.load_stage(conn, stage_id, lock=True)
     if st is None:
         raise OnboardingError("ONBOARDING_STAGE_NOT_FOUND")
@@ -414,6 +410,7 @@ async def activate_stage(
         )
     if st.status is not StageStatus.PLANNED:
         raise OnboardingError("ONBOARDING_STAGE_STATE_INVALID", f"The stage is {st.status}.")
+    _require_pilot_risk(st.scope)
     st = await store.set_stage(conn, stage_id, StageStatus.ACTIVE, approver=approver, now=_now())
     await _record(
         conn,

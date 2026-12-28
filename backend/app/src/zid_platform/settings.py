@@ -273,6 +273,19 @@ class Settings(ServiceSettings):
             else self.production_limit_enforcement
         )
 
+    # ZID_SSO_SCIM_PLAN_ENFORCEMENT: inherit (default) | off | shadow | enforce. The plan check for enterprise SSO and SCIM / directory sync only. `inherit` follows ZID_COMMERCIAL_ENFORCEMENT.
+    # It refuses adding or switching on; what a company already has keeps working and can always be suspended or removed (CR-199).
+    sso_scim_plan_enforcement: Literal["inherit", "off", "shadow", "enforce"] = "inherit"
+
+    @property
+    def sso_scim_plan_mode(self) -> Literal["off", "shadow", "enforce"]:
+        """The plan-check mode for enterprise SSO and SCIM: their own switch when set, else the platform-wide one."""
+        return (
+            self.commercial_enforcement
+            if self.sso_scim_plan_enforcement == "inherit"
+            else self.sso_scim_plan_enforcement
+        )
+
     # ZID_ENFORCE_NEW_COMPANIES: true gives every company created from now on its plan limits for real (an ENFORCE row the operator can set back), while existing companies stay as they are.
     enforce_new_companies: bool = False
 

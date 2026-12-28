@@ -56,7 +56,7 @@ from zid_platform.modules.tenant.infrastructure.readiness_policy import readines
 
 log = logging.getLogger("zid.approvals")
 
-_VOTING_ROLES = (Role.OWNER, Role.APPROVER)
+_VOTING_ROLES = (Role.OWNER, Role.ADMIN, Role.APPROVER)
 _REQUESTING_ROLES = frozenset({Role.OWNER, Role.ADMIN})
 SOURCE = "tenant"
 
@@ -715,7 +715,7 @@ async def governance_status(
     people = [
         v.person_id
         for v in voters
-        if v.human and any(a.role in {"OWNER", "APPROVER"} for a in v.authorities)
+        if v.human and any(a.role in {"OWNER", "ADMIN", "APPROVER"} for a in v.authorities)
     ]
     reviewers = [v for v in voters if v.reviewer and v.human]
     return organization_governance(
@@ -1296,7 +1296,9 @@ async def _governor(
 
 def _is_governor(v: Voter) -> bool:
     """Someone who holds, or has been appointed to, an approving role: the people the inbox is for."""
-    return v.human and (any(a.role in ("OWNER", "APPROVER") for a in v.authorities) or v.reviewer)
+    return v.human and (
+        any(a.role in ("OWNER", "ADMIN", "APPROVER") for a in v.authorities) or v.reviewer
+    )
 
 
 async def can_view(

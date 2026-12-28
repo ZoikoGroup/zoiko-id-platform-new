@@ -33,11 +33,6 @@ LOGO_PREFIXES = {
     "data:image/jpeg;base64,": b"\xff\xd8\xff",
     "data:image/webp;base64,": b"RIFF",
 }
-CUSTOM_THEME_FIELDS = (
-    "accent_hex",
-    "welcome_text",
-    "logo",
-)  # beyond the fixed accents: a plan feature
 URL = re.compile(r"^https://[A-Za-z0-9.-]+(:\d{2,5})?(/[^\s<>\"']*)?$")
 
 DEFAULTS: dict[str, dict[str, Any]] = {

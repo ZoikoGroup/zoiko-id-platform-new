@@ -86,7 +86,7 @@ export function IdentityVerificationPage() {
             label: "Webhooks",
             content: (
               <div className="space-y-6">
-                <ResultAddress />
+                <ResultAddress appId={app?.application_id ?? ""} apps={list} onAppChange={setAppId} />
                 <DeliveriesSection />
                 <details className="rounded-lg border border-border p-3">
                   <summary className="cursor-pointer text-sm font-medium text-ink">More options: several addresses, pause or retire one</summary>

@@ -5,7 +5,7 @@ import { Badge, Banner, Card, DataTable, EmptyState, KeyValues, Select, type Col
 import { Layers, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
-import { QueryView, useCellQuery } from "@/lib/cell";
+import { QueryView, UpgradeAsk, useCellQuery } from "@/lib/cell";
 
 import { bySection, featureTone, lowerBands, meterNote, reasonText, summary, upgradeHint } from "./plan-features";
 import { BILLING_KEY, count } from "./shared";
@@ -60,6 +60,7 @@ function FeatureTable({ items }: { items: PlanFeature[] }) {
           </Badge>
           {f.available ? null : <span className="text-xs text-ink-muted">{reasonText(f.reasons)}</span>}
           {upgradeHint(f) ? <span className="text-xs text-ink-muted">{upgradeHint(f)}</span> : null}
+          {upgradeHint(f) ? <UpgradeAsk reason={`${f.name} is not on your plan.`} /> : null}
         </span>
       ),
     },

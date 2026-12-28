@@ -43,6 +43,22 @@ async def review_agent_ids(
     return [(str(r.agent_principal_id), str(r.status)) for r in rows]
 
 
+async def count_active(conn: AsyncConnection) -> int:
+    """The agents that are running under governance right now (ACTIVE only): what the directive's per-agent monthly charge counts. Counted in the caller's tenant scope."""
+    return int(
+        (
+            await conn.execute(
+                text("SELECT count(*) FROM agent.agent_profile WHERE status = 'ACTIVE'")
+            )
+        ).scalar_one()
+    )
+
+
+async def lock_identity_count(conn: AsyncConnection) -> None:
+    """Held to the end of the transaction, per company: whoever counts next sees the identity this caller is about to add."""
+    await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('agent-identity:' || current_setting('app.tenant_id', true), 0))"))
+
+
 async def count_live(conn: AsyncConnection) -> int:
     """The agent identities a company holds against its plan: every one that is not revoked or retired (a draft counts, it is a held place). Counted in the caller's tenant scope."""
     return int(

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReadinessExplanation, ReadinessRunDetail } from "@zoiko/api-client";
+import type { ReadinessRunDetail } from "@zoiko/api-client";
 import { Badge, Banner, Button, ButtonLink, Card, CopyId, DateTime, Dialog, PageHeader, Tabs, TextField } from "@zoiko/ui";
 import { useState } from "react";
 
@@ -30,35 +30,6 @@ function downloadJson(name: string, value: unknown) {
   a.click();
   URL.revokeObjectURL(url);
 }
-
-/** Sections 07 and 09 step 8. Shown only when present, labelled, and always below the rule result it explains. */
-function ExplanationCard({ explanation }: { explanation: ReadinessExplanation }) {
-  const fromModel = explanation.source === "MODEL";
-  return (
-    <Card
-      title={fromModel ? "AI explanation" : "Explanation (fixed text)"}
-      description={
-        fromModel
-          ? "Written by a model from the rule codes and counts, then checked against them. It does not change the result above, which is authoritative."
-          : "The AI explanation was not used for this run, so fixed text built from the result is shown. It does not change the result above."
-      }
-    >
-      <p className="text-sm">{explanation.text}</p>
-      <p className="mt-2 text-xs text-ink-subtle">
-        {fromModel ? `Model ${explanation.model ?? "unknown"}. ` : `Reason: ${FALLBACK_TEXT[explanation.fallback_reason ?? ""] ?? explanation.fallback_reason}. `}
-        Not a decision and not evidence of one.
-      </p>
-    </Card>
-  );
-}
-
-const FALLBACK_TEXT: Record<string, string> = {
-  MODEL_NOT_CONFIGURED: "no approved model is configured",
-  MODEL_TIMEOUT: "the model did not answer in time",
-  MODEL_UNAVAILABLE: "the model was unavailable",
-  UNSUPPORTED_CLAIM: "the model's text did not match the result",
-  BUDGET_POLICY_DENY: "the usage and budget policy did not permit a model request",
-};
 
 /** WF-AG-03 "Export permitted evidence": the server decides what is permitted and records the export with its purpose. */
 function ExportEvidenceControl({ agentId, runId }: { agentId: string; runId: string }) {
@@ -172,7 +143,6 @@ function RunBody({ agentId, run }: { agentId: string; run: ReadinessRunDetail })
         </Banner>
       ) : null}
       {!refused ? <Counts run={run} /> : null}
-      {run.explanation ? <ExplanationCard explanation={run.explanation} /> : null}
       <AgentEvidenceTimeline steps={steps} />
       {run.proposals.length ? (
         <Card title="Review proposals from this run">
@@ -304,16 +274,6 @@ function RunBody({ agentId, run }: { agentId: string; run: ReadinessRunDetail })
             <div>
               <dt className="text-ink-muted">Sponsor</dt>
               <dd>{setup.data?.agent ? (setup.data.agent.sponsor_active ? "Active" : "Not active") : setup.isError ? "Redacted" : "Loading"}</dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted">Model used</dt>
-              <dd>
-                {run.explanation?.source === "MODEL"
-                  ? `Yes, for the explanation only (${run.explanation.model ?? "unknown"})`
-                  : run.explanation
-                    ? "No. A fixed explanation was used."
-                    : "No. AI explanation is off."}
-              </dd>
             </div>
             <div>
               <dt className="text-ink-muted">Evidence completeness</dt>

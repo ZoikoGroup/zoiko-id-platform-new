@@ -4,7 +4,8 @@ This file is where the tenant module and the communication module meet, so it si
 Neither module imports the other: the tenant module only calls the hook it was given.
 
 The email carries ONE token, `<workspace>_<ticket>` (a workspace name has no underscore), which the web app's /join page turns into the passkey setup address. It works once, as the ticket does.
-Sending never raises: the outcome is returned, and the inviter still holds the link, so a mail problem can never lose an invitation.
+An emailed link lets the invitee create a password (they have read that inbox), so once it is sent the inviter is not given it.
+Sending never raises: the outcome is returned, and when it did not go the inviter holds the link, so a mail problem can never lose an invitation.
 """
 
 from __future__ import annotations
@@ -14,13 +15,18 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from zid_context import RequestContext, current_context
+from zid_db import tenant_transaction
+
 from zid_platform.api_auth import request_engine
+from zid_platform.modules.authentication.ports import mark_ticket_emailed
 from zid_platform.modules.communication.ports import (
     ContactError,
     Recipient,
     address_hash,
     normalize_address,
     send_email,
+    set_principal_contact,
 )
 
 INVITATION_TEMPLATE = "ZID-EM-004"  # fixed words; only the merge fields below change
@@ -45,6 +51,7 @@ async def send_invitation_email(
     request: Any,
     *,
     tenant_id: str,
+    principal_id: str,
     address: str,
     ticket: str,
     expires_at: datetime,
@@ -63,6 +70,7 @@ async def send_invitation_email(
     except ContactError:
         return {"status": "INVALID_ADDRESS"}
     try:
+        await _bind(request, tenant_id, principal_id, to, ticket)
         report = await send_email(
             request_engine(request),
             cfg,
@@ -85,5 +93,29 @@ async def send_invitation_email(
         )
     except Exception:  # noqa: BLE001 - delivery must never change the invitation the person already has
         _log.warning("invitation email not sent", exc_info=False)
+        await _unbind(request, tenant_id, ticket)
         return {"status": "FAILED", "to": masked(to)}
+    if str(report.outcome) != "SENT":
+        await _unbind(request, tenant_id, ticket)
     return {"status": str(report.outcome), "to": masked(to)}
+
+
+def _transaction(request: Any, tenant_id: str) -> Any:
+    ctx = current_context() or RequestContext("req_unknown", "cor_unknown", "zoiko-id", "unknown")
+    return tenant_transaction(request_engine(request), ctx.with_identity(tenant_id, None))
+
+
+async def _bind(
+    request: Any, tenant_id: str, principal_id: str, address: str, ticket: str
+) -> None:
+    """Before sending: keep the address as the invitee's own contact, and mark the ticket as the one that went to it. That ticket may then
+    create a password, so the inviter is not shown it once the email has gone."""
+    async with _transaction(request, tenant_id) as conn:
+        await set_principal_contact(conn, tenant_id, principal_id, address, actor=None)
+        await mark_ticket_emailed(conn, ticket, await address_hash(address))
+
+
+async def _unbind(request: Any, tenant_id: str, ticket: str) -> None:
+    """The email did not go: the inviter is shown the link, so it must be a passkey link again."""
+    async with _transaction(request, tenant_id) as conn:
+        await mark_ticket_emailed(conn, ticket, None)

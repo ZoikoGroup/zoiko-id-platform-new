@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_platform.modules.webhook.domain.webhooks import WebhookError
 
 _ENDPOINT = (
-    "SELECT endpoint_id, url, event_types, status, signing_key_id, max_inflight, created_by, "
+    "SELECT endpoint_id, url, event_types, status, signing_key_id, max_inflight, created_by, application_id, "
     "created_at, updated_at FROM events.webhook_endpoint"
 )
 _DELIVERY = (
@@ -31,6 +31,7 @@ def _endpoint(r: Any) -> dict[str, Any]:
         "url": r.url,
         "event_types": list(r.event_types),
         "status": r.status,
+        "application_id": str(r.application_id) if r.application_id else None,
         "signing_key_id": r.signing_key_id,
         "max_inflight": r.max_inflight,
         "created_by": str(r.created_by),

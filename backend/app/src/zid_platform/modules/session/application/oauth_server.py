@@ -904,6 +904,7 @@ async def _exchange(
         session_id=subject.session_id,
     )
     body["issued_token_type"] = TOKEN_TYPE_ACCESS
+    await _bill_grant(conn, tenant, client.client_id, body["access_token"], now)  # an exchanged token is a new token
     return TokenResult(body)
 
 

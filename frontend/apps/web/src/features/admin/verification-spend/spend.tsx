@@ -135,6 +135,7 @@ function PlanCard() {
                 { key: "usage", header: "Usage", render: (r) => <Money minor={minorOf(r.usage_amount)} currency={r.currency} /> },
                 { key: "prepaid", header: "Paid up front", render: (r) => <Money minor={minorOf(r.prepaid)} currency={r.currency} /> },
                 { key: "due", header: "Settled after", render: (r) => <Money minor={minorOf(r.amount_due)} currency={r.currency} /> },
+                { key: "tax", header: "Tax on it", render: (r) => <Money minor={minorOf(r.tax_amount)} currency={r.currency} /> },
                 { key: "status", header: "Status", render: (r) => <StatusBadge state={r.status} /> },
               ]}
             />

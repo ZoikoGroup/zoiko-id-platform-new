@@ -22,7 +22,6 @@ export function DaaraSetupPage({ agentId }: { agentId: string }) {
   const [rationale, setRationale] = useState("");
   const [region, setRegion] = useState("");
   const [warn, setWarn] = useState("14");
-  const [ai, setAi] = useState(false);
   const [schedule, setSchedule] = useState<"MANUAL" | "DAILY" | "">("");
   const [formError, setFormError] = useState<string | null>(null);
   const [dry, setDry] = useState<DaaraDryRun | null>(null);
@@ -36,7 +35,7 @@ export function DaaraSetupPage({ agentId }: { agentId: string }) {
     rationale: rationale || data?.setup?.rationale || "",
     region: region || data?.setup?.region || "",
     warn: warn !== "14" ? warn : String(data?.setup?.warn_days ?? 14),
-    ai: ai || Boolean(data?.setup?.ai_explain),
+    ai: false,
     schedule: (schedule || data?.setup?.schedule || "MANUAL") as "MANUAL" | "DAILY",
   };
 
@@ -183,13 +182,6 @@ export function DaaraSetupPage({ agentId }: { agentId: string }) {
                         onChange={(v) => setSchedule(v as "MANUAL" | "DAILY")}
                         description="A schedule is refused unless the agent's approved policy, the company baseline and the platform all allow it. Today the platform does not."
                       />
-                      <Switch isSelected={f.ai} onChange={setAi}>
-                        Plain-language explanation by an approved model (off by default)
-                      </Switch>
-                      <p className="text-xs text-ink-muted">
-                        The result never depends on it. It needs a provider the company approved by name, the policy to allow it, and a spending cap. Without them, or if the model
-                        fails or says anything the findings do not support, the fixed text is used.
-                      </p>
                     </div>
                   </Card>
                 ) : null}

@@ -2031,7 +2031,7 @@
     },
     "/v1/evidence/audit-events/export": {
       "get": {
-        "description": "A company's audit records as a feed a SIEM can follow: oldest first, `limit` at a time, with a cursor to continue from.\n\nPass the `next_cursor` of one answer as `after` of the next; with nothing new the cursor stays the same, so polling is safe to repeat. Every record\ncarries the same fields as the audit list plus the schema name, so a collector maps it once. `format=ndjson` gives one JSON object per line with\nthe cursor in the `X-Next-Cursor` header. Plan: custom event streams / SIEM integrations.",
+        "description": "A company's audit records as a feed a SIEM can follow: oldest first, `limit` at a time, with a cursor to continue from.\n\nPass the `next_cursor` of one answer as `after` of the next; with nothing new the cursor stays the same, so polling is safe to repeat. Every record\ncarries the same fields as the audit list plus the schema name, so a collector maps it once. `format=ndjson` gives one JSON object per line with\nthe cursor in the `X-Next-Cursor` header.",
         "operationId": "export_audit_events_v1_evidence_audit_events_export_get",
         "parameters": [
           {

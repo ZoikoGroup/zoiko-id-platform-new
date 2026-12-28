@@ -172,7 +172,7 @@ class GovBaselineBody(BaseModel):
 
 
 async def _governance_plan(conn: Any, request: Request) -> None:
-    """Managing agent governance (policy, approvals, delegates, budgets) is the Scale-and-above feature. Pausing, freezing and restoring are safety paths and are never behind a plan."""
+    """Managing agent governance (policy, approvals, delegates, budgets) is the Business-and-above feature (CR-203). Pausing, freezing and restoring are safety paths and are never behind a plan."""
     await require_feature(
         conn,
         "advanced.advanced-agent-governance-attestations",

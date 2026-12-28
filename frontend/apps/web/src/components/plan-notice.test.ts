@@ -19,7 +19,8 @@ describe("the plan notice above a screen", () => {
     expect(missingFeature("/admin/agents", view(false, ["NOT_AVAILABLE_IN_REGION"]))).toBeNull();
   });
 
-  it("asks about governance on the governance screens, not agent identities", () => {
-    expect(missingFeature("/admin/agents/governance", view(false))).toBeNull();
+  it("treats the governance screens as agent screens: every plan with agents can set them up", () => {
+    expect(missingFeature("/admin/agents/governance", view(true))).toBeNull();
+    expect(missingFeature("/admin/agents/governance", view(false))?.name).toBe("Agent identities");
   });
 });

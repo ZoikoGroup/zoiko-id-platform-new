@@ -427,7 +427,7 @@ def test_confidential_clients_mtls_par_fapi_exchange_and_introspection(rt_url: s
         assert "tls_client_auth" in meta["token_endpoint_auth_methods_supported"]
         assert "client_secret_basic" not in meta["token_endpoint_auth_methods_supported"]
 
-    # billing (CR-025): only the three token grants that succeeded (two private_key_jwt, one mTLS) are M2M events; the replayed assertion, the
+    # billing (CR-025): only the four token grants that succeeded (two private_key_jwt, one mTLS, one token exchange) are M2M events; the replayed assertion, the
     # bad assertions and the public client's refusal bill nothing; the key is the token's own id
     async def billed() -> list[tuple[str, str]]:
         async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
@@ -441,7 +441,7 @@ def test_confidential_clients_mtls_par_fapi_exchange_and_introspection(rt_url: s
         return [(r[0], r[1]) for r in rows]
 
     keys = asyncio.run(billed())
-    assert len(keys) == 3 and len(set(keys)) == 3 and all(k.startswith("m2m:") for k, _ in keys)
+    assert len(keys) == 4 and len(set(keys)) == 4 and all(k.startswith("m2m:") for k, _ in keys)
     assert sorted(s for _, s in keys) == sorted(
-        f"client:{c}" for c in (conf, conf, mtls)
+        f"client:{c}" for c in (conf, conf, conf, mtls)
     )  # each grant says who asked

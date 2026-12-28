@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { breakEvenChecks, buyNotice, detailsProblem, moneyText, planState, sampleMonth } from "./verify-plan-logic";
 
-const ESSENTIALS = { tier: "essentials", name: "Essentials", currency: "USD", charge: "0.95", minimum_monthly: "49.00" };
-const BUSINESS = { tier: "business", name: "Business", currency: "USD", charge: "1.29", minimum_monthly: "149.00" };
-const ADVANCED = { tier: "advanced", name: "Advanced", currency: "USD", charge: "1.79", minimum_monthly: "299.00" };
+const ESSENTIALS = { tier: "essentials", name: "Essentials", currency: "USD", charge: "0.95", minimum_monthly: "49.00", tax_amount: null, tax_label: null, total: null };
+const BUSINESS = { tier: "business", name: "Business", currency: "USD", charge: "1.29", minimum_monthly: "149.00", tax_amount: null, tax_label: null, total: null };
+const ADVANCED = { tier: "advanced", name: "Advanced", currency: "USD", charge: "1.79", minimum_monthly: "299.00", tax_amount: null, tax_label: null, total: null };
 const active = (p: typeof BUSINESS) => ({ ...p, subscription_id: "s1", status: "ACTIVE", activated_at: "2026-11-30T00:00:00Z" });
 
 describe("where a plan stands against the one a company has", () => {

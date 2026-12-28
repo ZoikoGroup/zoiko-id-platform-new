@@ -28,7 +28,6 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, http_error, request_engine
-from zid_platform.modules.commercial.ports import require_feature
 from zid_platform.modules.signals.application import state as state_service
 from zid_platform.modules.signals.application.ingest import CanonicalSignal, ingest
 from zid_platform.modules.signals.application.ssf import (
@@ -193,11 +192,6 @@ async def create_stream(body: StreamIn, request: Request, caller: CallerDep) -> 
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(
             conn, caller, action="signals.stream.manage", resource=f"ssf_stream:{stream_id}"
-        )
-        await require_feature(
-            conn,
-            "advanced.custom-event-streams-siem-integrations",
-            enforcement=getattr(request.app.state, "commercial_enforcement", "shadow"),
         )
         await store.create_stream(conn, stream)
     out = _stream_view(stream)

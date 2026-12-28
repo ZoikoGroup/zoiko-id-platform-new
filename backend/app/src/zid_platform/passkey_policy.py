@@ -11,3 +11,9 @@ import os
 
 def passkey_optional() -> bool:
     return os.environ.get("ZID_STEP_UP_ENFORCEMENT", "").strip().lower() == "off"
+
+
+def assurance_level(level: int) -> int:
+    """The level a check should treat a signed-in caller as having. With passkeys optional, any sign-in meets a requirement for a strong one
+    (AAL-Z2); nobody who has not signed in at all is raised. What gets recorded (sessions, signatures, evidence) stays the real level."""
+    return max(level, 2) if level >= 1 and passkey_optional() else level

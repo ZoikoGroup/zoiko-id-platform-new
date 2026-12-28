@@ -103,6 +103,7 @@ from zid_platform.modules.commercial.domain import family_rates as family_rates_
 from zid_platform.modules.commercial.domain import family_text as family_text_model
 from zid_platform.modules.commercial.domain import market_matrix as market_matrix_model
 from zid_platform.modules.commercial.domain import partner as partner_model
+from zid_platform.modules.commercial.domain import rate_directive as rate_directive_rules
 from zid_platform.modules.commercial.domain import recon_import
 from zid_platform.modules.commercial.domain.billable import (
     METERS,
@@ -156,11 +157,17 @@ from zid_platform.modules.commercial.infrastructure import (
     purchase_order_store,
     refusal_store,
     rollout_store,
+    sku_usage_store,
     solution_store,
 )
 from zid_platform.modules.commercial.infrastructure.family_registry import family_registry
 from zid_platform.modules.commercial.infrastructure.finance_config import finance_policy
 from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
+from zid_platform.modules.commercial.infrastructure.rate_directive_config import (
+    directive_book,
+    directive_markets,
+    directive_skus,
+)
 
 record_vendor_check = vendors.record_check
 tenant_vendor_cost = vendors.tenant_cost_since
@@ -180,9 +187,12 @@ async def require_entitlement(
 ) -> Entitlement:
     result = await entitled(conn, capability, used=used, quantity=quantity, enforcement=enforcement)
     if not result.allowed:
+        at_the_limit = result.reason == "QUOTA_EXHAUSTED" and result.limit
         raise ZidError(
             "ENTITLEMENT_REQUIRED",
-            f"Your plan does not include this ({result.reason}). Contact your account manager to change plan.",
+            f"Your plan allows {result.limit} of these. Switch one off, or change plan."
+            if at_the_limit
+            else f"Your plan does not include this ({result.reason}). Contact your account manager to change plan.",
             http_status=402,
             details=[
                 ErrorDetail(field=capability, issue=str(result.reason)),
@@ -303,6 +313,9 @@ async def has_paid_plan(conn: AsyncConnection) -> bool:
     return row.first() is not None
 
 
+from zid_platform.modules.commercial.application import tax_register
+from zid_platform.modules.commercial.domain.rate_directive import market_of
+
 __all__ = [
     "METERED_EXTRAS",
     "METERS",
@@ -359,6 +372,9 @@ __all__ = [
     "configure_org_state",
     "credential_usage_sink",
     "decide_feature_entitlement",
+    "directive_book",
+    "directive_markets",
+    "directive_skus",
     "disputes",
     "eligibility",
     "enforce_new_company",
@@ -395,6 +411,7 @@ __all__ = [
     "market_gate",
     "market_matrix_model",
     "market_matrix_store",
+    "market_of",
     "meter_window_frozen",
     "next_month",
     "notice_store",
@@ -412,6 +429,7 @@ __all__ = [
     "pricing_governance",
     "profitability_service",
     "purchase_order_store",
+    "rate_directive_rules",
     "recon",
     "recon_import",
     "reconcile",
@@ -430,7 +448,9 @@ __all__ = [
     "run_rating",
     "screening_usage_sink",
     "service_requests",
+    "sku_usage_store",
     "solution_store",
+    "tax_register",
     "tenant_vendor_cost",
     "to_minor_units",
     "usage_reservations",

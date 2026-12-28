@@ -17,18 +17,19 @@ const KEY = ["admin", "verify-api", "plan"];
 
 /** Buying a plan: the exact minimum due now, then Stripe's own page. The plan switches on only after Stripe confirms exactly that payment, never because this page was reached.
  * The buyer must tick that they authorise the charge; nothing is pre-ticked. */
-function BuyDialog({ plan, needsDetails, billingName, onClose }: { plan: VerifyPlanPrice; needsDetails: boolean; billingName: string | null; onClose: () => void }) {
+function BuyDialog({ plan, needsDetails, billingName, suggestedName, country, onClose }: { plan: VerifyPlanPrice; needsDetails: boolean; billingName: string | null; suggestedName: string | null; country: string | null; onClose: () => void }) {
   const [agreed, setAgreed] = useState(false);
-  const [legalName, setLegalName] = useState("");
-  const [country, setCountry] = useState("");
-  const problem = needsDetails ? detailsProblem(legalName, country) : null;
+  const [typedName, setLegalName] = useState<string | null>(null);
+  const legalName = typedName ?? suggestedName ?? ""; // filled from the company record, and editable
+  const problem = needsDetails ? detailsProblem(legalName, country ?? "") : null;
+  const total = plan.total;
   const buy = useCellMutation(
     (api) =>
       api.verifyApi.buyPlan(plan.tier, {
         expected_charge: plan.charge,
         expected_minimum: plan.minimum_monthly,
         expected_currency: plan.currency,
-        ...(needsDetails ? { legal_name: legalName.trim(), country: country.trim().toUpperCase() } : {}),
+        ...(needsDetails ? { legal_name: legalName.trim(), country: country ?? "" } : {}),
       }),
     {
       invalidate: [KEY],
@@ -49,8 +50,8 @@ function BuyDialog({ plan, needsDetails, billingName, onClose }: { plan: VerifyP
           <Button variant="secondary" isDisabled={buy.isPending} onPress={onClose}>
             Cancel
           </Button>
-          <Button pending={buy.isPending} isDisabled={!agreed || Boolean(problem)} icon={<CreditCard aria-hidden className="size-4" />} onPress={() => buy.mutate(undefined)}>
-            Pay {moneyText(plan.minimum_monthly, plan.currency)} on Stripe
+          <Button pending={buy.isPending} isDisabled={!agreed || Boolean(problem) || total === null} icon={<CreditCard aria-hidden className="size-4" />} onPress={() => buy.mutate(undefined)}>
+            {total === null ? "Cannot be bought online" : `Pay ${moneyText(total, plan.currency)} on Stripe`}
           </Button>
         </>
       }
@@ -59,25 +60,21 @@ function BuyDialog({ plan, needsDetails, billingName, onClose }: { plan: VerifyP
         <section aria-label="What you pay" className="rounded-md border border-border bg-surface-sunken p-3 text-sm">
           <p className="flex items-baseline justify-between gap-3">
             <span className="font-medium text-ink">Due today</span>
-            <span className="text-xl font-semibold tabular-nums text-ink">{moneyText(plan.minimum_monthly, plan.currency)}</span>
+            <span className="text-xl font-semibold tabular-nums text-ink">{total === null ? "Ask our team" : moneyText(total, plan.currency)}</span>
           </p>
+          <p className="mt-1 text-xs text-ink-muted">{total === null ? "Tax is not set up for your country yet, so this plan cannot be bought online." : `${moneyText(plan.minimum_monthly, plan.currency)} plus ${moneyText(plan.tax_amount ?? "0", plan.currency)} (${plan.tax_label}).`}</p>
           <p className="mt-1 text-xs text-ink-muted">
             This is the {plan.name} monthly minimum. Each completed check costs {moneyText(plan.charge, plan.currency)}. If your checks in a month come to more than the minimum, the difference is
-            settled monthly. Tax is added where it applies and shown on Stripe's page before you pay.
+            settled monthly. Tax is added to those monthly amounts too.
           </p>
         </section>
         {needsDetails ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <TextField label="Company legal name" description="The company the invoice is issued to." value={legalName} onChange={setLegalName} />
-            </div>
-            <TextField label="Country" description="Two letters, for example GB." value={country} onChange={setCountry} />
-          </div>
+          <TextField label="Company legal name" description="The company the invoice is issued to." value={legalName} onChange={setLegalName} />
         ) : (
           <p className="text-xs text-ink-muted">Invoiced to {billingName}.</p>
         )}
         <Checkbox isSelected={agreed} onChange={setAgreed}>
-          I authorise this charge of {moneyText(plan.minimum_monthly, plan.currency)}.
+          I authorise this charge of {moneyText(total ?? plan.minimum_monthly, plan.currency)}.
         </Checkbox>
         {buy.error ? <ApiErrorView error={buy.error} title="Nothing was charged" /> : null}
       </div>
@@ -155,8 +152,8 @@ export function planChips(offer: VerifyPlanOffer): { icon: "plan" | "lock"; text
 }
 
 /** The plans' offer, shared by the page header, the banner and the plan list, so they always agree. */
-export function usePlanOffer(enabled = true) {
-  return useCellQuery(KEY, (api) => api.verifyApi.plan(), { enabled });
+export function usePlanOffer(enabled = true, country = "") {
+  return useCellQuery([...KEY, country], (api) => api.verifyApi.plan(country || undefined), { enabled, keepPrevious: true });
 }
 
 /** What each plan would cost for a month at a volume you pick. An estimate from the prices on this page only; Stripe confirms what is charged. */
@@ -252,7 +249,8 @@ function PlanCard({ plan, index, state, notice, onBuy }: { plan: VerifyPlanPrice
  * team. A plan switches on only when Stripe confirms the payment; this page only starts it and asks the cell to check. */
 export function VerifyPlanSection() {
   const qc = useQueryClient();
-  const offer = usePlanOffer();
+  const [country, setCountry] = useState("");
+  const offer = usePlanOffer(true, /^[A-Z]{2}$/.test(country) ? country : "");
   const access = useCellQuery([...BILLING_KEY, "access"], (api) => api.billing.access());
   const [choosing, setChoosing] = useState<VerifyPlanPrice | null>(null);
   const returned = useRef(false);
@@ -345,10 +343,16 @@ export function VerifyPlanSection() {
               <Compare plans={d.plans} />
               <section aria-label="Choose a plan" className="space-y-4">
                 <h2 className="font-display text-xl font-bold text-ink">Choose a plan</h2>
+                {d.needs_billing_details && !d.country_known ? (
+                  <div className="max-w-xs">
+                    <TextField label="Company country" description="Two letters, for example GB or IN. Prices and tax follow it." value={country} onChange={(v) => setCountry(v.trim().toUpperCase().slice(0, 2).replace("UK", "GB"))} />
+                  </div>
+                ) : null}
+                {d.plans.length === 0 ? <p className="text-sm text-ink-muted">There is no published price for your country yet. Ask our team for a quote.</p> : null}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>article]:min-w-0">
                   {d.plans.map((p, i) => {
                     const state = planState(p, d.active);
-                    const notice = buyNotice(state, d.purchase_enabled, mayPay);
+                    const notice = buyNotice(state, d.purchase_enabled, mayPay) ?? (d.needs_billing_details && !d.country ? "Enter your company country above to see your price and buy." : null);
                     return <PlanCard key={p.tier} plan={p} index={i} state={state} notice={notice} onBuy={() => setChoosing(p)} />;
                   })}
                   <article aria-label="Enterprise plan" className="flex flex-col rounded-2xl border border-border bg-surface p-5 shadow-card">
@@ -369,7 +373,9 @@ export function VerifyPlanSection() {
                       <li key={s.settlement_id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <span className="font-semibold text-ink">{s.month}</span>
                         <span className="text-ink-muted">{s.checks} completed checks</span>
-                        <span className="tabular-nums text-ink-muted">charged {moneyText(s.amount_due, s.currency)}</span>
+                        <span className="tabular-nums text-ink-muted">charged {moneyText(s.amount_due, s.currency)}
+                          {Number(s.tax_amount) > 0 ? ` plus ${moneyText(s.tax_amount, s.currency)} tax` : ""}
+                        </span>
                         <Pill tone={s.status === "PAID" ? "ok" : s.status === "NOTHING_DUE" ? "info" : "danger"}>
                           {s.status === "PAID" ? "Charged" : s.status === "NOTHING_DUE" ? "Nothing to charge" : "Charge failed, we will try again"}
                         </Pill>
@@ -378,7 +384,7 @@ export function VerifyPlanSection() {
                   </ul>
                 </Card>
               ) : null}
-              {choosing ? <BuyDialog plan={choosing} needsDetails={d.needs_billing_details} billingName={d.billing_name} onClose={() => setChoosing(null)} /> : null}
+              {choosing ? <BuyDialog plan={choosing} needsDetails={d.needs_billing_details} billingName={d.billing_name} suggestedName={d.suggested_legal_name} country={d.country} onClose={() => setChoosing(null)} /> : null}
             </>
           );
         }}

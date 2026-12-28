@@ -118,7 +118,9 @@ export function VerifySettlementView() {
                       <td className="px-4 py-2 text-right tabular-nums">{s.checks}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{money(s.usage_amount, s.currency)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{money(s.prepaid, s.currency)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(s.amount_due, s.currency)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{money(s.amount_due, s.currency)}
+                        {Number(s.tax_amount) > 0 ? <span className="block text-xs text-ink-muted">plus {money(s.tax_amount, s.currency)} tax</span> : null}
+                      </td>
                       <td className="px-4 py-2">
                         <Badge tone={st.tone} size="xs">
                           {st.label}

@@ -147,9 +147,14 @@ export function AgentsPage({ initialTab = "agents" }: { initialTab?: Tab }) {
         title="Agents & Mandates"
         description="Identify the agent. Verify the grantor. Constrain the action. Prove the outcome."
         actions={
-          <Link className={buttonClass("secondary", "md")} href="/admin/agents/governance">
-            Governance &amp; monitoring
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClass("secondary", "md")} href="/admin/agents/controls">
+              Agent controls &amp; mandate confirmation
+            </Link>
+            <Link className={buttonClass("secondary", "md")} href="/admin/agents/governance">
+              Governance &amp; monitoring
+            </Link>
+          </div>
         }
       />
       <div className="space-y-4">

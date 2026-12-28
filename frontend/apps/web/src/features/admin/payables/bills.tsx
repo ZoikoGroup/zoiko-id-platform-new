@@ -27,6 +27,7 @@ import {
   uploadProblem,
   type BillForm,
 } from "./payables-logic";
+import { AuditCheck } from "./audit-check";
 import { ALL, CalendarDate, Checks, History, KEYS, Pill, ReasonDialog, useMe } from "./shared";
 
 type View = "decide" | "all" | "approved" | "paid" | "closed";
@@ -436,6 +437,7 @@ function BillPanel({ billId, onClose }: { billId: string; onClose: () => void })
                   {fileError ? <ApiErrorView error={fileError} /> : null}
                 </div>
               ) : null}
+              {b.approved_at ? <AuditCheck kind="bills" id={b.bill_id} history={b.history} /> : null}
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold">History</h3>
                 <History events={b.history} />

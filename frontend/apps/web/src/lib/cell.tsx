@@ -1,19 +1,21 @@
 "use client";
 
 import { ApiError, type CellApi } from "@zoiko/api-client";
-import { useMutation, useQuery, useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
-import { AccessUnavailable, Banner, Button, Code, ErrorState, LoadingRows, TextField, useToast } from "@zoiko/ui";
+import { useMutation, useQuery, useQueryClient, type QueryKey, type UseQueryResult, keepPreviousData } from "@tanstack/react-query";
+import { AccessUnavailable, Banner, Button, Code, Dialog, ErrorState, LoadingRows, TextField, useToast } from "@zoiko/ui";
 import { Search, ShieldOff, Stamp } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useRuntime } from "./runtime";
+import { askNote, isUpgradeCode, nextPlan } from "./upgrade-ask-logic";
 
 /** Read from the cell. `fn` receives the typed API; `enabled` gates lookups until an id is entered.
  * Protected reads (R1+ admin lists) can need a fresh passkey check: those go through the same
  * step-up prompt as writes and are retried once. */
-export function useCellQuery<T>(key: QueryKey, fn: (api: CellApi) => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number } = {}) {
+export function useCellQuery<T>(key: QueryKey, fn: (api: CellApi) => Promise<T>, opts: { enabled?: boolean; refetchInterval?: number; keepPrevious?: boolean } = {}) {
   const { api, protect } = useRuntime();
-  return useQuery({ queryKey: key, queryFn: () => protect(() => fn(api)), ...opts });
+  const { keepPrevious, ...rest } = opts; // keepPrevious: the last answer stays on screen while a changed key loads
+  return useQuery({ queryKey: key, queryFn: () => protect(() => fn(api)), ...rest, ...(keepPrevious ? { placeholderData: keepPreviousData } : {}) });
 }
 
 /** Write to the cell through the step-up interceptor; invalidates `invalidate` keys on success. */
@@ -35,7 +37,6 @@ export function useCellMutation<V, T>(
 }
 
 const CODE_HELP: Record<string, string> = {
-  SHADOW_EXIT_CRITERIA_FAILED: "Your application has not sent enough access questions yet. The Shadow step shows the progress and what to do next.",
   PEP_CONTEXT_INCOMPLETE: "Some questions were missing details your application said it would always send. Add them to each question.",
   PROTECTED_ACTION_DENIED: "Your authority grants do not cover this action in this tenant.",
   APPROVAL_REQUIRED: "A second administrator must approve this exact change first.",
@@ -92,6 +93,48 @@ const CODE_HELP: Record<string, string> = {
   FX_UNPINNED: "The policy pins no exchange rate for this currency, so its size in USD cannot be worked out.",
 };
 
+/** "Ask for an upgrade": the one place a company asks for the next plan up when something is not on its plan or it has used what the plan includes. It sends the ordinary plan request
+ * (the team answers with a price for this company; nothing about the plan changes until a signed order and payment), with the cell's own refusal sentence as the reason. */
+export function UpgradeAsk({ reason }: { reason: string }) {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState("");
+  const catalog = useCellQuery(["billing", "catalog"], (api) => api.billing.catalog(), { enabled: open });
+  const effective = useCellQuery(["billing", "effective"], (api) => api.billing.effective(), { enabled: open });
+  const next = nextPlan(catalog.data?.plans ?? [], effective.data?.plan);
+  const send = useCellMutation((api, v: { plan: string; note: string }) => api.billing.requestPlan(v.plan, v.note), {
+    invalidate: [["billing"]],
+    success: "Your request was sent. We will answer with a price for your company.",
+    onSuccess: () => setOpen(false),
+  });
+  return (
+    <>
+      <Button size="sm" variant="secondary" onPress={() => setOpen(true)}>Ask for an upgrade</Button>
+      {open ? (
+        <Dialog
+          isOpen
+          onOpenChange={(o) => !o && !send.isPending && setOpen(false)}
+          title={next ? `Ask to move to ${next.label}` : "Ask for an upgrade"}
+          description="Nothing changes on your plan yet. We answer with a price for your company, and the plan switches only after a signed order and payment."
+          footer={
+            <>
+              <Button variant="secondary" isDisabled={send.isPending} onPress={() => setOpen(false)}>Cancel</Button>
+              <Button pending={send.isPending} isDisabled={!next} onPress={() => next && send.mutate({ plan: next.plan, note: askNote(reason, more) })}>Send request</Button>
+            </>
+          }
+        >
+          <div className="space-y-3">
+            {catalog.isLoading || effective.isLoading ? <p className="text-sm text-ink-muted">Checking your plan.</p> : null}
+            {!next && !catalog.isLoading && !effective.isLoading ? <p className="text-sm text-ink-muted">There is no bigger plan to ask for online. Contact your account manager.</p> : null}
+            <p className="text-sm">{reason}</p>
+            <TextField label="Anything we should know (optional)" value={more} onChange={setMore} />
+            {send.error ? <ApiErrorView error={send.error} title="The request was not sent" /> : null}
+          </div>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
 /** Uniform rendering of any cell error. Never shows stacks or raw bodies. */
 export function ApiErrorView({ error, title, onRetry }: { error: unknown; title?: string; onRetry?: () => void }) {
   if (error instanceof ApiError) {
@@ -116,6 +159,7 @@ export function ApiErrorView({ error, title, onRetry }: { error: unknown; title?
       return (
         <Banner tone="warn" title="This needs a different plan" live="polite">
           {error.message} <a className="font-medium underline" href="/admin/billing">See plans and billing</a>.
+          <span className="mt-2 block"><UpgradeAsk reason={error.message} /></span>
           {error.correlationId ? <span className="mt-1 block text-xs">Support reference: <Code>{error.correlationId}</Code></span> : null}
         </Banner>
       );
@@ -124,6 +168,15 @@ export function ApiErrorView({ error, title, onRetry }: { error: unknown; title?
       return (
         <Banner tone="warn" icon={ShieldOff} title="Not permitted" live="polite">
           {CODE_HELP.PROTECTED_ACTION_DENIED}
+          {error.correlationId ? <span className="mt-1 block text-xs">Support reference: <Code>{error.correlationId}</Code></span> : null}
+        </Banner>
+      );
+    }
+    if (isUpgradeCode(error.code)) {
+      return (
+        <Banner tone="warn" title="Your plan has reached its limit" live="polite">
+          {error.message} <a className="font-medium underline" href="/admin/billing">See plans and billing</a>.
+          <span className="mt-2 block"><UpgradeAsk reason={error.message} /></span>
           {error.correlationId ? <span className="mt-1 block text-xs">Support reference: <Code>{error.correlationId}</Code></span> : null}
         </Banner>
       );

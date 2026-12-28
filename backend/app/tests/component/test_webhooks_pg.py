@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -223,5 +224,40 @@ def test_an_endpoint_whose_deliveries_all_fail_is_switched_off_and_stops_collect
             ).scalar_one()
             assert status == "DISABLED"
         await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_each_application_address_gets_only_its_own_results(rt_url: str) -> None:
+    """Several projects: an address saved for one application is used at once (no challenge) and receives that application's events only; an
+    address with no application still receives everything."""
+    tenant, admin = str(uuid.uuid4()), str(uuid.uuid4())
+    rooms, shop = str(uuid.uuid4()), str(uuid.uuid4())
+    kind = "com.zoiko.id.verification.api.session_decided.v1"
+
+    async def run() -> None:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            made = {}
+            for name, app in (("rooms", rooms), ("rooms-2", rooms), ("shop", shop), ("all", None)):
+                made[name] = await register(
+                    c,
+                    tenant_id=tenant,
+                    url=f"https://hooks.example.com/{name}",
+                    event_types=[kind],
+                    key_id="k",
+                    created_by=admin,
+                    resolve=public_dns,
+                    application_id=app,
+                    activate=True,
+                )
+            ev = replace(event(tenant), type=kind, data={"application_id": rooms})
+            assert await route(c, ev) == 3
+            got = (
+                await c.execute(
+                    text("SELECT endpoint_id FROM events.webhook_delivery WHERE event_id = :e"),
+                    {"e": uuid.UUID(ev.id)},
+                )
+            ).scalars()
+            assert {str(x) for x in got} == {made["rooms"], made["rooms-2"], made["all"]}
 
     asyncio.run(run())

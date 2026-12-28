@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = "settlement_id, tenant_id, subscription_id, month, tier, currency, charge, minimum_monthly, checks, usage_amount, prepaid, amount_due, status, payment_ref, failure_code, attempts, created_at, settled_at"
+_COLS = "settlement_id, tenant_id, subscription_id, month, tier, currency, charge, minimum_monthly, checks, usage_amount, prepaid, amount_due, tax_amount, tax_code, status, payment_ref, failure_code, attempts, created_at, settled_at"
 
 
 def _row(r: Any) -> dict[str, Any]:
@@ -22,7 +22,7 @@ async def plans_in_month(conn: AsyncConnection, month: date, nxt: date) -> list[
     rows = (
         await conn.execute(
             text(
-                "SELECT DISTINCT ON (tenant_id) subscription_id, tenant_id, tier, currency, charge, minimum_monthly, activated_at "
+                "SELECT DISTINCT ON (tenant_id) subscription_id, tenant_id, tier, currency, charge, minimum_monthly, country, activated_at "
                 "FROM verify.people_subscription WHERE status IN ('ACTIVE', 'SUPERSEDED') AND activated_at < :b AND (ended_at IS NULL OR ended_at >= :a) "
                 "ORDER BY tenant_id, activated_at DESC"
             ),
@@ -90,10 +90,12 @@ async def record_result(
     failure_code: str | None,
     attempts: int,
     now: datetime,
+    tax_amount: Decimal = Decimal(0),
+    tax_code: str | None = None,
 ) -> None:
     await conn.execute(
         text(
-            "UPDATE verify.people_settlement SET status = :s, payment_ref = :p, failure_code = :f, attempts = :a, settled_at = :n WHERE settlement_id = :i"
+            "UPDATE verify.people_settlement SET status = :s, payment_ref = :p, failure_code = :f, attempts = :a, settled_at = :n, tax_amount = :tx, tax_code = :tc WHERE settlement_id = :i"
         ),
         {
             "s": status,
@@ -102,6 +104,8 @@ async def record_result(
             "a": attempts,
             "n": now,
             "i": uuid.UUID(settlement_id),
+            "tx": tax_amount,
+            "tc": tax_code,
         },
     )
 

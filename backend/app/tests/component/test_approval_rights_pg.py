@@ -21,6 +21,8 @@ from fastapi.testclient import TestClient
 from zid_crypto import KeyRing, LocalSigner
 from zid_db import tenant_transaction
 from zid_platform.main import create_app
+from zid_platform.modules.authority.ports import GrantStatus, load_grants_for_grantee
+from zid_platform.modules.onboarding.ports import seed_administrator_grant
 from zid_platform.modules.principal.domain.principal import (
     Principal,
     PrincipalStatus,
@@ -33,6 +35,7 @@ from zid_platform.modules.principal.infrastructure.principal_store import (
 from zid_platform.modules.session.domain.session import Session, SessionStatus
 from zid_platform.modules.session.infrastructure.session_store import create_session
 from zid_platform.modules.session.ports import issue_access_token
+from zid_platform.modules.tenant.application.lifecycle import revoke_member
 from zid_platform.modules.tenant.domain.approval_rights import (
     ApprovalRightsError,
     Cover,
@@ -42,6 +45,7 @@ from zid_platform.modules.tenant.domain.approval_rights import (
 )
 from zid_platform.modules.tenant.domain.lifecycle import Role, RoleOrigin, RoleStatus
 from zid_platform.modules.tenant.infrastructure import tenant_store
+from zid_platform.protected import catalog
 from zid_platform.settings import Settings
 
 ISS, AUD = "https://id.zoiko.test", "https://api.zoiko.test"
@@ -315,3 +319,41 @@ def test_an_owner_lets_a_member_approve_bills_up_to_a_limit(rt_url: str, owner_u
         r = http.post(approve.format(third), headers=h(bob), json={})
         assert r.status_code == 403, r.text
         refused("POST", f"{RIGHTS}/{uid()}:revoke", alice, {}, "APPROVAL_RIGHT_NOT_FOUND", 404)
+
+
+def test_cr205_an_administrator_holds_what_the_owner_holds_until_the_role_ends(
+    rt_url: str,
+) -> None:
+    tenant, alice, bob = (uid() for _ in range(3))
+
+    async def run() -> None:
+        now = datetime.now(UTC)
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            for p in (alice, bob):
+                await create_principal(
+                    c, Principal(p, tenant, PrincipalType.HUMAN, PrincipalStatus.ACTIVE, "uk-1")
+                )
+            await make_admin(c, tenant, [alice], OWNER_ACTIONS, SCOPE, delegable=True)
+            await give_tenant_role(c, tenant, bob, "ADMIN")
+
+            async def held() -> set[str]:
+                return {
+                    a
+                    for g in await load_grants_for_grantee(c, bob)
+                    if g.status is GrantStatus.ACTIVE and g.authority.actions
+                    for a in g.authority.actions
+                }
+
+            async def give() -> str | None:
+                return await seed_administrator_grant(
+                    c, tenant, admin_principal_id=bob, inviter_principal_id=alice, catalog=catalog(), now=now
+                )  # fmt: skip
+
+            assert await give()
+            assert set(OWNER_ACTIONS) <= await held()
+            assert await give() is None  # repeating it issues nothing more
+            role = next(a for a in await tenant_store.roles(c, principal_id=bob))
+            await revoke_member(c, tenant, role.assignment_id, actor=alice, now=now)
+            assert not await held()
+
+    asyncio.run(run())

@@ -196,7 +196,7 @@ function Checklist({ live, book }: { live: PriceBookSummary | undefined; book: P
   const checks = useMemo(() => setupChecklist(live, book?.lines ?? []), [live, book]);
   const ready = readyToSell(checks);
   return (
-    <Card title="Is it ready for customers?" description="Customers can buy Launch, Business and Scale online when every line below is a tick.">
+    <Card title="Is it ready for customers?" description="Customers can buy Infrastructure Starter and Professional online when every line below is a tick.">
       <ul className="space-y-2">
         {checks.map((c) => (
           <li key={c.id} className="flex items-start gap-2 text-sm">

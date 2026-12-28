@@ -47,7 +47,7 @@ from zid_platform.modules.privacy.application import registry, service
 from zid_platform.modules.privacy.domain.model import PrivacyError
 from zid_platform.modules.privacy.infrastructure import store
 from zid_platform.modules.privacy.infrastructure.packs import packs
-from zid_platform.passkey_policy import passkey_optional
+from zid_platform.passkey_policy import assurance_level, passkey_optional
 from zid_platform.protected import approved_by_second_admin, protected_action
 
 router = APIRouter(prefix="/v1/privacy", tags=["privacy"])
@@ -218,7 +218,7 @@ async def withdraw(
             str(consent_id),
             subject_principal_id=me,
             reason=body.reason,
-            authn_level=caller.authn.level,
+            authn_level=assurance_level(caller.authn.level),
             auth_age=_age(caller),
         )
         return {"consent_id": str(r.consent_id), "status": r.status}
@@ -291,7 +291,7 @@ async def open_request(body: RightsBody, request: Request, caller: CallerDep) ->
             subject_principal_id=me,
             requester_principal_id=me,
             jurisdiction_pack_id=body.jurisdiction_pack_id,
-            authn_level=caller.authn.level,
+            authn_level=assurance_level(caller.authn.level),
             auth_age=_age(caller),
             scope=body.scope,
         )

@@ -63,6 +63,12 @@ def policy_view(p: pd.PayablesPolicy, payer: Mapping[str, Any]) -> dict[str, Any
              "enabled_by": p.auto_run_enabled_by}
             if p.auto_run_agent_id else None
         ),
+        "purchase_run": (
+            {"agent_id": p.purchase_agent_id, "mandate_id": p.purchase_mandate_id, "represented_principal_id": p.purchase_represented_id,
+             "limit": str(p.purchase_limit), "enabled_by": p.purchase_enabled_by}
+            if p.purchase_agent_id else None
+        ),
+        "audit_run": {"agent_id": p.audit_agent_id, "enabled_by": p.audit_enabled_by} if p.audit_agent_id else None,
         "auto_run_on_ready": p.auto_run_on_ready, "add_read_bills": p.add_read_bills,
         "payer": {"name": payer.get("name"), "account": payer.get("masked")} if payer.get("masked") else None,
         "is_default": p.is_default, "version": p.version, "updated_by": p.updated_by, "updated_at": p.updated_at.isoformat() if p.updated_at else None,
@@ -87,6 +93,10 @@ async def set_policy(
     changed = pd.policy_from(raw, current)
     if "auto_run" in raw:
         changed = replace(changed, auto_run_enabled_by=by if changed.auto_run_agent_id else None)
+    if "purchase_run" in raw:
+        changed = replace(changed, purchase_enabled_by=by if changed.purchase_agent_id else None)
+    if "audit_run" in raw:
+        changed = replace(changed, audit_enabled_by=by if changed.audit_agent_id else None)
     if not await store.save_policy(
         conn, tenant_id, changed, by=by, expected_version=current.version, now=now
     ):
@@ -96,7 +106,7 @@ async def set_policy(
     await _audit(
         conn, tenant_id, "payables.policy.changed", "payables_policy", tenant_id, by,
         {"currency": changed.currency, "agent_limit": str(changed.agent_limit), "two_person_limit": str(changed.two_person_limit),
-         "auto_run": bool(changed.auto_run_agent_id), "auto_run_on_ready": changed.auto_run_on_ready, "add_read_bills": changed.add_read_bills},
+         "auto_run": bool(changed.auto_run_agent_id), "purchase_agent": bool(changed.purchase_agent_id), "purchase_limit": str(changed.purchase_limit), "audit_agent": bool(changed.audit_agent_id), "auto_run_on_ready": changed.auto_run_on_ready, "add_read_bills": changed.add_read_bills},
         evidence=EvidenceClass.E3,
     )  # fmt: skip
     return await get_policy(conn)

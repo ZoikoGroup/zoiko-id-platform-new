@@ -2,7 +2,7 @@
 
 CONFIGURING -> INTEGRATING needs owner, residency and a verified domain; -> SHADOW needs an approved
 plan and an active application. In SHADOW every AuthZEN answer is EVALUATE_ONLY and recorded next to
-the incumbent's outcome; one critical false allow blocks the pilot. PILOT enforces only inside an
+the incumbent's outcome; one critical false allow blocks the pilot. PILOT enforces only R0 inside an
 approved stage scope; ACTIVE needs a rollback to have been executed and recovered from during the
 pilot. Plans are immutable once approved.
 """
@@ -10,7 +10,6 @@ pilot. Plans are immutable once approved.
 from __future__ import annotations
 
 import asyncio
-import uuid
 from typing import Any
 
 import pytest
@@ -21,7 +20,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from zid_db import tenant_transaction
 from zid_platform.main import create_app
-from zid_platform.modules.onboarding.infrastructure import store as plan_store
 from zid_platform.modules.tenant.application import domains, residency
 from zid_platform.settings import Settings
 
@@ -63,16 +61,9 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
         base = "/v1/onboarding/plans"
         r = api.post(
             base,
-            json={"target_mode": "O1", "exit_criteria": {"max_false_allows": 3}},
-            headers=o.bearer(o.owner),
-        )
-        assert r.status_code == 422  # criteria can only tighten the platform floor
-        r = api.post(
-            base,
             json={
                 "target_mode": "O1",
                 "scope": {"max_risk": 1},
-                "exit_criteria": {"min_observations": 3},
             },
             headers=o.bearer(o.owner),
         )
@@ -160,86 +151,38 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
         r = api.post(f"{base}/{plan}:start-shadow", headers=o.bearer(o.owner))
         assert r.status_code == 200 and r.json()["tenant_status"] == "SHADOW", r.text
 
-        # --- shadow: evaluate only, record next to the incumbent ---------------------------------
+        # --- shadow: evaluate only; nothing is compared or collected (CR-200) ----------------------
         for _ in range(3):
             out = evaluate(api, "DENY")
             assert out["context"]["enforcement"] == "EVALUATE_ONLY"
-        gates = {
-            g["gate_id"]: g["status"]
-            for g in api.post(f"{base}/{plan}:validate", headers=o.bearer(o.owner)).json()["gates"]
-        }
-        assert gates["shadow.observations"] == "PASS" and gates["shadow.false_allows"] == "PASS"
-
-        # the page's plain-words progress: where to send decisions, and the same numbers as the gates
+        assert api.post(f"{base}/{plan}:validate", headers=o.bearer(o.owner)).json()["gates"] == []
         seen = api.get("/v1/onboarding/connection", headers=o.bearer(o.owner)).json()
         assert seen["evaluation_url"].endswith("/access/v1/evaluation") and seen[
             "token_url"
         ].endswith("/oauth2/token")
-        assert seen["stage"] == "SHADOW"
-        assert seen["shadow"]["observations"] == 3 and seen["shadow"]["observations_needed"] >= 1
-        assert seen["shadow"]["false_allows"] == 0 and isinstance(seen["shadow"]["ready"], bool)
+        assert seen["stage"] == "SHADOW" and "shadow" not in seen
 
-        async def false_allow(add: bool) -> None:
-            async with engine(owner_url) as eng, eng.begin() as c:
-                if add:
-                    await c.execute(
-                        text("SELECT set_config('app.tenant_id', :t, true)"), {"t": o.tenant}
-                    )
-                    await plan_store.record_observation(
-                        c,
-                        o.tenant,
-                        {
-                            "plan": plan,
-                            "decision": "d-x",
-                            "app": app_id,
-                            "action": "payment.release",
-                            "risk": 3,
-                            "outcome": "ALLOW",
-                            "allow": True,
-                            "incumbent": "DENY",
-                            "mismatch": "FALSE_ALLOW",
-                            "complete": True,
-                            "enforcement": "EVALUATE_ONLY",
-                            "subject": "c",
-                            "latency": 1.0,
-                        },
-                    )
-                else:
-                    await c.execute(
-                        text("DELETE FROM platform.shadow_observation WHERE decision_id = 'd-x'")
-                    )
-
-        async def steady_latency() -> None:
-            # The latency gate is unit-tested (test_overlay_rules); here wall-clock timings of a
-            # handful of decisions on a dev machine must not decide the false-allow scenario.
-            async with engine(owner_url) as eng, eng.begin() as c:
-                await c.execute(
-                    text(
-                        "UPDATE platform.shadow_observation SET latency_ms = 5 WHERE plan_id = :p"
-                    ),
-                    {"p": uuid.UUID(plan)},
-                )
-
-        asyncio.run(steady_latency())
-        asyncio.run(false_allow(True))
         pilot = lambda: api.post(
             f"{base}/{plan}:start-pilot",
             json=approved("tenant.onboarding.activate", f"onboarding_plan:{plan}", "START_PILOT"),
             headers=o.bearer(o.owner),
         )
         r = pilot()
-        assert r.status_code == 409 and code(r) == "SHADOW_EXIT_CRITERIA_FAILED"  # OVL-20
-        asyncio.run(false_allow(False))
-        r = pilot()
         assert r.status_code == 200 and r.json()["tenant_status"] == "PILOT", r.text
 
         # --- pilot: enforcement only inside an approved scope ------------------------------------
         assert evaluate(api, "DENY")["context"]["enforcement"] == "EVALUATE_ONLY"
+        above = api.post(
+            f"{base}/{plan}/stages",
+            json={"name": "Payroll writes", "scope": {"max_risk": 1}},
+            headers=o.bearer(o.owner),
+        )
+        assert above.status_code == 422 and code(above) == "VALIDATION_FAILED"  # CR-209
         r = api.post(
             f"{base}/{plan}/stages",
             json={
-                "name": "Payroll writes",
-                "scope": {"applications": [app_id], "actions": ["resource.write"], "max_risk": 1},
+                "name": "Read-only pilot",
+                "scope": {"applications": [app_id]},
             },
             headers=o.bearer(o.owner),
         )
@@ -251,11 +194,9 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
             headers=o.bearer(o.owner),
         )
         assert r.status_code == 200 and r.json()["status"] == "ACTIVE", r.text
-        assert evaluate(api, "DENY")["context"]["enforcement"] == "ENFORCE"  # OVL-21
-        assert (
-            evaluate(api, "DENY", action="invoice.approve")["context"]["enforcement"]
-            == "EVALUATE_ONLY"
-        )
+        read = evaluate(api, "DENY", action="public_metadata.read")
+        assert read["context"]["enforcement"] == "ENFORCE"  # OVL-21
+        assert evaluate(api, "DENY")["context"]["enforcement"] == "EVALUATE_ONLY"  # R1 write
 
         activate = lambda: api.post(
             f"{base}/{plan}:activate",
@@ -288,6 +229,6 @@ def test_plan_shadow_pilot_rollback_activate(rt_url: str, owner_url: str) -> Non
                 rows = (
                     await c.execute(text("SELECT count(*) FROM platform.shadow_observation"))
                 ).scalar_one()
-                assert rows >= 6
+                assert rows == 0  # CR-200: no observation is written
 
     asyncio.run(immutable())

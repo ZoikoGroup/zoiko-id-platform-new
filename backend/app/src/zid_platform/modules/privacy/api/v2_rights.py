@@ -31,7 +31,7 @@ from zid_platform.modules.privacy.api.v2 import MANAGE, READ, _ids, _me, _run, _
 from zid_platform.modules.privacy.application import retention_v2, service
 from zid_platform.modules.privacy.domain.model import PrivacyError, RightsType
 from zid_platform.modules.privacy.infrastructure import store
-from zid_platform.passkey_policy import passkey_optional
+from zid_platform.passkey_policy import assurance_level, passkey_optional
 
 router = APIRouter(tags=["privacy-v2"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -64,7 +64,7 @@ async def open_request(body: RequestIn, request: Request, caller: CallerDep) -> 
             subject_principal_id=_subject(body.subject_ref),
             requester_principal_id=me,
             jurisdiction_pack_id=body.jurisdiction,
-            authn_level=caller.authn.level,
+            authn_level=assurance_level(caller.authn.level),
             authorized_agent_ref=body.represented_by,
             scope=body.scope,
         )
@@ -257,7 +257,7 @@ async def withdraw_consent(
             str(consent_id),
             subject_principal_id=me,
             reason=body.reason,
-            authn_level=caller.authn.level,
+            authn_level=assurance_level(caller.authn.level),
             auth_age=_age(caller),
         )
         return {

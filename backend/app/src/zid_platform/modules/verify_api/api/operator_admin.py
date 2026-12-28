@@ -332,16 +332,20 @@ class TierPriceBody(BaseModel):
     charge: str = Field(max_length=24)  # a decimal string, never a float
     minimum_monthly: str = Field(max_length=24)
     currency: str | None = Field(default=None, max_length=3)
+    market: str | None = Field(default=None, max_length=2)
     note: str | None = Field(default=None, max_length=500)
 
 
 @router.get("/operator/verify-api/people-tiers")
-async def list_people_tiers(request: Request, op: OperatorDep) -> dict[str, Any]:
+async def list_people_tiers(request: Request, op: OperatorDep, market: str = "US") -> dict[str, Any]:
     async with (
         tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
         operator_scope(conn),
     ):
-        return await people_tier_service.view(conn)
+        try:
+            return await people_tier_service.view(conn, market)
+        except PartnerError as e:
+            raise go_live_fail(e) from e
 
 
 @router.put("/operator/verify-api/people-tiers/{tier}")

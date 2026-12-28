@@ -28,6 +28,6 @@ export function addressProblem(raw: string): string | null {
 /** The three things the address has to do, said once and plainly. */
 export const ADDRESS_RULES: string[] = [
   "It is a public https:// address on your own server, with a name (not an IP address) and the standard port.",
-  "When we test it, it answers straight away with 200 and the same challenge token we sent, as JSON: {\"challenge\": \"<the token>\"}. It does not redirect or ask anyone to sign in.",
-  "After that, every result we send is signed. Check the signature, then answer 200. The Connect your project tab shows how.",
+  "Every result we send to it is signed. Check the signature, then answer 200. The Connect your project tab shows how.",
+  "Until your server answers 200, a delivery is tried again and is listed in the Delivery log below.",
 ];

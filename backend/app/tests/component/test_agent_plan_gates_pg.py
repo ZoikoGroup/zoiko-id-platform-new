@@ -3,8 +3,8 @@
 What decides a plan feature is the CATALOGUE (the Commercial Estate), with the founder's BAND MATRIX reported against it until the owners switch the matrix to ENFORCE. Migration commercial_0047
 settled the agent rows of the Estate against the record by giving each thing its own capability:
   agent_principal   service identities (M2M): Launch and above, unchanged
-  agent_identity    agent identities, mandates, switching an agent on and the readiness agent: Developer sandbox only, Launch no, Business 5, Scale 25, Enterprise by contract
-  agent_governance  the governance screens (policy, approvals, delegates, budgets): Scale and Enterprise only
+  agent_identity    agent identities, mandates, switching an agent on and the readiness agent: Developer no (CR-201), Launch no, Business 5, Scale 25, Enterprise by contract
+  agent_governance  the governance screens (policy, approvals, delegates, budgets): Business and above (CR-203)
 
 The gates are the functions the routes call. They refuse only in `enforce` mode (in `shadow` they report), and the safety routes (pause, freeze, restore, suspend, revoke) are never behind a plan.
 """
@@ -24,6 +24,7 @@ import pytest
 from access_readiness_fixture import World
 from conftest import ctx, engine
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from zid_db import tenant_transaction
 from zid_errors import ZidError
 from zid_platform.modules.access_readiness.api import readiness as readiness_api
@@ -136,30 +137,15 @@ def test_launch_keeps_service_identities_even_though_it_has_no_agent_identities(
     assert refused(rt_url, "BUSINESS", service_identity) is None
 
 
-def test_today_developer_may_use_agent_identities_in_the_sandbox_only_but_not_governance(
-    rt_url: str,
-) -> None:
-    for gate in (IDENTITY, ACTIVATE, READINESS):
-        assert refused(rt_url, "DEVELOPER", gate, used=0) is None, (
-            gate.__name__
-        )  # sandbox use, like every capability
-    assert refused(rt_url, "DEVELOPER", GOVERN, used=0) is not None
+def test_today_developer_is_refused_every_agent_feature(rt_url: str) -> None:
+    for gate in ALL:
+        e = refused(rt_url, "DEVELOPER", gate, used=0)
+        assert e is not None and e.code == "ENTITLEMENT_REQUIRED", gate.__name__
 
 
-def test_today_business_has_agents_activation_and_the_readiness_agent_but_not_governance(
-    rt_url: str,
-) -> None:
-    assert refused(rt_url, "BUSINESS", IDENTITY, used=0) is None
-    assert (
-        refused(rt_url, "BUSINESS", ACTIVATE, used=3) is None
-    )  # a plan that can register an agent can switch it on
-    assert refused(rt_url, "BUSINESS", READINESS, used=3) is None
-    e = refused(rt_url, "BUSINESS", GOVERN, used=3)
-    assert (
-        e is not None
-        and e.code == "ENTITLEMENT_REQUIRED"
-        and any("NOT_IN_PLAN" in d.issue for d in e.details)
-    )
+def test_today_business_has_every_agent_feature(rt_url: str) -> None:
+    for gate in ALL:
+        assert refused(rt_url, "BUSINESS", gate, used=0) is None, gate.__name__
 
 
 def test_today_scale_has_everything(rt_url: str) -> None:
@@ -167,17 +153,11 @@ def test_today_scale_has_everything(rt_url: str) -> None:
         assert refused(rt_url, "SCALE", gate, used=0) is None, gate.__name__
 
 
-def test_today_enterprise_has_governance_and_needs_a_signed_order_for_agent_identities(
+def test_today_enterprise_has_every_agent_feature_with_no_count_limit(
     rt_url: str,
 ) -> None:
-    assert refused(rt_url, "ENTERPRISE", GOVERN, used=0) is None
-    for gate in (
-        IDENTITY,
-        ACTIVATE,
-        READINESS,
-    ):  # agent identities are by contract: no count until an order carries one
-        e = refused(rt_url, "ENTERPRISE", gate, used=0)
-        assert e is not None and any("NOT_IN_PLAN" in d.issue for d in e.details), gate.__name__
+    for gate in ALL:  # the accepted Enterprise price is the contract (commercial_0056)
+        assert refused(rt_url, "ENTERPRISE", gate, used=999) is None, gate.__name__
 
 
 # ----------------------------------------------------------------------------------------- the owners switch the matrix to ENFORCE
@@ -192,17 +172,11 @@ def test_enforced_developer_and_launch_have_no_agent_features(
             assert e is not None and e.code == "ENTITLEMENT_REQUIRED", (plan, gate.__name__)
 
 
-def test_enforced_matrix_keeps_business_without_governance_and_names_the_band_that_would_include_it(
+def test_enforced_matrix_gives_business_every_agent_feature(
     rt_url: str, matrix_enforced: None
 ) -> None:
-    assert refused(rt_url, "BUSINESS", IDENTITY, used=0) is None
-    assert refused(rt_url, "BUSINESS", ACTIVATE, used=3) is None
-    assert refused(rt_url, "BUSINESS", READINESS, used=3) is None
-    e = refused(rt_url, "BUSINESS", GOVERN, used=3)
-    assert e is not None and e.code == "ENTITLEMENT_REQUIRED"
-    assert any(d.field == "upgrade_band" and d.issue == "C4" for d in e.details), (
-        "the refusal names the band that would include it (Scale)"
-    )
+    for gate in ALL:
+        assert refused(rt_url, "BUSINESS", gate, used=0) is None, gate.__name__
 
 
 def test_enforced_scale_has_everything_including_governance(
@@ -253,16 +227,16 @@ def test_the_estate_carries_the_agent_rows_of_the_record(rt_url: str) -> None:
         got[("agent_identity", p)]
         for p in ("DEVELOPER", "LAUNCH", "BUSINESS", "SCALE", "ENTERPRISE")
     ] == [
-        ("SANDBOX", None),
+        ("NONE", None),
         ("NONE", None),
         ("METERED", 5),
         ("METERED", 25),
-        ("CONTRACT", None),
+        ("METERED", None),
     ]
     assert [
         got[("agent_governance", p)][0]
         for p in ("DEVELOPER", "LAUNCH", "BUSINESS", "SCALE", "ENTERPRISE")
-    ] == ["NONE", "NONE", "NONE", "INCLUDED", "INCLUDED"]
+    ] == ["NONE", "NONE", "INCLUDED", "INCLUDED", "INCLUDED"]
     assert got[("agent_principal", "LAUNCH")][0] == "METERED", (
         "service identities stay available from Launch"
     )
@@ -349,3 +323,32 @@ def test_the_readiness_agent_is_gated_to_set_up_and_to_run_but_never_to_stop_or_
         assert not _calls(READINESS_SOURCE, open_handler, "_readiness_plan"), (
             f"{open_handler} must not need the plan"
         )
+
+
+# ----------------------------------------------------------------------------------------- CR-201: what a plan with agents needs to run them
+
+
+def SWITCH_ON(c: Any) -> Any:
+    return agents_api._activation_plan(c, request())
+
+
+def test_an_agent_is_not_switched_on_while_the_company_holds_more_than_the_plan_includes(
+    rt_url: str,
+) -> None:
+    assert refused(rt_url, "BUSINESS", SWITCH_ON, used=5) is None  # at the number
+    e = refused(rt_url, "BUSINESS", SWITCH_ON, used=6)  # moved down from a larger plan
+    assert e is not None and e.code == "ENTITLEMENT_REQUIRED"
+
+
+def test_two_registrations_cannot_count_at_the_same_time(rt_url: str) -> None:
+    tenant = uid()
+
+    async def go() -> None:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as first:
+            await agent_store.lock_identity_count(first)
+            async with tenant_transaction(eng, ctx(tenant)) as second:
+                await second.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                with pytest.raises(DBAPIError):
+                    await agent_store.lock_identity_count(second)
+
+    asyncio.run(go())

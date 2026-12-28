@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.commercial.application import finance_service as finance
+from zid_platform.modules.commercial.application import local_price_service as local_prices
 from zid_platform.modules.commercial.application import orders_service as orders
 from zid_platform.modules.commercial.application.change_log import log_change
 from zid_platform.modules.commercial.application.self_serve_service import (
@@ -27,6 +28,7 @@ from zid_platform.modules.commercial.application.self_serve_service import (
     SELF_SERVE_PLANS,
 )
 from zid_platform.modules.commercial.domain import plan_requests as rules
+from zid_platform.modules.commercial.domain.orders import CUSTOM_PRICE_PLANS
 from zid_platform.modules.commercial.infrastructure import catalogue_store
 from zid_platform.modules.commercial.infrastructure import plan_request_store as store
 
@@ -64,8 +66,8 @@ def offer_view(r: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-async def _list_price(conn: AsyncConnection, plan: str, now: datetime) -> tuple[Decimal, str, str]:
-    book = await catalogue_store.approved_price_book(conn, now)
+async def _list_price(conn: AsyncConnection, plan: str, now: datetime, currency: str) -> tuple[Decimal, str, str]:
+    book = await local_prices.price_book_for(conn, currency, now)
     if book is None:
         raise OfferError(
             "NO_APPROVED_PRICE_BOOK",
@@ -84,6 +86,22 @@ async def _list_price(conn: AsyncConnection, plan: str, now: datetime) -> tuple[
     return Decimal(line["unit_rate"]), str(book["currency"]), str(book["price_book_id"])
 
 
+async def terms_for_request(
+    conn: AsyncConnection, tenant_id: str, plan: str, country: str | None, now: datetime | None = None
+) -> dict[str, Any]:
+    """What the operator needs before typing a price: the company's currency, and the list price where the plan has one."""
+    now = now or datetime.now(UTC)
+    custom = plan in CUSTOM_PRICE_PLANS
+    currency = await local_prices.account_currency(conn, tenant_id) or await local_prices.currency_for_country(conn, country)
+    list_amount: str | None = None
+    if plan in SELF_SERVE_PLANS:
+        try:
+            list_amount = _money((await _list_price(conn, plan, now, currency))[0])
+        except OfferError:
+            list_amount = None
+    return {"currency": currency, "list_amount": list_amount, "custom_price": custom}
+
+
 async def make_offer(
     conn: AsyncConnection,
     request_id: str,
@@ -95,6 +113,7 @@ async def make_offer(
     direct: bool,
     direct_approver: str,
     policy_lock: bool,
+    country: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Answer an open request with a price for that company. Call inside `plan_request_store.operator_scope`."""
@@ -104,7 +123,8 @@ async def make_offer(
         raise rules.PlanRequestError("NOT_FOUND", "no such request")
     rules.check_answer(str(row["status"]), rules.ACCEPTED)
     plan = str(row["plan_code"])
-    if plan not in SELF_SERVE_PLANS:
+    custom = plan in CUSTOM_PRICE_PLANS
+    if plan not in SELF_SERVE_PLANS and not custom:
         raise OfferError(
             "PLAN_NOT_SELF_SERVE",
             f"{plan.title()} is agreed in a contract, not bought online, so it has no offer.",
@@ -114,7 +134,15 @@ async def make_offer(
     price = amount.quantize(CENT, rounding=ROUND_HALF_UP)
     if price <= 0:
         raise OfferError("OFFER_NOT_POSITIVE", "The price must be more than zero.")
-    list_amount, currency, book_id = await _list_price(conn, plan, now)
+    billed_in = await local_prices.account_currency(conn, str(row["tenant_id"])) or await local_prices.currency_for_country(conn, country)
+    if custom:
+        # quote only: the operator decides the fee, in the company's own currency; there is no list price to be above or below
+        book = await local_prices.price_book_for(conn, billed_in, now)
+        if book is None:
+            raise OfferError("NO_APPROVED_PRICE_BOOK", f"There is no approved price book in {billed_in}, so nothing can be charged in it yet.")
+        list_amount, currency, book_id = price, str(book["currency"]), str(book["price_book_id"])
+    else:
+        list_amount, currency, book_id = await _list_price(conn, plan, now, billed_in)
     if price > list_amount:
         raise OfferError(
             "OFFER_ABOVE_LIST",
@@ -132,7 +160,9 @@ async def make_offer(
             "POLICY_NOT_SIGNED",
             "The finance policy is not signed by the Founder and the CFO, so a price below the list price has no authority yet.",
         )
-    if discount == 0:
+    if discount == 0 and custom and not direct:
+        state, approved_by = "PENDING_APPROVAL", None  # a fee with no list price is never one person's decision where two are required
+    elif discount == 0:
         state, approved_by = (
             "OPEN",
             operator_id,

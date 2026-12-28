@@ -789,6 +789,18 @@
             ],
             "title": "Currency"
           },
+          "market": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market"
+          },
           "minimum_monthly": {
             "maxLength": 24,
             "title": "Minimum Monthly",
@@ -2624,6 +2636,18 @@
     "/operator/verify-api/people-tiers": {
       "get": {
         "operationId": "list_people_tiers_operator_verify_api_people_tiers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "default": "US",
+              "title": "Market",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2636,6 +2660,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List People Tiers",

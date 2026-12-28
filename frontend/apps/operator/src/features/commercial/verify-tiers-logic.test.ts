@@ -14,7 +14,7 @@ describe("the tier price form", () => {
       { charge: "0", minimum: "49" },
       { charge: "-1", minimum: "49" },
       { charge: "1.0000001", minimum: "49" },
-      { charge: "5000", minimum: "49" },
+      { charge: "100001", minimum: "49" },
       { charge: "1", minimum: "" },
       { charge: "1", minimum: "1.005" },
       { charge: "1", minimum: "-5" },
