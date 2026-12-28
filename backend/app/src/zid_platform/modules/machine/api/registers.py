@@ -344,7 +344,9 @@ async def audit_agent_run(
     if tool is None:
         raise MachineError("TOOL_NOT_FOUND", "this tool is not registered")
     await payables_audit.approved_item(conn, kind, item_id)
-    decision = await protected_action(conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}")
+    decision = await protected_action(
+        conn, caller, action=tool.canonical_action, resource=f"agent:{agent_id}"
+    )
     env = await _run_env(request, conn, tenant, settings)
     run = await tool_runs.run_tool(
         conn, tenant, agent_id=agent_id, started_by=caller.ctx.principal_id or "", person_decision_id=decision.decision_id,
@@ -379,7 +381,9 @@ async def audit_if_approved(
 
 @router.get("/agent-usage")
 async def agent_usage(
-    request: Request, caller: CallerDep, month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+    request: Request,
+    caller: CallerDep,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
 ) -> dict[str, Any]:
     """The month's runs and the mandate limits in use, agent by agent, for the Usage page."""
     year, mon = int(month[:4]), int(month[5:])

@@ -537,7 +537,10 @@ def test_a_quote_gives_the_supplier_what_is_bought_and_the_total() -> None:
         "250.00",
         "USD",
     )
-    assert read_quote("Item USD\nOffice chairs, 4 830.00\nSubtotal: 830.00\n")["description"] == "Office chairs, 4"
+    assert (
+        read_quote("Item USD\nOffice chairs, 4 830.00\nSubtotal: 830.00\n")["description"]
+        == "Office chairs, 4"
+    )
 
 
 def test_the_audit_rules_flag_what_an_approval_should_never_be() -> None:
@@ -545,10 +548,18 @@ def test_the_audit_rules_flag_what_an_approval_should_never_be() -> None:
 
     from zid_platform.modules.machine.domain.payables import audit_reasons
 
-    ok = {"records": 3, "asked_by": "a", "approvers": ["b"], "agent_approval": None, "amount": Decimal(100)}
+    ok = {
+        "records": 3,
+        "asked_by": "a",
+        "approvers": ["b"],
+        "agent_approval": None,
+        "amount": Decimal(100),
+    }
     assert audit_reasons(**ok) == []
     assert "approved it" in " ".join(audit_reasons(**{**ok, "approvers": ["a"]}))
     assert "No approval" in " ".join(audit_reasons(**{**ok, "approvers": []}))
     over = {"agent_limit": "50.00", "action_id": None}
     assert len(audit_reasons(**{**ok, "agent_approval": over})) == 2
-    assert "more than what was received" in " ".join(audit_reasons(**ok, billed=Decimal(120), received=Decimal(100)))
+    assert "more than what was received" in " ".join(
+        audit_reasons(**ok, billed=Decimal(120), received=Decimal(100))
+    )

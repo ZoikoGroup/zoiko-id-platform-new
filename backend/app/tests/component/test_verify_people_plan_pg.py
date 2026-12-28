@@ -60,7 +60,9 @@ def us_tax_is_zero(rt_url: str) -> None:
 
     async def work(eng: Any) -> None:
         async with eng.begin() as c, commercial_scope(c):
-            await tax_register.set_rate(c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": "0"})
+            await tax_register.set_rate(
+                c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": "0"}
+            )
 
     run(rt_url, work)
 
@@ -187,7 +189,9 @@ def test_a_later_operator_change_does_not_reprice_a_company_that_has_paid_and_re
         async with eng.begin() as c:
             offer = await plans.offer(c, paid_tenant, payable=True, country="US") if False else None  # noqa: F841 - the offer needs a tenant context
         async with tenant_transaction(eng, ctx(paid_tenant)) as c:
-            adv = price_of(await plans.offer(c, paid_tenant, payable=True, country="US"), "advanced")
+            adv = price_of(
+                await plans.offer(c, paid_tenant, payable=True, country="US"), "advanced"
+            )
             held = await start(c, paid_tenant, "advanced", adv)
             sid = held["subscription"]["subscription_id"]
             await plans.activate(
@@ -224,7 +228,9 @@ def test_a_later_operator_change_does_not_reprice_a_company_that_has_paid_and_re
             with pytest.raises(PartnerError) as e:
                 await start(c, waiting_tenant, "advanced", adv)
             assert e.value.code == "PRICE_CHANGED"
-            fresh = price_of(await plans.offer(c, waiting_tenant, payable=True, country="US"), "advanced")
+            fresh = price_of(
+                await plans.offer(c, waiting_tenant, payable=True, country="US"), "advanced"
+            )
             second = await start(c, waiting_tenant, "advanced", fresh)
             assert (
                 second["subscription"]["subscription_id"]
@@ -253,7 +259,9 @@ def test_a_company_sees_only_its_own_plan(rt_url: str) -> None:
     run(rt_url, work)
 
 
-def test_the_operators_rate_is_added_to_the_price_and_a_country_with_none_is_refused(rt_url: str) -> None:
+def test_the_operators_rate_is_added_to_the_price_and_a_country_with_none_is_refused(
+    rt_url: str,
+) -> None:
     indian, canadian = uid(), uid()
 
     async def work(eng: Any) -> None:
@@ -261,25 +269,49 @@ def test_the_operators_rate_is_added_to_the_price_and_a_country_with_none_is_ref
             await tax_register.set_rate(c, OPERATOR, "IN", {"tax_name": "GST", "percent": "18"})
         async with tenant_transaction(eng, ctx(indian)) as c:
             p = price_of(await plans.offer(c, indian, payable=True, country="IN"), "business")
-            assert (p["currency"], p["minimum_monthly"], p["tax_amount"], p["tax_label"], p["total"]) == ("INR", "13410.00", "2413.80", "GST 18%", "15823.80")
+            assert (
+                p["currency"],
+                p["minimum_monthly"],
+                p["tax_amount"],
+                p["tax_label"],
+                p["total"],
+            ) == ("INR", "13410.00", "2413.80", "GST 18%", "15823.80")
             held = await plans.start(
-                c, indian, "business", expected_charge=p["charge"], expected_minimum=p["minimum_monthly"], expected_currency="INR",
-                principal=uid(), legal_name="Acme India", country="IN",
+                c,
+                indian,
+                "business",
+                expected_charge=p["charge"],
+                expected_minimum=p["minimum_monthly"],
+                expected_currency="INR",
+                principal=uid(),
+                legal_name="Acme India",
+                country="IN",
             )
             assert (held["amount"], held["tax_amount"]) == ("13410.00", "2413.80")
             sid = held["subscription"]["subscription_id"]
             with pytest.raises(PartnerError) as e:
-                await plans.activate(c, indian, sid, payment_ref="pi_net", amount_minor=1341000, currency="INR")
+                await plans.activate(
+                    c, indian, sid, payment_ref="pi_net", amount_minor=1341000, currency="INR"
+                )
             assert e.value.code == "PAYMENT_AMOUNT_MISMATCH"
-            done = await plans.activate(c, indian, sid, payment_ref="pi_in_" + sid[:8], amount_minor=1582380, currency="INR")
+            done = await plans.activate(
+                c, indian, sid, payment_ref="pi_in_" + sid[:8], amount_minor=1582380, currency="INR"
+            )
             assert done["subscription"]["tax_amount"] == "2413.80"
         async with tenant_transaction(eng, ctx(canadian)) as c:
             p = price_of(await plans.offer(c, canadian, payable=True, country="CA"), "essentials")
             assert p["total"] is None
             with pytest.raises(PartnerError) as e:
                 await plans.start(
-                    c, canadian, "essentials", expected_charge=p["charge"], expected_minimum=p["minimum_monthly"], expected_currency="CAD",
-                    principal=uid(), legal_name="Acme Inc", country="CA",
+                    c,
+                    canadian,
+                    "essentials",
+                    expected_charge=p["charge"],
+                    expected_minimum=p["minimum_monthly"],
+                    expected_currency="CAD",
+                    principal=uid(),
+                    legal_name="Acme Inc",
+                    country="CA",
                 )
             assert e.value.code == "TAX_NOT_CONFIGURED"
 

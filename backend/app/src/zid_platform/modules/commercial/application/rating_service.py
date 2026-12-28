@@ -65,7 +65,9 @@ async def terms_for(conn: AsyncConnection, plan_code: str) -> PlanTerms:
         bool(p["fee_is_floor"]),
         {m: (Decimal(p[f]) if p[f] is not None else None) for m, f in INCLUDED_FIELD.items()},
         p["sso_included"],
-        (scim.included_count or 0) if (scim := await catalogue_store.plan_capability(conn, plan_code, "scim")) else 0,
+        (scim.included_count or 0)
+        if (scim := await catalogue_store.plan_capability(conn, plan_code, "scim"))
+        else 0,
     )
 
 
@@ -83,7 +85,9 @@ async def prices_for(
     }
 
 
-async def agreed_fee(conn: AsyncConnection, plan_code: str, start: datetime, end: datetime) -> Decimal | None:
+async def agreed_fee(
+    conn: AsyncConnection, plan_code: str, start: datetime, end: datetime
+) -> Decimal | None:
     """The monthly fee on the signed order behind an Enterprise entitlement in this window; None when there is no such order."""
     if plan_code not in CUSTOM_PRICE_PLANS:
         return None
@@ -100,7 +104,9 @@ async def agreed_fee(conn: AsyncConnection, plan_code: str, start: datetime, end
         return None
     fee = (
         await conn.execute(
-            text("SELECT net_price FROM commercial.sales_order_line WHERE order_id = :o AND sku_id = 'ZID-BASE'"),
+            text(
+                "SELECT net_price FROM commercial.sales_order_line WHERE order_id = :o AND sku_id = 'ZID-BASE'"
+            ),
             {"o": order_id},
         )
     ).scalar()
@@ -151,7 +157,9 @@ async def segments_for(
     )
     signed: dict[str, dict[str, Any]] = {}
     for r in rows:
-        if r["price_book_id"] and (held := await catalogue_store.price_book(conn, str(r["price_book_id"]))):
+        if r["price_book_id"] and (
+            held := await catalogue_store.price_book(conn, str(r["price_book_id"]))
+        ):
             signed[str(r["price_book_id"])] = held
     # days with no signed book (the free plan) are rated in the same currency as the plan bought that month
     found = {str(bk["currency"]) for bk in signed.values()}

@@ -57,7 +57,12 @@ async def _current_plan(conn: AsyncConnection, tenant_id: str) -> str | None:
 
 
 async def offer(
-    conn: AsyncConnection, tenant_id: str, plan_code: str, *, now: datetime | None = None, country: str | None = None
+    conn: AsyncConnection,
+    tenant_id: str,
+    plan_code: str,
+    *,
+    now: datetime | None = None,
+    country: str | None = None,
 ) -> dict[str, Any]:
     """What it would cost to move to this plan today, or why it cannot be bought here. Reads only; the answer is the approved book's figure."""
     now = now or datetime.now(UTC)
@@ -71,7 +76,10 @@ async def offer(
     async with in_tenant(conn, tenant_id):
         agreed = await requests.open_offer(conn, code, now)
     if custom and agreed is None:
-        raise SelfServeError("PLAN_NOT_SELF_SERVE", "This plan is arranged with our team. Ask for a price, then buy it here.")
+        raise SelfServeError(
+            "PLAN_NOT_SELF_SERVE",
+            "This plan is arranged with our team. Ask for a price, then buy it here.",
+        )
     # the billing account decides; before there is one, a price agreed for this company keeps the currency it was agreed in
     currency = (
         await local_prices.account_currency(conn, tenant_id)
@@ -81,7 +89,9 @@ async def offer(
     book = await local_prices.price_book_for(conn, currency, now)
     if book is None:
         raise SelfServeError(
-            "NO_APPROVED_PRICE_BOOK" if currency == local_prices.BOOK_CURRENCY else "PRICE_NOT_PUBLISHED",
+            "NO_APPROVED_PRICE_BOOK"
+            if currency == local_prices.BOOK_CURRENCY
+            else "PRICE_NOT_PUBLISHED",
             "Plan prices are not published yet, so a plan cannot be bought here yet."
             if currency == local_prices.BOOK_CURRENCY
             else f"There is no online price in {currency} yet. Nothing was charged. Ask our team.",
@@ -182,7 +192,10 @@ async def purchase(
     where = known.get("country") if known else country
     if await tax_register.tax_on(conn, country=where, net=Decimal(o["amount"])) is None:
         if not where and not known:
-            raise SelfServeError("BILLING_DETAILS_REQUIRED", "Enter your company's legal name and country so the invoice is issued to the right company.")
+            raise SelfServeError(
+                "BILLING_DETAILS_REQUIRED",
+                "Enter your company's legal name and country so the invoice is issued to the right company.",
+            )
         raise SelfServeError(
             "TAX_NOT_CONFIGURED",
             "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team."
@@ -221,7 +234,16 @@ async def purchase(
             region=GLOBAL,  # a plan fee has one price in every region: no regional release gate applies to it
             region_gated=False,
             term_months=1,
-            lines=[QuoteLine(1, BASE_SKU, o["plan"], Decimal(1), discount_pct=discount, agreed_price=agreed_fee)],
+            lines=[
+                QuoteLine(
+                    1,
+                    BASE_SKU,
+                    o["plan"],
+                    Decimal(1),
+                    discount_pct=discount,
+                    agreed_price=agreed_fee,
+                )
+            ],
             prepaid=False,
             prepaid_discount=Decimal(0),
             liability_capped=True,

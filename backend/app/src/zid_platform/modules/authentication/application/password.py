@@ -91,7 +91,9 @@ async def login(
 ) -> PasswordLogin | None:
     """The new session, or None for any failure. The caller commits the transaction either way, so a failed attempt is counted and recorded."""
     owners = await contacts.principals_for_address(conn, tenant_id, email)
-    if len(owners) > 1:  # e.g. invited again after a removal: only someone holding a password can mean to sign in
+    if (
+        len(owners) > 1
+    ):  # e.g. invited again after a removal: only someone holding a password can mean to sign in
         owners = [p for p in owners if await _has_password(conn, tenant_id, p)]
     if (
         len(owners) != 1

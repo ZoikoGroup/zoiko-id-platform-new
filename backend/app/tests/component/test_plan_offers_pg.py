@@ -197,9 +197,7 @@ def test_a_company_buys_at_the_price_the_team_agreed_and_the_plan_switches_only_
     asyncio.run(run())
 
 
-def test_an_offer_is_never_above_the_list_price_and_it_ends(
-    rt_url: str, owner_url: str
-) -> None:
+def test_an_offer_is_never_above_the_list_price_and_it_ends(rt_url: str, owner_url: str) -> None:
     cco, cfo, founder = uid(), uid(), uid()
     tenant = uid()
 
@@ -349,7 +347,9 @@ def test_a_request_for_a_price_must_be_a_real_amount(rt_url: str, owner_url: str
     asyncio.run(run())
 
 
-def test_enterprise_is_priced_by_the_operator_in_the_companys_currency(rt_url: str, owner_url: str) -> None:
+def test_enterprise_is_priced_by_the_operator_in_the_companys_currency(
+    rt_url: str, owner_url: str
+) -> None:
     cco, cfo, founder = uid(), uid(), uid()
     tenant = uid()
 
@@ -379,7 +379,9 @@ def test_enterprise_is_priced_by_the_operator_in_the_companys_currency(rt_url: s
     asyncio.run(run())
 
 
-def test_where_two_operators_are_required_an_enterprise_price_waits_for_the_second(rt_url: str, owner_url: str) -> None:
+def test_where_two_operators_are_required_an_enterprise_price_waits_for_the_second(
+    rt_url: str, owner_url: str
+) -> None:
     cco, cfo, founder = uid(), uid(), uid()
     tenant = uid()
 
@@ -388,7 +390,9 @@ def test_where_two_operators_are_required_an_enterprise_price_waits_for_the_seco
         async with engine(rt_url) as eng:
             rid = await ask(eng, tenant, "ENTERPRISE")
             made = await make(eng, rid, "15000", direct=False)
-            assert made["awaiting_approval"] is True and made["offer"]["state"] == "PENDING_APPROVAL"
+            assert (
+                made["awaiting_approval"] is True and made["offer"]["state"] == "PENDING_APPROVAL"
+            )
             with pytest.raises(self_serve.SelfServeError):
                 await my_price(eng, tenant, "ENTERPRISE")
 

@@ -191,7 +191,9 @@ def read_quote(text: str) -> dict[str, Any]:
         elif re.match(r"(sub\s*-?\s*total|total|tax|vat|gst)\b", line, re.IGNORECASE):
             break
         elif inside:
-            item = re.sub(r"(\s+(?:[A-Z]{3}\s*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})+\s*$", "", line).strip()
+            item = re.sub(
+                r"(\s+(?:[A-Z]{3}\s*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})+\s*$", "", line
+            ).strip()
             if re.search(r"[A-Za-z]{2}", item):
                 items.append(item)
     if items:

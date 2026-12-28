@@ -233,7 +233,9 @@ async def pause(
 async def resume(
     sync_id: uuid.UUID, body: DirectorySyncActionIn, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
-    async def allow(conn: Any) -> None:  # switching it back on is new work; pausing is never held back
+    async def allow(
+        conn: Any,
+    ) -> None:  # switching it back on is new work; pausing is never held back
         await require_feature(
             conn, "advanced.scim-automated-provisioning", enforcement=_plan_mode(request)
         )

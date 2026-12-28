@@ -1499,7 +1499,12 @@ def test_twenty_five_agents_of_a_scale_company_run_at_the_same_time(
     monkeypatch.setattr(svc, "_runtime_proof", proven)
     gv.run(
         lambda c: plans.set_entitlement(
-            c, tenant_id=gv.tenant, plan_code="SCALE", price_book_id=None, actor=uid(), now=datetime.now(UTC)
+            c,
+            tenant_id=gv.tenant,
+            plan_code="SCALE",
+            price_book_id=None,
+            actor=uid(),
+            now=datetime.now(UTC),
         )
     )
     ids = [gv.agent]
@@ -1511,7 +1516,14 @@ def test_twenty_five_agents_of_a_scale_company_run_at_the_same_time(
                 await machine_store.save_agent(c, gv.w.profile(aid, {"docs.read"}))
                 await create_principal(
                     c,
-                    Principal(aid, gv.tenant, PrincipalType.AI_AGENT, PrincipalStatus.ACTIVE, "uk-1", sponsor_principal_id=gv.w.sponsor),
+                    Principal(
+                        aid,
+                        gv.tenant,
+                        PrincipalType.AI_AGENT,
+                        PrincipalStatus.ACTIVE,
+                        "uk-1",
+                        sponsor_principal_id=gv.w.sponsor,
+                    ),
                 )
                 ids.append(aid)
 
@@ -1527,12 +1539,20 @@ def test_twenty_five_agents_of_a_scale_company_run_at_the_same_time(
 
             async def start(aid: str) -> tuple[str, svc.Outcome]:
                 async with tenant_transaction(eng, ctx(gv.tenant)) as c:
-                    return aid, await svc.start_run(c, gv.tenant, aid, gv.p("dev"), idempotency_key=f"load-{aid}")
+                    return aid, await svc.start_run(
+                        c, gv.tenant, aid, gv.p("dev"), idempotency_key=f"load-{aid}"
+                    )
 
             async def call(aid: str) -> tuple[str, ...]:
                 async with tenant_transaction(eng, ctx(gv.tenant)) as c:
                     return await svc.govern_tool_call(
-                        c, gv.tenant, agent_id=aid, tool=tool, resource_type="mandate", resource_id="42", purpose=PURPOSE
+                        c,
+                        gv.tenant,
+                        agent_id=aid,
+                        tool=tool,
+                        resource_type="mandate",
+                        resource_id="42",
+                        purpose=PURPOSE,
                     )
 
             runs = list(await asyncio.gather(*(start(a) for a in ids)))

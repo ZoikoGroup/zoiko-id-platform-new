@@ -49,7 +49,8 @@ def cells(fid: str) -> str:
 def test_the_matrix_has_the_records_forty_features_in_three_groups() -> None:
     sections = [f.section for f in M.features.values()]
     assert (
-        len(M.features) == 38  # the record's 40, less custom domain and custom event streams (CR-199)
+        len(M.features)
+        == 38  # the record's 40, less custom domain and custom event streams (CR-199)
         and sections.count("baseline") == 8
         and sections.count("standard") == 11
         and sections.count("advanced") == 19
@@ -147,7 +148,9 @@ def test_acceptance_02_a_lower_band_cannot_reach_a_higher_band_feature() -> None
             d = decide_feature(ENFORCED, fid, PLANS[band], estate=OK)
             if band < lowest:
                 assert (
-                    d.outcome == "DENY" and d.reasons == ("NOT_IN_BAND",) and d.upgrade_band == lowest
+                    d.outcome == "DENY"
+                    and d.reasons == ("NOT_IN_BAND",)
+                    and d.upgrade_band == lowest
                 ), (fid, band)
             else:
                 assert d.allowed, (fid, band)

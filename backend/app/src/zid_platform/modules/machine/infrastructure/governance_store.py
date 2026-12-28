@@ -771,7 +771,9 @@ async def lock_agent_runs(conn: AsyncConnection, agent_id: str) -> None:
         {"k": f"agent-run:{agent_id}"},
     )
     await conn.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended('agent-run-tenant:' || current_setting('app.tenant_id', true), 1))")
+        text(
+            "SELECT pg_advisory_xact_lock(hashtextextended('agent-run-tenant:' || current_setting('app.tenant_id', true), 1))"
+        )
     )
 
 

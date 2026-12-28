@@ -624,7 +624,9 @@ async def public_sku_estimate(body: SkuEstimateIn, request: Request) -> JSONResp
             infrastructure=body.infrastructure, decisions=body.decisions,
         )  # fmt: skip
     except sku_rating.SkuRatingError as e:
-        raise ZidError(e.code, f"{e.code.replace('_', ' ').capitalize()}. {e.detail}".strip(), http_status=422) from e
+        raise ZidError(
+            e.code, f"{e.code.replace('_', ' ').capitalize()}. {e.detail}".strip(), http_status=422
+        ) from e
     return JSONResponse(
         {
             "quote_required": False,
@@ -1427,17 +1429,24 @@ async def sku_statement(
     """The company's own month by the directive's formula, from what it used and the live rate card (ZID-COM-PRC-001). A statement, never an invoice: nothing is charged or sent."""
     where = market or directive_rules.market_of(payer_country)
     if where is None:
-        raise ZidError("MARKET_NOT_PRICED", "Name the market, or a payer country the directive prices.", http_status=422)
+        raise ZidError(
+            "MARKET_NOT_PRICED",
+            "Name the market, or a payer country the directive prices.",
+            http_status=422,
+        )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
-        from zid_platform.modules.machine.ports import (
-            active_agent_count,  # at call time: machine imports the commercial ports
-        )
-
-        agents = await active_agent_count(conn)  # a governed agent is one DELEG-AGT a month (the directive counts them as they are now)
+        # a governed agent is one DELEG-AGT a month (the directive counts them as they are now). The count is machine's and machine imports commercial,
+        # so main.py hands it over on app.state
+        agents = await request.app.state.commercial_agent_count(conn)
         try:
             return await sku_statement_service.statement(
-                conn, tenant_id=caller.ctx.tenant_id or "", month=month, market=where, plan=plan, infrastructure=infrastructure,
+                conn,
+                tenant_id=caller.ctx.tenant_id or "",
+                month=month,
+                market=where,
+                plan=plan,
+                infrastructure=infrastructure,
                 extra_usage={"DELEG-AGT": agents},
             )
         except sku_statement_service.StatementError as e:

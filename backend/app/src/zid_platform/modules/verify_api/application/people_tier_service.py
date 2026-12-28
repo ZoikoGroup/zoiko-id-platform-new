@@ -22,7 +22,18 @@ LABEL = {"essentials": "Essentials", "business": "Business", "advanced": "Advanc
 MAX_CHARGE = Decimal(100_000)  # a compliance check is 2,775 in Nigerian naira
 MAX_MINIMUM = Decimal(1_000_000)
 # the markets of the price directive and the one currency each is priced in (ZID-COM-PRC-001)
-MARKETS = {"US": "USD", "UK": "GBP", "EU": "EUR", "IN": "INR", "CA": "CAD", "ZA": "ZAR", "KE": "KES", "NG": "NGN", "AU": "AUD", "SG": "SGD"}
+MARKETS = {
+    "US": "USD",
+    "UK": "GBP",
+    "EU": "EUR",
+    "IN": "INR",
+    "CA": "CAD",
+    "ZA": "ZAR",
+    "KE": "KES",
+    "NG": "NGN",
+    "AU": "AUD",
+    "SG": "SGD",
+}
 _RATE_PLACES = Decimal("0.000001")
 _CENT = Decimal("0.01")
 
@@ -136,6 +147,8 @@ async def set_price(
     market = check_market(str(body.get("market") or "US"))
     clean = check(tier, body, default_currency=MARKETS[market])
     if clean["currency"] != MARKETS[market]:
-        raise PartnerError("VALIDATION_FAILED", f"The {market} market is priced in {MARKETS[market]}.")
+        raise PartnerError(
+            "VALIDATION_FAILED", f"The {market} market is priced in {MARKETS[market]}."
+        )
     made = await db.insert(conn, tier=tier, market=market, set_by=operator, **clean)
     return _view(made)

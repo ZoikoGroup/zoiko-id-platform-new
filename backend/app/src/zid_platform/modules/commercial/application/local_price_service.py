@@ -60,7 +60,9 @@ async def company_currency(conn: AsyncConnection, tenant_id: str, country: str |
     return await account_currency(conn, tenant_id) or await currency_for_country(conn, country)
 
 
-Terms = tuple[Decimal, int, int | None, Decimal | None]  # rate, per how many units, included, minimum
+Terms = tuple[
+    Decimal, int, int | None, Decimal | None
+]  # rate, per how many units, included, minimum
 _SIX_PLACES = Decimal("0.000001")
 
 
@@ -72,16 +74,22 @@ def _terms(line: Any) -> Terms:
     )  # fmt: skip
 
 
-async def _lines_for(conn: AsyncConnection, fees: dict[str, Decimal], now: datetime) -> dict[tuple[str, str], Terms]:
+async def _lines_for(
+    conn: AsyncConnection, fees: dict[str, Decimal], now: datetime
+) -> dict[tuple[str, str], Terms]:
     """Every line of a local book: the card's fees as written, then each usage and add-on rate of the USD book at the card's factor."""
     free: Terms = (Decimal(0), 1, None, None)
-    out: dict[tuple[str, str], Terms] = {(BASE_SKU, plan): (fee, 1, None, None) for plan, fee in fees.items()}
+    out: dict[tuple[str, str], Terms] = {
+        (BASE_SKU, plan): (fee, 1, None, None) for plan, fee in fees.items()
+    }
     out[(BASE_SKU, _FREE_PLAN)] = free
     usd = await store.approved_price_book(conn, now)
     if usd is None:
         return out
     lines = await store.lines(conn, str(usd["price_book_id"]))
-    usd_fees = {ln["plan_code"]: Decimal(ln["unit_rate"]) for ln in lines if ln["sku_id"] == BASE_SKU}
+    usd_fees = {
+        ln["plan_code"]: Decimal(ln["unit_rate"]) for ln in lines if ln["sku_id"] == BASE_SKU
+    }
     factors = {plan: fee / usd_fees[plan] for plan, fee in fees.items() if usd_fees.get(plan)}
     if not factors:
         return out
@@ -124,7 +132,10 @@ async def price_book_for(
         book = await store.approved_price_book(conn, now, currency)
         if book is None:
             return None
-        have = {(ln["sku_id"], ln["plan_code"]): _terms(ln) for ln in await store.lines(conn, str(book["price_book_id"]))}
+        have = {
+            (ln["sku_id"], ln["plan_code"]): _terms(ln)
+            for ln in await store.lines(conn, str(book["price_book_id"]))
+        }
         return book if have == wanted else None
 
     if (book := await current()) is not None:

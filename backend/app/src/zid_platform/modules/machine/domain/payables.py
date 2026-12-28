@@ -342,7 +342,9 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
         elif isinstance(run, Mapping):
             out = replace(
                 out,
-                purchase_agent_id=uuid_of(run.get("agent_id"), "purchase_run.agent_id", required=True),
+                purchase_agent_id=uuid_of(
+                    run.get("agent_id"), "purchase_run.agent_id", required=True
+                ),
                 purchase_mandate_id=uuid_of(
                     run.get("mandate_id"), "purchase_run.mandate_id", required=True
                 ),
@@ -360,7 +362,10 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
         if run is None:
             out = replace(out, audit_agent_id=None, audit_enabled_by=None)
         elif isinstance(run, Mapping):
-            out = replace(out, audit_agent_id=uuid_of(run.get("agent_id"), "audit_run.agent_id", required=True))
+            out = replace(
+                out,
+                audit_agent_id=uuid_of(run.get("agent_id"), "audit_run.agent_id", required=True),
+            )
         else:
             raise PayablesError("POLICY_INVALID", "audit_run is an object or null")
     for key in ("auto_run_on_ready", "add_read_bills"):
@@ -921,7 +926,9 @@ def purchase_agent_reasons(
     if currency != policy.currency:
         out.append(f"It is in {currency}; the agent approves only in {policy.currency}.")
     elif amount > policy.purchase_limit:
-        out.append(f"{amount} {currency} is above the agent's limit of {policy.purchase_limit} {currency}.")
+        out.append(
+            f"{amount} {currency} is above the agent's limit of {policy.purchase_limit} {currency}."
+        )
     if repeated:
         out.append("The same amount was asked from this supplier recently.")
     if not held:

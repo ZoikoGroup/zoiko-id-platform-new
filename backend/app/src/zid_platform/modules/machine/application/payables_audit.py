@@ -20,14 +20,24 @@ async def approved_item(conn: AsyncConnection, kind: str, item_id: str) -> dict[
     """The bill or purchase, only once it has been approved."""
     item = await (store.get_bill if kind == "bill" else store.get_order)(conn, item_id, lock=False)
     if item is None:
-        raise PayablesError("BILL_NOT_FOUND" if kind == "bill" else "ORDER_NOT_FOUND", "no such item")
+        raise PayablesError(
+            "BILL_NOT_FOUND" if kind == "bill" else "ORDER_NOT_FOUND", "no such item"
+        )
     if not item.get("approved_at"):
         raise PayablesError("NOT_APPROVED_YET", "only an approved bill or purchase is checked")
     return item
 
 
 async def record_verdict(
-    conn: AsyncConnection, tenant_id: str, kind: str, item_id: str, *, records: int, agent_id: str, action_id: str | None, now: datetime
+    conn: AsyncConnection,
+    tenant_id: str,
+    kind: str,
+    item_id: str,
+    *,
+    records: int,
+    agent_id: str,
+    action_id: str | None,
+    now: datetime,
 ) -> dict[str, Any]:
     item = await approved_item(conn, kind, item_id)
     events = await (store.bill_events if kind == "bill" else store.order_events)(conn, item_id)
@@ -39,7 +49,9 @@ async def record_verdict(
         data.setdefault("action_id", approval.get("action_id"))
         agent_approval = data
     if kind == "bill":
-        approvers = [a["approver"] for a in await store.approvals(conn, item_id, item["approval_round"])]
+        approvers = [
+            a["approver"] for a in await store.approvals(conn, item_id, item["approval_round"])
+        ]
         asked_by, billed, received = str(item["created_by"]), None, None
     else:
         approvers = [str(item["approved_by"])]

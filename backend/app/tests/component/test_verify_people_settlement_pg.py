@@ -135,7 +135,9 @@ def us_tax_is_zero(rt_url: str, owner_url: str) -> None:
 
     async def work(eng: Any, _oeng: Any) -> None:
         async with eng.begin() as c, commercial_scope(c):
-            await tax_register.set_rate(c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": "0"})
+            await tax_register.set_rate(
+                c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": "0"}
+            )
 
     run(rt_url, owner_url, work)
 
@@ -426,16 +428,25 @@ def test_tax_is_added_to_the_settlement_and_a_country_with_no_rate_is_not_charge
 
     async def rate(eng: Any, percent: str) -> None:
         async with eng.begin() as c, commercial_scope(c):
-            await tax_register.set_rate(c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": percent})
+            await tax_register.set_rate(
+                c, OPERATOR, "US", {"tax_name": "Sales tax", "percent": percent}
+            )
 
     async def work(eng: Any, oeng: Any) -> None:
         await buy(eng, oeng, tenant, "business", at(month))
         async with oeng.begin() as owner:  # a plan bought before the country was kept
-            await owner.execute(text("UPDATE verify.people_subscription SET country = NULL WHERE tenant_id = :t"), {"t": uuid.UUID(tenant)})
+            await owner.execute(
+                text("UPDATE verify.people_subscription SET country = NULL WHERE tenant_id = :t"),
+                {"t": uuid.UUID(tenant)},
+            )
         fake_counts(monkeypatch, {tenant: 5000})
         await rate(eng, "")
         refused = mine(await settle_month(eng, month, payments), tenant)
-        assert (refused["status"], refused["failure_code"], refused["attempts"]) == ("FAILED", "TAX_NOT_CONFIGURED", 0)
+        assert (refused["status"], refused["failure_code"], refused["attempts"]) == (
+            "FAILED",
+            "TAX_NOT_CONFIGURED",
+            0,
+        )
         assert len(payments.captured) == 0
         await rate(eng, "10")
         done = await settle_month(eng, month, payments)
@@ -444,6 +455,8 @@ def test_tax_is_added_to_the_settlement_and_a_country_with_no_rate_is_not_charge
         assert (paid["status"], D(paid["tax_amount"])) == ("PAID", tax), paid
         assert D(paid["amount_due"]) + tax in [amount for _, amount, _ in payments.captured]
         charged = [i for i in done["items"] if i["status"] == "PAID" and not i["skipped"]]
-        assert D(done["total_charged"]) == sum(D(i["amount_due"]) + D(i["tax_amount"]) for i in charged)
+        assert D(done["total_charged"]) == sum(
+            D(i["amount_due"]) + D(i["tax_amount"]) for i in charged
+        )
 
     run(rt_url, owner_url, work)

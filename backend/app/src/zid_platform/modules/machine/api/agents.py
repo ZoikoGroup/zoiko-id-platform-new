@@ -414,7 +414,9 @@ async def _identity_plan(conn: Any, request: Request, *, new_identity: bool) -> 
     await require_feature(conn, "advanced.agent-workload-identities", enforcement=mode)
     if new_identity:
         await require_not_restricted(conn, NEW_ENTITIES)
-        await agent_store.lock_identity_count(conn)  # two registrations at once must not both take the last place
+        await agent_store.lock_identity_count(
+            conn
+        )  # two registrations at once must not both take the last place
         await require_entitlement(
             conn,
             "agent_identity",
@@ -430,8 +432,13 @@ async def _activation_plan(conn: Any, request: Request) -> None:
     await require_entitlement(
         conn,
         "agent_identity",
-        used=await agent_store.count_live(conn) - 1,  # the agent being switched on is already one of them
-        enforcement=getattr(request.app.state, "agent_plan_enforcement", getattr(request.app.state, "commercial_enforcement", "shadow")),
+        used=await agent_store.count_live(conn)
+        - 1,  # the agent being switched on is already one of them
+        enforcement=getattr(
+            request.app.state,
+            "agent_plan_enforcement",
+            getattr(request.app.state, "commercial_enforcement", "shadow"),
+        ),
     )
 
 
@@ -620,13 +627,21 @@ async def register_tool(body: ToolBody, request: Request, caller: CallerDep) -> 
 
 
 async def _tool_change(
-    request: Request, caller: Caller, tool_id: str, change: str, reason: str, *, plan_checked: bool = False
+    request: Request,
+    caller: Caller,
+    tool_id: str,
+    change: str,
+    reason: str,
+    *,
+    plan_checked: bool = False,
 ) -> dict[str, Any]:
     async def go(conn: Any) -> dict[str, Any]:
         await protected_action(
             conn, caller, action="machine.tool.manage", resource=f"tool:{tool_id}"
         )
-        if plan_checked:  # switching a tool on is new work; suspending and retiring are never behind a plan
+        if (
+            plan_checked
+        ):  # switching a tool on is new work; suspending and retiring are never behind a plan
             await _identity_plan(conn, request, new_identity=False)
         return await service.change_tool(
             conn, _tenant(caller), tool_id, change=change, reason=reason, actor=_actor(caller)

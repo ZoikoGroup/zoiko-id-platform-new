@@ -251,7 +251,9 @@ async def agent_decides(
         return "FAILED", "ORDER_NOT_WAITING", {"error": "ORDER_NOT_WAITING", "status": o["status"]}
     policy, _ = await store.load_policy(conn)
     amount, currency = Decimal(str(o["amount"])), str(o["currency"])
-    supplier = await store.get_supplier(conn, o["supplier_id"], lock=False) if o["supplier_id"] else None
+    supplier = (
+        await store.get_supplier(conn, o["supplier_id"], lock=False) if o["supplier_id"] else None
+    )
     repeated = supplier is not None and await store.order_repeated(
         conn, request_id=request_id, supplier_id=o["supplier_id"], amount=amount, currency=currency,
         since=now - timedelta(days=policy.duplicate_window_days),
@@ -267,14 +269,37 @@ async def agent_decides(
         amount=amount, currency=currency, supplier_status=supplier["status"] if supplier else None, repeated=repeated, held=covered, policy=policy,
     )  # fmt: skip
     action_id = str(action["action_id"])
-    data = {"amount": str(amount), "currency": currency, "agent_limit": str(policy.purchase_limit), "on_behalf_of": on_behalf_of}
+    data = {
+        "amount": str(amount),
+        "currency": currency,
+        "agent_limit": str(policy.purchase_limit),
+        "on_behalf_of": on_behalf_of,
+    }
     if reasons:
         await store.add_order_event(
             conn, tenant_id, request_id, event="SENT_TO_PEOPLE", from_status=o["status"], to_status=o["status"], actor=agent_id, actor_type="AGENT",
             action_id=action_id, reason=" ".join(reasons)[:500], data={**data, "checks": reasons}, now=now,
         )  # fmt: skip
-        await _audit(conn, tenant_id, "payables.order.sent_to_people", "purchase_order", request_id, agent_id, {**data, "checks": reasons}, actor_type="AGENT")
-        return "FAILED", "SENT_TO_PEOPLE", {"request_id": request_id, "status": o["status"], "sent_to_people": True, "checks": reasons}
+        await _audit(
+            conn,
+            tenant_id,
+            "payables.order.sent_to_people",
+            "purchase_order",
+            request_id,
+            agent_id,
+            {**data, "checks": reasons},
+            actor_type="AGENT",
+        )
+        return (
+            "FAILED",
+            "SENT_TO_PEOPLE",
+            {
+                "request_id": request_id,
+                "status": o["status"],
+                "sent_to_people": True,
+                "checks": reasons,
+            },
+        )
     note = f"The agent approved it: every check passed and {amount} {currency} is inside the agent's limit of {policy.purchase_limit} {currency}."
     await _move(
         conn, tenant_id, o, OrderStatus.APPROVED, event="APPROVED", by=agent_id, actor_type="AGENT", now=now, reason=note,

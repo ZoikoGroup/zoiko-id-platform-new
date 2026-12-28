@@ -448,7 +448,11 @@ async def account_of_tenant(conn: AsyncConnection, tenant_id: str) -> dict[str, 
         .first()
     )
     return (
-        {"account_id": str(row["account_id"]), "legal_name": str(row["legal_name"]), "country": row["country"]}
+        {
+            "account_id": str(row["account_id"]),
+            "legal_name": str(row["legal_name"]),
+            "country": row["country"],
+        }
         if row
         else None
     )
@@ -490,10 +494,16 @@ async def issue(
     country = await account_country(conn, str(i["tenant_id"]))
     registered = await tax_register.rate_for(conn, country)
     taxed: dict[int, TaxLine] | None
-    if registered is not None:  # the operator's own rate for the country comes before any tax engine
-        code = f"REGISTER_{registered['tax_name']}_{registered['percent']}".upper().replace(" ", "_")[:40]
+    if (
+        registered is not None
+    ):  # the operator's own rate for the country comes before any tax engine
+        code = f"REGISTER_{registered['tax_name']}_{registered['percent']}".upper().replace(
+            " ", "_"
+        )[:40]
         taxed = {
-            ln["seq"]: TaxLine(code, tax_register.amount_on(Decimal(ln["net"]), registered["percent"]))
+            ln["seq"]: TaxLine(
+                code, tax_register.amount_on(Decimal(ln["net"]), registered["percent"])
+            )
             for ln in lines
             if Decimal(ln["net"]) > 0
         }
@@ -502,7 +512,9 @@ async def issue(
             currency=i["currency"],
             region=region,
             country=country,
-            lines=[TaxableLine(ln["seq"], ln["kind"], ln["sku"], Decimal(ln["net"])) for ln in lines],
+            lines=[
+                TaxableLine(ln["seq"], ln["kind"], ln["sku"], Decimal(ln["net"])) for ln in lines
+            ],
         )
     if taxed is None and not allow_zero_tax:
         raise inv.InvoicingError(

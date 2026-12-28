@@ -1409,7 +1409,6 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
-                "maximum": 1000000.0,
                 "type": "number"
               },
               {
@@ -3167,6 +3166,19 @@
       "get": {
         "description": "Public and cached: only published plans, released capabilities and APPROVED prices. No tenant data.",
         "operationId": "catalog_v1_catalog_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "default": "USD",
+              "pattern": "^[A-Z]{3}$",
+              "title": "Currency",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3179,6 +3191,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Catalog",

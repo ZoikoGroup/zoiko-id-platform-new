@@ -1169,7 +1169,9 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     app.state.refund_port = build_refund_port(settings)
     from .modules.organization.ports import home_company
 
-    app.state.home_company = home_company  # the signed-up name and country, so a buyer is not asked again
+    app.state.home_company = (
+        home_company  # the signed-up name and country, so a buyer is not asked again
+    )
     if settings.stripe_webhook_secret_file or settings.stripe_webhook_secret:
         from pathlib import Path
 
@@ -1186,7 +1188,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
             raise RuntimeError("the Stripe webhook signing secret is empty")
     from .modules.commercial.ports import key_auth, key_vc_issued
     from .modules.credential.ports import credentials_issued_between
-    from .modules.machine.ports import agent_runs_between, key_agent_run
+    from .modules.machine.ports import active_agent_count, agent_runs_between, key_agent_run
     from .modules.session.ports import sessions_created_between
 
     # meter -> (authoritative rows in a window, deduplication key from a row id, principal class):
@@ -1204,6 +1206,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         )
 
     app.state.plan_feature_gate = plan_feature_gate
+    app.state.commercial_agent_count = active_agent_count
     app.state.commercial_counters = {
         "saml_sso": count_active_connections,
         "scim": count_active_sources,

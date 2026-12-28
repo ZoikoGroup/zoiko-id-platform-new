@@ -41,7 +41,10 @@ def _set(rows: dict[tuple[str, str], tuple[str, int | None]], sso: dict[str, int
         f"WHERE capability_key = '{capability}' AND plan_code = '{plan}';"
         for (capability, plan), (mode, count) in rows.items()
     ]
-    parts += [f"UPDATE commercial.plan SET sso_included = {n} WHERE plan_code = '{plan}';" for plan, n in sso.items()]
+    parts += [
+        f"UPDATE commercial.plan SET sso_included = {n} WHERE plan_code = '{plan}';"
+        for plan, n in sso.items()
+    ]
     _run("\n".join(parts))
 
 

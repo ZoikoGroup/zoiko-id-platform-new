@@ -253,7 +253,9 @@ def plan_company_quotas(plan_agents: int | None) -> dict[str, int]:
     }
 
 
-def effective_quotas(policy: QuotaLimits, baseline: QuotaLimits, plan_agents: int | None) -> QuotaLimits:
+def effective_quotas(
+    policy: QuotaLimits, baseline: QuotaLimits, plan_agents: int | None
+) -> QuotaLimits:
     """The most restrictive of the agent's policy and the company baseline. The company-wide limits are the lower of the plan's and the company baseline's:
     one agent's policy says nothing about how many others may run."""
     from_plan = plan_company_quotas(plan_agents)
@@ -798,7 +800,9 @@ def signatures_needed(required: tuple[str, ...], *, single_person: bool) -> tupl
     return required[:1] if single_person else required
 
 
-def maker_blocked(req: ChangeRequest, signer: str, *, small_team: bool, single_person: bool = False) -> bool:
+def maker_blocked(
+    req: ChangeRequest, signer: str, *, small_team: bool, single_person: bool = False
+) -> bool:
     """Whether separation of duties stops this person. Strict (the default): whoever wrote or requested the change never signs it.
     Small team (an Owner and an Admin with no third person): the maker may fill ONE slot, but a change is never approved by its
     makers alone, so the last open slot needs someone who did not make it.
@@ -941,7 +945,9 @@ class GovernanceContext:
     usage: UsageSnapshot | None = None
     ceilings: Sequence[Ceiling] = ()
     require_approval: bool = True
-    plan_agents: int | None = None  # how many agent identities the plan includes; None when not known
+    plan_agents: int | None = (
+        None  # how many agent identities the plan includes; None when not known
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -367,9 +367,7 @@ async def mark_emailed(conn: AsyncConnection, ticket: str, address_hash: str | N
 async def emailed_address_hash(conn: AsyncConnection, ticket_hash: bytes) -> str | None:
     value = (
         await conn.execute(
-            text(
-                "SELECT emailed_address_hash FROM authn.enrollment_ticket WHERE ticket_hash = :h"
-            ),
+            text("SELECT emailed_address_hash FROM authn.enrollment_ticket WHERE ticket_hash = :h"),
             {"h": ticket_hash},
         )
     ).scalar()

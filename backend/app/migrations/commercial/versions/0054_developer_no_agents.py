@@ -17,8 +17,12 @@ depends_on = None
 
 
 def upgrade() -> None:
-    _run("UPDATE commercial.plan_capability SET mode = 'NONE', included_count = NULL WHERE capability_key = 'agent_identity' AND plan_code = 'DEVELOPER';")
+    _run(
+        "UPDATE commercial.plan_capability SET mode = 'NONE', included_count = NULL WHERE capability_key = 'agent_identity' AND plan_code = 'DEVELOPER';"
+    )
 
 
 def downgrade() -> None:
-    _run("UPDATE commercial.plan_capability SET mode = 'SANDBOX', included_count = NULL WHERE capability_key = 'agent_identity' AND plan_code = 'DEVELOPER';")
+    _run(
+        "UPDATE commercial.plan_capability SET mode = 'SANDBOX', included_count = NULL WHERE capability_key = 'agent_identity' AND plan_code = 'DEVELOPER';"
+    )

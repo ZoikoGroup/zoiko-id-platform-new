@@ -29,7 +29,6 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
   const [sponsorPick, setSponsorPick] = useState("");
   const [operatorPick, setOperatorPick] = useState("");
   const [orgPick, setOrgPick] = useState("");
-  const [model, setModel] = useState("");
   const [toolIds, setToolIds] = useState<string[]>([]);
   const [depth, setDepth] = useState(0);
   const [pending, setPending] = useState(false);

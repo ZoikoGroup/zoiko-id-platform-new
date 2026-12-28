@@ -133,7 +133,14 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                     sponsor,
                     org,
                     "",
-                    frozenset({"evidence.lookup", "invoices.approve", "purchases.create", "purchases.approve"}),
+                    frozenset(
+                        {
+                            "evidence.lookup",
+                            "invoices.approve",
+                            "purchases.create",
+                            "purchases.approve",
+                        }
+                    ),
                     2,
                     AgentStatus.DRAFT,
                 ),
@@ -150,7 +157,11 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                 ),
             )
             await make_admin(
-                c, tenant, [person], ACTIONS, ["agent:*", "invoice:*", "supplier:*", "payables:*", "purchase:*"]
+                c,
+                tenant,
+                [person],
+                ACTIONS,
+                ["agent:*", "invoice:*", "supplier:*", "payables:*", "purchase:*"],
             )
             await create_mandate(
                 c,
@@ -543,7 +554,9 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
                 }
             },
         )
-        assert saved.status_code == 200 and saved.json()["purchase_run"]["limit"] == "500.00", saved.text
+        assert saved.status_code == 200 and saved.json()["purchase_run"]["limit"] == "500.00", (
+            saved.text
+        )
 
         small = ask("450.00")
         assert small["status"] == "APPROVED" and small["approved_by"] == agent, small
@@ -563,7 +576,10 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
         assert "supplier list" in " ".join(ask("20.00", vendor="Nobody Ltd")["agent_run"]["checks"])
 
         # each run keeps its final result, which is what Governance shows
-        results = {r["result"].split(":")[0] for r in http.get("/v1/machine/tool-runs", headers=headers).json()["runs"]}
+        results = {
+            r["result"].split(":")[0]
+            for r in http.get("/v1/machine/tool-runs", headers=headers).json()["runs"]
+        }
         assert {"bill", "request", "SENT_TO_PEOPLE"} <= results, results
 
         # the Usage page: the agent's runs this month and how much of its mandate limit is used
@@ -571,13 +587,18 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
             f"/v1/machine/agent-usage?month={datetime.now(UTC):%Y-%m}", headers=headers
         ).json()["agents"]
         assert used[0]["agent_id"] == agent and used[0]["runs"] >= 3, used
-        assert used[0]["limits"][0]["limit"] == "50000.00" and float(used[0]["limits"][0]["used"]) >= 570, used
+        assert (
+            used[0]["limits"][0]["limit"] == "50000.00"
+            and float(used[0]["limits"][0]["used"]) >= 570
+        ), used
 
         # the audit agent (CR-208): checks an approved item's trail on request, and by itself right after an approval
         chosen = http.put(
             "/v1/machine/payables/policy", headers=headers, json={"audit_run": {"agent_id": agent}}
         )
-        assert chosen.status_code == 200 and chosen.json()["audit_run"]["agent_id"] == agent, chosen.text
+        assert chosen.status_code == 200 and chosen.json()["audit_run"]["agent_id"] == agent, (
+            chosen.text
+        )
         for path in (f"bills/{bill}", f"orders/{small['request_id']}"):
             checked = http.post(f"/v1/machine/payables/{path}/audit", headers=headers, json={})
             assert checked.status_code == 200 and checked.json()["passed"] is True, checked.text
@@ -592,8 +613,20 @@ def test_a_person_starts_an_agent_on_each_tool_and_both_are_on_the_record(
     # every run the platform made for an agent counts as one machine grant, once, and the repair source sees the same runs
     async def counted() -> tuple[list[str], list[str]]:
         async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
-            keys = (await c.execute(text("SELECT deduplication_key FROM commercial.billable_event WHERE meter_id = 'M2M_GRANT'"))).scalars().all()
-            runs = await agent_runs_between(c, datetime.now(UTC) - timedelta(days=1), datetime.now(UTC) + timedelta(days=1))
+            keys = (
+                (
+                    await c.execute(
+                        text(
+                            "SELECT deduplication_key FROM commercial.billable_event WHERE meter_id = 'M2M_GRANT'"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            runs = await agent_runs_between(
+                c, datetime.now(UTC) - timedelta(days=1), datetime.now(UTC) + timedelta(days=1)
+            )
         return sorted(keys), sorted(key_agent_run(rid) for rid, _ in runs)
 
     keys, runs = asyncio.run(counted())

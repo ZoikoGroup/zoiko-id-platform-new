@@ -57,11 +57,15 @@ def _dec(value: str, what: str) -> Decimal:
         raise PartnerError("VALIDATION_FAILED", f"The {what} is not a number.") from e
 
 
-async def offer(conn: AsyncConnection, tenant_id: str, *, payable: bool, country: str | None = None) -> dict[str, Any]:
+async def offer(
+    conn: AsyncConnection, tenant_id: str, *, payable: bool, country: str | None = None
+) -> dict[str, Any]:
     """What a company can choose today and where it stands, at the prices of its market with the tax on the monthly minimum. Reads only."""
     account = await invoicing.account_of_tenant(conn, tenant_id)
     where = (account or {}).get("country") or (country or "").strip().upper() or None
-    market = market_of(where) if where else "US"  # no country yet: the US prices are shown, and nothing can be bought without one
+    market = (
+        market_of(where) if where else "US"
+    )  # no country yet: the US prices are shown, and nothing can be bought without one
     now_prices = await tiers.current(conn, market) if market else {}
     plans = []
     for t in TIERS:
@@ -147,10 +151,16 @@ async def start(
     known = await invoicing.account_of_tenant(conn, tenant_id)
     where = (known or {}).get("country") or (country or "").strip().upper()
     if not where:
-        raise PartnerError("BILLING_DETAILS_REQUIRED", "Enter your company's legal name and country so the invoice is issued to the right company.")
+        raise PartnerError(
+            "BILLING_DETAILS_REQUIRED",
+            "Enter your company's legal name and country so the invoice is issued to the right company.",
+        )
     market = market_of(where)
     if market is None:
-        raise PartnerError("MARKET_NOT_PRICED", "There is no published price for your country yet. Ask our team for a quote.")
+        raise PartnerError(
+            "MARKET_NOT_PRICED",
+            "There is no published price for your country yet. Ask our team for a quote.",
+        )
     price = (await tiers.current(conn, market)).get(tier)
     if price is None:
         raise PartnerError("PRICE_NOT_PUBLISHED", "This plan has no published price yet.")
@@ -174,7 +184,10 @@ async def start(
             )
     due = await tax_register.tax_on(conn, country=where, net=price["minimum_monthly"])
     if due is None:
-        raise PartnerError("TAX_NOT_CONFIGURED", "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team.")
+        raise PartnerError(
+            "TAX_NOT_CONFIGURED",
+            "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team.",
+        )
     account = await orders.account_of(conn, tenant_id)
     if account is None:
         if not legal_name or not legal_name.strip():
@@ -193,7 +206,13 @@ async def start(
         )
         await orders.link_tenant(conn, account, tenant_id, now)
     held = await sub.waiting(conn, tenant_id, tier)
-    if held is not None and (held["charge"], held["minimum_monthly"], held["currency"], held["country"], held["tax_amount"]) != (
+    if held is not None and (
+        held["charge"],
+        held["minimum_monthly"],
+        held["currency"],
+        held["country"],
+        held["tax_amount"],
+    ) != (
         price["charge"],
         price["minimum_monthly"],
         price["currency"],

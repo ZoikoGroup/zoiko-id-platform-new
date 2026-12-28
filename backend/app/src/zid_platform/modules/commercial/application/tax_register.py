@@ -34,9 +34,22 @@ def country_code(country: str | None) -> str:
 async def current(conn: AsyncConnection) -> list[dict[str, Any]]:
     """The rate in force for each country that has one."""
     rows = (
-        await conn.execute(text("SELECT DISTINCT ON (country) country, tax_name, percent, created_at FROM commercial.tax_rate ORDER BY country, created_at DESC, rate_id DESC"))
+        await conn.execute(
+            text(
+                "SELECT DISTINCT ON (country) country, tax_name, percent, created_at FROM commercial.tax_rate ORDER BY country, created_at DESC, rate_id DESC"
+            )
+        )
     ).all()
-    return [{"country": r.country, "tax_name": r.tax_name, "percent": format(r.percent.normalize(), "f"), "set_at": r.created_at.isoformat()} for r in rows if r.percent is not None]
+    return [
+        {
+            "country": r.country,
+            "tax_name": r.tax_name,
+            "percent": format(r.percent.normalize(), "f"),
+            "set_at": r.created_at.isoformat(),
+        }
+        for r in rows
+        if r.percent is not None
+    ]
 
 
 async def rate_for(conn: AsyncConnection, country: str | None) -> dict[str, Any] | None:
@@ -48,7 +61,9 @@ def amount_on(net: Decimal, percent: str) -> Decimal:
     return (net * Decimal(percent) / 100).quantize(_CENT, ROUND_HALF_UP)
 
 
-async def tax_on(conn: AsyncConnection, *, country: str | None, net: Decimal) -> tuple[Decimal, str] | None:
+async def tax_on(
+    conn: AsyncConnection, *, country: str | None, net: Decimal
+) -> tuple[Decimal, str] | None:
     """(tax amount, label such as "VAT 20%") for this net amount, or None when no rate is entered for the country."""
     found = await rate_for(conn, country)
     if found is None:
@@ -56,7 +71,9 @@ async def tax_on(conn: AsyncConnection, *, country: str | None, net: Decimal) ->
     return amount_on(net, found["percent"]), f"{found['tax_name']} {found['percent']}%"
 
 
-async def set_rate(conn: AsyncConnection, operator: str, country: str, body: dict[str, Any]) -> dict[str, Any]:
+async def set_rate(
+    conn: AsyncConnection, operator: str, country: str, body: dict[str, Any]
+) -> dict[str, Any]:
     """Enter a country's rate (a new row). An empty percentage removes it: online sales there stop."""
     code = country_code(country)
     if not re.fullmatch(r"[A-Z]{2}", code):
@@ -69,13 +86,30 @@ async def set_rate(conn: AsyncConnection, operator: str, country: str, body: dic
             percent = Decimal(raw)
         except InvalidOperation as e:
             raise TaxRateError("VALIDATION_FAILED", "The rate is not a number.") from e
-        if not percent.is_finite() or percent < 0 or percent >= 100 or percent != percent.quantize(Decimal("0.001")):
-            raise TaxRateError("VALIDATION_FAILED", "The rate is a percentage from 0 to below 100, with at most 3 decimals.")
+        if (
+            not percent.is_finite()
+            or percent < 0
+            or percent >= 100
+            or percent != percent.quantize(Decimal("0.001"))
+        ):
+            raise TaxRateError(
+                "VALIDATION_FAILED",
+                "The rate is a percentage from 0 to below 100, with at most 3 decimals.",
+            )
         if not name:
             raise TaxRateError("VALIDATION_FAILED", "Name the tax, for example VAT or GST.")
     await conn.execute(
-        text("INSERT INTO commercial.tax_rate (country, tax_name, percent, set_by, created_at) VALUES (:c, :n, :p, :by, clock_timestamp())"),
+        text(
+            "INSERT INTO commercial.tax_rate (country, tax_name, percent, set_by, created_at) VALUES (:c, :n, :p, :by, clock_timestamp())"
+        ),
         {"c": code, "n": name, "p": percent, "by": uuid.UUID(operator)},
     )
-    await log_change(conn, kind="TAX_RATE_SET", ref=code, tenant_id=None, actor=operator, detail={"tax_name": name, "percent": raw or None})
+    await log_change(
+        conn,
+        kind="TAX_RATE_SET",
+        ref=code,
+        tenant_id=None,
+        actor=operator,
+        detail={"tax_name": name, "percent": raw or None},
+    )
     return {"rates": await current(conn)}
