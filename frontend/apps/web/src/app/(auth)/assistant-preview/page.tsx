@@ -1,6 +1,7 @@
 import { AssistantWidget } from "@zoiko/assistant-widget";
-import { ZoikoMark } from "@zoiko/ui";
 import type { Metadata } from "next";
+
+import { AssistantMark } from "@/components/assistant-mark";
 
 export const metadata: Metadata = { title: "Zoiko iD Assistant preview", robots: { index: false, follow: false } };
 
@@ -15,10 +16,9 @@ export default function AssistantPreviewPage() {
         account, and you should not type passwords, one-time codes or identity documents here.
       </p>
       <p className="text-sm text-ink-muted">
-        Answers marked <strong>sample content</strong> come from engineering samples that have not been approved for publication. Open the assistant with the button in the
-        bottom-right corner.
+        Open the assistant with the button in the bottom-right corner.
       </p>
-      <AssistantWidget apiBase="/api/public/chat/v1" logo={<ZoikoMark />} fallbackLinks={[{ label: "Back to sign in", href: "/sign-in" }]} />
+      <AssistantWidget apiBase="/api/public/chat/v1" logo={<AssistantMark />} fallbackLinks={[{ label: "Back to sign in", href: "/sign-in" }]} />
     </div>
   );
 }
