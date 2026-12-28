@@ -130,7 +130,7 @@ def test_a_price_row_is_never_edited_or_deleted_and_only_the_operator_writes(rt_
         ("business", {"charge": "1.0000001", "minimum_monthly": "1"}, "VALIDATION_FAILED"),
         ("business", {"charge": "1", "minimum_monthly": "1.005"}, "VALIDATION_FAILED"),
         ("business", {"charge": "1", "minimum_monthly": "-5"}, "VALIDATION_FAILED"),
-        ("business", {"charge": "5000", "minimum_monthly": "1"}, "VALIDATION_FAILED"),
+        ("business", {"charge": "100001", "minimum_monthly": "1"}, "VALIDATION_FAILED"),
         (
             "business",
             {"charge": "1", "minimum_monthly": "1", "currency": "ZZZ"},

@@ -96,7 +96,7 @@ export function ApprovalRights() {
   if (!list.data) return null;
   const data = list.data;
   const asked = (requests.data?.items ?? []).filter(isApprovalRequest);
-  const eligible = (members.data?.items ?? []).filter((m) => m.status === "ACTIVE" && m.role !== "OWNER").map((m) => ({ id: m.principal_id, label: m.person?.label ?? m.principal_id }));
+  const eligible = (members.data?.items ?? []).filter((m) => m.status === "ACTIVE" && m.role !== "OWNER" && m.role !== "ADMIN").map((m) => ({ id: m.principal_id, label: m.person?.label ?? m.principal_id }));
   const rows = data.items.map((r) => ({ ...r, state: stateOf(r, now) }));
   const columns: Column<(typeof rows)[number]>[] = [
     { key: "who", header: "Person", pinned: true, render: (r) => <PersonLabel person={person(r.grantee_principal_id)} fallbackId={r.grantee_principal_id} />, sortValue: (r) => r.grantee_principal_id },

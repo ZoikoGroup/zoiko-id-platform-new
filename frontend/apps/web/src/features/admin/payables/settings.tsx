@@ -1,14 +1,15 @@
 "use client";
 
 import type { Payables as AP } from "@zoiko/api-client";
-import { Banner, Button, Card, KeyValues, Select, Switch, TextField } from "@zoiko/ui";
+import { Banner, Button, Card, Select, Switch, TextField } from "@zoiko/ui";
+import Link from "next/link";
 import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { agentsFor, mandatesFor } from "../agents/tool-run-logic";
 
-import { bankBody, bankKind, bankProblems, billAgentPolicy, billAgentSteps, cleanAmount, EMPTY_BANK, money, type BankForm } from "./payables-logic";
+import { BILL_JOB, PURCHASE_JOB, billAgentPolicy, billAgentSteps, cleanAmount, money } from "./payables-logic";
 import { BillAgentSteps } from "./bill-agent-steps";
 import { ALL, KEYS } from "./shared";
 
@@ -26,8 +27,9 @@ export function SettingsSection() {
           ) : null}
           <PolicyCard policy={p} />
           <BillAgentCard policy={p} />
+          <BillAgentCard policy={p} purchases />
+          <AuditAgentCard policy={p} />
           <AutomationCard policy={p} />
-          <PayerCard policy={p} />
         </div>
       )}
     </QueryView>
@@ -94,14 +96,19 @@ function PolicyCard({ policy }: { policy: AP.Policy }) {
   );
 }
 
-function BillAgentCard({ policy }: { policy: AP.Policy }) {
+/** The bill agent, or with `purchases` the purchase agent (CR-208): the same choices and steps, plus the purchase agent's limit. */
+function BillAgentCard({ policy, purchases = false }: { policy: AP.Policy; purchases?: boolean }) {
+  const job = purchases ? PURCHASE_JOB : BILL_JOB;
+  const current = purchases ? policy.purchase_run : policy.auto_run;
+  const name = purchases ? "Purchase agent" : "Bill agent";
   const agents = useCellQuery(["agents", "list", ""], (a) => a.agents.list(undefined));
   const mandates = useCellQuery(["mandates", "list", "active"], (a) => a.mandates.list({ status: "ACTIVE", limit: 200 }));
-  const [agentId, setAgentId] = useState(policy.auto_run?.agent_id ?? "");
-  const [mandateId, setMandateId] = useState(policy.auto_run?.mandate_id ?? "");
-  const save = useCellMutation((a, body: AP.PolicyIn) => a.payables.savePolicy(body), { invalidate: ALL, success: "Bill agent saved" });
-  const eligible = agentsFor(agents.data?.items ?? [], "invoices.approve");
-  const usable = agentId ? mandatesFor(mandates.data?.items ?? [], agentId, "invoices.approve") : [];
+  const [agentId, setAgentId] = useState(current?.agent_id ?? "");
+  const [mandateId, setMandateId] = useState(current?.mandate_id ?? "");
+  const [limit, setLimit] = useState(policy.purchase_run?.limit ?? "");
+  const save = useCellMutation((a, body: AP.PolicyIn) => a.payables.savePolicy(body), { invalidate: ALL, success: `${name} saved` });
+  const eligible = agentsFor(agents.data?.items ?? [], job.tool);
+  const usable = agentId ? mandatesFor(mandates.data?.items ?? [], agentId, job.tool) : [];
   const chosen = usable.find((m) => m.mandate_id === mandateId);
   // whether agent governance would refuse this agent: read only, so a person sees the missing step before pressing Run bill agent
   const gov = useCellQuery(["agents", "governance", "overview"], (a) => a.agentGovernance.overview(), { enabled: Boolean(agentId) });
@@ -109,7 +116,6 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
   const versions = useCellQuery(["agents", "governance", "policy", agentId], (a) => a.agentGovernance.policyVersions(agentId), { enabled: Boolean(agentId) });
   const delegates = useCellQuery(["agents", "governance", "delegates"], (a) => a.agentGovernance.delegates(), { enabled: Boolean(agentId) });
   const requests = useCellQuery(["agents", "governance", "requests", agentId], (a) => a.agentGovernance.requests({ agent_id: agentId }), { enabled: Boolean(agentId), refetchInterval: 15000 });
-  const current = policy.auto_run;
   const region = baseline.data?.allowed_regions?.[0];
   const [now] = useState(() => Date.now());
   const off = gov.data?.mode === "off";
@@ -118,35 +124,44 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
     ? { baseline: baseline.data, delegates: delegates.data?.items ?? null, versions: versions.data.items, requests: requests.data.items }
     : null;
   const steps = agentId && (governance || off || unreadable)
-    ? billAgentSteps({ saved: current?.agent_id === agentId, autoRun: Boolean(policy.auto_run_on_ready), now, governance })
+    ? billAgentSteps({ saved: current?.agent_id === agentId, autoRun: Boolean(policy.auto_run_on_ready), now, governance, job })
     : null;
   const ask = useCellMutation<void, unknown>(
     async (a) => {
-      const draft = await a.agentGovernance.draftPolicy(agentId, billAgentPolicy(region!, Date.now(), versions.data?.items.find((v) => v.state === "ACTIVE")));
+      const draft = await a.agentGovernance.draftPolicy(agentId, billAgentPolicy(region!, Date.now(), versions.data?.items.find((v) => v.state === "ACTIVE"), job));
       return a.agentGovernance.requestChange(agentId, { policy_id: draft.policy_id, reason_code: "ACCESS_REVIEW" });
     },
     { invalidate: [["agents", "governance"]], success: "Sent for approval" },
   );
+  const typed = cleanAmount(limit);
+  const limitOk = /^\d+\.\d{2}$/.test(typed) && Number(typed) > 0;
+  function submit() {
+    if (!chosen) return;
+    const run = { agent_id: agentId, mandate_id: chosen.mandate_id, represented_principal_id: chosen.represented_principal_id };
+    save.mutate(purchases ? { purchase_run: { ...run, limit: typed }, version: policy.version } : { auto_run: run, version: policy.version });
+  }
   return (
     <Card
-      title="Bill agent"
-      description="The agent that looks at new bills when someone presses Run bill agent on Bills, or as soon as a bill is ready when that is turned on below. A person always starts it; each bill is then checked against the agent's mandate and these rules."
+      title={name}
+      description={
+        purchases
+          ? "When someone asks for a purchase, this agent approves it at once if the supplier is in your list, the amount is within the limit below and nothing looks wrong. Above the limit, or if a check fails, another person approves it. Nothing is paid."
+          : "The agent that looks at new bills when someone presses Run bill agent on Bills, or as soon as a bill is ready when that is turned on below. A person always starts it; each bill is then checked against the agent's mandate and these rules."
+      }
       actions={
         <div className="flex gap-2">
           {current ? (
-            <Button size="sm" variant="secondary" isDisabled={save.isPending} onPress={() => save.mutate({ auto_run: null, version: policy.version })}>
+            <Button size="sm" variant="secondary" isDisabled={save.isPending} onPress={() => save.mutate(purchases ? { purchase_run: null, version: policy.version } : { auto_run: null, version: policy.version })}>
               Stop using an agent
             </Button>
           ) : null}
           <Button
             size="sm"
             pending={save.isPending}
-            isDisabled={!chosen}
-            onPress={() =>
-              chosen && save.mutate({ auto_run: { agent_id: agentId, mandate_id: chosen.mandate_id, represented_principal_id: chosen.represented_principal_id }, version: policy.version })
-            }
+            isDisabled={!chosen || (purchases && !limitOk)}
+            onPress={submit}
           >
-            Save bill agent
+            {purchases ? "Save purchase agent" : "Save bill agent"}
           </Button>
         </div>
       }
@@ -159,27 +174,101 @@ function BillAgentCard({ policy }: { policy: AP.Policy }) {
             setAgentId(v);
             setMandateId("");
           }}
-          placeholder={eligible.length === 0 ? "No active agent holds the invoices.approve tool" : "Choose the agent…"}
+          placeholder={eligible.length === 0 ? `No active agent holds the ${job.tool} tool` : "Choose the agent…"}
           options={eligible.map((a) => ({ id: a.agent_principal_id, label: a.agent_name, description: a.agent_principal_id }))}
         />
         <Select
           label="Mandate"
           value={mandateId || null}
           onChange={setMandateId}
-          placeholder={!agentId ? "Choose the agent first" : usable.length === 0 ? "This agent has no active mandate for invoices.approve" : "Choose the mandate…"}
+          placeholder={!agentId ? "Choose the agent first" : usable.length === 0 ? `This agent has no active mandate for ${job.tool}` : "Choose the mandate…"}
           options={usable.map((m) => ({
             id: m.mandate_id,
             label: m.value_limit ? `Up to ${money(m.value_limit, m.currency ?? "")}` : "No value limit",
             description: `${m.mandate_id} · until ${new Date(m.valid_to).toLocaleDateString()}`,
           }))}
-          description="A bill the mandate cannot cover goes to people."
+          description={purchases ? "A purchase the mandate cannot cover goes to another person." : "A bill the mandate cannot cover goes to people."}
         />
+        {purchases ? (
+          <TextField
+            label={`The agent approves up to (${policy.currency})`}
+            isRequired
+            mono
+            value={limit}
+            onChange={setLimit}
+            placeholder="5000.00"
+            description="Above this, another person approves."
+          />
+        ) : null}
       </div>
+      {purchases && agents.data && eligible.length === 0 ? (
+        <Banner tone="warn" title="No agent can approve purchases yet">
+          Only an agent with the tool <span className="font-mono text-xs">purchases.approve</span> is listed. An agent that only records purchase requests
+          (<span className="font-mono text-xs">purchases.create</span>) cannot approve. To set one up:
+          <ol className="mt-2 list-decimal pl-5">
+            <li>
+              <Link className="font-medium underline" href="/admin/agents?tab=tools">Open Tools</Link>, register <strong>Approve purchases</strong> and activate it.
+            </li>
+            <li>
+              <Link className="font-medium underline" href="/admin/agents">Create an agent</Link> with the tool purchases.approve.
+            </li>
+            <li>Give that agent a mandate, then come back and choose it here.</li>
+          </ol>
+        </Banner>
+      ) : null}
       {steps ? <BillAgentSteps steps={steps} shadow={gov.data?.mode === "shadow"} asking={ask.isPending} onAsk={() => ask.mutate(undefined)} /> : null}
       {ask.error ? <ApiErrorView error={ask.error} /> : null}
       {current && !usable.some((m) => m.mandate_id === current.mandate_id) && mandates.data ? (
         <Banner tone="warn" title="The saved mandate is no longer active">
-          Runs will send every bill to people until you choose an active mandate.
+          The agent leaves everything to people until you choose an active mandate.
+        </Banner>
+      ) : null}
+      {save.error ? <ApiErrorView error={save.error} /> : null}
+    </Card>
+  );
+}
+
+/** The audit agent: no mandate and no limit, because it only reads. */
+function AuditAgentCard({ policy }: { policy: AP.Policy }) {
+  const agents = useCellQuery(["agents", "list", ""], (a) => a.agents.list(undefined));
+  const [agentId, setAgentId] = useState(policy.audit_run?.agent_id ?? "");
+  const save = useCellMutation((a, body: AP.PolicyIn) => a.payables.savePolicy(body), { invalidate: ALL, success: "Audit agent saved" });
+  const eligible = agentsFor(agents.data?.items ?? [], "evidence.lookup");
+  return (
+    <Card
+      title="Audit agent"
+      description="After a bill or purchase is approved, this agent reads its history and checks it: an approval is recorded, nobody approved their own by hand, an agent stayed inside its limit, and bills do not exceed what was received. It only reads."
+      actions={
+        <div className="flex gap-2">
+          {policy.audit_run ? (
+            <Button size="sm" variant="secondary" isDisabled={save.isPending} onPress={() => save.mutate({ audit_run: null, version: policy.version })}>
+              Stop using an agent
+            </Button>
+          ) : null}
+          <Button size="sm" pending={save.isPending} isDisabled={!agentId} onPress={() => save.mutate({ audit_run: { agent_id: agentId }, version: policy.version })}>
+            Save audit agent
+          </Button>
+        </div>
+      }
+    >
+      <Select
+        label="Agent"
+        value={agentId || null}
+        onChange={setAgentId}
+        className="max-w-sm"
+        placeholder={eligible.length === 0 ? "No active agent holds the evidence.lookup tool" : "Choose the agent…"}
+        options={eligible.map((a) => ({ id: a.agent_principal_id, label: a.agent_name, description: a.agent_principal_id }))}
+      />
+      {agents.data && eligible.length === 0 ? (
+        <Banner tone="warn" title="Set one up first">
+          <ol className="list-decimal pl-5">
+            <li>
+              <Link className="font-medium underline" href="/admin/agents?tab=tools">Open Tools</Link>, register <strong>Read evidence and audit</strong> and activate it.
+            </li>
+            <li>
+              <Link className="font-medium underline" href="/admin/agents">Create an agent</Link> with the tool evidence.lookup, then choose it here.
+            </li>
+          </ol>
         </Banner>
       ) : null}
       {save.error ? <ApiErrorView error={save.error} /> : null}
@@ -192,7 +281,7 @@ function AutomationCard({ policy }: { policy: AP.Policy }) {
   const save = useCellMutation((a, body: AP.PolicyIn) => a.payables.savePolicy(body), { invalidate: ALL, success: "Saved" });
   const agentSet = policy.auto_run !== null;
   return (
-    <Card title="Automatic steps" description="Both are off until you turn them on. Neither lets an agent add a bill, change bank details or release a payment.">
+    <Card title="Automatic steps" description="Both are off until you turn them on. Neither lets an agent add a bill or change bank details.">
       <div className="space-y-4">
         <div>
           <Switch
@@ -219,80 +308,6 @@ function AutomationCard({ policy }: { policy: AP.Policy }) {
         </div>
         {save.error ? <ApiErrorView error={save.error} /> : null}
       </div>
-    </Card>
-  );
-}
-
-function PayerCard({ policy }: { policy: AP.Policy }) {
-  const [f, setF] = useState<BankForm>(EMPTY_BANK);
-  const [editing, setEditing] = useState(!policy.payer);
-  const [problems, setProblems] = useState<string[]>([]);
-  const save = useCellMutation((a, body: AP.BankIn) => a.payables.savePayer(body), {
-    invalidate: ALL,
-    success: "Paying account saved",
-    onSuccess: () => {
-      setF(EMPTY_BANK);
-      setEditing(false);
-    },
-  });
-  const set = (k: keyof BankForm) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const kind = bankKind(f.country);
-  return (
-    <Card
-      title="The company's paying account"
-      description="The account payments leave from, written into the bank file. Kept sealed; shown masked."
-      actions={
-        !editing ? (
-          <Button size="sm" variant="secondary" onPress={() => setEditing(true)}>
-            Change
-          </Button>
-        ) : undefined
-      }
-    >
-      {policy.payer && !editing ? (
-        <KeyValues items={[["Account holder", policy.payer.name], ["Account", <span key="a" className="font-mono">{policy.payer.account}</span>]]} />
-      ) : (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Account holder" isRequired value={f.account_name} onChange={set("account_name")} />
-            <TextField label="Bank's country" isRequired mono value={f.country} onChange={(v) => set("country")(v.toUpperCase())} />
-            {kind.iban ? (
-              <>
-                <TextField label="IBAN" isRequired mono value={f.iban} onChange={set("iban")} />
-                <TextField label="BIC / SWIFT" mono value={f.bic} onChange={set("bic")} description="Needed for most bank files." />
-              </>
-            ) : (
-              <>
-                <TextField label="Account number" isRequired mono value={f.account_number} onChange={set("account_number")} />
-                <TextField label={kind.codeLabel ?? "Bank code"} isRequired mono value={f.bank_code} onChange={set("bank_code")} />
-              </>
-            )}
-          </div>
-          {problems.length ? (
-            <Banner tone="danger" title="Check the account">
-              {problems.join(" ")}
-            </Banner>
-          ) : null}
-          {save.error ? <ApiErrorView error={save.error} /> : null}
-          <div className="flex gap-2">
-            <Button
-              pending={save.isPending}
-              onPress={() => {
-                const found = bankProblems(f);
-                setProblems(found);
-                if (!found.length) save.mutate(bankBody(f));
-              }}
-            >
-              Save the paying account
-            </Button>
-            {policy.payer ? (
-              <Button variant="secondary" isDisabled={save.isPending} onPress={() => setEditing(false)}>
-                Cancel
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      )}
     </Card>
   );
 }

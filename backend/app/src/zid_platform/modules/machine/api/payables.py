@@ -59,7 +59,13 @@ from zid_platform.modules.evidence.ports import (
     seal,
     seal_blob,
 )
-from zid_platform.modules.machine.api.registers import _plan, bill_agent_runs
+from zid_platform.modules.machine.api.registers import (
+    _plan,
+    audit_agent_run,
+    audit_if_approved,
+    bill_agent_runs,
+    purchase_agent_run,
+)
 from zid_platform.modules.machine.application import (
     payables,
     payables_documents,
@@ -306,10 +312,9 @@ async def bill_action(
     raw = body.model_dump()
     bid = _id(bill_id)
     if action == "approve":
-        return await _run(
-            request,
-            caller,
-            lambda c, t, d: payables.person_approve(
+
+        async def approve(c: Any, t: str, d: str) -> dict[str, Any]:
+            out = await payables.person_approve(
                 c,
                 t,
                 bid,
@@ -317,8 +322,20 @@ async def bill_action(
                 decision_id=d,
                 raw=raw,
                 limit_check=_limit(c, by, "invoice.approve"),
-            ),
-            action="invoice.approve",
+            )
+            if out.get("status") == "APPROVED":
+                await audit_if_approved(c, request, caller, "bill", bid)
+            return out
+
+        return await _run(
+            request, caller, approve, action="invoice.approve", resource=f"invoice:{bid}"
+        )
+    if action == "audit":
+        return await _run(
+            request,
+            caller,
+            lambda c, t, d: _audit_now(c, request, caller, "bill", bid),
+            action="payables.read",
             resource=f"invoice:{bid}",
         )
     if action == "recheck":
@@ -427,6 +444,19 @@ def _id(value: str) -> str:
         return uuid_of(value, "id", required=True) or ""
     except PayablesError as e:
         raise ZidError("NOT_FOUND", "No such record.", http_status=404) from e
+
+
+async def _audit_now(
+    conn: Any, request: Request, caller: Caller, kind: str, item_id: str
+) -> dict[str, Any]:
+    """The "Check this" button."""
+    policy, _ = await store.load_policy(conn)
+    if not policy.audit_agent_id:
+        raise PayablesError("AUDIT_AGENT_NOT_SET", "choose the audit agent in Settings first")
+    try:
+        return await audit_agent_run(conn, request, caller, policy, kind, item_id)
+    except MachineError as e:
+        return {"ran": False, "reason": e.code}
 
 
 # ---------------------------------------------------------------- uploaded bills
@@ -616,6 +646,40 @@ async def decide_bank_change(
 # ---------------------------------------------------------------- purchase orders
 
 
+async def _purchase_agent_on_ask(
+    conn: Any, request: Request, caller: Caller, order: dict[str, Any]
+) -> dict[str, Any]:
+    """CR-208: when the company chose a purchase agent, it looks at a request inside the asking person's request. Never raises: asking already
+    succeeded; if the agent cannot run or does not approve, the request waits for another person and `agent_run` says why."""
+    policy, _ = await store.load_policy(conn)
+    if not (
+        policy.purchase_agent_id and policy.purchase_mandate_id and policy.purchase_represented_id
+    ):
+        return order
+    request_id = str(order["request_id"])
+    try:
+        async with conn.begin_nested():
+            run = await purchase_agent_run(conn, request, caller, policy, request_id)
+    except (ZidError, MachineError) as e:
+        agent_run: dict[str, Any] = {"ran": False, "reason": e.code}
+    else:
+        if not run["allowed"]:
+            agent_run = {"ran": False, "reason": "TOOL_RUN_DENIED", "codes": run["codes"]}
+        else:
+            res = run.get("result") or {}
+            agent_run = {
+                "ran": True,
+                "approved": run["outcome"] == "EXECUTED",
+                "checks": res.get("checks", []),
+                "run_id": run["run_id"],
+            }
+    if agent_run.get("approved"):
+        await audit_if_approved(conn, request, caller, "order", request_id)
+    out = await payables_orders.order_detail(conn, request_id)
+    out["agent_run"] = agent_run
+    return out
+
+
 @router.get("/orders")
 async def list_orders(
     request: Request, caller: CallerDep, status: str | None = None
@@ -637,13 +701,43 @@ async def list_orders(
 @router.post("/orders", status_code=201)
 async def add_order(body: Body, request: Request, caller: CallerDep) -> dict[str, Any]:
     by, raw = _person(caller), body.model_dump()
+
+    async def work(c: Any, t: str, d: str) -> dict[str, Any]:
+        o = await payables_orders.add_order(c, t, raw, by=by)
+        return await _purchase_agent_on_ask(c, request, caller, o)
+
     return await _run(
         request,
         caller,
-        lambda c, t, d: payables_orders.add_order(c, t, raw, by=by),
+        work,
         action="purchase.manage",
         resource="purchase:new",
     )
+
+
+@router.post("/orders/read")
+async def read_order_quote(body: FileBody, request: Request, caller: CallerDep) -> dict[str, Any]:
+    """CR-208: fill a purchase request in from the supplier's quotation. Read only: the file is scanned, read and not kept."""
+    _person(caller)
+    content, page = _b64(body.content_base64) or b"", _b64(body.page_image_base64)
+    scanner = getattr(request.app.state, "evidence_scanner", None)
+    url = ocr_url()
+
+    async def scan(data: bytes) -> tuple[str, str]:
+        v = await scan_content(scanner, data)
+        return v.state, v.scanner
+
+    async def ocr(image: bytes) -> tuple[str, str]:
+        assert url is not None
+        regions, engine = await ocr_read(url, image, [], "eng")
+        return "\n".join(str(r.get("text", "")) for r in regions), engine
+
+    async def work(c: Any, t: str, d: str) -> dict[str, Any]:
+        return await payables_documents.read_quote_file(
+            content=content, page_image=page, scan=scan, ocr=ocr if url else None
+        )
+
+    return await _run(request, caller, work, action="purchase.manage", resource="purchase:new")
 
 
 @router.get("/orders/{request_id}")
@@ -665,15 +759,40 @@ async def order_action(
     request_id: str, action: str, body: Body, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
     by, rid, raw = _person(caller), _id(request_id), body.model_dump()
-    if action not in ("approve", "reject", "order", "receive", "close", "cancel"):
+    if action not in ("approve", "reject", "order", "receive", "close", "cancel", "audit"):
         raise ZidError("NOT_FOUND", "No such order action.", http_status=404)
-    work = lambda c, t, d: payables_orders.order_action(
-        c, t, rid, action, raw, by=by, decision_id=d, limit_check=_limit(c, by, "purchase.approve")
-    )
+    if action == "audit":
+        return await _run(
+            request,
+            caller,
+            lambda c, t, d: _audit_now(c, request, caller, "order", rid),
+            action="payables.read",
+            resource=f"purchase:{rid}",
+        )
+
+    async def work(c: Any, t: str, d: str) -> dict[str, Any]:
+        return await payables_orders.order_action(
+            c,
+            t,
+            rid,
+            action,
+            raw,
+            by=by,
+            decision_id=d,
+            limit_check=_limit(c, by, "purchase.approve"),
+        )
+
     if action in ("approve", "reject"):
         # approving spend is a separate right from running the order
+
+        async def decide(c: Any, t: str, d: str) -> dict[str, Any]:
+            out: dict[str, Any] = await work(c, t, d)
+            if action == "approve":
+                await audit_if_approved(c, request, caller, "order", rid)
+            return out
+
         return await _run(
-            request, caller, work, action="purchase.approve", resource=f"purchase:{rid}"
+            request, caller, decide, action="purchase.approve", resource=f"purchase:{rid}"
         )
     return await _run(request, caller, work, action="purchase.manage", resource=f"purchase:{rid}")
 

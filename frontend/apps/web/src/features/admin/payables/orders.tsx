@@ -2,12 +2,15 @@
 
 import type { Payables as AP } from "@zoiko/api-client";
 import { Badge, Banner, Button, Card, CopyId, DataTable, Dialog, EmptyState, KeyValues, Select, SidePanel, TextField, type Column } from "@zoiko/ui";
-import { Plus, ShoppingCart } from "lucide-react";
-import { useState } from "react";
+import { Plus, ShoppingCart, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 
+import { pdfFirstPageToJpeg } from "@/features/account/idv/pdf-page";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { useRuntime } from "@/lib/runtime";
 
-import { ORDER_STATUS, cleanAmount, money } from "./payables-logic";
+import { AuditCheck } from "./audit-check";
+import { ORDER_STATUS, cleanAmount, money, supplierByName, toBase64, uploadProblem } from "./payables-logic";
 import { ALL, History, KEYS, Pill, ReasonDialog, useMe } from "./shared";
 
 const columns: Column<AP.Order>[] = [
@@ -29,7 +32,7 @@ export function OrdersSection({ canAsk = true }: { canAsk?: boolean } = {}) {
       <Card
         padded={false}
         title="Purchase orders"
-        description="A purchase is asked for, approved by someone else, ordered with a PO number and received. Its bills are checked against what was received."
+        description="A purchase is asked for, approved (by your purchase agent within its limit, otherwise by another person), ordered with a PO number and received. Its bills are checked against what was received."
         actions={
           canAsk ? (
             <Button size="sm" icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
@@ -69,14 +72,47 @@ function AddOrderDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose
   const [problem, setProblem] = useState<string | null>(null);
   const add = useCellMutation((a, body: AP.OrderIn) => a.payables.addOrder(body), {
     invalidate: ALL,
-    success: "Sent for approval",
+    success: (o) => (o.agent_run?.approved ? "The purchase agent approved it" : "Waiting for another person to approve"),
     onSuccess: (o) => {
       setF({ supplier_id: "", vendor: "", description: "", amount: "", currency: "" });
+      setQuote(null);
       onClose();
       onAdded(o.request_id);
     },
   });
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const { api, protect } = useRuntime();
+  const [reading, setReading] = useState(false);
+  const [quote, setQuote] = useState<string | null>(null);
+  const [readError, setReadError] = useState<unknown>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    const why = uploadProblem(file);
+    if (why) return setReadError(new Error(why));
+    setReadError(null);
+    setReading(true);
+    try {
+      const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      const page = isPdf ? await pdfFirstPageToJpeg(file).catch(() => null) : null;
+      const got = await protect(async () =>
+        api.payables.readQuote({ file_name: file.name, content_base64: await toBase64(file), page_image_base64: page ? await toBase64(page) : null }),
+      );
+      const s = got.suggested;
+      const known = s.vendor ? supplierByName(suppliers.data?.suppliers ?? [], s.vendor) : undefined;
+      setF({ supplier_id: known?.supplier_id ?? "", vendor: known ? "" : (s.vendor ?? ""), description: s.description ?? "", amount: s.amount ?? "", currency: s.currency ?? "" });
+      setQuote(
+        got.read_fields.length
+          ? `${file.name}: read ${got.read_fields.join(", ")}. Check each one.`
+          : `${file.name}: ${got.ocr_available ? "nothing could be read" : "reading is not switched on"}, so type it.`,
+      );
+    } catch (e) {
+      setReadError(e);
+    } finally {
+      setReading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
   const currency = (f.currency || policy.data?.currency || "").toUpperCase();
   function submit() {
     const amount = cleanAmount(f.amount);
@@ -92,7 +128,7 @@ function AddOrderDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose
       isOpen={isOpen}
       onOpenChange={(o) => !o && !add.isPending && onClose()}
       title="Ask for a purchase"
-      description="Someone other than you approves it before it is ordered."
+      description="Your purchase agent approves it at once if it is within the limit and passes the checks. Otherwise someone other than you approves it."
       footer={
         <>
           <Button variant="secondary" isDisabled={add.isPending} onPress={onClose}>
@@ -105,6 +141,16 @@ function AddOrderDialog({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-lg border border-dashed border-line p-4 sm:col-span-2">
+          <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" aria-label="Quote file" onChange={(e) => void pick(e.target.files?.[0])} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" size="sm" pending={reading} icon={<Upload aria-hidden className="size-4" />} onPress={() => fileRef.current?.click()}>
+              Read from a quote (PDF, PNG or JPEG)
+            </Button>
+            <span className="text-sm text-ink-muted">{quote ?? "Fills the fields below. The file is scanned and not kept."}</span>
+          </div>
+          {readError ? <ApiErrorView error={readError} /> : null}
+        </div>
         <Select
           label="Supplier"
           options={[{ id: "", label: "Not in the supplier list" }, ...(suppliers.data?.suppliers ?? []).map((s) => ({ id: s.supplier_id, label: s.name }))]}
@@ -170,7 +216,10 @@ function OrderPanel({ orderId, onClose }: { orderId: string; onClose: () => void
               />
               {o.status === "REQUESTED" ? (
                 mine ? (
-                  <p className="text-sm text-ink-muted">You asked for this purchase, so someone else approves it.</p>
+                  <p className="text-sm text-ink-muted">
+                    You asked for this purchase, so another person with the right to approve purchases decides it.
+                    {o.history.find((e) => e.event === "SENT_TO_PEOPLE")?.reason ? ` The purchase agent left it because: ${o.history.find((e) => e.event === "SENT_TO_PEOPLE")!.reason}` : ""}
+                  </p>
                 ) : (
                   <div className="flex gap-2">
                     <Button pending={act.isPending} onPress={() => act.mutate({ action: "approve", version: o.version })}>
@@ -211,6 +260,7 @@ function OrderPanel({ orderId, onClose }: { orderId: string; onClose: () => void
                 </Button>
               ) : null}
               {act.error && !ask && !receiving ? <ApiErrorView error={act.error} /> : null}
+              {o.approved_at ? <AuditCheck kind="orders" id={o.request_id} history={o.history} /> : null}
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold">History</h3>
                 <History events={o.history} />

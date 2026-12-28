@@ -37,7 +37,9 @@ async def is_owner(conn: AsyncConnection, tenant_id: str, principal_id: str) -> 
     """Is this person an active Owner of this organization right now. Handed to the commercial module, which approves customer commitments."""
     async with in_tenant(conn, tenant_id):
         held = await store.roles(conn, principal_id=principal_id)
-    return any(a.role.value == "OWNER" and a.status is RoleStatus.ACTIVE for a in held)
+    return any(
+        a.role.value in ("OWNER", "ADMIN") and a.status is RoleStatus.ACTIVE for a in held
+    )  # CR-205
 
 
 async def _audit(

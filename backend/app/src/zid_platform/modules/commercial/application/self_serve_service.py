@@ -26,8 +26,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
+from zid_platform.modules.commercial.application import invoicing_service as invoicing
+from zid_platform.modules.commercial.application import local_price_service as local_prices
 from zid_platform.modules.commercial.application import orders_service as orders
-from zid_platform.modules.commercial.domain.orders import OrderError, QuoteLine
+from zid_platform.modules.commercial.application import tax_register
+from zid_platform.modules.commercial.domain.orders import CUSTOM_PRICE_PLANS, OrderError, QuoteLine
 from zid_platform.modules.commercial.infrastructure import catalogue_store as store
 from zid_platform.modules.commercial.infrastructure import plan_request_store as requests
 
@@ -54,21 +57,44 @@ async def _current_plan(conn: AsyncConnection, tenant_id: str) -> str | None:
 
 
 async def offer(
-    conn: AsyncConnection, tenant_id: str, plan_code: str, *, now: datetime | None = None
+    conn: AsyncConnection,
+    tenant_id: str,
+    plan_code: str,
+    *,
+    now: datetime | None = None,
+    country: str | None = None,
 ) -> dict[str, Any]:
     """What it would cost to move to this plan today, or why it cannot be bought here. Reads only; the answer is the approved book's figure."""
     now = now or datetime.now(UTC)
     code = plan_code.strip().upper()
-    if code not in SELF_SERVE_PLANS:
+    custom = code in CUSTOM_PRICE_PLANS
+    if code not in SELF_SERVE_PLANS and not custom:
         raise SelfServeError(
             "PLAN_NOT_SELF_SERVE",
             "This plan is arranged with our team. Choose Launch, Business or Scale to buy here.",
         )
-    book = await store.approved_price_book(conn, now)
+    async with in_tenant(conn, tenant_id):
+        agreed = await requests.open_offer(conn, code, now)
+    if custom and agreed is None:
+        raise SelfServeError(
+            "PLAN_NOT_SELF_SERVE",
+            "This plan is arranged with our team. Ask for a price, then buy it here.",
+        )
+    # the billing account decides; before there is one, a price agreed for this company keeps the currency it was agreed in
+    currency = (
+        await local_prices.account_currency(conn, tenant_id)
+        or (str(agreed["offer_currency"]) if agreed is not None else None)
+        or await local_prices.currency_for_country(conn, country)
+    )
+    book = await local_prices.price_book_for(conn, currency, now)
     if book is None:
         raise SelfServeError(
-            "NO_APPROVED_PRICE_BOOK",
-            "Plan prices are not published yet, so a plan cannot be bought here yet.",
+            "NO_APPROVED_PRICE_BOOK"
+            if currency == local_prices.BOOK_CURRENCY
+            else "PRICE_NOT_PUBLISHED",
+            "Plan prices are not published yet, so a plan cannot be bought here yet."
+            if currency == local_prices.BOOK_CURRENCY
+            else f"There is no online price in {currency} yet. Nothing was charged. Ask our team.",
         )
     plan = await store.plan(conn, code)
     if plan is None or not plan.get("published"):
@@ -82,8 +108,15 @@ async def offer(
         None,
     )
     fee = Decimal(line["unit_rate"]) if line else Decimal(0)
-    if line is None or fee <= 0:
-        raise SelfServeError("PRICE_NOT_PUBLISHED", "This plan has no published price yet.")
+    if custom and agreed is not None:
+        fee = Decimal(agreed["offer_amount"])  # no list figure: the agreed fee is the price
+    if (line is None and not custom) or fee <= 0:
+        raise SelfServeError(
+            "PRICE_NOT_PUBLISHED",
+            "This plan has no published price yet."
+            if currency == local_prices.BOOK_CURRENCY
+            else f"This plan has no online price in {currency} yet. Nothing was charged. Ask our team.",
+        )
     current = await _current_plan(conn, tenant_id)
     if current is not None:
         if current == code:
@@ -95,8 +128,6 @@ async def offer(
                 "A move to a smaller plan takes effect at the end of your billing period, so it cannot be bought here.",
             )
     # a price agreed for this company only: still open, not past its last day, in this book's currency and not above today's list price
-    async with in_tenant(conn, tenant_id):
-        agreed = await requests.open_offer(conn, code, now)
     if agreed is not None and (
         str(agreed["offer_currency"]) != str(book["currency"])
         or Decimal(agreed["offer_amount"]) > fee
@@ -147,7 +178,7 @@ async def purchase(
 ) -> dict[str, Any]:
     """Raise the order for this plan and hold it for payment. Returns the order and the exact amount to pay; the caller then opens Stripe for it."""
     now = now or datetime.now(UTC)
-    o = await offer(conn, tenant_id, plan_code, now=now)
+    o = await offer(conn, tenant_id, plan_code, now=now, country=country)
     try:
         asked = Decimal(expected_amount)
     except ArithmeticError:
@@ -156,6 +187,20 @@ async def purchase(
         raise SelfServeError(
             "PRICE_CHANGED",
             f"The price changed since you reviewed it. It is now {o['amount']} {o['currency']} a month. Review it again.",
+        )
+    known = await invoicing.account_of_tenant(conn, tenant_id)
+    where = known.get("country") if known else country
+    if await tax_register.tax_on(conn, country=where, net=Decimal(o["amount"])) is None:
+        if not where and not known:
+            raise SelfServeError(
+                "BILLING_DETAILS_REQUIRED",
+                "Enter your company's legal name and country so the invoice is issued to the right company.",
+            )
+        raise SelfServeError(
+            "TAX_NOT_CONFIGURED",
+            "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team."
+            if where
+            else "Your billing account has no country, so tax cannot be worked out. Nothing was charged. Ask our team to add it.",
         )
     waiting = await _waiting_order(conn, tenant_id, o["plan"])
     if waiting is not None:
@@ -171,7 +216,7 @@ async def purchase(
             conn,
             legal_name=legal_name.strip(),
             kind="DIRECT",
-            country=(country or "").strip().upper() or None,
+            country=tax_register.country_code(country) or None,
             currency=o["currency"],
             reseller_of=None,
             actor=principal,
@@ -180,6 +225,7 @@ async def purchase(
     # the agreed price is carried as the exact discount from the list price, so the order is for exactly the amount the company reviewed
     list_amount = Decimal(o["list_amount"])
     discount = (list_amount - Decimal(o["amount"])) / list_amount if o["negotiated"] else Decimal(0)
+    agreed_fee = Decimal(o["amount"]) if o["plan"] in CUSTOM_PRICE_PLANS else None
     try:
         quote = await orders.create_quote(
             conn,
@@ -188,7 +234,16 @@ async def purchase(
             region=GLOBAL,  # a plan fee has one price in every region: no regional release gate applies to it
             region_gated=False,
             term_months=1,
-            lines=[QuoteLine(1, BASE_SKU, o["plan"], Decimal(1), discount_pct=discount)],
+            lines=[
+                QuoteLine(
+                    1,
+                    BASE_SKU,
+                    o["plan"],
+                    Decimal(1),
+                    discount_pct=discount,
+                    agreed_price=agreed_fee,
+                )
+            ],
             prepaid=False,
             prepaid_discount=Decimal(0),
             liability_capped=True,

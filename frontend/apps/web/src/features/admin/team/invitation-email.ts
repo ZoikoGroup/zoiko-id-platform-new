@@ -8,7 +8,7 @@ export function emailNotice(result: InvitationEmailResult | undefined): EmailNot
   const to = result.to ? ` to ${result.to}` : "";
   switch (result.status) {
     case "SENT":
-      return { tone: "ok", title: "Invitation emailed", body: `Sent${to}. The email carries the same kind of link: it works once and expires with this one.` };
+      return { tone: "ok", title: "Invitation emailed", body: `Sent${to}. They open the link in that email and create their password. It works once, and only they have it.` };
     case "DUPLICATE":
       return { tone: "ok", title: "Invitation already emailed", body: `That email was already sent${to}.` };
     case "NOT_CONFIGURED":

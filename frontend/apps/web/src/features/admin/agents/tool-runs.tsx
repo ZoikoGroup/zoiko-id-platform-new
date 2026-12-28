@@ -97,13 +97,6 @@ export function ToolRunsSection() {
               options={waiting.map((b) => ({ id: b.bill_id, label: `${b.supplier_name ?? b.vendor} · ${b.reference}`, description: money(b.amount, b.currency) }))}
             />
           ) : null}
-          {form.tool === "payments.prepare" ? (
-            <div className="grid gap-4 sm:grid-cols-3">
-              <TextField label="Currency" mono value={form.payCurrency} onChange={(v) => set({ payCurrency: v.toUpperCase() })} description="Empty: the currency of the oldest approved bill." />
-              <TextField label="Bills due by" type="date" value={form.dueBy} onChange={(v) => set({ dueBy: v })} />
-              <TextField label="Pay on" type="date" value={form.payOn} onChange={(v) => set({ payOn: v })} />
-            </div>
-          ) : null}
           {form.tool === "purchases.create" ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -114,11 +107,11 @@ export function ToolRunsSection() {
               </div>
             </>
           ) : null}
-          {needsMandate || form.tool === "payments.prepare" ? (
+          {needsMandate ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
-                label={needsMandate ? "Mandate" : "Mandate (optional)"}
-                isRequired={needsMandate}
+                label="Mandate"
+                isRequired
                 value={form.mandateId || null}
                 onChange={(id) => set({ mandateId: id, representedId: usable.find((m) => m.mandate_id === id)?.represented_principal_id ?? "" })}
                 placeholder={!agentId ? "Choose the agent first" : usable.length === 0 ? "This agent has no active mandate for this tool" : "Choose the mandate…"}
@@ -129,7 +122,7 @@ export function ToolRunsSection() {
                 }))}
                 description={form.tool === "invoices.approve" ? "It must cover the bill's whole amount in the bill's currency; otherwise the bill goes to people." : "It must list this tool and have the capacity."}
               />
-              <TextField label="Acting for" isRequired={needsMandate} mono isReadOnly value={form.representedId} description="The person who gave the mandate, filled in from it." />
+              <TextField label="Acting for" isRequired mono isReadOnly value={form.representedId} description="The person who gave the mandate, filled in from it." />
             </div>
           ) : null}
           {problems.length > 0 ? (

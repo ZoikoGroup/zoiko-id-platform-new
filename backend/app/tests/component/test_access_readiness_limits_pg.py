@@ -7,11 +7,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from access_readiness_fixture import World, runtime
 from fastapi.testclient import TestClient
 from test_access_readiness_lifecycle_pg import AGENTS, set_expiry
 from test_access_readiness_lifecycle_pg import release as release_both
 from test_access_readiness_pg import BASE, execute, make_run, release
+from zid_platform.modules.commercial.infrastructure import bands
 
 BUDGET = "BUDGET_POLICY_DENY"
 
@@ -106,7 +108,7 @@ def test_the_limits_are_validated_and_a_stale_edit_is_a_conflict(
 
 
 def test_the_plan_limits_the_agent_only_when_enforcement_is_on_and_never_loosens_the_companys_own(
-    rt_url: str, owner_url: str
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """DEVELOPER (the plan of a company with no entitlement) allows 1 run a day. In shadow the second run goes ahead; in enforce it is refused with PLAN_LIMIT."""
     w = World(rt_url, owner_url).start()
@@ -121,6 +123,15 @@ def test_the_plan_limits_the_agent_only_when_enforcement_is_on_and_never_loosens
             shown["plan"]["counts_now"] is False
             and shown["plan"]["status"] == "ENGINEERING_DEFAULT"
         )
+    # numbers nobody has confirmed are never enforced, whatever the enforcement mode
+    for key in ("idem-plan-u1", "idem-plan-u2"):
+        unapproved = execute(w, make_run(w, key)["run_id"], rt=runtime(plan_enforcement="enforce"))
+        assert unapproved["state"] != "DENIED"
+    # from here on, as if Commercial & Finance had confirmed them
+    monkeypatch.setattr(bands, "agent_run_limits_status", lambda: "CONFIRMED")
+    w = World(rt_url, owner_url).start()
+    with TestClient(w.on(), base_url="https://id.zoiko.test") as http:
+        release(http, w, w.daara)
     first = execute(w, make_run(w, "idem-plan-1")["run_id"], rt=runtime(plan_enforcement="enforce"))
     assert first["state"] != "DENIED"
     shadow = execute(w, make_run(w, "idem-plan-2")["run_id"], rt=runtime(plan_enforcement="shadow"))

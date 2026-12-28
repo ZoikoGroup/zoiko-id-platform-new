@@ -121,7 +121,7 @@ function enrollLink(ticket: string, workspace?: string): string {
   return `${window.location.origin}/enroll?ticket=${encodeURIComponent(ticket)}${w}`;
 }
 
-/** The single-use passkey setup link: shown once, copied or handed over by email. */
+/** After an invitation is made: emailed (the invitee creates a password from that email), or else a single-use passkey setup link to hand over. */
 export function ShareLink({
   invitation,
   workspace,
@@ -135,7 +135,7 @@ export function ShareLink({
   onUpdated?: (next: Invitation) => void;
   onDone: () => void;
 }) {
-  const link = useMemo(() => enrollLink(invitation.enrollment_ticket, workspace), [invitation.enrollment_ticket, workspace]);
+  const link = useMemo(() => (invitation.enrollment_ticket ? enrollLink(invitation.enrollment_ticket, workspace) : null), [invitation.enrollment_ticket, workspace]);
   const [copied, setCopied] = useState(false);
   const [ack, setAck] = useState(false);
   const [address, setAddress] = useState(defaultEmail);
@@ -151,25 +151,29 @@ export function ShareLink({
   )}`;
   return (
     <div className="space-y-4">
-      <Banner tone="warn" icon={AlertTriangle} title="Shown once" live="polite">
-        Anyone with this link can create the passkey for this account. Send it only to the person you invited, over a channel you trust. It works once
-        and expires {expires}.
-      </Banner>
-      <div>
-        <div className="mb-1.5 text-sm font-medium text-ink">Passkey setup link</div>
-        <div className="flex items-stretch gap-2">
-          <code aria-label="Passkey setup link" className="min-w-0 flex-1 overflow-x-auto rounded-control border border-border-strong bg-canvas px-3 py-2 font-mono text-xs text-ink">
-            {link}
-          </code>
-          <Button
-            variant="secondary"
-            onPress={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
-            icon={copied ? <Check aria-hidden className="size-4 text-ok-fg" /> : <Copy aria-hidden className="size-4" />}
-          >
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        </div>
-      </div>
+      {link ? (
+        <>
+          <Banner tone="warn" icon={AlertTriangle} title="Shown once" live="polite">
+            Anyone with this link can create the passkey for this account. Send it only to the person you invited, over a channel you trust. It works once
+            and expires {expires}.
+          </Banner>
+          <div>
+            <div className="mb-1.5 text-sm font-medium text-ink">Passkey setup link</div>
+            <div className="flex items-stretch gap-2">
+              <code aria-label="Passkey setup link" className="min-w-0 flex-1 overflow-x-auto rounded-control border border-border-strong bg-canvas px-3 py-2 font-mono text-xs text-ink">
+                {link}
+              </code>
+              <Button
+                variant="secondary"
+                onPress={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
+                icon={copied ? <Check aria-hidden className="size-4 text-ok-fg" /> : <Copy aria-hidden className="size-4" />}
+              >
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : null}
       {notice ? (
         <Banner tone={notice.tone} title={notice.title} live="polite">
           {notice.body}
@@ -178,7 +182,7 @@ export function ShareLink({
       <div className="space-y-2 rounded-card border border-border p-3">
         <p className="text-sm font-medium text-ink">Send it by email</p>
         <p className="text-xs text-ink-muted">
-          We email the person a fixed invitation with a fresh link. Sending again makes a new link, and the one above stops working, so the email and this page always match.
+          We email the person a fixed invitation with a fresh link, and they create their password from it. No passkey is needed. Sending again makes a new link.
         </p>
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
@@ -206,11 +210,13 @@ export function ShareLink({
         </div>
         {send.error ? <ApiErrorView error={send.error} /> : null}
       </div>
-      <a href={mail} className="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
-        <Mail aria-hidden className="size-4" /> Or open your own email program with the link
-      </a>
+      {link ? (
+        <a href={mail} className="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
+          <Mail aria-hidden className="size-4" /> Or open your own email program with the link
+        </a>
+      ) : null}
       <p className="text-xs text-ink-muted">
-        Watch the person&apos;s progress in the team list: it updates by itself when they create their passkey, sign in and join.
+        Watch the person&apos;s progress in the team list: it updates by itself when they sign in and join.
       </p>
       <Checkbox isSelected={ack || emailed} isDisabled={emailed} onChange={setAck}>
         {emailed ? "The invitation was emailed" : "I have shared the link with the person I invited"}

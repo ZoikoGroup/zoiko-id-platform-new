@@ -408,6 +408,18 @@ class ActivationPayment:
     currency: str
 
 
+def _tax_line(tax: Decimal, label: str, currency: str) -> dict[str, str]:
+    """The tax we calculated, as the payment page's second line; nothing when no tax is charged."""
+    if tax <= 0:
+        return {}
+    return {
+        "line_items[1][quantity]": "1",
+        "line_items[1][price_data][currency]": currency.lower(),
+        "line_items[1][price_data][unit_amount]": str(to_minor_units(tax, currency)),
+        "line_items[1][price_data][product_data][name]": label[:200] or "Tax",
+    }
+
+
 class StripeCustomers:
     """A company's saved payment method, collected on Stripe's hosted page (Checkout in setup mode): the card number
     never reaches the platform or the browser app. The platform stores only the Stripe customer id, sends the buyer to
@@ -531,6 +543,8 @@ class StripeCustomers:
         currency: str,
         success_url: str,
         cancel_url: str,
+        tax: Decimal = Decimal(0),
+        tax_label: str = "",
     ) -> tuple[str, str]:
         """Stripe's hosted page for the first month's platform fee of one order. Returns the page's address and the session's id, which is kept so a payment made
         while the browser was closed can still be found. The order is named in the payment's metadata."""
@@ -550,6 +564,7 @@ class StripeCustomers:
                 "metadata[purpose]": "plan_activation",
                 "success_url": success_url,
                 "cancel_url": cancel_url,
+                **_tax_line(tax, tax_label, currency),
             },
         )
         return str(body["url"]), str(body["id"])
@@ -592,8 +607,10 @@ class StripeCustomers:
         currency: str,
         success_url: str,
         cancel_url: str,
+        tax: Decimal = Decimal(0),
+        tax_label: str = "",
     ) -> tuple[str, str]:
-        """Stripe's hosted page for the monthly minimum of one identity-verification plan. Returns the page's address and the session's id, which is kept so a payment made while
+        """Stripe's hosted page for the monthly minimum of one identity-verification plan, with the tax we calculated as its own line. Returns the page's address and the session's id, which is kept so a payment made while
         the browser was closed can still be found. The plan row is named in the payment's metadata."""
         body = await self._call(
             "POST",
@@ -611,6 +628,7 @@ class StripeCustomers:
                 "metadata[purpose]": "verify_plan",
                 "success_url": success_url,
                 "cancel_url": cancel_url,
+                **_tax_line(tax, tax_label, currency),
             },
         )
         return str(body["url"]), str(body["id"])

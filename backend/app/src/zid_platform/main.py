@@ -969,6 +969,7 @@ def _contact_directory() -> object:
         principals_for_address = staticmethod(communication.principals_for_address)
         principal_address_masked = staticmethod(communication.principal_address_masked)
         principal_address = staticmethod(communication.principal_address)
+        address_hash = staticmethod(communication.address_hash)
 
     return _Directory()
 
@@ -1079,6 +1080,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     app.state.commercial_enforcement = settings.commercial_enforcement
     app.state.agent_plan_enforcement = settings.agent_plan_mode
     app.state.production_limit_enforcement = settings.production_limit_mode
+    app.state.sso_scim_plan_enforcement = settings.sso_scim_plan_mode
     app.state.dunning_default_policy = (
         settings.dunning_default_policy if settings.dunning_automatic else None
     )
@@ -1165,6 +1167,11 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         RateTableTax.from_file(config_root / "commercial" / "tax-rate-table.yaml"),
     )
     app.state.refund_port = build_refund_port(settings)
+    from .modules.organization.ports import home_company
+
+    app.state.home_company = (
+        home_company  # the signed-up name and country, so a buyer is not asked again
+    )
     if settings.stripe_webhook_secret_file or settings.stripe_webhook_secret:
         from pathlib import Path
 
@@ -1181,6 +1188,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
             raise RuntimeError("the Stripe webhook signing secret is empty")
     from .modules.commercial.ports import key_auth, key_vc_issued
     from .modules.credential.ports import credentials_issued_between
+    from .modules.machine.ports import active_agent_count, agent_runs_between, key_agent_run
     from .modules.session.ports import sessions_created_between
 
     # meter -> (authoritative rows in a window, deduplication key from a row id, principal class):
@@ -1188,6 +1196,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
     app.state.commercial_sources = {
         "AUTH_EVENT": (sessions_created_between, key_auth, "HUMAN"),
         "VC_ISSUED": (credentials_issued_between, key_vc_issued, "HUMAN"),
+        "M2M_GRANT": (agent_runs_between, key_agent_run, "NON_HUMAN"),
     }
 
     async def plan_feature_gate(conn: Any, feature_id: str) -> None:
@@ -1197,6 +1206,7 @@ def _configure_commercial(app: FastAPI, settings: Settings) -> None:
         )
 
     app.state.plan_feature_gate = plan_feature_gate
+    app.state.commercial_agent_count = active_agent_count
     app.state.commercial_counters = {
         "saml_sso": count_active_connections,
         "scim": count_active_sources,

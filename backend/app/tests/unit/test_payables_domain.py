@@ -522,3 +522,44 @@ def test_a_possible_duplicate_names_the_bill_it_may_repeat() -> None:
         facts("500.00", duplicates=2), POLICY, NOW
     )  # older callers that give only a count still read well
     assert any("2 other bill(s)" in f.text for f in bare)
+
+
+def test_a_quote_gives_the_supplier_what_is_bought_and_the_total() -> None:
+    from zid_platform.modules.machine.domain.invoice_reader import read_quote
+
+    got = read_quote(
+        "Brightline Office Supplies Ltd.\n14 Harbour Street, London\nQUOTATION\nQuote No: Q-3001\nDate: 2026-12-27\nBill To: BP Technology Ventures\n"
+        "Item USD\nPrinter paper, 10 boxes 230.00\nSubtotal: 230.00\nTax: 20.00\nTotal (USD): 250.00\n"
+    )
+    assert (got["vendor"], got["description"], got["amount"], got["currency"]) == (
+        "Brightline Office Supplies Ltd.",
+        "Printer paper, 10 boxes",
+        "250.00",
+        "USD",
+    )
+    assert (
+        read_quote("Item USD\nOffice chairs, 4 830.00\nSubtotal: 830.00\n")["description"]
+        == "Office chairs, 4"
+    )
+
+
+def test_the_audit_rules_flag_what_an_approval_should_never_be() -> None:
+    from decimal import Decimal
+
+    from zid_platform.modules.machine.domain.payables import audit_reasons
+
+    ok = {
+        "records": 3,
+        "asked_by": "a",
+        "approvers": ["b"],
+        "agent_approval": None,
+        "amount": Decimal(100),
+    }
+    assert audit_reasons(**ok) == []
+    assert "approved it" in " ".join(audit_reasons(**{**ok, "approvers": ["a"]}))
+    assert "No approval" in " ".join(audit_reasons(**{**ok, "approvers": []}))
+    over = {"agent_limit": "50.00", "action_id": None}
+    assert len(audit_reasons(**{**ok, "agent_approval": over})) == 2
+    assert "more than what was received" in " ".join(
+        audit_reasons(**ok, billed=Decimal(120), received=Decimal(100))
+    )

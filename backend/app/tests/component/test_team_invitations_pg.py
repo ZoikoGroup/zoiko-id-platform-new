@@ -28,6 +28,8 @@ from zid_platform.modules.authentication.infrastructure.authenticator_store impo
     peek_ticket,
 )
 from zid_platform.modules.principal.infrastructure.principal_store import load_principal
+from zid_platform.modules.session.domain.oauth import OAuthClient
+from zid_platform.modules.session.infrastructure.oauth_store import create_client
 from zid_platform.settings import Settings
 
 
@@ -317,7 +319,7 @@ def _app_with_email(
     rt_url: str, o: Any, *, sender: Any = None, configured: bool = True
 ) -> tuple[TestClient, Any]:
     app = create_app(
-        Settings(database_url=rt_url, token_issuer=ISS, token_audience=AUD, public_base_url=AUD, environment="test", cell_id="uk-1"),
+        Settings(database_url=rt_url, token_issuer=ISS, token_audience=AUD, public_base_url=AUD, environment="test", cell_id="uk-1", webauthn_rp_id="id.zoiko.test", webauthn_origins=("https://id.zoiko.test",)),
         keyring=o.ring,
     )  # fmt: skip
     sender = sender or FakeSender()
@@ -327,7 +329,38 @@ def _app_with_email(
     return TestClient(app, base_url=ISS), sender
 
 
-def test_inviting_with_an_email_sends_the_fixed_template_and_still_returns_the_link(
+ORIGIN = "https://id.zoiko.test"
+
+
+def _client(rt_url: str, tenant: str) -> str:
+    """An OAuth client of the workspace, as the web app's sign-in pages name."""
+    client_id = f"web-{uuid.uuid4().hex[:12]}"
+
+    async def make() -> None:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            await create_client(
+                c,
+                OAuthClient(
+                    client_id=client_id,
+                    tenant_id=tenant,
+                    client_type="PUBLIC",
+                    profile="STANDARD",
+                    redirect_uris=("https://app.example/cb",),
+                    grant_types=frozenset({"authorization_code"}),
+                    scopes=frozenset({"openid"}),
+                    audiences=(AUD,),
+                    token_auth_method="none",
+                    dpop_bound=False,
+                    status="ACTIVE",
+                    first_party=True,
+                ),
+            )
+
+    asyncio.run(make())
+    return client_id
+
+
+def test_inviting_with_an_email_sends_the_fixed_template_and_keeps_the_link_from_the_inviter(
     rt_url: str,
 ) -> None:
     o = onboard(rt_url)
@@ -340,7 +373,7 @@ def test_inviting_with_an_email_sends_the_fixed_template_and_still_returns_the_l
         )
         assert res.status_code == 201, res.text
         body = res.json()
-        assert body["enrollment_ticket"]  # the link is still handed back
+        assert "enrollment_ticket" not in body  # it can create their password: theirs alone
         assert (
             body["email"]["status"] == "SENT" and body["email"]["to"] == "a***@example.com"
         )  # the address is never echoed whole
@@ -354,7 +387,7 @@ def test_inviting_with_an_email_sends_the_fixed_template_and_still_returns_the_l
     assert "/r/single_use_invitation_url?t=" in rendered.text  # the link is the one routed token
     token = rendered.text.split("?t=")[1].split()[0].strip(".")
     slug, _, ticket = token.partition("_")
-    assert ticket == body["enrollment_ticket"] and slug  # <workspace>_<ticket>
+    assert len(ticket) > 30 and slug  # <workspace>_<ticket>
 
 
 def test_inviting_without_asking_for_an_email_sends_nothing(rt_url: str) -> None:
@@ -389,11 +422,8 @@ def test_an_existing_invitation_can_be_emailed_later_with_a_fresh_single_use_lin
         assert again.status_code == 200, again.text
         body = again.json()
         assert body["email"]["status"] == "SENT"
-        assert (
-            body["enrollment_ticket"] != made["enrollment_ticket"]
-        )  # the link on screen before is replaced by this one
+        assert "enrollment_ticket" not in body  # the emailed link is the invitee's alone
     assert [t for t, _, _ in sender.sent] == ["new.person@example.com"]
-    assert body["enrollment_ticket"] in sender.sent[0][1].text
 
 
 def test_a_bad_address_is_reported_and_nothing_is_sent(rt_url: str) -> None:
@@ -467,3 +497,53 @@ def test_only_someone_who_may_invite_can_email_an_invitation(rt_url: str) -> Non
         )
         assert res.status_code in (401, 403)
     assert sender.sent == []
+
+
+def test_an_emailed_invitee_creates_a_password_and_needs_no_passkey(rt_url: str) -> None:
+    o = onboard(rt_url)
+    api, sender = _app_with_email(rt_url, o)
+    good = "correct horse battery staple"
+    email = f"invitee.{uuid.uuid4().hex[:8]}@example.com"
+    with api:
+        shown = api.post(
+            "/v1/tenant/members", headers=o.bearer(o.owner), json={"role": "OPERATOR"}
+        ).json()
+        made = api.post(
+            "/v1/tenant/members",
+            headers=o.bearer(o.owner),
+            json={"role": "OPERATOR", "email": email, "send_email": True},
+        ).json()
+        assert made["email"]["status"] == "SENT" and "enrollment_ticket" not in made
+        text = sender.sent[-1][1].text
+        ticket = text.split("?t=")[1].split()[0].strip(".").partition("_")[2]
+        client_id = _client(rt_url, o.tenant)
+
+        def post(path: str, **body: Any) -> Any:
+            api.cookies.clear()
+            return api.post(
+                f"/authn/{path}", json={"client_id": client_id, **body}, headers={"Origin": ORIGIN}
+            )
+
+        # a link shown on the inviter's screen never creates a password
+        assert post("invitation/lookup", ticket=shown["enrollment_ticket"]).json() == {
+            "email": None
+        }
+        assert (
+            post(
+                "invitation/password", ticket=shown["enrollment_ticket"], password=good
+            ).status_code
+            == 401
+        )
+
+        assert post("invitation/lookup", ticket=ticket).json() == {"email": email}
+        assert post("invitation/password", ticket=ticket, password="short").status_code == 422
+        done = post("invitation/password", ticket=ticket, password=good)
+        assert done.status_code == 200, done.text
+        assert done.json()["principal_id"] == made["principal_id"]
+        assert done.json()["aal"] == 1 and done.headers.get("set-cookie")
+        # once only
+        assert post("invitation/password", ticket=ticket, password=good).status_code == 401
+        assert post("invitation/lookup", ticket=ticket).json() == {"email": None}
+        # and they sign in with it from then on
+        signed = post("password/login", email=email, password=good)
+        assert signed.status_code == 200, signed.text

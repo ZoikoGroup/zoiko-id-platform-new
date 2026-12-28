@@ -108,8 +108,9 @@ export const API_AGENT_MAX_RISK = 1;
 
 /** The platform's own tools. Like the access readiness agent, they run inside the platform: a person starts the agent on one task from
  * Agents > Run a tool, the person's own sign-in and authority cover the risk class, and the agent still passes every gateway and mandate
- * check under its own identity. So any agent may hold them, whatever its risk. Same list as `RUNNABLE_TOOLS`. */
-export const PLATFORM_RUN_TOOLS: ReadonlySet<string> = new Set(RUNNABLE_TOOLS.map((t) => t.id));
+ * check under its own identity. So any agent may hold them, whatever its risk. */
+// purchases.approve is started by asking for a purchase, not from Run a tool, so it is not in RUNNABLE_TOOLS
+export const PLATFORM_RUN_TOOLS: ReadonlySet<string> = new Set([...RUNNABLE_TOOLS.map((t) => t.id), "purchases.approve"]);
 
 /** Whether the platform runs this tool itself (started from Run a tool), rather than the agent calling it. */
 export function platformRuns(t: Pick<ToolItem, "tool_id">): boolean {

@@ -1,14 +1,14 @@
 "use client";
 
 import type { EntitlementView } from "@zoiko/api-client";
-import { Badge, Banner, Button, ButtonLink, Card, DataTable, EmptyState, KeyValues, type Column } from "@zoiko/ui";
+import { Badge, Button, Card, DataTable, EmptyState, KeyValues, type Column } from "@zoiko/ui";
 import { Layers } from "lucide-react";
 
 import { useTenant } from "@/features/onboarding/shared";
 import { QueryView, useCellQuery } from "@/lib/cell";
 
 import { OrdersCard, PlansCard } from "./orders-plans";
-import { BILLING_KEY, count, money } from "./shared";
+import { BILLING_KEY, allowance, capabilityName, count, modeName, money } from "./shared";
 
 /** The plans on offer as cards, with the company's own plan marked, and the signed orders under them. */
 export function PlansSection() {
@@ -48,13 +48,13 @@ type Cap = EntitlementView["capabilities"][number];
 
 function Body({ e, goto }: { e: EntitlementView; goto?: (tab: string) => void }) {
   const columns: Column<Cap>[] = [
-    { key: "cap", header: "Capability", pinned: true, render: (c) => <span className="font-mono text-xs">{c.capability}</span>, sortValue: (c) => c.capability },
+    { key: "cap", header: "Capability", pinned: true, render: (c) => <span className="font-medium">{capabilityName(c.capability)}</span>, sortValue: (c) => capabilityName(c.capability) },
     {
       key: "mode",
       header: "Included as",
       render: (c) => (
         <span className="inline-flex items-center gap-2">
-          {c.mode}
+          {modeName(c.mode)}
           {c.tier ? <Badge size="xs">{c.tier}</Badge> : null}
           {c.granted_by_exception ? (
             <Badge size="xs" tone="info">
@@ -75,10 +75,9 @@ function Body({ e, goto }: { e: EntitlementView; goto?: (tab: string) => void })
   const l = e.limits;
   return (
     <div className="space-y-4">
-      <CardNudge plan={e.plan} />
       <Card
         title={e.plan_label}
-        description={`Plan ${e.plan}, ${e.source === "DEFAULT" ? "the default plan (no signed order)" : "from a signed order"}.`}
+        description={e.source === "DEFAULT" ? "The default plan: no signed order." : "From a signed order."}
         actions={
           goto ? (
             <Button size="sm" variant="secondary" onPress={() => goto("plans")}>
@@ -90,15 +89,15 @@ function Body({ e, goto }: { e: EntitlementView; goto?: (tab: string) => void })
         <KeyValues
           columns={4}
           items={[
-            ["State", e.state],
+            ["State", e.state.charAt(0) + e.state.slice(1).toLowerCase()],
             ["Effective from", e.effective_from ? new Date(e.effective_from).toLocaleDateString("en-GB") : "—"],
             ["Support", l.support_level],
-            ["Production applications", count(l.production_environments)],
-            ["People included", count(l.mah_included)],
-            ["Sign-ins included", count(l.auth_events_included)],
-            ["Access decisions included", count(l.policy_decisions_included)],
-            ["Machine grants included", count(l.m2m_grants_included)],
-            ["Enterprise SSO connections", count(l.sso_included)],
+            ["Production applications", allowance(l.production_environments)],
+            ["People included", allowance(l.mah_included)],
+            ["Sign-ins included", allowance(l.auth_events_included)],
+            ["Access decisions included", allowance(l.policy_decisions_included)],
+            ["Machine grants included", allowance(l.m2m_grants_included)],
+            ["Enterprise SSO connections", allowance(l.sso_included)],
           ]}
         />
         <Estimate />
@@ -118,27 +117,6 @@ function Body({ e, goto }: { e: EntitlementView; goto?: (tab: string) => void })
   );
 }
 
-
-/** On a paid plan with no card saved, the owner is told where to add one. Quiet on the free plan, for people who cannot
- * change the card, and once a card is saved. */
-function CardNudge({ plan }: { plan: string }) {
-  const payment = useCellQuery([...BILLING_KEY, "payment"], (api) => api.billing.payment(), { enabled: plan !== "DEVELOPER" });
-  const p = payment.data;
-  if (plan === "DEVELOPER" || !p || !p.configured || !p.account_linked || !p.can_manage || p.method) return null;
-  return (
-    <Banner
-      tone="warn"
-      title="Add a card to pay for your plan"
-      action={
-        <ButtonLink href="/admin/billing?payment=add" size="sm" variant="secondary">
-          Add a card
-        </ButtonLink>
-      }
-    >
-      You are on a paid plan, and invoices are charged to a saved card. Add one under the Payment tab.
-    </Banner>
-  );
-}
 
 /** What this month is on track to cost, from the same preview as the Bill preview tab. Nothing is shown until there is
  * a price to project from. */

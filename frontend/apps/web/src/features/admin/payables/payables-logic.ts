@@ -331,15 +331,29 @@ export function calendarDate(value: string, locale?: string): string {
   return d.toLocaleDateString(locale, { dateStyle: "medium", timeZone: "UTC" });
 }
 
+/** One agent that approves something in Bills & Payments: the tool it holds, what the gateway is asked with and the words for it. */
+export type AgentJob = { tool: string; kind: string; purpose: string; doing: string; choose: string; lastTitle: string; lastText: (autoRun: boolean) => string };
+export const BILL_JOB: AgentJob = {
+  tool: "invoices.approve", kind: "invoice", purpose: "bill-agent", doing: "approving bills", choose: "Choose both above, then press Save bill agent.",
+  lastTitle: "Add a bill",
+  lastText: (autoRun) => (autoRun ? "Add it on the Bills tab. The agent looks at it by itself." : "Add it on the Bills tab, then press Run bill agent."),
+};
+export const PURCHASE_JOB: AgentJob = {
+  tool: "purchases.approve", kind: "purchase", purpose: "purchase-agent", doing: "approving purchases",
+  choose: "Choose both above, type the limit, then press Save purchase agent.",
+  lastTitle: "Ask for a purchase",
+  lastText: () => "Ask on the Purchase orders tab. The agent answers at once.",
+};
+
 /** The permission the bill agent needs, exactly as the gateway asks for it: nobody has to type a resource kind or a purpose. Thirty days, in the
  * company's region. Whatever the live version already allows is kept, so asking again (to renew) never takes anything away. */
-export function billAgentPolicy(region: string, now: number, live?: GovPolicy) {
-  const mine = (l: GovLease) => l.tool_id === "invoices.approve" && l.resource_kind === "invoice" && l.purpose === "bill-agent";
+export function billAgentPolicy(region: string, now: number, live?: GovPolicy, job: AgentJob = BILL_JOB) {
+  const mine = (l: GovLease) => l.tool_id === job.tool && l.resource_kind === job.kind && l.purpose === job.purpose;
   const kept = (live?.grants ?? [])
     .filter((l) => !mine(l) && Date.parse(l.valid_until) > now)
     .map((l) => ({ tool_id: l.tool_id, resource_kind: l.resource_kind, resource_selector: l.resource_selector, purpose: l.purpose, region: l.region, data_class: l.data_class as GovLeaseInput["data_class"], valid_until: l.valid_until }));
   return {
-    leases: [...kept, { tool_id: "invoices.approve", resource_kind: "invoice", resource_selector: "invoice:", purpose: "bill-agent", region, valid_until: new Date(now + 30 * 86_400_000).toISOString() }],
+    leases: [...kept, { tool_id: job.tool, resource_kind: job.kind, resource_selector: `${job.kind}:`, purpose: job.purpose, region, valid_until: new Date(now + 30 * 86_400_000).toISOString() }],
     ...(live ? { quotas: live.quotas } : {}),
     region,
     ai_enabled: live?.ai_enabled ?? false,
@@ -359,9 +373,9 @@ export type BillAgentStep = {
 export const RENEW_DAYS = 7;
 
 /** The bill agent's permission in the live version, if it has ever had one: when it ends, and whether that has passed or is close. */
-export function billAgentPermission(versions: GovPolicy[], now: number): { until: string; ended: boolean; soon: boolean } | null {
+export function billAgentPermission(versions: GovPolicy[], now: number, job: AgentJob = BILL_JOB): { until: string; ended: boolean; soon: boolean } | null {
   const ends = (versions.find((v) => v.state === "ACTIVE")?.grants ?? [])
-    .filter((l) => l.tool_id === "invoices.approve" && l.resource_kind === "invoice" && l.purpose === "bill-agent")
+    .filter((l) => l.tool_id === job.tool && l.resource_kind === job.kind && l.purpose === job.purpose)
     .map((l) => l.valid_until)
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   if (!ends) return null;
@@ -378,6 +392,7 @@ export function billAgentSteps(g: {
   saved: boolean;
   autoRun: boolean;
   now: number;
+  job?: AgentJob;
   governance: null | {
     baseline: { configured: boolean; allowed_tools?: string[]; allowed_regions?: string[] };
     delegates: GovDelegate[] | null;
@@ -385,18 +400,19 @@ export function billAgentSteps(g: {
     requests: GovRequest[];
   };
 }): BillAgentStep[] {
+  const job = g.job ?? BILL_JOB;
   const steps: (Omit<BillAgentStep, "state"> & { done: boolean })[] = [
-    { id: "agent", title: "Choose the agent and mandate", done: g.saved, text: g.saved ? "Saved." : "Choose both above, then press Save bill agent." },
+    { id: "agent", title: "Choose the agent and mandate", done: g.saved, text: g.saved ? "Saved." : job.choose },
   ];
   const gov = g.governance;
   if (gov) {
     const b = gov.baseline;
-    const allows = Boolean(b.configured && b.allowed_tools?.includes("invoices.approve") && b.allowed_regions?.length);
+    const allows = Boolean(b.configured && b.allowed_tools?.includes(job.tool) && b.allowed_regions?.length);
     steps.push({
       id: "baseline",
       title: "Set the company limits",
       done: allows,
-      text: allows ? "The company baseline allows approving bills." : "An admin sets the company baseline, allowing invoices.approve in your region.",
+      text: allows ? `The company baseline allows ${job.doing}.` : `An admin sets the company baseline, allowing ${job.tool} in your region.`,
       action: { href: "/admin/agents/governance", label: "Open Governance" },
     });
 
@@ -412,7 +428,7 @@ export function billAgentSteps(g: {
       });
     }
 
-    const permission = billAgentPermission(gov.versions, g.now);
+    const permission = billAgentPermission(gov.versions, g.now, job);
     const live = permission && !permission.ended ? permission : null;
     const renew = Boolean(live?.soon); // still working, but it ends within days: ask again now
     // a version can still read PENDING_APPROVAL after its request ran out or was refused: only an open request counts as waiting
@@ -420,7 +436,7 @@ export function billAgentSteps(g: {
       ? gov.requests.find((r) => r.subject !== "BUDGET" && r.subject !== "RESTORE" && !r.expired && (r.state === "PENDING" || r.state === "APPROVED"))
       : undefined;
     const asked = Boolean(open || (live && !renew));
-    let askText = "One press. It asks only to approve bills, for 30 days.";
+    let askText = `One press. It asks only for ${job.doing}, for 30 days.`;
     if (asked) askText = "Asked.";
     else if (renew) askText = `The permission ends on ${live!.until}. Renew it now: the agent keeps working while it is approved.`;
     steps.push({
@@ -444,17 +460,17 @@ export function billAgentSteps(g: {
   }
   steps.push({
     id: "bill",
-    title: "Add a bill",
+    title: job.lastTitle,
     done: false,
-    text: g.autoRun ? "Add it on the Bills tab. The agent looks at it by itself." : "Add it on the Bills tab, then press Run bill agent.",
+    text: job.lastText(g.autoRun),
   });
 
   const next = steps.findIndex((s) => !s.done);
   return steps.map(({ done, ...s }, i) => ({ ...s, state: done ? "done" : i === next ? "next" : "later" }));
 }
 
-export type Tab = "bills" | "suppliers" | "orders" | "payments" | "settings";
-export const ALL_TABS: Tab[] = ["bills", "suppliers", "orders", "payments", "settings"];
+export type Tab = "bills" | "suppliers" | "orders" | "settings";
+export const ALL_TABS: Tab[] = ["bills", "suppliers", "orders", "settings"];
 
 /** What the person's own grants cover: `null` when one covers every action, else the actions. */
 export function heldActions(grants: ReadonlyArray<{ actions: string[] | null }> | undefined): string[] | null {
@@ -465,13 +481,12 @@ export function heldActions(grants: ReadonlyArray<{ actions: string[] | null }> 
 
 const holds = (held: string[] | null, ...any: string[]) => held === null || any.some((a) => held.includes(a));
 
-/** The tabs a person sees. Someone who can read payables sees them all; someone given only approval rights sees only what they approve: bills, purchase orders or payments, and no suppliers or settings. */
+/** The tabs a person sees. Someone who can read payables sees them all; someone given only approval rights sees only what they approve: bills or purchase orders, and no suppliers or settings. */
 export function visibleTabs(held: string[] | null): Tab[] {
   if (holds(held, "payables.read")) return ALL_TABS;
   const tabs: Tab[] = [];
   if (holds(held, "invoice.approve", "payment.release")) tabs.push("bills");
   if (holds(held, "purchase.approve")) tabs.push("orders");
-  if (holds(held, "payment.release")) tabs.push("payments");
   return tabs;
 }
 
@@ -485,3 +500,9 @@ export function offered(held: string[] | null) {
   };
 }
 
+
+/** The newest audit verdict in an item's history, if it was ever checked. */
+export function auditVerdict(history: ReadonlyArray<{ event: string; reason?: string | null; at: string }>): { passed: boolean; text: string } | null {
+  const last = [...history].reverse().find((e) => e.event === "AUDIT_PASSED" || e.event === "AUDIT_FLAGGED");
+  return last ? { passed: last.event === "AUDIT_PASSED", text: last.reason ?? "" } : null;
+}

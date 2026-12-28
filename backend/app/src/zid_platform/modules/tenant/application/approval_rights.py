@@ -148,7 +148,9 @@ async def give(
     live = await store.roles(conn)
     members = {a.principal_id for a in live if a.status is RoleStatus.ACTIVE}
     owners = {
-        a.principal_id for a in live if a.status is RoleStatus.ACTIVE and a.role.value == "OWNER"
+        a.principal_id
+        for a in live
+        if a.status is RoleStatus.ACTIVE and a.role.value in ("OWNER", "ADMIN")
     }
     try:
         chosen = check_request(
@@ -274,7 +276,7 @@ async def take_back(
         raise ApprovalRightsError("APPROVAL_RIGHT_NOT_FOUND", "No approval right with that number.")
     roles = await store.roles(conn, principal_id=actor_id)
     if g.grantor_principal_id != actor_id and not any(
-        a.role.value == "OWNER" and a.status is RoleStatus.ACTIVE for a in roles
+        a.role.value in ("OWNER", "ADMIN") and a.status is RoleStatus.ACTIVE for a in roles
     ):
         raise ApprovalRightsError(
             "APPROVAL_OWNER_ONLY", "Only an Owner, or whoever gave it, takes approval rights back."

@@ -42,6 +42,8 @@ PUBLIC_PATHS: dict[str, str] = {
     "/v1/public/pricing/availability": "where each service family can be sold for a named market; states and reason codes only, no price and no seller routing (WF-P06)",
     "/v1/public/pricing/context-link": "mints a signed link that carries only a chosen market; rate-limited, no tenant data (WF-P01)",
     "/v1/public/pricing/context-link/{token}": "reads a signed market link; a forged or expired link is refused (WF-P01)",
+    "/v1/public/pricing/sku-estimate": "a non-binding month from the active rate card SKU lines by the directive formula; rate-limited, no tenant data and no charge (ZID-COM-PRC-001)",
+    "/v1/public/pricing/sku-prices": "the list price of each SKU in one market from the active rate card; no tenant data, never a draft (ZID-COM-PRC-001)",
     "/v1/public/pricing/estimate": "a non-binding estimate from the active family rate card for a released market; rate-limited, no tenant data and no charge (WF-P04)",
     "/v1/public/pricing/leads": "a public sales inquiry; rate-limited, honeypot-guarded, writes one inquiry row and no tenant, entitlement or payment object (WF-P07)",
     "/v1/commercial/capability-dependencies": "which service families need which, which need a provider and which are regulated: structure only, no tenant data (WF-C02)",

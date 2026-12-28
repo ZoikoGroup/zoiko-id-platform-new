@@ -143,7 +143,6 @@ export function AgentDetailPanel({ agentId, onClose }: { agentId: string; onClos
                       ["Publisher (built it)", <CopyId key="p" value={a.publisher_principal_id} label="publisher" />],
                       ["Runtime workloads", `${r.live_bindings} live binding${r.live_bindings === 1 ? "" : "s"}`],
                       ["Blueprint", <span key="b" className="font-mono text-xs">{a.blueprint_id}@{a.blueprint_version}</span>],
-                      ["Model (metadata only)", a.model_provider || "—"],
                       ["Sub-agents", `${a.sub_agents} (max depth ${a.max_subagent_depth})`],
                       ["Security revision", String(a.security_revision)],
                     ]}

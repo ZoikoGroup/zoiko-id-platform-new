@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.organization.application import kyb_market_policy as kyb_policy
 from zid_platform.modules.organization.application import proof as proof_service
+from zid_platform.modules.organization.application.home import home_company
 from zid_platform.modules.organization.application.identity import (
     identifiers_of,
     legal_name_history,
@@ -189,6 +190,7 @@ __all__ = [
     "establish_registry_root",
     "gleif_countries",
     "has_usable_root",
+    "home_company",
     "identifiers_of",
     "kyb_awaiting_compliance",
     "kyb_check_applicant",

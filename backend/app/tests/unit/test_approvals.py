@@ -440,3 +440,12 @@ def test_the_only_operator_tool_that_calls_the_platform_guard_today_is_bootstrap
         and p.name not in {"approvals.py", "ports.py"}
     )
     assert users == ["entrypoints/bootstrap_operator.py"]
+
+
+def test_cr205_an_administrator_votes_in_company_approvals_wherever_an_owner_may() -> None:
+    admin = Voter("acct-admin", "p-admin", True, (Authority("ADMIN", LONG_AGO),))
+    assert not voter_refusals(_facts(), admin)
+    platform = next(a for a, p in _reg().actions.items() if p.approvers == frozenset({"OWNER"}))
+    assert "VOTER_NO_AUTHORITY" in voter_refusals(_facts(platform), admin)
+    requester = Voter("acct-req2", "p-req", True, (Authority("ADMIN", LONG_AGO),))
+    assert "VOTER_IS_REQUESTER" in voter_refusals(_facts(), requester)

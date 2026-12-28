@@ -16,6 +16,7 @@ from zid_platform.modules.onboarding.application.deletion import (
 )
 from zid_platform.modules.onboarding.application.offboarding import offboarding_pass
 from zid_platform.modules.onboarding.application.organization import (
+    admin_grant_top_up_pass,
     development_verification,
     seed_administrator_grant,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "DeletionError",
     "Enforcement",
     "Verdict",
+    "admin_grant_top_up_pass",
     "apply_overlay",
     "deletion_pass",
     "deletion_status",

@@ -63,6 +63,9 @@ class Band:
     approvers: frozenset[str]
 
 
+CUSTOM_PRICE_PLANS = ("ENTERPRISE",)  # priced per company by the operator
+
+
 @dataclass(frozen=True, slots=True)
 class QuoteLine:
     seq: int
@@ -73,6 +76,7 @@ class QuoteLine:
     promotions: tuple[
         Decimal, ...
     ] = ()  # stacked on top of the quoted discount; judged together with it
+    agreed_price: Decimal | None = None  # set only by the server, from an approved Enterprise offer
 
 
 def effective_discount(ln: QuoteLine) -> Decimal:
@@ -210,7 +214,11 @@ def validate(quote: Quote, cat: Catalogue, bands: Sequence[Band]) -> Validation:
             if ln.sku not in cat.confirmed_vendor_skus:
                 add("VENDOR_COST_UNCONFIRMED")
             continue
-        price = cat.prices.get((ln.sku, ln.plan_code))
+        # Enterprise is quote only: the fee agreed with this company is the price of its plan line (there is no list figure to discount from)
+        agreed = (
+            ln.agreed_price if ln.sku == "ZID-BASE" and ln.plan_code in CUSTOM_PRICE_PLANS else None
+        )
+        price = agreed if agreed is not None else cat.prices.get((ln.sku, ln.plan_code))
         if price is None:
             if consumption != "CONTRACT":
                 add("PRICE_MISSING")

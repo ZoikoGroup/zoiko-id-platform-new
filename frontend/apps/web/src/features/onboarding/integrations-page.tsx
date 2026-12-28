@@ -26,7 +26,8 @@ import {
 import { Cable, Globe, KeyRound, Plus } from "lucide-react";
 import { useState } from "react";
 
-import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
+import { missingFeature } from "@/components/plan-notice-logic";
+import { ApiErrorView, QueryView, UpgradeAsk, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { ApprovalStep } from "./shared";
 import { UserText } from "@/lib/user-text";
@@ -254,6 +255,23 @@ function ReleaseDialog({ connector, onClose }: { connector: Connector; onClose: 
   );
 }
 
+/** Registering a provider is free on every plan; signing people in through it is Enterprise SSO, which some plans do not include. Said here, before anyone sets it up. */
+function SsoPlanNote() {
+  const view = useCellQuery(["billing", "effective"], (api) => api.billing.effective());
+  const f = missingFeature("/admin/identity-providers", view.data);
+  if (!f) return null;
+  return (
+    <Banner tone="info" title="Registering a provider works on your plan. Signing people in through it does not.">
+      <span className="block">
+        Signing people in through an identity provider is {f.name}, which your plan does not include. You can register the provider now and use it once your plan includes it.
+      </span>
+      <span className="mt-2 block">
+        <UpgradeAsk reason={`${f.name} is not part of your plan.`} />
+      </span>
+    </Banner>
+  );
+}
+
 function ConnectorsSection() {
   const connectors = useCellQuery(CONNECTORS_KEY, (api) => api.integration.connectors(), { refetchInterval: 30_000 });
   const [adding, setAdding] = useState(false);
@@ -289,6 +307,7 @@ function ConnectorsSection() {
   ];
   return (
     <div className="space-y-4">
+      <SsoPlanNote />
       <div className="flex justify-end">
         <Button icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
           Register connector

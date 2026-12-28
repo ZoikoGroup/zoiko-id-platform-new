@@ -6119,7 +6119,9 @@ export interface operations {
     };
     plan_v1_verify_api_plan_get: {
         parameters: {
-            query?: never;
+            query?: {
+                country?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6135,6 +6137,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

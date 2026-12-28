@@ -26,7 +26,6 @@ function Diff({ delta }: { delta: Record<string, unknown> | undefined }) {
   const list = (k: string) => (Array.isArray(delta[k]) ? (delta[k] as Record<string, unknown>[]) : []);
   const row = (g: Record<string, unknown>) => `${String(g.tool_id)} on ${String(g.resource_kind)} ${String(g.resource_selector)} for ${String(g.purpose)} in ${String(g.region)} until ${String(g.valid_until).slice(0, 10)}`;
   const quotas = (delta.quotas ?? {}) as Record<string, { from: unknown; to: unknown }>;
-  const ai = delta.ai_enabled as { from: boolean; to: boolean } | undefined;
   const budget = "after" in delta;
   return (
     <div className="space-y-3 text-sm">
@@ -41,7 +40,6 @@ function Diff({ delta }: { delta: Record<string, unknown> | undefined }) {
       {Object.entries(quotas).map(([k, v]) => (
         <p key={k}>{k.replaceAll("_", " ")}: <b>{String(v.from ?? "not set")}</b> to <b>{String(v.to)}</b></p>
       ))}
-      {ai && ai.to !== ai.from ? <p>AI explanations: <b>{ai.from ? "on" : "off"}</b> to <b>{ai.to ? "on" : "off"}</b></p> : null}
     </div>
   );
 }

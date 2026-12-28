@@ -3177,7 +3177,7 @@
     },
     "/v1/onboarding/connection": {
       "get": {
-        "description": "What a person needs to connect an application, in one read: where to send decisions and how far shadow is.\n\n`shadow` is present while the company is in SHADOW or PILOT: the decisions seen so far against what the plan needs,\neach as a plain ratio, and `ready` when every shadow gate passes. Nothing here is a secret.",
+        "description": "What a person needs to connect an application, in one read: where to send decisions and the current stage.",
         "operationId": "connection_progress_v1_onboarding_connection_get",
         "responses": {
           "200": {

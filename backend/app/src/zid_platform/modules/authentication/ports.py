@@ -52,6 +52,13 @@ def route_step_up_guard() -> Any:
     return guard
 
 
+async def mark_ticket_emailed(conn: AsyncConnection, ticket: str, address_hash: str | None) -> None:
+    """Note that a ticket went to this inbox (None: it did not after all). Only such a ticket lets the invitee create a password."""
+    from zid_platform.modules.authentication.infrastructure.authenticator_store import mark_emailed
+
+    await mark_emailed(conn, ticket, address_hash)
+
+
 async def issue_enrollment_ticket(
     conn: AsyncConnection,
     *,

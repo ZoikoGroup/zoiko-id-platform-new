@@ -556,10 +556,7 @@ export interface paths {
         };
         /**
          * Connection Progress
-         * @description What a person needs to connect an application, in one read: where to send decisions and how far shadow is.
-         *
-         *     `shadow` is present while the company is in SHADOW or PILOT: the decisions seen so far against what the plan needs,
-         *     each as a plain ratio, and `ready` when every shadow gate passes. Nothing here is a secret.
+         * @description What a person needs to connect an application, in one read: where to send decisions and the current stage.
          */
         get: operations["connection_progress_v1_onboarding_connection_get"];
         put?: never;

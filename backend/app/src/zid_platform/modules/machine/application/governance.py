@@ -29,14 +29,21 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.commercial.ports import decide_feature_entitlement
+from zid_platform.modules.commercial.ports import decide_feature_entitlement, entitled
 from zid_platform.modules.machine.application import agents as agent_service
 from zid_platform.modules.machine.domain import governance as g
-from zid_platform.modules.machine.domain.agents import AgentStatus, MachineError, Tool, ToolStatus
+from zid_platform.modules.machine.domain.agents import (
+    SECURITY_REVIEW_ROLES,
+    AgentStatus,
+    MachineError,
+    Tool,
+    ToolStatus,
+)
 from zid_platform.modules.machine.infrastructure import agent_store, machine_store, workload_store
 from zid_platform.modules.machine.infrastructure import daara_store as dstore
 from zid_platform.modules.machine.infrastructure import governance_store as store
 from zid_platform.modules.machine.infrastructure.governance_config import config
+from zid_platform.modules.tenant.ports import role_holders
 
 _MODE = "shadow"
 _COMMERCIAL = "shadow"  # the platform's plan-enforcement mode, so the entitlement answer follows the same switch as every paid feature
@@ -57,13 +64,23 @@ def mode() -> str:
 
 
 def two_person_mode() -> str:
-    """ZID_GOVERNANCE_TWO_PERSON: `strict` (default; the maker of a change never signs it) or `small_team` (an Owner and an Admin with nobody else:
-    the maker fills one slot and someone who did not make the change fills the other). Anything else reads as strict."""
-    return (
-        "small_team"
-        if os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower() == "small_team"
-        else "strict"
-    )
+    """ZID_GOVERNANCE_TWO_PERSON: `strict` (default; the maker of a change never signs it), `small_team` (an Owner and an Admin with nobody else:
+    the maker fills one slot and someone who did not make the change fills the other) or `single_person` (one Owner or Admin approves alone,
+    including their own change, and may lift their own emergency stop). Anything else reads as strict."""
+    value = os.environ.get("ZID_GOVERNANCE_TWO_PERSON", "").strip().lower()
+    return value if value in ("small_team", "single_person") else "strict"
+
+
+def single_person() -> bool:
+    return two_person_mode() == "single_person"
+
+
+async def signer_slots(conn: AsyncConnection, principal_id: str) -> frozenset[str]:
+    """Who may sign what, read now. Single person: an Owner or Admin holds every slot without being appointed, and nobody else signs."""
+    if not single_person():
+        return await store.slots_of(conn, principal_id)
+    holders = await role_holders(conn, SECURITY_REVIEW_ROLES)
+    return frozenset(g.SLOTS) if principal_id in holders else frozenset()
 
 
 class GovernanceError(MachineError):
@@ -213,6 +230,7 @@ async def load_context(
         runtime_proof=await _runtime_proof(conn, agent_id, now) if with_runtime_proof else None,
         usage=usage,
         ceilings=ceilings,
+        plan_agents=await _plan_agents(conn),
     )
 
 
@@ -244,6 +262,14 @@ async def _entitled(conn: AsyncConnection) -> bool | None:
     except Exception:  # noqa: BLE001 - an unreadable entitlement is a refusal, not a crash
         return None
     return bool(result.allowed)
+
+
+async def _plan_agents(conn: AsyncConnection) -> int | None:
+    """How many agent identities the plan includes, with any exception added. None when there is no number or it cannot be read."""
+    try:
+        return (await entitled(conn, "agent_identity", used=0, enforcement=_COMMERCIAL)).limit  # type: ignore[arg-type]
+    except Exception:  # noqa: BLE001 - an unreadable number falls back to the pilot limits, never to more
+        return None
 
 
 async def _ceilings(conn: AsyncConnection, agent_id: str, now: datetime) -> list[g.Ceiling]:
@@ -412,10 +438,13 @@ async def set_baseline(
     for items in (allowed_regions, ai_providers):
         if any(g.has_wildcard(x) for x in items):
             raise GovernanceError("WILDCARD_REFUSED", "an allowlist names exact entries")
-    q = g.QuotaLimits.from_dict(quotas or {})
+    ceiling = config().platform_quota_ceiling
+    unstated = {
+        name: ceiling.as_dict()[name] for name in g.COMPANY_QUOTAS
+    }  # the plan bounds these (CR-202)
+    q = g.QuotaLimits.from_dict({**unstated, **(quotas or {})})
     if q.problems():
         raise GovernanceError("QUOTA_INVALID", ",".join(q.problems()))
-    ceiling = config().platform_quota_ceiling
     if g.tightest(q, ceiling) != q:
         raise GovernanceError(
             "QUOTA_ABOVE_PLATFORM_CEILING",
@@ -734,6 +763,7 @@ async def request_change(
             "PRIVACY",
             "FINANCE",
         )  # a first publish with AI on needs the publish signers AND the AI ones
+    required = g.signatures_needed(required, single_person=single_person())
     evidence = await _event(
         conn,
         tenant_id,
@@ -845,7 +875,7 @@ async def decide_request(
         and now >= req.expires_at
     ):
         return await refuse(["REQUEST_EXPIRED"], g.RequestState.EXPIRED)
-    slots_now = await store.slots_of(conn, actor)
+    slots_now = await signer_slots(conn, actor)
     evidence_ok = bool(row["evidence_ref"]) and (
         row["subject"] != "POLICY"
         or (
@@ -864,8 +894,9 @@ async def decide_request(
         evidence_available=evidence_ok,
         now=now,
         small_team=two_person_mode() == "small_team",
+        single_person=single_person(),
     )
-    if row["subject"] == "RESTORE":
+    if row["subject"] == "RESTORE" and not single_person():
         freeze = await store.load_freeze(
             conn, row["payload"]["case_id"] if isinstance(row["payload"], dict) else ""
         )
@@ -940,6 +971,19 @@ async def decide_request(
         policy_hash=req.policy_hash,
         now=now,
     )
+    if single_person() and actor in (req.requested_by, *req.authors):
+        # the record says it plainly: nobody else checked this change
+        await _event(
+            conn,
+            tenant_id,
+            agent_id=agent_id,
+            action="approval.single_person",
+            outcome="INFO",
+            actor=actor,
+            resource=f"AGP-{row['ref_no']}",
+            policy_hash=req.policy_hash,
+            now=now,
+        )
     data: dict[str, Any] = {"state": signed.state.value, "open_slots": list(g.open_slots(signed))}
     if signed.state is g.RequestState.APPROVED:
         await store.set_request_state(conn, request_id, g.RequestState.APPROVED)
@@ -1029,7 +1073,7 @@ async def list_change_requests(
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     now = now or _now()
-    slots = await store.slots_of(conn, viewer)
+    slots = await signer_slots(conn, viewer)
     out = []
     for row in await store.list_requests(conn, agent_id=agent_id, states=states):
         loaded = await store.load_request(conn, str(row["request_id"]))
@@ -1037,7 +1081,9 @@ async def list_change_requests(
         req = loaded[0]
         view = request_view(req, row, now)
         # the same rule signing uses, so the screen never refuses what the server would accept
-        blocked = g.maker_blocked(req, viewer, small_team=two_person_mode() == "small_team")
+        blocked = g.maker_blocked(
+            req, viewer, small_team=two_person_mode() == "small_team", single_person=single_person()
+        )
         view["can_review"] = bool(
             req.state is g.RequestState.PENDING
             and not blocked
@@ -1083,6 +1129,7 @@ async def effective_access(
         "effective_leases": rows,
         "requested": [policy_view(p, now) for p in drafts],
         "company_baseline": baseline_view(ctx.baseline) if ctx.baseline else None,
+        "plan_limits": g.plan_company_quotas(ctx.plan_agents),
         "frozen": g.freeze_for(ctx.freezes or (), agent_id) is not None,
         "hard_denies": sorted(g.HARD_DENY_ACTIONS),
         "hierarchy": [
@@ -1317,7 +1364,10 @@ async def propose_budget(
         policy_hash=g.digest({"budget_id": new_id, **delta}),
         base_policy_hash=None,
         delta_hash=g.digest(delta),
-        required=g.required_slots(g.ChangeKind.BUDGET_INCREASE, above_baseline=True),
+        required=g.signatures_needed(
+            g.required_slots(g.ChangeKind.BUDGET_INCREASE, above_baseline=True),
+            single_person=single_person(),
+        ),
         created_at=now,
         expires_at=now + config().approval_ttl,
     )
@@ -1854,7 +1904,7 @@ async def start_run(
             now=now,
         )
     limits = (
-        g.tightest(ctx.policy.quotas, ctx.baseline.quotas)
+        g.effective_quotas(ctx.policy.quotas, ctx.baseline.quotas, ctx.plan_agents)
         if ctx.policy and ctx.baseline
         else g.QuotaLimits()
     )
@@ -1911,7 +1961,7 @@ async def claim_run(
                      code=str(d.code), run_id=run_id, policy_hash=d.policy_hash, now=now)  # fmt: skip
         return Outcome(False, (str(d.code),), status=d.http_status)
     limits = (
-        g.tightest(ctx.policy.quotas, ctx.baseline.quotas)
+        g.effective_quotas(ctx.policy.quotas, ctx.baseline.quotas, ctx.plan_agents)
         if ctx.policy and ctx.baseline
         else g.QuotaLimits()
     )
@@ -1963,7 +2013,7 @@ async def record_progress(
         return Outcome(False, ("RUN_NOT_RUNNING",))
     ctx = await load_context(conn, tenant_id, agent_id, now, with_usage=True)
     limits = (
-        g.tightest(ctx.policy.quotas, ctx.baseline.quotas)
+        g.effective_quotas(ctx.policy.quotas, ctx.baseline.quotas, ctx.plan_agents)
         if ctx.policy and ctx.baseline
         else g.QuotaLimits()
     )
@@ -2308,7 +2358,9 @@ async def request_restore(
         policy_hash=g.digest(delta),
         base_policy_hash=None,
         delta_hash=g.digest(delta),
-        required=g.required_slots(g.ChangeKind.RESTORE),
+        required=g.signatures_needed(
+            g.required_slots(g.ChangeKind.RESTORE), single_person=single_person()
+        ),
         created_at=now,
         expires_at=now + config().approval_ttl,
     )
@@ -2341,9 +2393,17 @@ async def _finish_restore(
     freeze = await store.load_freeze(conn, case_id, lock=True)
     assert freeze is not None
     signers = [s.signer for s in req.signatures]
-    held = await store.slots_of_many(conn, signers)
+    held = (
+        {s: await signer_slots(conn, s) for s in signers}
+        if single_person()
+        else await store.slots_of_many(conn, signers)
+    )
     problems = g.restore_blockers(
-        freeze, approvers=signers, approver_slots=held, health_checks_fresh=True
+        freeze,
+        approvers=signers,
+        approver_slots=held,
+        health_checks_fresh=True,
+        single_person=single_person(),
     )
     if problems:
         return {"state": "APPROVED", "restore_blocked": problems}
@@ -2672,6 +2732,8 @@ async def overview(
             else "Data temporarily unavailable: health is unknown.",
         },
         "mode": _MODE,
+        "approval_mode": two_person_mode(),
+        "can_approve_alone": single_person() and bool(await signer_slots(conn, viewer)),
         "as_of": now.isoformat(),
         "timezone": "UTC",
         "counts_source": "server-generated, not sampled",

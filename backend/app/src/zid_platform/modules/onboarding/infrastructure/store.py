@@ -1,4 +1,4 @@
-"""PostgreSQL persistence of onboarding plans, stages and shadow observations (G-W4; CR-015)."""
+"""PostgreSQL persistence of onboarding plans and stages (G-W4; CR-015). `platform.shadow_observation` is no longer written or read (CR-200)."""
 
 from __future__ import annotations
 
@@ -14,10 +14,8 @@ from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.onboarding.domain.plan import (
-    ExitCriteria,
     PlanStatus,
     Scope,
-    ShadowStats,
     StageStatus,
 )
 
@@ -35,7 +33,7 @@ class Plan:
     status: PlanStatus
     target_mode: str
     scope: dict[str, Any]
-    exit_criteria: ExitCriteria
+    exit_criteria: dict[str, Any]  # always empty for plans made after CR-200
     cutover_windows: list[Any]
     rollback_triggers: dict[str, Any]
     support: dict[str, Any]
@@ -58,7 +56,7 @@ def _plan(r: Row[Any]) -> Plan:
         PlanStatus(m["status"]),
         m["target_mode"],
         dict(m["scope"]),
-        ExitCriteria.parse(m["exit_criteria"]),
+        dict(m["exit_criteria"] or {}),
         list(m["cutover_windows"]),
         dict(m["rollback_triggers"]),
         dict(m["support"]),
@@ -283,67 +281,3 @@ async def roll_back_active_stages(conn: AsyncConnection, now: datetime) -> int:
         {"now": now},
     )
     return int(r.rowcount or 0)
-
-
-# ------------------------------------------------------------------------------------- shadow
-
-
-async def record_observation(conn: AsyncConnection, tenant_id: str, v: Mapping[str, Any]) -> None:
-    await conn.execute(
-        text("""
-            INSERT INTO platform.shadow_observation (observation_id, tenant_id, plan_id, decision_id,
-                application_id, action, risk_class, zoiko_outcome, zoiko_allow, incumbent_outcome,
-                mismatch, context_complete, enforcement, subject_commitment, latency_ms)
-            VALUES (:id, :t, :plan, :decision, :app, :action, :risk, :outcome, :allow, :incumbent,
-                :mismatch, :complete, :enforcement, :subject, :latency)
-        """),
-        {
-            **v,
-            "id": uuid.uuid4(),
-            "t": uuid.UUID(tenant_id),
-            "plan": uuid.UUID(v["plan"]) if v.get("plan") else None,
-            "app": uuid.UUID(v["app"]) if v.get("app") else None,
-        },
-    )
-
-
-async def shadow_stats(conn: AsyncConnection, since: datetime) -> ShadowStats:
-    r = (
-        await conn.execute(
-            text("""
-                SELECT count(*) AS n,
-                    count(*) FILTER (WHERE context_complete) AS complete,
-                    count(*) FILTER (WHERE risk_class = 3) AS r3,
-                    count(*) FILTER (WHERE risk_class = 3 AND context_complete) AS r3_complete,
-                    count(*) FILTER (WHERE mismatch <> 'NO_INCUMBENT') AS compared,
-                    count(*) FILTER (WHERE mismatch IN ('FALSE_ALLOW', 'FALSE_DENY')) AS mismatches,
-                    count(*) FILTER (WHERE mismatch = 'FALSE_ALLOW') AS false_allows,
-                    percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95
-                FROM platform.shadow_observation WHERE observed_at >= :since
-            """),
-            {"since": since},
-        )
-    ).one()
-    return ShadowStats(
-        int(r.n),
-        int(r.complete),
-        int(r.r3),
-        int(r.r3_complete),
-        int(r.compared),
-        int(r.mismatches),
-        int(r.false_allows),
-        float(r.p95) if r.p95 is not None else None,
-    )
-
-
-async def false_allow_actions(conn: AsyncConnection, since: datetime) -> list[str]:
-    rows = (
-        await conn.execute(
-            text(
-                "SELECT DISTINCT action FROM platform.shadow_observation "
-                "WHERE mismatch = 'FALSE_ALLOW' AND observed_at >= :since ORDER BY action"
-            ),
-            {"since": since},
-        )
-    ).all()
-    return [r.action for r in rows]

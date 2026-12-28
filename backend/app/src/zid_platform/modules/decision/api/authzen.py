@@ -74,7 +74,7 @@ class EvaluationContext(BaseModel):
     transaction_context_id: str | None = None
     tool_id: str | None = None
     value: Value | None = None
-    # Shadow/pilot (OVERLAY §18): what the incumbent system decided for this very request
+    # Accepted so callers that send it are not refused; not compared or stored (CR-200)
     incumbent_decision: Literal["ALLOW", "DENY"] | None = None
 
 

@@ -27,6 +27,7 @@ from zid_db import as_role
 from zid_platform.modules.machine.application import agents as agent_service
 from zid_platform.modules.machine.application import governance as gov
 from zid_platform.modules.machine.application.governance import GovernanceError, Outcome
+from zid_platform.modules.machine.application.run_metering import bill_agent_run
 from zid_platform.modules.machine.domain import daara as d
 from zid_platform.modules.machine.domain import governance as g
 from zid_platform.modules.machine.domain.agents import AgentStatus, ToolStatus
@@ -592,6 +593,7 @@ async def _execute(
     now: datetime,
 ) -> Outcome:
     """The governed work of one run, once its row exists and is RUNNING (inline for a person, or claimed from the queue by a worker)."""
+    await bill_agent_run(conn, tenant_id, agent_id, run_id, now)
     policy = await gstore.active_policy(conn, agent_id)
     baseline = await gstore.load_baseline(conn, tenant_id)
     phash = g.policy_hash(policy) if policy else None

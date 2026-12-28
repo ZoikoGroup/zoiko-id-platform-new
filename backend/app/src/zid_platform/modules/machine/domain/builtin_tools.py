@@ -3,6 +3,7 @@
 `evidence.lookup`  reads the audit trail of one object.            (evidence.read, risk 1, changes nothing)
 `invoices.approve` marks one vendor bill APPROVED.                  (invoice.approve, risk 2, reversible in the business sense)
 `purchases.create` records one purchase request against a mandate.  (purchase.create, risk 3, always needs a mandate)
+`purchases.approve` approves one purchase request a person asked for.   (purchase.approve, inside the company's purchase limit)
 `payments.prepare` prepares a payment batch from approved bills.   (payment.prepare, risk 3; a different person releases it)
 
 `invoices.approve` always needs a mandate that holds the bill's amount, and approves only inside the company's payables policy; otherwise the
@@ -21,15 +22,19 @@ from typing import Any
 EVIDENCE_LOOKUP = "evidence.lookup"
 INVOICES_APPROVE = "invoices.approve"
 PURCHASES_CREATE = "purchases.create"
+PURCHASES_APPROVE = "purchases.approve"
 PAYMENTS_PREPARE = "payments.prepare"
-BUILTIN_TOOLS = frozenset({EVIDENCE_LOOKUP, INVOICES_APPROVE, PURCHASES_CREATE, PAYMENTS_PREPARE})
+BUILTIN_TOOLS = frozenset(
+    {EVIDENCE_LOOKUP, INVOICES_APPROVE, PURCHASES_CREATE, PURCHASES_APPROVE, PAYMENTS_PREPARE}
+)
 NEEDS_MANDATE = frozenset(
-    {INVOICES_APPROVE, PURCHASES_CREATE}
+    {INVOICES_APPROVE, PURCHASES_CREATE, PURCHASES_APPROVE}
 )  # whatever the tool's registration says
 ACTIONS = {
     EVIDENCE_LOOKUP: "evidence.read",
     INVOICES_APPROVE: "invoice.approve",
     PURCHASES_CREATE: "purchase.create",
+    PURCHASES_APPROVE: "purchase.approve",
     PAYMENTS_PREPARE: "payment.prepare",
 }
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -87,6 +92,8 @@ def check(tool_id: str, args: Mapping[str, Any]) -> dict[str, Any]:
         allowed = {"bill_id"}
     elif tool_id == PURCHASES_CREATE:
         allowed = {"vendor", "description", "amount", "currency"}
+    elif tool_id == PURCHASES_APPROVE:
+        allowed = {"request_id"}
     elif tool_id == PAYMENTS_PREPARE:
         allowed = {"currency", "supplier_id", "due_by", "pay_on"}
     else:
@@ -114,6 +121,11 @@ def check(tool_id: str, args: Mapping[str, Any]) -> dict[str, Any]:
         if not _UUID.match(bill):
             raise ToolArgumentError("ARGUMENT_INVALID", "bill_id is the bill's id")
         return {"bill_id": bill}
+    if tool_id == PURCHASES_APPROVE:
+        request = _text(args, "request_id", 36).lower()
+        if not _UUID.match(request):
+            raise ToolArgumentError("ARGUMENT_INVALID", "request_id is the purchase request's id")
+        return {"request_id": request}
     if tool_id == PAYMENTS_PREPARE:
         out: dict[str, Any] = {}
         if args.get("currency") is not None:
@@ -148,6 +160,8 @@ def resource_for(tool_id: str, args: Mapping[str, Any]) -> tuple[str, str]:
         return "invoice", str(args["bill_id"])
     if tool_id == PURCHASES_CREATE:
         return "purchase", "new"
+    if tool_id == PURCHASES_APPROVE:
+        return "purchase", str(args["request_id"])
     if tool_id == PAYMENTS_PREPARE:
         return "payment", "batch"
     return "evidence", str(args.get("target_type", "record"))

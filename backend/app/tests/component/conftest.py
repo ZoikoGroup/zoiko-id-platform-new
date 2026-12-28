@@ -174,3 +174,48 @@ async def engine(url: str, size: int = 5) -> AsyncIterator[AsyncEngine]:
         yield eng
     finally:
         await eng.dispose()
+
+
+_OLD_PLAN_VALUES = """
+    UPDATE commercial.plan SET label = 'Launch', platform_fee = 299, policy_decisions_included = 500000 WHERE plan_code = 'LAUNCH';
+    UPDATE commercial.plan SET label = 'Business', platform_fee = 1499, policy_decisions_included = 5000000 WHERE plan_code = 'BUSINESS';
+    UPDATE commercial.plan SET published = true WHERE plan_code = 'SCALE';
+"""
+_DIRECTIVE_PLAN_VALUES = """
+    UPDATE commercial.plan SET label = 'Infrastructure Starter', platform_fee = 299, policy_decisions_included = 10000 WHERE plan_code = 'LAUNCH';
+    UPDATE commercial.plan SET label = 'Infrastructure Professional', platform_fee = 999, policy_decisions_included = 100000 WHERE plan_code = 'BUSINESS';
+    UPDATE commercial.plan SET published = false WHERE plan_code = 'SCALE';
+"""
+
+
+@pytest.fixture
+def mechanism_plans(owner_url: str) -> Iterator[None]:
+    """For tests of a mechanism (buying a plan, a price for one company, rating a month) that was written against the three self-serve plans with the sizes of the original seed.
+    Migration commercial_0050 renamed Launch and Business to the directive's infrastructure plans and took Scale off sale; this puts the original values back for the length of one test
+    and then the directive's again, so the mechanism is still tested on three plans and no other test sees the change."""
+
+    async def apply(sql: str) -> None:
+        async with engine(owner_url) as eng, eng.begin() as c:
+            for stmt in split_sql(sql):
+                await c.execute(text(stmt))
+
+    asyncio.run(apply(_OLD_PLAN_VALUES))
+    try:
+        yield
+    finally:
+        asyncio.run(apply(_DIRECTIVE_PLAN_VALUES))
+
+
+@pytest.fixture
+def zero_tax(rt_url: str) -> None:
+    """For tests about prices: the buyer countries they use are entered at a rate of zero, so a plan can be bought."""
+    from zid_platform.modules.commercial.ports import operator_scope, tax_register
+
+    async def work() -> None:
+        async with engine(rt_url) as eng, eng.begin() as c, operator_scope(c):
+            for country in ("GB", "US", "IN"):
+                await tax_register.set_rate(
+                    c, str(uuid.uuid4()), country, {"tax_name": "VAT", "percent": "0"}
+                )
+
+    asyncio.run(work())

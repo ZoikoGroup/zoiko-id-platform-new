@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
 from zid_platform.modules.commercial.application import commitment_service as commitments
+from zid_platform.modules.commercial.application import tax_register
 from zid_platform.modules.commercial.application.change_log import log_change
 from zid_platform.modules.commercial.infrastructure.plan_request_store import operator_scope
 
@@ -50,6 +51,9 @@ def _view(r: Any, plan: str | None = None, number: int | None = None) -> dict[st
         "plan": plan,
         "status": r["status"],
         "amount": _money(r["amount"]),
+        "tax_amount": _money(r["tax_amount"]),
+        "tax_label": r["tax_code"],
+        "total": _money(Decimal(r["amount"]) + Decimal(r["tax_amount"])),
         "currency": r["currency"],
         "created_at": r["created_at"].isoformat() if r["created_at"] else None,
         "paid_at": r["paid_at"].isoformat() if r["paid_at"] else None,
@@ -182,6 +186,45 @@ async def waiting_one(conn: AsyncConnection, tenant_id: str, order_id: str) -> A
     return row
 
 
+async def price_tax(conn: AsyncConnection, tenant_id: str, order_id: str) -> tuple[Decimal, str]:
+    """The tax to add to a waiting first month, at today's rate for the account's country, kept on the row so the payment is checked against it."""
+    row = await waiting_one(conn, tenant_id, order_id)
+    async with in_tenant(conn, tenant_id):
+        country = (
+            await conn.execute(
+                text(
+                    "SELECT a.country FROM commercial.account a JOIN commercial.account_tenant t ON t.account_id = a.account_id "
+                    "WHERE t.tenant_id = :t AND t.effective_to IS NULL"
+                ),
+                {"t": uuid.UUID(tenant_id)},
+            )
+        ).scalar_one_or_none()
+        due = await tax_register.tax_on(conn, country=country, net=Decimal(row["amount"]))
+        if due is None:
+            raise ActivationError(
+                "TAX_NOT_CONFIGURED",
+                "Tax is not set up for your billing country yet, so this cannot be paid online. Nothing was charged. Ask our team.",
+            )
+        await conn.execute(
+            text(
+                "UPDATE commercial.activation_payment SET tax_amount = :a, tax_code = :c WHERE order_id = :o"
+            ),
+            {"a": due[0], "c": due[1], "o": uuid.UUID(order_id)},
+        )
+    return due
+
+
+def tax_share(credit: Any, take: Decimal) -> Decimal:
+    """The part of the tax collected up front that goes back with this part of the credit; the parts add up to exactly what was collected."""
+    amount, tax = Decimal(credit["amount"]), Decimal(credit["tax_amount"])
+    used = amount - Decimal(credit["balance"])
+
+    def upto(net: Decimal) -> Decimal:
+        return (tax * net / amount).quantize(Decimal("0.01"))
+
+    return upto(used + take) - upto(used)
+
+
 async def remember_session(
     conn: AsyncConnection, tenant_id: str, order_id: str, session_id: str
 ) -> None:
@@ -209,7 +252,9 @@ async def record_payment(
         return {**_view(row), "already_recorded": True}
     if row["status"] != AWAITING:
         raise ActivationError("ACTIVATION_NOT_WAITING", "That order is not waiting for payment.")
-    if currency.upper() != row["currency"] or Decimal(amount_minor) / 100 != Decimal(row["amount"]):
+    if currency.upper() != row["currency"] or Decimal(amount_minor) / 100 != Decimal(
+        row["amount"]
+    ) + Decimal(row["tax_amount"]):
         raise ActivationError(
             "ACTIVATION_AMOUNT_MISMATCH",
             "The amount paid is not the amount asked for, so nothing was recorded.",
@@ -239,7 +284,7 @@ async def unapplied_credits(conn: AsyncConnection, tenant_id: str, currency: str
             (
                 await conn.execute(
                     text(
-                        "SELECT p.order_id, p.amount, p.amount - coalesce((SELECT sum(c.amount) FROM commercial.activation_credit c WHERE c.order_id = p.order_id AND c.released_at IS NULL), 0) AS balance "
+                        "SELECT p.order_id, p.amount, p.tax_amount, p.tax_code, p.amount - coalesce((SELECT sum(c.amount) FROM commercial.activation_credit c WHERE c.order_id = p.order_id AND c.released_at IS NULL), 0) AS balance "
                         "FROM commercial.activation_payment p WHERE p.tenant_id = :t AND p.currency = :c AND p.status = 'PAID' "
                         "AND p.amount > coalesce((SELECT sum(c.amount) FROM commercial.activation_credit c WHERE c.order_id = p.order_id AND c.released_at IS NULL), 0) "
                         "ORDER BY p.paid_at FOR UPDATE OF p"
@@ -329,7 +374,9 @@ async def request_refund(
         "status": REFUND_DUE,
         "already_requested": False,
         "payment_ref": row["payment_ref"],
-        "amount": _money(row["amount"]),
+        "amount": _money(
+            Decimal(row["amount"]) + Decimal(row["tax_amount"])
+        ),  # what was actually paid, tax included
         "currency": row["currency"],
     }
 
@@ -348,7 +395,7 @@ async def refunds_due(conn: AsyncConnection) -> list[dict[str, Any]]:
             {
                 "order_id": str(r["order_id"]),
                 "tenant_id": str(r["tenant_id"]),
-                "amount": _money(r["amount"]),
+                "amount": _money(Decimal(r["amount"]) + Decimal(r["tax_amount"])),
                 "currency": r["currency"],
                 "payment_ref": r["payment_ref"],
                 "reason": r["refund_reason"],

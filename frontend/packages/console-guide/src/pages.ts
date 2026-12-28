@@ -15,7 +15,6 @@ export const PAGES: readonly GuidePage[] = [
   { id: "alerts", label: "Alerts & Tasks", href: "/alerts", group: "Workspace", keywords: "alerts tasks notifications inbox to-do" },
   { id: "onboarding", label: "Onboarding", href: "/admin/onboarding", group: "Workspace", keywords: "onboarding setup get started checklist activation pilot plan" },
   { id: "organization", label: "Company Verification", href: "/admin/organization", group: "Verify", keywords: "company verification organization kyb legal entity registry" },
-  { id: "domains", label: "Domains", href: "/admin/domains", group: "Identity & Authority", keywords: "domains domain dns ownership" },
   { id: "applications", label: "Applications & OAuth", href: "/admin/applications", group: "Identity & Authority", keywords: "applications apps clients oauth relying party" },
   { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", group: "Operations", keywords: "integrations connectors directory" },
   { id: "team", label: "Team & Invitations", href: "/admin/team", group: "Identity & Authority", keywords: "team members invite invitation invitations roles people users add remove" },

@@ -47,7 +47,7 @@ export interface paths {
          *
          *     Pass the `next_cursor` of one answer as `after` of the next; with nothing new the cursor stays the same, so polling is safe to repeat. Every record
          *     carries the same fields as the audit list plus the schema name, so a collector maps it once. `format=ndjson` gives one JSON object per line with
-         *     the cursor in the `X-Next-Cursor` header. Plan: custom event streams / SIEM integrations.
+         *     the cursor in the `X-Next-Cursor` header.
          */
         get: operations["export_audit_events_v1_evidence_audit_events_export_get"];
         put?: never;

@@ -13,7 +13,8 @@ export function usePlanLock() {
   const path = usePathname() ?? "";
   const gated = SCREEN_FEATURE.some(([p]) => path === p || path.startsWith(`${p}/`));
   const view = useCellQuery(["billing", "effective"], (a) => a.billing.effective(), { enabled: gated });
-  return { feature: missingFeature(path, view.data), enforced: view.data?.commercial_enforcement === "enforce" };
+  const feature = missingFeature(path, view.data);
+  return { feature, enforced: feature?.enforced ?? view.data?.commercial_enforcement === "enforce" };
 }
 
 /** A button that adds something the plan must include: it carries a lock when the plan does not, and is off once plan limits apply. The notice above the screen says why; the server decides. */

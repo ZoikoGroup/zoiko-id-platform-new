@@ -174,15 +174,9 @@ def test_a_processor_outage_or_rejection_is_a_coded_error_not_a_stack() -> None:
         assert raised.value.code == code
 
 
-def test_changing_the_company_card_is_owner_only_and_catalogued() -> None:
-    """CR-034: the owner holds `commercial.payment.manage`; the set handed down to administrators leaves it out."""
-    from zid_platform.modules.onboarding.domain.gates import (
-        OWNER_ONLY_ACTIONS,
-        TENANT_ADMIN_ACTIONS,
-    )
+def test_changing_the_company_card_is_catalogued_and_held_by_owner_and_administrator() -> None:
+    """CR-205 (27 Dec 2026) replaces the CR-034 owner-only rule: an Administrator holds every action the owner holds."""
+    from zid_platform.modules.onboarding.domain.gates import owner_actions
     from zid_platform.protected import catalog
 
-    assert "commercial.payment.manage" in OWNER_ONLY_ACTIONS
-    assert OWNER_ONLY_ACTIONS <= set(TENANT_ADMIN_ACTIONS) and OWNER_ONLY_ACTIONS <= set(catalog())
-    delegated = [a for a in TENANT_ADMIN_ACTIONS if a not in OWNER_ONLY_ACTIONS]
-    assert "commercial.payment.manage" not in delegated and "commercial.plan.request" in delegated
+    assert "commercial.payment.manage" in owner_actions(catalog())

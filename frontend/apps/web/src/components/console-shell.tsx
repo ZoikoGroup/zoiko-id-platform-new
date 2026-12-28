@@ -16,7 +16,6 @@ import {
   Fingerprint,
   Gauge,
   Gavel,
-  Globe,
   LayoutDashboard,
   Layers,
   LifeBuoy,
@@ -82,7 +81,6 @@ const NAV: NavGroup[] = [
     items: [
       { id: "team", label: "Team & Invitations", href: "/admin/team", icon: Users },
       { id: "applications", label: "Applications & OAuth", href: "/admin/applications", icon: Layers },
-      { id: "domains", label: "Domains", href: "/admin/domains", icon: Globe },
       { id: "policies", label: "Access Policies", href: "/admin/policies", icon: ShieldCheck },
       { id: "authority", label: "Authority & Approvals", href: "/admin/authority", icon: Gavel },
       { id: "agents", label: "Agents & Mandates", href: "/admin/agents", icon: Bot },

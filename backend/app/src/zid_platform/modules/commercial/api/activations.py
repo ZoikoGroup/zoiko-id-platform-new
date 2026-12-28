@@ -24,11 +24,16 @@ from zid_errors import ZidError
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
 from zid_platform.modules.commercial.api.commercial import _need_payment_setup, _payment_error
 from zid_platform.modules.commercial.application import activation_service as activations
-from zid_platform.modules.commercial.application import billing_gate, invoicing_service
+from zid_platform.modules.commercial.application import (
+    billing_gate,
+    invoicing_service,
+    tax_register,
+)
+from zid_platform.modules.commercial.application import local_price_service as local_prices
 from zid_platform.modules.commercial.application import orders_service as orders
 from zid_platform.modules.commercial.application import self_serve_service as self_serve
 from zid_platform.modules.commercial.application.adapters import PaymentSetupError
-from zid_platform.modules.commercial.domain.orders import OrderError
+from zid_platform.modules.commercial.domain.orders import CUSTOM_PRICE_PLANS, OrderError
 from zid_platform.protected import protected_action
 
 router = APIRouter(tags=["commercial"])
@@ -82,6 +87,10 @@ async def pay_activation(
             raise _fail(e) from e
         customer = await invoicing_service.payment_customer(conn, tenant)
         plan = (await orders.order_view(conn, str(order_id)))["plan"]
+        try:
+            tax, tax_label = await activations.price_tax(conn, tenant, str(order_id))
+        except activations.ActivationError as e:
+            raise _fail(e) from e
     if customer is None:
         raise ZidError(
             "NO_PAYMENT_CUSTOMER",
@@ -95,6 +104,8 @@ async def pay_activation(
             label=f"Zoiko iD {plan} plan: first month's platform fee",
             amount=Decimal(row["amount"]),
             currency=row["currency"],
+            tax=tax,
+            tax_label=tax_label,
             success_url=f"{origin}/admin/billing?activation=paid&order={order_id}&session_id={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{origin}/admin/billing?activation=cancelled",
         )
@@ -197,6 +208,7 @@ _SELF_SERVE_STATUS = {
     "DOWNGRADE_NOT_SELF_SERVE": 409,
     "PRICE_CHANGED": 409,
     "BILLING_DETAILS_REQUIRED": 422,
+    "TAX_NOT_CONFIGURED": 409,
 }
 
 
@@ -215,11 +227,16 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
     items: list[dict[str, Any]] = []
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
-        for code in self_serve.SELF_SERVE_PLANS:
+        _, home = await request.app.state.home_company(conn, tenant)
+        currency = await local_prices.company_currency(conn, tenant, home)
+        for code in (*self_serve.SELF_SERVE_PLANS, *CUSTOM_PRICE_PLANS):
             try:
-                o = await self_serve.offer(conn, tenant, code)
+                o = await self_serve.offer(conn, tenant, code, country=home)
             except self_serve.SelfServeError as e:
-                items.append({"plan": code, "buyable": False, "reason": e.code})
+                if (
+                    code not in CUSTOM_PRICE_PLANS
+                ):  # Enterprise is listed only once the team has priced it
+                    items.append({"plan": code, "buyable": False, "reason": e.code})
                 continue
             items.append(
                 {
@@ -232,14 +249,16 @@ async def plan_offers_for_me(request: Request, caller: CallerDep) -> dict[str, A
                     "offer_expires_at": o["offer_expires_at"],
                 }
             )
-    return {"items": items}
+    return {"items": items, "currency": currency}
 
 
 @router.get(
     "/v1/billing/plan-offers/{plan}",
     dependencies=[Depends(billing_gate.permission("billing.overview.read"))],
 )
-async def plan_offer(plan: str, request: Request, caller: CallerDep) -> dict[str, Any]:
+async def plan_offer(
+    plan: str, request: Request, caller: CallerDep, country: str | None = None
+) -> dict[str, Any]:
     """The review figure for buying this plan now. Reads only; it creates nothing and charges nothing."""
     tenant = caller.ctx.tenant_id or ""
     # Buying is possible when card payments are set up on this platform (Stripe) and it has a return address; there is no region to configure.
@@ -249,13 +268,22 @@ async def plan_offer(plan: str, request: Request, caller: CallerDep) -> dict[str
     )
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(conn, caller, action="commercial.read", resource="billable:*")
+        name, home = await request.app.state.home_company(conn, tenant)
         try:
-            offer = await self_serve.offer(conn, tenant, plan)
+            offer = await self_serve.offer(conn, tenant, plan, country=home or (country or "")[:2])
         except self_serve.SelfServeError as e:
             raise _self_serve_fail(e) from e
         account = await invoicing_service.account_of_tenant(conn, tenant)
+        where = account.get("country") if account else (home or (country or "")[:2])
+        due = await tax_register.tax_on(conn, country=where, net=Decimal(offer["amount"]))
     return {
         "plan": offer["plan"],
+        "country": tax_register.country_code(where) or None,
+        "country_known": bool((account or {}).get("country") or home),
+        "suggested_legal_name": name,
+        "tax_amount": format(due[0], "f") if due else None,
+        "tax_label": due[1] if due else None,
+        "total": format(Decimal(offer["amount"]) + due[0], "f") if due else None,
         "label": offer["label"],
         "amount": offer["amount"],
         "currency": offer["currency"],
@@ -294,6 +322,7 @@ async def purchase_plan(
         await protected_action(
             conn, caller, action="commercial.payment.manage", resource="billable:*"
         )
+        _, home = await request.app.state.home_company(conn, tenant)
         try:
             held = await self_serve.purchase(
                 conn,
@@ -303,7 +332,7 @@ async def purchase_plan(
                 expected_currency=body.expected_currency,
                 principal=principal,
                 legal_name=body.legal_name,
-                country=body.country,
+                country=home or body.country,
             )
         except self_serve.SelfServeError as e:
             raise _self_serve_fail(e) from e
@@ -331,12 +360,19 @@ async def purchase_plan(
                 http_status=409,
             )
         order_id = held["order_id"]
+        async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+            try:
+                tax, tax_label = await activations.price_tax(conn, tenant, order_id)
+            except activations.ActivationError as e:
+                raise _fail(e) from e
         url, session_id = await setup.start_activation_payment(
             customer_ref=customer,
             order_id=order_id,
             label=f"Zoiko iD {held['label']} plan: first month's platform fee",
             amount=Decimal(held["amount"]),
             currency=held["currency"],
+            tax=tax,
+            tax_label=tax_label,
             success_url=f"{origin}/admin/billing?activation=paid&order={order_id}&session_id={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{origin}/admin/billing?activation=cancelled",
         )
@@ -348,5 +384,7 @@ async def purchase_plan(
         "url": url,
         "order_id": order_id,
         "amount": held["amount"],
+        "tax_amount": format(tax, "f"),
+        "total": format(Decimal(held["amount"]) + tax, "f"),
         "currency": held["currency"],
     }

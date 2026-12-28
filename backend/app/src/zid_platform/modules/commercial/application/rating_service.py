@@ -20,7 +20,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.commercial.domain import billable as b
+from zid_platform.modules.commercial.domain.orders import CUSTOM_PRICE_PLANS
 from zid_platform.modules.commercial.domain.rating import (
+    BASE_SKU,
     INCLUDED_FIELD,
     Credit,
     PlanTerms,
@@ -63,6 +65,9 @@ async def terms_for(conn: AsyncConnection, plan_code: str) -> PlanTerms:
         bool(p["fee_is_floor"]),
         {m: (Decimal(p[f]) if p[f] is not None else None) for m, f in INCLUDED_FIELD.items()},
         p["sso_included"],
+        (scim.included_count or 0)
+        if (scim := await catalogue_store.plan_capability(conn, plan_code, "scim"))
+        else 0,
     )
 
 
@@ -80,15 +85,45 @@ async def prices_for(
     }
 
 
-async def _book_at(conn: AsyncConnection, at: datetime) -> dict[str, Any]:
+async def agreed_fee(
+    conn: AsyncConnection, plan_code: str, start: datetime, end: datetime
+) -> Decimal | None:
+    """The monthly fee on the signed order behind an Enterprise entitlement in this window; None when there is no such order."""
+    if plan_code not in CUSTOM_PRICE_PLANS:
+        return None
+    order_id = (
+        await conn.execute(
+            text(
+                "SELECT source_order_id FROM commercial.entitlement WHERE plan_code = :p AND source_order_id IS NOT NULL "
+                "AND effective_from < :e AND (effective_to IS NULL OR effective_to > :s) ORDER BY effective_from DESC LIMIT 1"
+            ),
+            {"p": plan_code, "s": start, "e": end},
+        )
+    ).scalar()
+    if order_id is None:
+        return None
+    fee = (
+        await conn.execute(
+            text(
+                "SELECT net_price FROM commercial.sales_order_line WHERE order_id = :o AND sku_id = 'ZID-BASE'"
+            ),
+            {"o": order_id},
+        )
+    ).scalar()
+    return Decimal(fee) if fee is not None else None
+
+
+async def _book_at(conn: AsyncConnection, at: datetime, currency: str = "USD") -> dict[str, Any]:
     row = (
         (
             await conn.execute(
                 text(
                     "SELECT * FROM commercial.price_book WHERE status IN ('APPROVED', 'SUPERSEDED') "
-                    "AND effective_from <= :a ORDER BY version DESC LIMIT 1"
+                    "AND currency = :c AND (effective_from <= :a OR :c <> 'USD') "
+                    # a local book may first be published during the month: the earliest one then covers the days before it
+                    "ORDER BY (effective_from <= :a) DESC, CASE WHEN effective_from <= :a THEN -version ELSE version END LIMIT 1"
                 ),
-                {"a": at},
+                {"a": at, "c": currency},
             )
         )
         .mappings()
@@ -120,23 +155,32 @@ async def segments_for(
         .mappings()
         .all()
     )
+    signed: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        if r["price_book_id"] and (
+            held := await catalogue_store.price_book(conn, str(r["price_book_id"]))
+        ):
+            signed[str(r["price_book_id"])] = held
+    # days with no signed book (the free plan) are rated in the same currency as the plan bought that month
+    found = {str(bk["currency"]) for bk in signed.values()}
+    currency = found.pop() if len(found) == 1 else "USD"
     out: list[tuple[str, datetime, datetime, dict[str, Any]]] = []
     cursor = start
     for r in rows:
         s = max(r["effective_from"], start)
         e = min(r["effective_to"] or end, end)
         if s > cursor:
-            out.append((DEFAULT_PLAN, cursor, s, await _book_at(conn, cursor)))
+            out.append((DEFAULT_PLAN, cursor, s, await _book_at(conn, cursor, currency)))
         book = (
-            await catalogue_store.price_book(conn, str(r["price_book_id"]))
+            signed.get(str(r["price_book_id"]))
             if r["price_book_id"]
-            else await _book_at(conn, s)
+            else await _book_at(conn, s, currency)
         )
         assert book is not None
         out.append((str(r["plan_code"]), s, e, book))
         cursor = e
     if cursor < end:
-        out.append((DEFAULT_PLAN, cursor, end, await _book_at(conn, cursor)))
+        out.append((DEFAULT_PLAN, cursor, end, await _book_at(conn, cursor, currency)))
     return out
 
 
@@ -214,15 +258,12 @@ async def run(
     if len(currencies) != 1:
         raise RatingError("CURRENCY_MIXED", "one period is rated in one currency")
     currency = currencies.pop()
-    segments = [
-        Segment(
-            await terms_for(conn, plan),
-            s,
-            e,
-            await prices_for(conn, str(bk["price_book_id"]), plan),
-        )
-        for plan, s, e, bk in plan_segments
-    ]
+    segments = []
+    for plan, s, e, bk in plan_segments:
+        prices = await prices_for(conn, str(bk["price_book_id"]), plan)
+        if (fee := await agreed_fee(conn, plan, s, e)) is not None:
+            prices[BASE_SKU] = PriceLine(fee)
+        segments.append(Segment(await terms_for(conn, plan), s, e, prices))
     usage = await usage_for(conn, month, [(s.start, s.end) for s in segments])
     overrides = await catalogue_store.overrides(conn, end)
     extras = {

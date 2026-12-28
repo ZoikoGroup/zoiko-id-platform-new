@@ -119,9 +119,12 @@ async def request_limit(conn: AsyncConnection, base: int) -> int:
 async def agent_run_plan_limits(
     conn: AsyncConnection, *, enforcement: Enforcement = "shadow"
 ) -> tuple[str, dict[str, int], bool]:
-    """(plan code, the plan's limits on the access readiness agent, whether they count). They count only in `enforce` mode; in `shadow` the caller
-    logs a would-be refusal and goes ahead. An unreadable plan gives no limits (a paid extra, never a reason to refuse)."""
-    from zid_platform.modules.commercial.infrastructure.bands import agent_run_limits
+    """(plan code, the plan's limits on the access readiness agent, whether they count). They count only in `enforce` mode and only once Commercial & Finance have confirmed
+    the numbers in `agent-run-limits.yaml`; otherwise the caller logs a would-be refusal and goes ahead. An unreadable plan gives no limits (a paid extra, never a reason to refuse)."""
+    from zid_platform.modules.commercial.infrastructure.bands import (
+        agent_run_limits,
+        agent_run_limits_status,
+    )
 
     enforcement = await company_mode(conn, enforcement)  # type: ignore[assignment]
     try:
@@ -131,7 +134,11 @@ async def agent_run_plan_limits(
     except Exception:
         log.exception("plan lookup for the agent run limits failed")
         return DEFAULT_PLAN, {}, False
-    return plan_code, dict(agent_run_limits().get(plan_code, {})), enforcement == "enforce"
+    return (
+        plan_code,
+        dict(agent_run_limits().get(plan_code, {})),
+        enforcement == "enforce" and agent_run_limits_status() == "CONFIRMED",
+    )
 
 
 async def production_environments_check(
@@ -233,14 +240,16 @@ async def entitlement_view(
     }
 
 
-async def catalogue_view(conn: AsyncConnection, now: datetime | None = None) -> dict[str, Any]:
+async def catalogue_view(
+    conn: AsyncConnection, now: datetime | None = None, currency: str = "USD"
+) -> dict[str, Any]:
     """The public catalogue: published plans, released capabilities and APPROVED prices only.
 
     A DRAFT price book is never visible. With no approved book the catalogue lists plans and capabilities but
     `pricing` is null: nothing is priced until a second operator approves a book."""
     now = now or datetime.now(UTC)
     plans = await store.plans(conn)
-    book = await store.approved_price_book(conn, now)
+    book = await store.approved_price_book(conn, now, currency)
     pricing = None
     if book is not None:
         pricing = {

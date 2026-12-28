@@ -865,3 +865,37 @@ def test_small_team_who_is_shown_as_able_to_review_matches_who_may_sign():
     independent = g.add_signature(req, g.Signature("SECURITY", "sec", NOW, h))
     assert not g.maker_blocked(independent, "dev", small_team=True)
     assert not g.maker_blocked(one_left, "sec", small_team=True)
+
+
+def test_company_wide_limits_follow_the_number_of_agents_on_the_plan():
+    """CR-202."""
+    assert g.plan_company_quotas(5) == {
+        "running_agents_per_tenant": 5,
+        "runs_per_tenant_day": 25,
+        "records_per_tenant_day": 300,
+    }
+    assert g.plan_company_quotas(25) == {
+        "running_agents_per_tenant": 25,
+        "runs_per_tenant_day": 125,
+        "records_per_tenant_day": 2000,
+    }
+    assert g.plan_company_quotas(None)["running_agents_per_tenant"] == 2
+    wide = g.QuotaLimits(
+        running_agents_per_tenant=200, runs_per_tenant_day=1000, records_per_tenant_day=16000
+    )
+    policy = g.QuotaLimits()  # carries the pilot values, which must not cap the company
+    eff = g.effective_quotas(policy, wide, 25)
+    assert (eff.running_agents_per_tenant, eff.runs_per_tenant_day, eff.records_per_tenant_day) == (
+        25,
+        125,
+        2000,
+    )
+    assert (
+        eff.concurrent_runs_per_agent == 1 and eff.runs_per_agent_day == 5
+    )  # per agent is unchanged
+    lower = g.QuotaLimits(
+        running_agents_per_tenant=3, runs_per_tenant_day=1000, records_per_tenant_day=16000
+    )
+    assert (
+        g.effective_quotas(policy, lower, 25).running_agents_per_tenant == 3
+    )  # a company may hold itself lower

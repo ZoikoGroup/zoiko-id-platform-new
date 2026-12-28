@@ -1,7 +1,7 @@
 "use client";
 
 import type { DeploymentMode, GateReport, OnboardingPlan, TenantView } from "@zoiko/api-client";
-import { Banner, Button, ButtonLink, Card, Checkbox, KeyValues, RadioCards, Select, StatusBadge, TextField, cn, type EnvironmentKind } from "@zoiko/ui";
+import { Banner, Button, ButtonLink, Card, Checkbox, KeyValues, RadioCards, Select, StatusBadge, cn, type EnvironmentKind } from "@zoiko/ui";
 import {
   Building2,
   Check,
@@ -26,7 +26,7 @@ import { EnvPill } from "@/components/env-pill";
 import { PageHero } from "@/components/page-hero";
 import { ApprovalsWaiting } from "@/features/approvals/guided-approval";
 import { APPS_KEY } from "@/features/onboarding/applications-page";
-import { ConnectGuide, PilotReadiness, ShadowProgress } from "@/features/onboarding/connect-guide";
+import { ConnectGuide } from "@/features/onboarding/connect-guide";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { RegionText } from "@/features/admin/residency/region-text";
 
@@ -66,8 +66,7 @@ function CreatePlan() {
     <div className="space-y-4">
       <RadioCards label="How will your company use Zoiko iD?" value={mode} onChange={(v) => setMode(v as DeploymentMode)} columns={2} options={MODES} />
       <p className="text-xs text-ink-muted">
-        The plan records the target mode and the shadow exit criteria (platform defaults: 100 shadow decisions, full high-risk context, no critical
-        false allows, p95 within 60 ms). Criteria can only be made stricter.
+        The plan records how your company will use Zoiko iD.
       </p>
       <Button pending={create.isPending} onPress={() => create.mutate(undefined)}>
         Create plan
@@ -91,7 +90,7 @@ function PlanSummary({ plan }: { plan: OnboardingPlan }) {
 }
 
 const ROLLBACK_REASONS = [
-  { id: "CRITICAL_FALSE_ALLOW", label: "Critical false allow" },
+  { id: "CRITICAL_FALSE_ALLOW", label: "Something was allowed that should not be" },
   { id: "ERROR_RATE", label: "Error or latency regression" },
   { id: "INCIDENT", label: "Open incident" },
   { id: "OWNER_DECISION", label: "Owner decision" },
@@ -129,34 +128,19 @@ function Rollback({ plan }: { plan: OnboardingPlan }) {
   );
 }
 
-const RISKS = [
-  { id: "0", label: "R0 — read only" },
-  { id: "1", label: "R1 — low risk" },
-  { id: "2", label: "R2 — sensitive" },
-  { id: "3", label: "R3 — critical" },
-];
-
-/** Pilot stages (OVERLAY-001 §19): only what an ACTIVE stage covers is enforced; everything else
- * stays evaluate-only. Each stage is activated by a second administrator. */
+/** The read-only pilot (OVERLAY-001 §19, CR-209): only R0 actions of the chosen applications are
+ * enforced; everything else stays evaluate-only. Turning it on needs the same approval as before. */
 function PilotStages({ plan }: { plan: OnboardingPlan }) {
   const key = ["onboarding", "stages", plan.plan_id];
   const stages = useCellQuery(key, (api) => api.onboarding.stages(plan.plan_id));
   const apps = useCellQuery(APPS_KEY, (api) => api.integration.applications());
-  const [name, setName] = useState("");
-  const [risk, setRisk] = useState("1");
   const [chosen, setChosen] = useState<string[]>([]);
   const [activating, setActivating] = useState<string | null>(null);
-  const add = useCellMutation(
-    (api) => api.onboarding.addStage(plan.plan_id, name.trim(), { applications: chosen, max_risk: Number(risk) }),
-    {
-      invalidate: [key],
-      success: "Stage planned",
-      onSuccess: () => {
-        setName("");
-        setChosen([]);
-      },
-    },
-  );
+  const add = useCellMutation((api) => api.onboarding.addStage(plan.plan_id, "Read-only pilot", { applications: chosen, max_risk: 0 }), {
+    invalidate: [key],
+    success: "Read-only pilot added",
+    onSuccess: () => setChosen([]),
+  });
   const activate = useCellMutation((api, v: { stage: string; approval: string }) => api.onboarding.activateStage(v.stage, v.approval), {
     invalidate: [key],
     success: "Stage enforced",
@@ -177,10 +161,10 @@ function PilotStages({ plan }: { plan: OnboardingPlan }) {
                       <StatusBadge state={st.status} kind="Stage" size="xs" />
                     </div>
                     <span className="text-xs text-ink-muted">
-                      up to R{st.scope.max_risk} ·{" "}
+                      {st.scope.max_risk === 0 ? "read only (R0)" : `up to R${st.scope.max_risk}`} ·{" "}
                       {st.scope.applications.length ? `${st.scope.applications.length} application(s)` : "every application"}
                     </span>
-                    {st.status === "PLANNED" ? (
+                    {st.status === "PLANNED" && st.scope.max_risk === 0 ? (
                       <Button size="sm" variant="secondary" onPress={() => setActivating(activating === st.stage_id ? null : st.stage_id)}>
                         Enforce…
                       </Button>
@@ -201,16 +185,13 @@ function PilotStages({ plan }: { plan: OnboardingPlan }) {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-ink-muted">No stages yet. Start small: one application, low-risk actions.</p>
+            <p className="text-sm text-ink-muted">No read-only pilot yet. Add one below, then choose Enforce.</p>
           )
         }
       </QueryView>
       <div className="space-y-3 rounded-card border border-border p-4">
-        <div className="text-sm font-semibold text-ink">Plan a stage</div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="Name" value={name} onChange={setName} placeholder="Finance team, low risk" />
-          <Select label="Highest risk enforced" value={risk} onChange={setRisk} options={RISKS} />
-        </div>
+        <div className="text-sm font-semibold text-ink">Read-only pilot (R0)</div>
+        <p className="text-sm text-ink-muted">Only R0 actions are enforced. Everything else is still decided by your current system.</p>
         {active.length ? (
           <fieldset className="space-y-2">
             <legend className="text-xs font-medium text-ink-muted">Applications (none selected = all)</legend>
@@ -227,10 +208,10 @@ function PilotStages({ plan }: { plan: OnboardingPlan }) {
             </div>
           </fieldset>
         ) : null}
-        <Button size="sm" pending={add.isPending} isDisabled={!name.trim()} onPress={() => add.mutate(undefined)}>
-          Add stage
+        <Button size="sm" pending={add.isPending} onPress={() => add.mutate(undefined)}>
+          Add read-only pilot
         </Button>
-        {add.error ? <ApiErrorView error={add.error} title="The stage was not added" /> : null}
+        {add.error ? <ApiErrorView error={add.error} title="The pilot was not added" /> : null}
       </div>
     </div>
   );
@@ -568,7 +549,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
       icon: Eye,
       state: state(past("SHADOW"), tenant.status === "INTEGRATING" || tenant.status === "SHADOW"),
       needsAction: false,
-      description: "Zoiko iD evaluates decisions next to your current system without enforcing them.",
+      description: "Zoiko iD answers your application without enforcing anything. Your current system still decides.",
       content: (
         <div className="space-y-3">
           {tenant.status === "INTEGRATING" ? (
@@ -576,7 +557,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
               Start shadow
             </Button>
           ) : null}
-          {tenant.status === "SHADOW" || tenant.status === "PILOT" ? <ShadowProgress /> : null}
+          {tenant.status === "SHADOW" ? <p className="text-sm text-ink-muted">Shadow is on: nothing is being enforced. Start the pilot in step 8 when you are ready.</p> : null}
           {shadow.error ? <ApiErrorView error={shadow.error} title="Shadow did not start" /> : null}
         </div>
       ),
@@ -589,11 +570,10 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
       icon: Target,
       state: state(past("PILOT"), tenant.status === "SHADOW" || tenant.status === "PILOT"),
       needsAction: false,
-      description: "Enforce for an approved, scoped pilot only.",
+      description: "Enforce read-only (R0) actions for the applications you choose.",
       content:
         tenant.status === "SHADOW" && plan ? (
           <div className="space-y-3">
-            <PilotReadiness />
             <ApprovalStep
               action={ACTIVATE}
               resource={resource}
@@ -607,7 +587,7 @@ function Wizard({ tenant, environment }: { tenant: TenantView; environment: Envi
         ) : tenant.status === "PILOT" && plan ? (
           <PilotStages plan={plan} />
         ) : (
-          <p className="text-sm text-ink-muted">Available once shadow evaluation is running.</p>
+          <p className="text-sm text-ink-muted">Available once shadow is running.</p>
         ),
     },
     {

@@ -57,7 +57,7 @@ export function RunDetailPage({ agentId, runId }: { agentId: string; runId: stri
                     label: "Overview",
                     content: (
                       <div className="space-y-4">
-                        <Card title="What happened" description={r.model_used ? "Written by an approved model, then checked against the findings." : "Fixed text built from the counts. No model was used."}>
+                        <Card title="What happened" description="Fixed text built from the counts.">
                           <p className="text-sm">{r.explanation}</p>
                         </Card>
                         <Card padded={false} title="Timeline">

@@ -40,23 +40,31 @@ SECTION_6 = {
     "DEVELOPER": ("0", 2500, 25_000, 50_000, 0, 0, 1),
     "LAUNCH": ("299", 10_000, 150_000, 500_000, 50_000, 0, 1),
     "BUSINESS": ("1499", 50_000, 1_000_000, 5_000_000, 250_000, 1, 2),
-    "SCALE": ("4999", 250_000, 5_000_000, 25_000_000, 1_000_000, 3, 3),
+    "SCALE": (
+        "4999",
+        250_000,
+        5_000_000,
+        25_000_000,
+        1_000_000,
+        2,
+        3,
+    ),  # 2 SSO since commercial_0053
     "ENTERPRISE": ("12500", None, None, None, None, None, None),
 }
-# ZID-COM-001 §29, per plan in PLANS order. N=not available.
+# ZID-COM-001 §29, per plan in PLANS order. N=not available. Enterprise includes what Scale includes; dedicated region and SLA stay by contract (commercial_0056).
 SECTION_29 = {
-    "human_iam": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
+    "human_iam": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
     "organizations": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
-    "passkeys_mfa": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
+    "passkeys_mfa": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
     "oidc_oauth": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
-    "saml_sso": ("NONE", "ADD_ON", "INCLUDED", "INCLUDED", "CONTRACT"),
-    "scim": ("NONE", "ADD_ON", "ADD_ON", "ADD_ON", "CONTRACT"),
-    "policy_engine": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
-    "consent_receipts": ("SANDBOX", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
-    "credential_issue_verify": ("SANDBOX", "METERED", "METERED", "METERED", "CONTRACT"),
+    "saml_sso": ("NONE", "NONE", "INCLUDED", "INCLUDED", "INCLUDED"),  # commercial_0053
+    "scim": ("NONE", "NONE", "INCLUDED", "INCLUDED", "INCLUDED"),
+    "policy_engine": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
+    "consent_receipts": ("SANDBOX", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
+    "credential_issue_verify": ("SANDBOX", "METERED", "METERED", "METERED", "METERED"),
     "idv_kyb": ("SANDBOX", "QUALIFIED", "QUALIFIED", "QUALIFIED", "QUALIFIED"),
-    "audit_export": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "CONTRACT"),
-    "agent_principal": ("SANDBOX", "METERED", "METERED", "METERED", "CONTRACT"),
+    "audit_export": ("INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED", "INCLUDED"),
+    "agent_principal": ("SANDBOX", "METERED", "METERED", "METERED", "METERED"),
     "dedicated_region": ("NONE", "NONE", "ADD_ON", "ADD_ON", "CONTRACT"),
     "operational_sla": ("NONE", "NONE", "QUALIFIED", "QUALIFIED", "CONTRACT"),
 }
@@ -91,6 +99,40 @@ def settings(rt_url: str, **kw: Any) -> Settings:
     )
 
 
+def test_the_directive_platform_plans_are_in_force(rt_url: str) -> None:
+    """commercial_0050: Launch is Infrastructure Starter (299, 10,000 decisions), Business is Infrastructure Professional (999, 100,000), and Scale is off sale."""
+
+    async def read() -> dict[str, Any]:
+        async with engine(rt_url) as eng, eng.begin() as c:
+            return {r["plan_code"]: r for r in await store.plans(c)}
+
+    plans = asyncio.run(read())
+    assert (
+        plans["LAUNCH"]["label"],
+        plans["LAUNCH"]["platform_fee"],
+        plans["LAUNCH"]["policy_decisions_included"],
+    ) == (
+        "Infrastructure Starter",
+        Decimal(299),
+        10_000,
+    )
+    assert (
+        plans["BUSINESS"]["label"],
+        plans["BUSINESS"]["platform_fee"],
+        plans["BUSINESS"]["policy_decisions_included"],
+    ) == (
+        "Infrastructure Professional",
+        Decimal(999),
+        100_000,
+    )
+    assert "SCALE" not in plans and {"DEVELOPER", "ENTERPRISE"} <= set(
+        plans
+    )  # only published plans are listed
+
+
+@pytest.mark.usefixtures(
+    "mechanism_plans"
+)  # the seed of ZID-COM-001; commercial_0050 then renames two plans
 def test_seed_matches_the_proposal_and_nothing_is_priced_until_approved(
     rt_url: str, owner_url: str
 ) -> None:
@@ -166,7 +208,9 @@ def test_seed_matches_the_proposal_and_nothing_is_priced_until_approved(
             assert seed["caps"][(plan, cap)] == mode, (plan, cap)
     assert seed["counts"] == {
         ("BUSINESS", "saml_sso"): 1,
-        ("SCALE", "saml_sso"): 3,
+        ("SCALE", "saml_sso"): 2,
+        ("BUSINESS", "scim"): 1,
+        ("SCALE", "scim"): 2,
         # commercial_0047 (30 Nov 2026, CR-045): the plan's included number of agent identities
         ("BUSINESS", "agent_identity"): 5,
         ("SCALE", "agent_identity"): 25,
@@ -296,9 +340,8 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                 assert one.allowed and one.limit == 1
                 full = await service.entitled(c, "saml_sso", used=1, enforcement="enforce")
                 assert not full.allowed and full.reason == "QUOTA_EXHAUSTED" and full.limit == 1
-                assert not (
-                    await service.entitled(c, "scim", used=0, enforcement="enforce")
-                ).allowed  # ADD_ON
+                scim = await service.entitled(c, "scim", used=0, enforcement="enforce")
+                assert scim.allowed and scim.limit == 1  # commercial_0053
                 view = await service.entitlement_view(c, used={"saml_sso": 1})
                 sso = next(x for x in view["capabilities"] if x["capability"] == "saml_sso")
                 assert view["plan"] == "BUSINESS" and (sso["limit"], sso["used"]) == (1, 1)
@@ -326,9 +369,11 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                     created_by=uid(),
                     expires_at=None,
                 )
-                assert (await service.entitled(c, "scim", used=1, enforcement="enforce")).allowed
-                assert not (
+                assert (
                     await service.entitled(c, "scim", used=2, enforcement="enforce")
+                ).allowed  # 1 included + 2 ordered
+                assert not (
+                    await service.entitled(c, "scim", used=3, enforcement="enforce")
                 ).allowed
                 idv = await service.entitled(c, "idv_kyb", enforcement="enforce")
                 assert not idv.allowed and idv.reason == "NOT_RELEASED"
@@ -360,8 +405,8 @@ def test_entitlements_history_isolation_and_the_gate(rt_url: str, owner_url: str
                     ("BUSINESS", "ENDED"),
                 ]
                 assert (
-                    await service.entitled(c, "saml_sso", used=2, enforcement="enforce")
-                ).allowed  # 3 on SCALE
+                    await service.entitled(c, "saml_sso", used=1, enforcement="enforce")
+                ).allowed  # 2 on SCALE
 
                 # one active entitlement per tenant is a database rule, not a convention
                 with pytest.raises(IntegrityError):
@@ -639,6 +684,54 @@ def test_the_operator_surface_needs_grants_and_a_second_approver(
             headers=o.bearer(alice),
         )
         assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_LINE_MISSING"
+
+        # the two platform plans at the directive's prices in one new book (ZID-COM-PRC-001): fees 299 and 999, decisions at 0.03 and 0.01 each (per 10,000: 300 and 100)
+        r = api.post("/v1/commercial/plan-prices:apply-directive", headers=o.bearer(alice))
+        assert r.status_code == 201, r.text
+        directive = r.json()
+        assert directive["awaiting_approval"] is True  # alice may not approve her own book
+        assert (
+            {(c["plan"], c["item"], c["to"]) for c in directive["changes"]}
+            == {
+                ("LAUNCH", "ZID-BASE", "299"),
+                ("BUSINESS", "ZID-BASE", "999"),
+                ("LAUNCH", "ZID-PDP", "300"),
+                ("BUSINESS", "ZID-PDP", "100"),
+                (
+                    "LAUNCH",
+                    "ZID-FED",
+                    "49",
+                ),  # Enterprise SSO and directory sync: the directive's 49 per connection per month, not the old 149
+                ("BUSINESS", "ZID-FED", "49"),
+                ("LAUNCH", "ZID-SCIM", "49"),
+                ("BUSINESS", "ZID-SCIM", "49"),
+                (
+                    "LAUNCH",
+                    "ZID-HUM",
+                    "0.2",
+                ),  # people, credentials issued and checked: AUTHN-MAU, VC-ISS, VC-VER
+                ("BUSINESS", "ZID-HUM", "0.2"),
+                ("LAUNCH", "ZID-VCI", "0.25"),
+                ("BUSINESS", "ZID-VCI", "0.25"),
+                ("LAUNCH", "ZID-VCP", "0.1"),
+                ("BUSINESS", "ZID-VCP", "0.1"),
+            }
+        )
+        dbook = api.get(
+            f"/v1/commercial/price-books/{directive['price_book_id']}", headers=o.bearer(alice)
+        ).json()
+        line = {(ln["sku"], ln["plan"]): ln for ln in dbook["lines"]}
+        assert line[("ZID-BASE", "BUSINESS")]["unit_rate"] == "999"
+        assert line[("ZID-PDP", "BUSINESS")]["unit_rate"] == "100"
+        assert line[("ZID-PDP", "BUSINESS")]["unit_divisor"] == 10000  # still per 10,000
+        assert line[("ZID-SCIM", "BUSINESS")]["unit_rate"] == "49"
+        assert (
+            line[("ZID-SCIM", "SCALE")]["unit_rate"] == "125"
+        )  # Scale is off sale: its connection price is carried over
+        assert (
+            line[("ZID-BASE", "SCALE")]["unit_rate"] == "4999"
+        )  # every other line is carried over
+        assert api.post("/v1/commercial/plan-prices:apply-directive").status_code == 401
 
         # moving a tenant to a plan needs a grant for that tenant, and records the change
         body = {"plan": "BUSINESS"}

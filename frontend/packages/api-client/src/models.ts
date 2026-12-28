@@ -1079,7 +1079,7 @@ export type TenantMember = TenantRole & {
 };
 /** What happened to the email, when one was asked for: SENT, or why not (NOT_CONFIGURED, INVALID_ADDRESS, FAILED, SUPPRESSED, THROTTLED, DISABLED, RENDER_FAILED, DUPLICATE). `to` is masked. */
 export type InvitationEmailResult = { status: string; to?: string };
-export type Invitation = TenantRole & { person: Person; enrollment_ticket: string; enrollment_ticket_expires_at: Iso; email?: InvitationEmailResult };
+export type Invitation = TenantRole & { person: Person; /** absent once the invitation was emailed: that link is the invitee's alone */ enrollment_ticket?: string; enrollment_ticket_expires_at: Iso; email?: InvitationEmailResult };
 export type TenantView = {
   tenant_id: string;
   display_name: string;
@@ -1799,6 +1799,7 @@ export type WebhookEndpoint = {
   url: string;
   event_types: string[];
   status: WebhookEndpointStatus | string;
+  application_id?: string | null;
   signing_key_id: string;
   max_inflight: number;
   created_by: string;
@@ -1822,7 +1823,15 @@ export type WebhookDelivery = {
   delivered_at: Iso | null;
 };
 export type WebhookEventType = { type: string; description: string };
-export type WebhookEndpointCreate = { url: string; event_types: string[]; max_inflight?: number };
+export type WebhookEndpointCreate = {
+  url: string;
+  event_types: string[];
+  max_inflight?: number;
+  /** the application whose results this address receives; none: all of them */
+  application_id?: string | null;
+  /** use it as soon as it is saved, without the signed test message */
+  activate?: boolean;
+};
 
 /* Alerts and tasks (CR-019) */
 export type AlertSeverity = "CRITICAL" | "HIGH" | "MEDIUM" | "INFO";
@@ -1993,6 +2002,8 @@ export type ToolRun = {
   action_id: string;
   started_by: string;
   outcome: "EXECUTED" | "FAILED";
+  /** "bill:<id>", "request:<id>", SENT_TO_PEOPLE, or why it was not done. */
+  result: string | null;
   created_at: string;
 };
 
@@ -2456,6 +2467,8 @@ export type PlanFeature = {
   reasons: string[];
   upgrade_band: string | null;
   note: string;
+  /** Whether a refusal of this feature is real here (some features have their own switch). */
+  enforced?: boolean;
 };
 export type EffectiveEntitlements = {
   plan: string;
@@ -2571,9 +2584,17 @@ export type PlanOffer = {
   purchase_enabled: boolean;
   needs_billing_details: boolean;
   billing_name: string | null;
+  /** The buyer's country and the tax on `amount`; the last three are null when no rate is entered for it, and the plan then cannot be bought online. */
+  country: string | null;
+  /** True when the country comes from the billing account or the sign-up record, so it is not asked. */
+  country_known: boolean;
+  suggested_legal_name: string | null;
+  tax_amount: string | null;
+  tax_label: string | null;
+  total: string | null;
 };
 export type PlanPurchaseIn = { expected_amount: string; expected_currency: string; legal_name?: string; country?: string };
-export type PlanPurchased = { url: string; order_id: string; amount: string; currency: string };
+export type PlanPurchased = { url: string; order_id: string; amount: string; tax_amount: string; total: string; currency: string };
 export type BillingPayment = {
   configured: boolean;
   account_linked: boolean;
@@ -2588,26 +2609,12 @@ export type BillingPayment = {
 };
 /** How this company's two-person onboarding steps are approved, and whether the caller may approve them alone (the owner, in owner mode). */
 export type OnboardingApprovalMode = { approval: "second_admin" | "owner"; self_approve: boolean };
-/** Where an application sends its access questions, and how far shadow has got (present in SHADOW and PILOT). */
+/** Where an application sends its access questions, and the current onboarding stage. */
 export type OnboardingConnection = {
   api_base: string;
   evaluation_url: string;
   token_url: string;
   stage: string | null;
-  shadow: {
-    observations: number;
-    observations_needed: number;
-    context_coverage: number;
-    context_coverage_needed: number;
-    r3_context_coverage: number;
-    r3_context_coverage_needed: number;
-    agreement: number | null;
-    agreement_needed: number;
-    false_allows: number;
-    ready: boolean;
-    /** True when the number of questions the plan suggests has been seen. `ready` does not wait for this. */
-    enough_evidence?: boolean;
-  } | null;
 };
 /** What an identity provider publishes about itself, found from its address (CR-038). */
 export type ProviderSettings =
@@ -4047,8 +4054,14 @@ export type PublicLeadOut = { reference: string; status: string; duplicate: bool
 
 export type RateCardSummary = { card_id: string; version: number; status: "DRAFT" | "ACTIVE" | "SUPERSEDED" | "WITHDRAWN"; effective_from: string | null; activated_at: string | null; note: string | null };
 export type RateCardLine = {
-  family: string; country: string; period: PricingPeriod; currency: string; charge_unit: string; included_units: number; unit_amount: string;
+  family: string; sku: string; country: string; period: PricingPeriod; currency: string; charge_unit: string; included_units: number; unit_amount: string;
   minimum_amount: string | null; minimum_model: "FLOOR" | "PLATFORM_FEE" | null; source_ref: string;
+};
+/** What the price directive prices: its markets (each with its currency) and its SKUs by service family. Read only. */
+export type RateCatalogue = {
+  version: string | null;
+  markets: { market: string; currency: string }[];
+  skus: { sku: string; family: string; label: string; unit: string; charge_type: "M" | "A" | "FLOOR"; covers: string; included_units: number; overage_sku: string | null }[];
 };
 export type RateCardDetail = RateCardSummary & {
   lines: RateCardLine[]; approvals: { role: "CFO" | "CCO" | "FOUNDER"; approver: string; approved_at: string | null }[]; missing_approvals: string[];
@@ -4131,6 +4144,9 @@ export type GovOverview = {
   pending: GovRequest[];
   telemetry: { state: "CURRENT" | "STALE" | "UNKNOWN"; last_ingest: Iso | null; message: string | null };
   mode: "off" | "shadow" | "enforce";
+  approval_mode?: "strict" | "small_team" | "single_person";
+  /** True when this person may approve their own change (single_person, Owner or Admin). */
+  can_approve_alone?: boolean;
   as_of: Iso;
   timezone: string;
   counts_source: string;
@@ -4178,6 +4194,7 @@ export type GovEffectiveAccess = {
   effective_leases: GovLease[];
   requested: GovPolicy[];
   company_baseline: GovBaseline | null;
+  plan_limits?: Record<string, number>;
   frozen: boolean;
   hard_denies: string[];
   hierarchy: string[];
@@ -5544,9 +5561,10 @@ export type VerifyApiPrice = { price_id: string; meter: string; label: string; c
 export type VerifyApiPriceList = { items: VerifyApiPrice[]; meters: { id: string; label: string }[]; currencies: string[] };
 export type VerifyApiPriceIn = { meter: string; currency: string; unit_rate: string; effective_from: string };
 /** A company's identity-verification plan (30 Nov 2026): chosen at a price, paid up front on Stripe, switched on only by the confirmed payment. */
-export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string };
+/** `tax_amount`, `tax_label` and `total` are on the monthly minimum; null when no tax rate is entered for the country, and the plan then cannot be bought online. */
+export type VerifyPlanPrice = { tier: string; name: string; currency: string; charge: string; minimum_monthly: string; tax_amount: string | null; tax_label: string | null; total: string | null };
 export type VerifyPlanRow = { subscription_id: string; tier: string; name: string; status: string; currency: string; charge: string; minimum_monthly: string; activated_at: Iso | null };
-export type VerifyPlanOffer = { plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
+export type VerifyPlanOffer = { market: string | null; country: string | null; country_known: boolean; suggested_legal_name: string | null; plans: VerifyPlanPrice[]; enterprise: { tier: string; name: string; custom: boolean }; active: VerifyPlanRow | null; waiting: VerifyPlanRow | null; settlements: VerifySettlement[]; purchase_enabled: boolean; needs_billing_details: boolean; billing_name: string | null; note: string };
 /** Where the company stands in its plan this calendar month (9 Dec 2026). Money is a decimal string in the plan's currency; counts are whole numbers. Beyond the credit nothing is blocked: it is settled monthly. */
 export type VerifyPlanStandingFigures = {
   checks_used: number;
@@ -5575,11 +5593,15 @@ export type VerifyPlanPurchaseIn = { expected_charge: string; expected_minimum: 
 export type VerifyPlanPurchased = { activated: boolean; url: string | null; amount: string; currency: string; label: string; subscription: VerifyPlanRow | null };
 export type VerifyPlanConfirmed = { activated: boolean; subscription: VerifyPlanRow | null; reason?: string };
 /** The identity-verification price of a plan tier (30 Nov 2026): per completed check, with a monthly minimum. A change adds a new price and keeps the old one. */
-export type VerifyTierPrice = { price_id: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
-export type VerifyTierList = { tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
-export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; note?: string };
+export type VerifyTierPrice = { price_id: string; tier: string; market: string; name: string; currency: string; charge: string; minimum_monthly: string; set_by: string | null; note: string | null; set_at: Iso };
+export type VerifyTierList = { market: string; markets: { market: string; currency: string }[]; tiers: VerifyTierPrice[]; enterprise: { tier: string; name: string; custom: boolean }; history: VerifyTierPrice[]; note: string };
+/** A tax rate an operator entered for a billing country; `percent` is a percentage such as "20". Used by every charge. */
+export type TaxRate = { country: string; tax_name: string; percent: string; set_at: Iso };
+export type TaxRateList = { rates: TaxRate[] };
+export type TaxRateIn = { tax_name?: string; percent?: string };
+export type VerifyTierIn = { charge: string; minimum_monthly: string; currency?: string; market?: string; note?: string };
 /** One company's settlement of one month of identity-verification checks above the minimum it paid up front. */
-export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
+export type VerifySettlement = { settlement_id: string; tenant_id: string; month: string; tier: string; name: string; currency: string; charge: string; minimum_monthly: string; checks: number; usage_amount: string; prepaid: string; amount_due: string; tax_amount: string; status: string; failure_code: string | null; attempts: number; settled_at: Iso | null };
 export type VerifySettlementMonth = { month: string; items: VerifySettlement[] };
 export type VerifySettlementRun = { month: string; companies: number; charged: number; nothing_due: number; failed: number; already_settled: number; total_charged: string; items: (VerifySettlement & { skipped: boolean })[] };
 export type VerifyApiCaseIn = { kind: "DISPUTE" | "APPEAL" | "ERASURE"; reason: string; session_id?: string; customer_reference?: string };
@@ -5962,4 +5984,13 @@ export type OperatorProfile = {
     method: string;
     assurance_level: number;
   };
+};
+
+/** One agent in the month's usage: its runs and how much of each live mandate's money limit is used. */
+export type AgentUsageRow = {
+  agent_id: string;
+  name: string;
+  status: string;
+  runs: number;
+  limits: { limit: string | null; used: string; currency: string | null; valid_to: string }[];
 };

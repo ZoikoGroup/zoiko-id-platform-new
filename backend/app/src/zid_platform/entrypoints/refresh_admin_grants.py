@@ -6,8 +6,7 @@
 A grant never changes after it is issued, so a company registered before the administration actions grew keeps the old,
 smaller set: pages that need a newer action (billing, card payments, settings, alerts, contacts, webhooks) answer 403 for
 it. This issues the owner one additional grant carrying the current set, on the same register root, that can be handed one
-level down, and re-issues each active administrator's delegated grant under it (without the owner-only actions, see
-`OWNER_ONLY_ACTIONS`). Nothing is edited or removed: the old grants stay, and each grant is valid for a year like the
+level down, and gives each active administrator everything the owner then holds (CR-205). Nothing is edited or removed: the old grants stay, and each grant is valid for a year like the
 original.
 
 It is a platform-operations job, run by someone who can reach the cell database (ZID_CELL_DATABASE_URL), in any

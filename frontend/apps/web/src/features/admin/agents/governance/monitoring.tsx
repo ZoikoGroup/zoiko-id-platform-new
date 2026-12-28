@@ -10,6 +10,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { AgentGovernanceHeader } from "./shell";
 import { GOV_KEY, RULE_TEXT, SEVERITY_TONE, TELEMETRY, codeText, govKey } from "./logic";
 import { PauseDialog } from "./pause-dialog";
+import { AgentResults } from "./results";
 
 function EventDetail({ event }: { event: GovEvent }) {
   return (
@@ -96,6 +97,7 @@ export function MonitoringView({ agentId }: { agentId: string }) {
                 <Stat label="Would be refused (24 h)" value={m.summary.shadow_denied_24h} hint="Shadow mode only" />
                 <Stat label="Running now" value={m.active_runs.length} />
               </div>
+              <AgentResults agentId={agentId} />
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <div className="space-y-4 lg:col-span-2">
                   <Card padded={false} title="Evidence timeline" description="Newest first. Select a row for its detail.">

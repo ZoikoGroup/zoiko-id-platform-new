@@ -22,6 +22,7 @@ const RESOURCE_OF: Record<string, string> = {
   "workload_identity.status.read": "agent:*",
   "invoice.approve": "invoice:*",
   "purchase.create": "purchase:*",
+  "purchase.approve": "purchase:*",
   "payment.release": "payment:*",
   "evidence.read": "evidence:*",
 };

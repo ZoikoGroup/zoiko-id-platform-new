@@ -54,7 +54,11 @@ async def load_policy(conn: AsyncConnection) -> tuple[PayablesPolicy, dict[str, 
             currency=m["currency"], agent_limit=m["agent_limit"], two_person_limit=m["two_person_limit"], duplicate_window_days=m["duplicate_window_days"],
             match_tolerance_pct=m["match_tolerance_pct"], bank_hold_hours=m["bank_hold_hours"], auto_run_agent_id=_s(m["auto_run_agent_id"]),
             auto_run_mandate_id=_s(m["auto_run_mandate_id"]), auto_run_represented_id=_s(m["auto_run_represented_id"]),
-            auto_run_enabled_by=_s(m["auto_run_enabled_by"]), auto_run_on_ready=m["auto_run_on_ready"], add_read_bills=m["add_read_bills"], version=m["version"], updated_by=_s(m["updated_by"]), updated_at=m["updated_at"],
+            auto_run_enabled_by=_s(m["auto_run_enabled_by"]), auto_run_on_ready=m["auto_run_on_ready"], add_read_bills=m["add_read_bills"],
+            audit_agent_id=_s(m["audit_agent_id"]), audit_enabled_by=_s(m["audit_enabled_by"]),
+            purchase_agent_id=_s(m["purchase_agent_id"]), purchase_mandate_id=_s(m["purchase_mandate_id"]),
+            purchase_represented_id=_s(m["purchase_represented_id"]), purchase_enabled_by=_s(m["purchase_enabled_by"]), purchase_limit=m["purchase_limit"],
+            version=m["version"], updated_by=_s(m["updated_by"]), updated_at=m["updated_at"],
         ),
         {"sealed": m["payer_sealed"], "masked": m["payer_masked"], "name": m["payer_name"]},
     )  # fmt: skip
@@ -73,14 +77,17 @@ async def save_policy(
     params = {
         "t": uuid.UUID(tenant_id), "c": p.currency, "al": p.agent_limit, "tl": p.two_person_limit, "dw": p.duplicate_window_days,
         "mt": p.match_tolerance_pct, "bh": p.bank_hold_hours, "ra": _u(p.auto_run_agent_id), "rm": _u(p.auto_run_mandate_id),
-        "rr": _u(p.auto_run_represented_id), "re": _u(p.auto_run_enabled_by), "ro": p.auto_run_on_ready, "ar": p.add_read_bills, "by": uuid.UUID(by), "n": now, "v": expected_version,
+        "rr": _u(p.auto_run_represented_id), "re": _u(p.auto_run_enabled_by), "ro": p.auto_run_on_ready, "ar": p.add_read_bills,
+        "pa": _u(p.purchase_agent_id), "pm": _u(p.purchase_mandate_id), "pr": _u(p.purchase_represented_id), "pe": _u(p.purchase_enabled_by), "pl": p.purchase_limit,
+        "aa": _u(p.audit_agent_id), "ae": _u(p.audit_enabled_by), "by": uuid.UUID(by), "n": now, "v": expected_version,
     }  # fmt: skip
     if expected_version == 0:
         res = await conn.execute(
             text(
                 "INSERT INTO agent.payables_policy (tenant_id, currency, agent_limit, two_person_limit, duplicate_window_days, match_tolerance_pct, bank_hold_hours, "
-                "auto_run_agent_id, auto_run_mandate_id, auto_run_represented_id, auto_run_enabled_by, auto_run_on_ready, add_read_bills, version, updated_by, updated_at) "
-                "VALUES (:t, :c, :al, :tl, :dw, :mt, :bh, :ra, :rm, :rr, :re, :ro, :ar, 1, :by, :n) ON CONFLICT (tenant_id) DO NOTHING"
+                "auto_run_agent_id, auto_run_mandate_id, auto_run_represented_id, auto_run_enabled_by, auto_run_on_ready, add_read_bills, "
+                "purchase_agent_id, purchase_mandate_id, purchase_represented_id, purchase_enabled_by, purchase_limit, audit_agent_id, audit_enabled_by, version, updated_by, updated_at) "
+                "VALUES (:t, :c, :al, :tl, :dw, :mt, :bh, :ra, :rm, :rr, :re, :ro, :ar, :pa, :pm, :pr, :pe, :pl, :aa, :ae, 1, :by, :n) ON CONFLICT (tenant_id) DO NOTHING"
             ),
             params,
         )
@@ -89,7 +96,9 @@ async def save_policy(
             text(
                 "UPDATE agent.payables_policy SET currency = :c, agent_limit = :al, two_person_limit = :tl, duplicate_window_days = :dw, match_tolerance_pct = :mt, "
                 "bank_hold_hours = :bh, auto_run_agent_id = :ra, auto_run_mandate_id = :rm, auto_run_represented_id = :rr, auto_run_enabled_by = :re, "
-                "auto_run_on_ready = :ro, add_read_bills = :ar, "
+                "auto_run_on_ready = :ro, add_read_bills = :ar, purchase_agent_id = :pa, purchase_mandate_id = :pm, "
+                "purchase_represented_id = :pr, purchase_enabled_by = :pe, purchase_limit = :pl, "
+                "audit_agent_id = :aa, audit_enabled_by = :ae, "
                 "version = version + 1, updated_by = :by, updated_at = :n WHERE tenant_id = :t AND version = :v"
             ),
             params,
@@ -750,6 +759,35 @@ async def insert_order_by_person(
     got = await get_order(conn, str(rid), lock=False)
     assert got is not None
     return got
+
+
+async def order_repeated(
+    conn: AsyncConnection,
+    *,
+    request_id: str,
+    supplier_id: str,
+    amount: Decimal,
+    currency: str,
+    since: datetime,
+) -> bool:
+    """Another live request of the same amount from this supplier since `since`."""
+    return bool(
+        (
+            await conn.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM agent.purchase_request WHERE supplier_id = :s AND amount = :a AND currency = :c "
+                    "AND request_id <> :r AND created_at >= :since AND status NOT IN ('REJECTED', 'CANCELLED'))"
+                ),
+                {
+                    "s": uuid.UUID(supplier_id),
+                    "a": amount,
+                    "c": currency,
+                    "r": uuid.UUID(request_id),
+                    "since": since,
+                },
+            )
+        ).scalar()
+    )
 
 
 async def set_order_supplier(conn: AsyncConnection, request_id: str, supplier_id: str) -> None:

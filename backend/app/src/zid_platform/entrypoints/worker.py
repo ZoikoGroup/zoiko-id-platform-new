@@ -49,6 +49,11 @@ _settlement_looked: datetime | None = None
 Step = Callable[[AsyncConnection, datetime], Awaitable[object]]
 
 
+_last_run_billing: dict[
+    str, datetime
+] = {}  # the hour the agent-run count was last brought up to date
+
+
 def steps(settings: Settings) -> list[tuple[str, Step]]:
     from zid_platform import api_agents_switch
 
@@ -429,10 +434,17 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
 
     async def owner_grant_top_up(conn: AsyncConnection, now: datetime) -> object:
         """CR-137: every company's owner holds every customer-side action, new ones in the catalogue included."""
-        from zid_platform.modules.onboarding.application.organization import owner_grant_top_up_pass
+        from zid_platform.modules.onboarding.application.organization import (
+            admin_grant_top_up_pass,
+            owner_grant_top_up_pass,
+        )
         from zid_platform.protected import catalog
 
-        return await owner_grant_top_up_pass(conn, now, catalog=catalog())
+        out = await owner_grant_top_up_pass(conn, now, catalog=catalog())
+        admins = await admin_grant_top_up_pass(
+            conn, now, catalog=catalog()
+        )  # CR-205: after the owners, so there is something to copy
+        return {"owners": out, "administrators": admins}
 
     async def grant_evidence_backfill(conn: AsyncConnection, now: datetime) -> object:
         """CR-143: every active grant points at the record of its own issuance (the evidence access readiness looks for behind a mandate)."""
@@ -558,6 +570,26 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
             settings.agent_governance, settings.agent_plan_mode
         )  # the worker is its own process
         return await governance_sweep(conn, now)
+
+    async def agent_run_billing(conn: AsyncConnection, now: datetime) -> object:
+        """Once an hour, count any of this month's agent runs that were never recorded (made before counting began, or a write that failed).
+        The same for every company in every region; a run already counted is left alone."""
+        from sqlalchemy import text
+
+        from zid_platform.modules.commercial.ports import reconcile
+        from zid_platform.modules.machine.ports import key_agent_run, runs_by_company
+
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        if _last_run_billing.get("at") == hour:
+            return {"recovered": 0}
+        recovered = 0
+        for tenant, runs in (await runs_by_company(conn, hour.replace(day=1, hour=0), now)).items():
+            await conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant})
+            recovered += await reconcile(
+                conn, tenant_id=tenant, meter="M2M_GRANT", sources=[(key_agent_run(run_id), at, "NON_HUMAN") for run_id, at in runs]
+            )  # fmt: skip
+        _last_run_billing["at"] = hour
+        return {"recovered": recovered}
 
     async def daara_queue(conn: AsyncConnection, now: datetime) -> object:
         """ZID-AG-WF-001: run the queued access readiness runs, each re-checked when it is claimed."""
@@ -756,6 +788,7 @@ def steps(settings: Settings) -> list[tuple[str, Step]]:
             access_readiness,
         ),  # after the lifecycle sweep, so a run sees an agent it has just suspended
         ("agent_governance", agent_governance),
+        ("agent_run_billing", agent_run_billing),
         *(
             (("daara_schedule", daara_schedule), ("daara_queue", daara_queue))
             if settings.daara_enabled
@@ -806,6 +839,11 @@ async def main_loop(settings: Settings, *, passes: int | None = None) -> None:
     from zid_platform.protected import catalog
 
     configure_runtime(runtime_from_settings(settings))
+    from zid_platform.modules.commercial.ports import configure_ledger
+
+    configure_ledger(
+        environment=settings.environment, region=settings.cell_id
+    )  # usage the worker records says where it was earned
     register_evidence_replayer(catalog())
     register_privacy_stores(
         settings.registration_tenant_id

@@ -8,7 +8,7 @@ import { ApiErrorView, useCellQuery } from "@/lib/cell";
 import { useRuntime } from "@/lib/runtime";
 
 import { PrincipalField, useMe } from "../authority/shared";
-import { MODEL_PROVIDERS, NEEDS } from "./agents-logic";
+import { NEEDS } from "./agents-logic";
 import { AuthorityNotice, PersonSelect, ToolChecklist } from "./pickers";
 import { AGENTS_KEY, BLUEPRINTS_KEY, BUILDS_KEY, TOOLS_KEY, UUID_RE } from "./shared";
 import { UserText } from "@/lib/user-text";
@@ -29,7 +29,6 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
   const [sponsorPick, setSponsorPick] = useState("");
   const [operatorPick, setOperatorPick] = useState("");
   const [orgPick, setOrgPick] = useState("");
-  const [model, setModel] = useState("");
   const [toolIds, setToolIds] = useState<string[]>([]);
   const [depth, setDepth] = useState(0);
   const [pending, setPending] = useState(false);
@@ -89,7 +88,7 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
           operator_principal_id: operator.trim(),
           sponsor_principal_id: sponsor.trim(),
           owning_organization_id: org.trim() || null,
-          model_provider: model,
+          model_provider: "",
           allowed_tools: toolIds,
           max_subagent_depth: depth,
         }),
@@ -154,14 +153,6 @@ export function RegisterAgentDialog({ isOpen, onClose, onCreated }: { isOpen: bo
           <ToolChecklist tools={tools.data?.items ?? []} value={toolIds} onChange={setToolIds} emptyHint="No tools yet. Register one under Tools first." />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select
-            label="Model provider"
-            placeholder="Not stated"
-            options={MODEL_PROVIDERS}
-            value={model || null}
-            onChange={setModel}
-            description="For your records only. Never part of identity or authority."
-          />
           <Select
             label="Maximum sub-agent depth"
             options={[0, 1, 2, 3, 4, 5].map((n) => ({ id: String(n), label: n === 0 ? "0 (no sub-agents)" : String(n) }))}

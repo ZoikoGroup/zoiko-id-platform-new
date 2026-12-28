@@ -96,9 +96,9 @@ export function ProvisioningPage() {
             Suspend
           </Button>
         ) : s.status === "SUSPENDED" ? (
-          <Button size="xs" variant="secondary" icon={<Play aria-hidden className="size-3.5" />} onPress={() => setResuming(s)}>
+          <LockedButton size="xs" variant="secondary" icon={<Play aria-hidden className="size-3.5" />} onPress={() => setResuming(s)}>
             Resume
-          </Button>
+          </LockedButton>
         ) : null,
     },
   ];

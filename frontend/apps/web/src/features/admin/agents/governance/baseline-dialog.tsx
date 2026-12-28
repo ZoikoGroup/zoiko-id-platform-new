@@ -85,7 +85,7 @@ function BaselineForm({ onClose, current }: { onClose: () => void; current: Part
     >
       <div className="space-y-4">
         <Banner tone="info" title="Who can do this">
-          An Owner with the agent governance manage right. Quotas, AI providers and the schedule switch are kept as they are. Limits can only be lowered below the platform ceiling, never raised.
+          An Owner with the agent governance manage right. Quotas and the schedule switch are kept as they are. Limits can only be lowered below the platform ceiling, never raised.
         </Banner>
         <div className="space-y-2">
           <p className="text-sm font-medium text-ink">Tools the company allows</p>

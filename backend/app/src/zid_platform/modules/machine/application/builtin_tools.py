@@ -65,6 +65,15 @@ async def _run(
         return await payables.agent_decides(
             conn, tenant_id, args["bill_id"], agent_id=agent_id, on_behalf_of=on_behalf_of, action={**action, "hold_refused": hold_refused}, held=held, now=now,
         )  # fmt: skip
+    if tool_id == bt.PURCHASES_APPROVE:
+        held = (
+            await reservation_state(conn, str(action["reservation_id"]))
+            if action.get("reservation_id")
+            else None
+        )
+        return await payables_orders.agent_decides(
+            conn, tenant_id, args["request_id"], agent_id=agent_id, on_behalf_of=on_behalf_of, action=action, held=held, now=now,
+        )  # fmt: skip
     if tool_id == bt.PAYMENTS_PREPARE:
         try:
             async with conn.begin_nested():  # a refused batch leaves nothing half-written behind

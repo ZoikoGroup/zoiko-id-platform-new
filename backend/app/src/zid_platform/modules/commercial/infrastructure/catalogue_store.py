@@ -232,15 +232,17 @@ async def add_override(
 # ------------------------------------------------------------------------------- price books
 
 
-async def approved_price_book(conn: AsyncConnection, now: datetime) -> dict[str, Any] | None:
+async def approved_price_book(
+    conn: AsyncConnection, now: datetime, currency: str = "USD"
+) -> dict[str, Any] | None:
     row = (
         (
             await conn.execute(
                 text(
-                    "SELECT * FROM commercial.price_book WHERE status = 'APPROVED' AND effective_from <= :n "
+                    "SELECT * FROM commercial.price_book WHERE status = 'APPROVED' AND effective_from <= :n AND currency = :c "
                     "ORDER BY version DESC LIMIT 1"
                 ),
-                {"n": now},
+                {"n": now, "c": currency},
             )
         )
         .mappings()
@@ -286,7 +288,12 @@ async def lines(conn: AsyncConnection, price_book_id: str) -> list[dict[str, Any
 
 
 async def create_draft(
-    conn: AsyncConnection, *, copy_of: str | None, created_by: str, note: str | None
+    conn: AsyncConnection,
+    *,
+    copy_of: str | None,
+    created_by: str,
+    note: str | None,
+    currency: str = "USD",
 ) -> dict[str, Any]:
     """A new DRAFT version, optionally a copy of an existing book's lines."""
     version = int(
@@ -297,7 +304,6 @@ async def create_draft(
         ).scalar_one()
     )
     new_id = uuid.uuid4()
-    currency = "USD"
     if copy_of:
         src = await price_book(conn, copy_of)
         if src is None:
@@ -392,9 +398,9 @@ async def approve(
         raise CommercialError("PRICE_BOOK_EMPTY", "a price book needs lines")
     await conn.execute(
         text(
-            "UPDATE commercial.price_book SET status = 'SUPERSEDED' WHERE status = 'APPROVED' AND version < :v"
+            "UPDATE commercial.price_book SET status = 'SUPERSEDED' WHERE status = 'APPROVED' AND version < :v AND currency = :c"
         ),
-        {"v": book["version"]},
+        {"v": book["version"], "c": book["currency"]},
     )
     await conn.execute(
         text(

@@ -210,7 +210,7 @@ export function CreateMandateDialog({ onClose, onCreated, prefill }: { onClose: 
               value={f.executor}
               onChange={chooseExecutor}
               preferTypes={["AI_AGENT", "SERVICE", "WORKLOAD"]}
-              description="Usually an AI agent, service or workload."
+              description="Usually an agent, service or workload."
             />
             <TextField
               label="Purpose ID"

@@ -242,6 +242,15 @@ class PayablesPolicy:
     add_read_bills: bool = (
         False  # CR-191: a clearly read upload becomes a bill without a second step
     )
+    # the purchase agent (CR-208): approves a purchase a person asked for, up to `purchase_limit`; anything else waits for another person
+    purchase_agent_id: str | None = None
+    purchase_mandate_id: str | None = None
+    purchase_represented_id: str | None = None
+    purchase_enabled_by: str | None = None
+    purchase_limit: Decimal = Decimal("0.00")
+    # the audit agent: after an approval it reads the item's trail and checks it (CR-208)
+    audit_agent_id: str | None = None
+    audit_enabled_by: str | None = None
     version: int = 0  # 0 = the defaults, never saved
     updated_by: str | None = None
     updated_at: datetime | None = None
@@ -319,6 +328,46 @@ def policy_from(raw: Mapping[str, Any], current: PayablesPolicy) -> PayablesPoli
             )
         else:
             raise PayablesError("POLICY_INVALID", "auto_run is an object or null")
+    if "purchase_run" in raw:
+        run = raw["purchase_run"]
+        if run is None:
+            out = replace(
+                out,
+                purchase_agent_id=None,
+                purchase_mandate_id=None,
+                purchase_represented_id=None,
+                purchase_enabled_by=None,
+                purchase_limit=Decimal("0.00"),
+            )
+        elif isinstance(run, Mapping):
+            out = replace(
+                out,
+                purchase_agent_id=uuid_of(
+                    run.get("agent_id"), "purchase_run.agent_id", required=True
+                ),
+                purchase_mandate_id=uuid_of(
+                    run.get("mandate_id"), "purchase_run.mandate_id", required=True
+                ),
+                purchase_represented_id=uuid_of(
+                    run.get("represented_principal_id"),
+                    "purchase_run.represented_principal_id",
+                    required=True,
+                ),
+                purchase_limit=amount_of(run.get("limit"), "purchase_run.limit"),
+            )
+        else:
+            raise PayablesError("POLICY_INVALID", "purchase_run is an object or null")
+    if "audit_run" in raw:
+        run = raw["audit_run"]
+        if run is None:
+            out = replace(out, audit_agent_id=None, audit_enabled_by=None)
+        elif isinstance(run, Mapping):
+            out = replace(
+                out,
+                audit_agent_id=uuid_of(run.get("agent_id"), "audit_run.agent_id", required=True),
+            )
+        else:
+            raise PayablesError("POLICY_INVALID", "audit_run is an object or null")
     for key in ("auto_run_on_ready", "add_read_bills"):
         if key in raw:
             if not isinstance(raw[key], bool):
@@ -857,3 +906,61 @@ def summary_totals(rows: Sequence[tuple[str, str, int, Decimal]]) -> dict[str, A
         "sent_to_people": sum(c for c, _ in sent.values()),
         "sent_totals": words(sent),
     }
+
+
+def purchase_agent_reasons(
+    *,
+    amount: Decimal,
+    currency: str,
+    supplier_status: str | None,
+    repeated: bool,
+    held: bool,
+    policy: PayablesPolicy,
+) -> list[str]:
+    """Why the purchase agent leaves a request for another person; empty when it may approve it. `supplier_status` None: not in the list."""
+    out: list[str] = []
+    if supplier_status is None:
+        out.append("The supplier is not in your supplier list.")
+    elif supplier_status == "BLOCKED":
+        out.append("The supplier is blocked.")
+    if currency != policy.currency:
+        out.append(f"It is in {currency}; the agent approves only in {policy.currency}.")
+    elif amount > policy.purchase_limit:
+        out.append(
+            f"{amount} {currency} is above the agent's limit of {policy.purchase_limit} {currency}."
+        )
+    if repeated:
+        out.append("The same amount was asked from this supplier recently.")
+    if not held:
+        out.append("The agent's mandate does not cover this amount.")
+    return out
+
+
+def audit_reasons(
+    *,
+    records: int,
+    asked_by: str,
+    approvers: Sequence[str],
+    agent_approval: Mapping[str, Any] | None,
+    amount: Decimal,
+    billed: Decimal | None = None,
+    received: Decimal | None = None,
+) -> list[str]:
+    """What the audit agent finds wrong with an approved bill or purchase; empty when it passes. `agent_approval` is the data of the approval an
+    agent made (None when people approved): its limit at the time and its signed action. `billed`/`received` only for purchases."""
+    out: list[str] = []
+    if records == 0:
+        out.append("There is no audit record for it.")
+    if agent_approval is not None:
+        limit = agent_approval.get("agent_limit")
+        if limit is None or amount > Decimal(str(limit)):
+            out.append("The agent's approval was not inside its limit.")
+        if not agent_approval.get("action_id"):
+            out.append("The agent's approval has no signed receipt.")
+    elif not approvers:
+        out.append("No approval is recorded.")
+    elif asked_by in approvers:
+        out.append("The person who added or asked for it approved it.")
+    if billed is not None and received is not None and billed > received:
+        out.append(f"The bills ({billed}) are more than what was received ({received}).")
+    return out

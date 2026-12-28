@@ -55,6 +55,8 @@ async def register(
     resolve: Resolver,
     allow_http: bool = False,
     max_inflight: int = 4,
+    application_id: str | None = None,
+    activate: bool = False,
 ) -> str:
     clean = validate_url(url, allow_http=allow_http)
     check_resolution(await resolve(httpx.URL(clean).host))
@@ -62,8 +64,8 @@ async def register(
     await conn.execute(
         text(
             "INSERT INTO events.webhook_endpoint (endpoint_id, tenant_id, url, event_types, status, signing_key_id, "
-            "verification_token, max_inflight, created_by) VALUES (:id, :t, :u, :types, 'PENDING_VERIFICATION', "
-            ":k, :tok, :mi, :by)"
+            "verification_token, max_inflight, created_by, application_id) VALUES (:id, :t, :u, :types, :st, "
+            ":k, :tok, :mi, :by, :app)"
         ),
         {
             "id": uuid.UUID(endpoint_id),
@@ -71,7 +73,9 @@ async def register(
             "u": clean,
             "types": sorted(set(event_types)),
             "k": key_id,
-            "tok": secrets.token_urlsafe(24),
+            "tok": None if activate else secrets.token_urlsafe(24),
+            "st": "ACTIVE" if activate else "PENDING_VERIFICATION",
+            "app": uuid.UUID(application_id) if application_id else None,
             "mi": max_inflight,
             "by": uuid.UUID(created_by),
         },
@@ -161,6 +165,12 @@ def last_reason(endpoint_id: str) -> str:
     return _LAST_REASON.pop(endpoint_id, "")
 
 
+def _application_of(event: CloudEvent) -> str | None:
+    data = event.to_dict().get("data")
+    value = data.get("application_id") if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
 async def route(conn: AsyncConnection, event: CloudEvent) -> int:
     """Create one delivery snapshot per subscribed ACTIVE endpoint (in the event's tenant transaction)."""
     payload = json.dumps(event.to_dict(), separators=(",", ":"), default=str)
@@ -168,9 +178,11 @@ async def route(conn: AsyncConnection, event: CloudEvent) -> int:
         await conn.execute(
             text(
                 "SELECT endpoint_id FROM events.webhook_endpoint WHERE status = 'ACTIVE' "
-                "AND :type = ANY(event_types)"
+                "AND :type = ANY(event_types) "
+                # an address that belongs to one application receives that application's events only
+                "AND (application_id IS NULL OR CAST(application_id AS text) = CAST(:app AS text))"
             ),
-            {"type": event.type},
+            {"type": event.type, "app": _application_of(event)},
         )
     ).all()
     created = 0

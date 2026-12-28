@@ -29,7 +29,7 @@ from zid_platform.modules.commercial.infrastructure.bands import (
 M = band_matrix()
 PLANS = M.plan_of_band
 ENFORCED = parse({"version": M.version, "bands": PLANS, "band_matrix_enforcement": "ENFORCE", "features": [
-    {"id": f.feature_id, "section": f.section, "feature": f.name, "bands": {b: c.value for b, c in f.cells.items()}, "note": f.note, "catalogue": f.catalogue}
+    {"id": f.feature_id, "section": f.section, "feature": f.name, "bands": {b: c.value for b, c in f.cells.items()}, "note": f.note, "catalogue": f.catalogue, "band_decides": f.band_decides}
     for f in M.features.values()
 ]})  # fmt: skip
 OK = EstateView(True, None)
@@ -49,10 +49,11 @@ def cells(fid: str) -> str:
 def test_the_matrix_has_the_records_forty_features_in_three_groups() -> None:
     sections = [f.section for f in M.features.values()]
     assert (
-        len(M.features) == 40
+        len(M.features)
+        == 38  # the record's 40, less custom domain and custom event streams (CR-199)
         and sections.count("baseline") == 8
-        and sections.count("standard") == 12
-        and sections.count("advanced") == 20
+        and sections.count("standard") == 11
+        and sections.count("advanced") == 19
     )
     assert tuple(M.plan_of_band) == BANDS and M.enforcement == "REPORT_ONLY"
     assert set(BASELINE_IDS) == {i for i, f in M.features.items() if f.section == "baseline"}
@@ -63,13 +64,12 @@ def test_the_matrix_has_the_records_forty_features_in_three_groups() -> None:
     [
         ("baseline.mfa-passkeys-session-protection", "MMMMM"),
         ("standard.hosted-authentication-oidc-core", "IIIII"),
-        ("standard.custom-domain-hosted-brand-theme", "-IIII"),
         ("standard.service-identities-m2m-management", "-IIII"),
         ("advanced.custom-organization-roles-permission-models", "--III"),
         ("advanced.enterprise-sso-saml-oidc-federation", "--III"),
-        ("advanced.scim-automated-provisioning", "---II"),
+        ("advanced.scim-automated-provisioning", "--III"),
         ("advanced.bulk-identity-company-verification", "---II"),
-        ("advanced.advanced-agent-governance-attestations", "---II"),
+        ("advanced.advanced-agent-governance-attestations", "--III"),
         ("advanced.dedicated-isolation-private-deployment", "----A"),
         ("advanced.sovereign-service-configuration", "----A"),
         ("advanced.byok-hyok-and-specialized-key-custody", "----A"),
@@ -140,17 +140,20 @@ def test_acceptance_01_the_protected_baseline_is_never_gated_by_a_plan_a_bill_or
 
 
 def test_acceptance_02_a_lower_band_cannot_reach_a_higher_band_feature() -> None:
-    for fid in (
-        "advanced.scim-automated-provisioning",
-        "advanced.advanced-agent-governance-attestations",
+    for fid, lowest in (
+        ("advanced.scim-automated-provisioning", "C3"),  # Business since CR-199
+        ("advanced.advanced-agent-governance-attestations", "C3"),  # Business since CR-203
     ):
-        for band in ("C1", "C2", "C3"):
+        for band in ("C1", "C2", "C3", "C4", "C5"):
             d = decide_feature(ENFORCED, fid, PLANS[band], estate=OK)
-            assert (
-                d.outcome == "DENY" and d.reasons == ("NOT_IN_BAND",) and d.upgrade_band == "C4"
-            ), (fid, band)
-        for band in ("C4", "C5"):
-            assert decide_feature(ENFORCED, fid, PLANS[band], estate=OK).allowed
+            if band < lowest:
+                assert (
+                    d.outcome == "DENY"
+                    and d.reasons == ("NOT_IN_BAND",)
+                    and d.upgrade_band == lowest
+                ), (fid, band)
+            else:
+                assert d.allowed, (fid, band)
 
 
 def test_acceptance_03_a_top_plan_buys_no_way_past_a_region_a_hold_or_a_missing_route() -> None:
@@ -202,13 +205,13 @@ def test_unknown_features_and_unmapped_plans_never_allow() -> None:
 
 
 def test_acceptance_12_every_decision_pins_the_catalogue_version_and_repeats_exactly() -> None:
-    a = decide_feature(M, "standard.custom-domain-hosted-brand-theme", PLANS["C2"], estate=OK)
-    b = decide_feature(M, "standard.custom-domain-hosted-brand-theme", PLANS["C2"], estate=OK)
+    a = decide_feature(M, "standard.enhanced-api-throughput-allowances", PLANS["C2"], estate=OK)
+    b = decide_feature(M, "standard.enhanced-api-throughput-allowances", PLANS["C2"], estate=OK)
     assert a == b and a.catalog_version == M.version == "ZID-ENG-DEC-008-v1.0" and a.band == "C2"
 
 
 def test_the_upgrade_message_names_the_first_band_that_has_the_feature() -> None:
-    assert lowest_band(row("advanced.scim-automated-provisioning")) == "C4"
+    assert lowest_band(row("advanced.scim-automated-provisioning")) == "C3"
     assert lowest_band(row("advanced.dedicated-isolation-private-deployment")) == "C5"
     assert lowest_band(row("baseline.mandatory-audit-evidence-integrity")) == "C1"
 
@@ -406,9 +409,21 @@ def test_the_seeded_estate_and_the_record_differ_in_exactly_the_documented_place
     for cap, (_label, modes) in agents.ADDED.items():
         for plan, mode in zip(seed.PLAN_ORDER, modes, strict=True):
             estate[plan][cap] = mode
+    # commercial_0053 (CR-199) set how many identity providers and SCIM connections each plan includes
+    spec_0053 = importlib.util.spec_from_file_location(
+        "estate_sso_scim", path.with_name("0053_sso_scim_plan_counts.py")
+    )
+    assert spec_0053 and spec_0053.loader
+    counts = importlib.util.module_from_spec(spec_0053)
+    spec_0053.loader.exec_module(counts)
+    for (cap, plan), (mode, _count) in counts.CHANGED.items():
+        estate[plan][cap] = mode
+    # commercial_0054 (CR-201): the free plan has no agent identities; commercial_0055 (CR-203): Business has agent governance
+    estate["DEVELOPER"]["agent_identity"] = "NONE"
+    estate["BUSINESS"]["agent_governance"] = "INCLUDED"
     found = reconcile(M, estate)
     assert Counter(d.kind for d in found) == {
-        "ESTATE_STRICTER": 30,
+        "ESTATE_STRICTER": 29,
         "ESTATE_MORE_GENEROUS": 11,
         "BASELINE_NOT_INCLUDED_BY_ESTATE": 2,
     }
@@ -429,7 +444,7 @@ def test_the_seeded_estate_and_the_record_differ_in_exactly_the_documented_place
 def test_a_compliance_refusal_never_offers_an_upgrade() -> None:
     """A paid upgrade is not a workaround for a region or a missing provider route (record section 06)."""
     fid = "advanced.scim-automated-provisioning"  # not in C1: a plain refusal names the band that would include it
-    assert decide_feature(ENFORCED, fid, PLANS["C1"], estate=OK).upgrade_band == "C4"
+    assert decide_feature(ENFORCED, fid, PLANS["C1"], estate=OK).upgrade_band == "C3"
     for kw in (
         {"region_ok": False},
         {"region_ok": None},
@@ -438,3 +453,34 @@ def test_a_compliance_refusal_never_offers_an_upgrade() -> None:
     ):
         d = decide_feature(ENFORCED, fid, PLANS["C1"], estate=OK, **kw)  # type: ignore[arg-type]
         assert not d.allowed and d.upgrade_band is None, kw
+
+
+# ---- CR-204: features whose Estate capability is shared with a free one --------------------------------------------------
+
+BAND_DECIDED = {
+    "advanced.custom-organization-roles-permission-models": "BUSINESS",
+    "advanced.advanced-delegation-workflow-templates": "BUSINESS",
+    "advanced.tenant-policy-automation-approval-routing": "BUSINESS",
+    "advanced.custom-credential-schemas-trust-policies": "BUSINESS",
+    "advanced.advanced-evidence-export-and-analytics": "BUSINESS",
+    "advanced.custom-data-retention-configuration": "SCALE",
+}
+
+
+def test_cr204_only_these_features_are_decided_by_the_band() -> None:
+    assert {i for i, f in M.features.items() if f.band_decides} == set(BAND_DECIDED)
+
+
+@pytest.mark.parametrize(("fid", "first_plan"), BAND_DECIDED.items())
+def test_cr204_an_estate_that_allows_does_not_open_the_feature_below_its_band(
+    fid: str, first_plan: str
+) -> None:
+    order = list(PLANS.values())
+    for i, plan in enumerate(order):
+        d = decide_feature(M, fid, plan, estate=OK)
+        assert d.allowed is (i >= order.index(first_plan)), plan
+        if not d.allowed:
+            assert d.reasons == ("NOT_IN_BAND",)
+            assert d.upgrade_band == BANDS[order.index(first_plan)]
+    # an operator's live grant still opens it for one company
+    assert decide_feature(M, fid, "DEVELOPER", estate=OK, contract_active=True).allowed

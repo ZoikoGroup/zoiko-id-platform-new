@@ -81,7 +81,8 @@ async def insert_run(
 async def list_runs(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str, Any]]:
     rows = await conn.execute(
         text(
-            "SELECT run_id, agent_id, tool_id, action_id, started_by, outcome, created_at FROM agent.tool_run ORDER BY created_at DESC LIMIT :n"
+            "SELECT r.run_id, r.agent_id, r.tool_id, r.action_id, r.started_by, r.outcome, r.created_at, a.downstream_ref "
+            "FROM agent.tool_run r JOIN agent.tool_action a USING (action_id) ORDER BY r.created_at DESC LIMIT :n"
         ),
         {"n": limit},
     )
@@ -93,6 +94,7 @@ async def list_runs(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str,
             "action_id": str(r.action_id),
             "started_by": str(r.started_by),
             "outcome": r.outcome,
+            "result": r.downstream_ref,  # "bill:<id>", "request:<id>", SENT_TO_PEOPLE or why it was not done
             "created_at": r.created_at.isoformat(),
         }
         for r in rows

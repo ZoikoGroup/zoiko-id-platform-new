@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.machine.application.payables import _audit
-from zid_platform.modules.machine.domain.invoice_reader import read_invoice
+from zid_platform.modules.machine.domain.invoice_reader import read_invoice, read_quote
 from zid_platform.modules.machine.domain.payables import PayablesError
 from zid_platform.modules.machine.infrastructure import payables_store as store
 
@@ -105,6 +105,45 @@ async def upload(
     doc = await store.get_document(conn, document_id)
     assert doc is not None
     return _view(doc, duplicate=False)
+
+
+async def read_quote_file(
+    *, content: bytes, page_image: bytes | None, scan: Any, ocr: Any
+) -> dict[str, Any]:
+    """Read a supplier's quotation to fill in a purchase request (CR-208). Scanned for malware like any upload; nothing is kept."""
+    if not content or len(content) > MAX_BYTES:
+        raise PayablesError(
+            "DOCUMENT_INVALID", "a quote is a PDF, PNG or JPEG file of at most 10 MB"
+        )
+    kind = media_type(content)
+    if kind is None:
+        raise PayablesError("DOCUMENT_INVALID", "a quote is a PDF, PNG or JPEG file")
+    image = content if kind != "application/pdf" else page_image
+    if image is not None and (
+        len(image) > MAX_IMAGE or media_type(image) not in ("image/png", "image/jpeg")
+    ):
+        raise PayablesError("DOCUMENT_INVALID", "the page picture is a PNG or JPEG of at most 8 MB")
+    for data in (content, image if image is not content else None):
+        if data is None:
+            continue
+        state, _ = await scan(data)
+        if state != "CLEAN":
+            raise PayablesError("DOCUMENT_REFUSED" if state == "INFECTED" else "DOCUMENT_NOT_SCANNED",
+                                "the file did not pass the malware scan" if state == "INFECTED" else "the file could not be scanned; try again later")  # fmt: skip
+    fields: dict[str, Any] = {}
+    read = False
+    if image is not None and ocr is not None:
+        try:
+            text, _engine = await ocr(image)
+            fields, read = read_quote(text), True
+        except Exception:  # noqa: BLE001 - OCR that fails means the person types the details
+            fields, read = {}, False
+    keep = ("vendor", "description", "amount", "currency")
+    return {
+        "suggested": {k: fields[k] for k in keep if k in fields},
+        "read_fields": [k for k in keep if k in fields],
+        "ocr_available": read,
+    }
 
 
 def _view(doc: Mapping[str, Any], *, duplicate: bool) -> dict[str, Any]:

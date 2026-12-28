@@ -469,7 +469,7 @@ export function createCellApi(t: Transport) {
       insights: (query?: { days?: number; environment?: "SANDBOX" | "PRODUCTION"; application_id?: string }) => get<M.VerifyApiInsights>("/v1/verify-api/insights", query),
       usage: (month?: string) => get<M.VerifyApiUsage>("/v1/verify-api/usage", month ? { month } : undefined),
       /** The identity-verification plans at today's prices, the company's own plan, and whether paying online is set up. */
-      plan: () => get<M.VerifyPlanOffer>("/v1/verify-api/plan"),
+      plan: (country?: string) => get<M.VerifyPlanOffer>(`/v1/verify-api/plan${country ? `?country=${seg(country)}` : ""}`),
       /** This month's spend against the plan: what has been spent, the credit and the checks still left, and the last settled months. Reads only. */
       planStanding: () => get<M.VerifyPlanStanding>("/v1/verify-api/plan/standing"),
       /** Hold a plan for payment and get Stripe's page for its monthly minimum. Nothing is charged and no plan changes here. */
@@ -1021,7 +1021,7 @@ export function createCellApi(t: Transport) {
       giveAccess: (body: { grantee_principal_id: string; bundle: M.BillingBundle; reason: string; expires_at?: string | null }) =>
         post<{ grant_id: string }>("/v1/tenant/billing-grants", body),
       revokeAccess: (grantId: string) => post<{ grant_id: string; revoked: boolean }>(`/v1/tenant/billing-grants/${seg(grantId)}:revoke`),
-      catalog: () => get<M.Catalog>("/v1/catalog"),
+      catalog: (currency?: string) => get<M.Catalog>(`/v1/catalog${currency ? `?currency=${seg(currency)}` : ""}`),
       entitlements: (tenantId: string) => get<M.EntitlementView>(`/v1/tenants/${seg(tenantId)}/entitlements`),
       /** The five-band view of what this plan includes (ZID-ENG-DEC-008). */
       effective: () => get<M.EffectiveEntitlements>("/v1/entitlements/effective"),
@@ -1062,7 +1062,7 @@ export function createCellApi(t: Transport) {
           ...(desiredAmount?.trim() ? { desired_amount: desiredAmount.trim() } : {}),
         }),
       /** What each plan costs this company today, in one call: the list price, or the lower price the team agreed for it. */
-      planOffers: () => get<M.Items<M.MyPlanPrice>>("/v1/billing/plan-offers"),
+      planOffers: () => get<M.Items<M.MyPlanPrice> & { currency?: string }>("/v1/billing/plan-offers"),
       /** What is due now and the saved card (brand and last four only). */
       payment: () => get<M.BillingPayment>("/v1/billing/payment"),
       /** Pay what is outstanding on one issued invoice with the saved card, now. One idempotency key per click. */
@@ -1074,7 +1074,7 @@ export function createCellApi(t: Transport) {
       /** Orders that wait for the first month's platform fee before the plan switches (CR-062). */
       activations: () => get<M.Items<M.ActivationWait>>("/v1/billing/activations"),
       /** What buying this plan costs today (CR-147). Reads only. */
-      planOffer: (plan: string) => get<M.PlanOffer>(`/v1/billing/plan-offers/${seg(plan)}`),
+      planOffer: (plan: string, country?: string) => get<M.PlanOffer>(`/v1/billing/plan-offers/${seg(plan)}${country ? `?country=${seg(country)}` : ""}`),
       /** Raise the order for this plan and get Stripe's page for its exact amount. The plan changes only after Stripe confirms the payment. */
       purchasePlan: (plan: string, body: M.PlanPurchaseIn) => post<M.PlanPurchased>(`/v1/billing/plans/${seg(plan)}:purchase`, body),
       /** Stripe's page for that amount: the address to send the buyer to. */
@@ -1302,6 +1302,8 @@ export function createCellApi(t: Transport) {
       billAction: (id: string, action: AP.BillAction, body: { reason?: string; expected_version?: number } = {}) =>
         post<AP.Bill>(`/v1/machine/payables/bills/${seg(id)}/${seg(action)}`, body),
       upload: (body: { file_name: string; content_base64: string; page_image_base64?: string | null }) => post<AP.UploadedBill>("/v1/machine/payables/files", body),
+      audit: (kind: "bills" | "orders", id: string) => post<AP.AuditVerdict>(`/v1/machine/payables/${kind}/${seg(id)}/audit`, {}),
+      readQuote: (body: { file_name: string; content_base64: string; page_image_base64?: string | null }) => post<AP.ReadQuote>("/v1/machine/payables/orders/read", body),
       document: (id: string) => t.request<Blob>("GET", `/v1/machine/payables/files/${seg(id)}`, { responseType: "blob" }),
       suppliers: () => get<{ suppliers: AP.Supplier[] }>("/v1/machine/payables/suppliers"),
       supplier: (id: string) => get<AP.SupplierDetail>(`/v1/machine/payables/suppliers/${seg(id)}`),
@@ -1316,7 +1318,7 @@ export function createCellApi(t: Transport) {
         post<{ change_id: string; status: AP.BankChange["status"]; supplier_id: string }>(`/v1/machine/payables/bank-changes/${seg(id)}/${seg(decision)}`, { reason }),
       orders: (status?: string) => get<{ orders: AP.Order[] }>("/v1/machine/payables/orders", { status }),
       order: (id: string) => get<AP.OrderDetail>(`/v1/machine/payables/orders/${seg(id)}`),
-      addOrder: (body: AP.OrderIn) => post<AP.Order>("/v1/machine/payables/orders", body),
+      addOrder: (body: AP.OrderIn) => post<AP.OrderDetail>("/v1/machine/payables/orders", body),
       orderAction: (id: string, action: AP.OrderAction, body: { reason?: string; amount?: string; po_number?: string; expected_version?: number } = {}) =>
         post<AP.Order>(`/v1/machine/payables/orders/${seg(id)}/${seg(action)}`, body),
       batches: () => get<{ batches: AP.Batch[] }>("/v1/machine/payables/batches"),
@@ -1329,6 +1331,7 @@ export function createCellApi(t: Transport) {
         post<AP.BatchDetail>(`/v1/machine/payables/batches/${seg(id)}/${seg(action)}`, body),
     },
     agents: {
+      usage: (month: string) => get<{ month: string; agents: M.AgentUsageRow[] }>("/v1/machine/agent-usage", { month }),
       list: (status?: M.AgentStatus) => get<M.Items<M.AgentItem>>("/v1/machine/agents", { status }),
       get: (id: string) => get<M.AgentDetail>(`/v1/machine/agents/${seg(id)}`),
       register: (body: M.AgentCreate) => post<M.AgentItem>("/v1/machine/agents", body),
@@ -1533,6 +1536,8 @@ export function createOperatorApi(t: Transport) {
       /** Family rate cards, newest first, and one with its lines and signatures. There are no default rates. */
       rateCards: () => get<M.Items<M.RateCardSummary>>("/v1/commercial/family-rate-cards"),
       rateCard: (id: string) => get<M.RateCardDetail>(`/v1/commercial/family-rate-cards/${seg(id)}`),
+      /** The markets and SKUs of the price directive, for the rate card editor. */
+      rateCatalogue: () => get<M.RateCatalogue>("/v1/commercial/rate-catalogue"),
       /** Whether the public pricing page's packaging is approved: the file's hash, who has signed it and who is still needed. */
       pricingPage: () => get<M.PricingPageState>("/v1/commercial/pricing-page"),
       /** The privacy notice texts for the inquiry form and the one visitors are shown now. */
@@ -1558,6 +1563,9 @@ export function createOperatorApi(t: Transport) {
       withdrawPlanOffer: (id: string, reason?: string) =>
         post<{ request_id: string; state: string }>(`/v1/commercial/plan-requests/${seg(id)}:withdraw-offer`, { reason: reason?.trim() || null }),
       /** Prices made for one company that still wait for approval, or for the company to buy at them. */
+      /** The operator's tax register by billing country; every charge reads it. An empty percentage removes a country. */
+      taxRates: () => get<M.TaxRateList>("/v1/commercial/tax-rates"),
+      taxRateSet: (country: string, body: M.TaxRateIn) => t.request<M.TaxRateList>("PUT", `/v1/commercial/tax-rates/${seg(country)}`, { body }),
       planOffers: () => get<M.Items<M.WaitingPlanOffer>>("/v1/commercial/plan-offers"),
       /** Every company's open requests for a contracted service (dedicated isolation, sovereign service, key custody, named support), oldest first. */
       serviceRequests: () => get<M.Items<M.ServiceRequest & { tenant_id: string }>>("/v1/commercial/service-requests"),
@@ -1580,7 +1588,7 @@ export function createOperatorApi(t: Transport) {
       verifyPriceApprove: (id: string, note?: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:approve`, { note: note?.trim() || null }),
       verifyPriceReject: (id: string, note: string) => post<M.VerifyApiPrice>(`/operator/verify-api/prices/${seg(id)}:reject`, { note: note.trim() }),
       /** The identity-verification price of each plan tier: read what is in force, and set a tier's price (a new row; the old one is kept). */
-      verifyTiers: () => get<M.VerifyTierList>("/operator/verify-api/people-tiers"),
+      verifyTiers: (market = "US") => get<M.VerifyTierList>(`/operator/verify-api/people-tiers?market=${seg(market)}`),
       verifyTierSet: (tier: string, body: M.VerifyTierIn) => t.request<M.VerifyTierPrice>("PUT", `/operator/verify-api/people-tiers/${seg(tier)}`, { body }),
       /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
@@ -1927,6 +1935,10 @@ export function createFlowApi(t: Transport, clientId: string) {
       post<M.SignInResult>("/authn/operator/password", { client_id: clientId, email, password }),
     /** Email + password sign-in (a lower-assurance session: sensitive actions still ask for a passkey). */
     passwordSignIn: (email: string, password: string) => post<M.SignInResult>("/authn/password/login", { client_id: clientId, email, password }),
+    /** An emailed invitation link: the address it went to, or null when the link sets up a passkey instead. */
+    invitationLookup: (ticket: string) => post<{ email: string | null }>("/authn/invitation/lookup", { client_id: clientId, ticket }),
+    /** The invitee's first password, from the emailed link. Signs them in (a lower-assurance session). */
+    invitationPassword: (ticket: string, password: string) => post<M.SignInResult>("/authn/invitation/password", { client_id: clientId, ticket, password }),
     stepUpOptions: () => post<PublicKeyCredentialRequestOptionsJSONLike>("/authn/step-up", { client_id: clientId }),
     registrationOptions: (body: Omit<RegistrationOptionsIn, "client_id">) =>
       post<PublicKeyCredentialCreationOptionsJSONLike>("/authn/webauthn/registration/options", { client_id: clientId, ...body }),

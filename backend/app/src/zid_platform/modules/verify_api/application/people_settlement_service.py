@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 from zid_db import in_tenant
 
-from zid_platform.modules.commercial.ports import invoicing
+from zid_platform.modules.commercial.ports import invoicing, tax_register
 from zid_platform.modules.verify_api.application import usage_service
 from zid_platform.modules.verify_api.application.people_tier_service import LABEL
 from zid_platform.modules.verify_api.domain.model import PartnerError
@@ -89,6 +89,7 @@ def view(r: dict[str, Any]) -> dict[str, Any]:
         "usage_amount": format(r["usage_amount"], "f"),
         "prepaid": format(r["prepaid"], "f"),
         "amount_due": format(r["amount_due"], "f"),
+        "tax_amount": format(r["tax_amount"], "f"),
         "status": r["status"],
         "failure_code": r["failure_code"],
         "attempts": r["attempts"],
@@ -161,9 +162,26 @@ async def settle_company(
             now=now,
         )
         return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
+    # a plan bought before tax was added keeps no country: the billing account's is used
+    country = plan["country"] or (await invoicing.account_of_tenant(conn, tenant) or {}).get(
+        "country"
+    )
+    due = await tax_register.tax_on(conn, country=country, net=a["due"])
+    if due is None:  # no rate entered: never charged as zero
+        await store.record_result(
+            conn,
+            sid,
+            status="FAILED",
+            payment_ref=None,
+            failure_code="TAX_NOT_CONFIGURED",
+            attempts=attempts,
+            now=now,
+        )
+        return {**view(await store.get(conn, tenant, month) or row), "skipped": False}
+    tax_due = due[0]
     result = await payments.capture(
         invoice_id=f"verify-settlement-{sid}",
-        amount=a["due"],
+        amount=a["due"] + tax_due,
         currency=plan["currency"],
         idempotency_key=f"verify-settle-{tenant}-{month.isoformat()}-a{attempts + 1}",
         customer_ref=customer,
@@ -177,6 +195,8 @@ async def settle_company(
             failure_code=None,
             attempts=attempts + 1,
             now=now,
+            tax_amount=tax_due,
+            tax_code=due[1],
         )
     else:
         await store.record_result(
@@ -221,7 +241,11 @@ async def run_month(
         "already_settled": sum(1 for i in items if i["skipped"] and not i.get("held")),
         "waiting_to_retry": sum(1 for i in items if i.get("held")),
         "total_charged": format(
-            sum((Decimal(i["amount_due"]) for i in charged), Decimal("0.00")), "f"
+            sum(
+                (Decimal(i["amount_due"]) + Decimal(i["tax_amount"]) for i in charged),
+                Decimal("0.00"),
+            ),
+            "f",
         ),
         "items": items,
     }

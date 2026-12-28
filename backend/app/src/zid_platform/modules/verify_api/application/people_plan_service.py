@@ -18,7 +18,13 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from zid_platform.modules.commercial.ports import invoicing, orders, to_minor_units
+from zid_platform.modules.commercial.ports import (
+    invoicing,
+    market_of,
+    orders,
+    tax_register,
+    to_minor_units,
+)
 from zid_platform.modules.verify_api.application import people_settlement_service as settlements
 from zid_platform.modules.verify_api.application import usage_service
 from zid_platform.modules.verify_api.application.people_tier_service import LABEL, TIERS
@@ -39,6 +45,7 @@ def view(r: dict[str, Any] | None) -> dict[str, Any] | None:
         "currency": r["currency"],
         "charge": format(r["charge"], "f"),
         "minimum_monthly": format(r["minimum_monthly"], "f"),
+        "tax_amount": format(r["tax_amount"], "f"),
         "activated_at": r["activated_at"].isoformat() if r["activated_at"] else None,
     }
 
@@ -50,22 +57,38 @@ def _dec(value: str, what: str) -> Decimal:
         raise PartnerError("VALIDATION_FAILED", f"The {what} is not a number.") from e
 
 
-async def offer(conn: AsyncConnection, tenant_id: str, *, payable: bool) -> dict[str, Any]:
-    """What a company can choose today and where it stands. Reads only."""
-    now_prices = await tiers.current(conn)
+async def offer(
+    conn: AsyncConnection, tenant_id: str, *, payable: bool, country: str | None = None
+) -> dict[str, Any]:
+    """What a company can choose today and where it stands, at the prices of its market with the tax on the monthly minimum. Reads only."""
     account = await invoicing.account_of_tenant(conn, tenant_id)
-    return {
-        "plans": [
+    where = (account or {}).get("country") or (country or "").strip().upper() or None
+    market = (
+        market_of(where) if where else "US"
+    )  # no country yet: the US prices are shown, and nothing can be bought without one
+    now_prices = await tiers.current(conn, market) if market else {}
+    plans = []
+    for t in TIERS:
+        r = now_prices.get(t)
+        if r is None:
+            continue
+        due = await tax_register.tax_on(conn, country=where, net=r["minimum_monthly"])
+        plans.append(
             {
                 "tier": t,
                 "name": LABEL[t],
                 "currency": r["currency"],
                 "charge": format(r["charge"], "f"),
                 "minimum_monthly": format(r["minimum_monthly"], "f"),
+                "tax_amount": format(due[0], "f") if due else None,
+                "tax_label": due[1] if due else None,
+                "total": format(r["minimum_monthly"] + due[0], "f") if due else None,
             }
-            for t in TIERS
-            if (r := now_prices.get(t)) is not None
-        ],
+        )
+    return {
+        "market": market,
+        "country": where,
+        "plans": plans,
         "enterprise": {"tier": "enterprise", "name": "Enterprise", "custom": True},
         "active": view(await sub.active(conn, tenant_id)),
         "waiting": view(await sub.latest_waiting(conn, tenant_id)),
@@ -125,7 +148,20 @@ async def start(
             "PLAN_UNKNOWN",
             "Choose Essentials, Business or Advanced. Enterprise is arranged with our team.",
         )
-    price = (await tiers.current(conn)).get(tier)
+    known = await invoicing.account_of_tenant(conn, tenant_id)
+    where = (known or {}).get("country") or (country or "").strip().upper()
+    if not where:
+        raise PartnerError(
+            "BILLING_DETAILS_REQUIRED",
+            "Enter your company's legal name and country so the invoice is issued to the right company.",
+        )
+    market = market_of(where)
+    if market is None:
+        raise PartnerError(
+            "MARKET_NOT_PRICED",
+            "There is no published price for your country yet. Ask our team for a quote.",
+        )
+    price = (await tiers.current(conn, market)).get(tier)
     if price is None:
         raise PartnerError("PRICE_NOT_PUBLISHED", "This plan has no published price yet.")
     if (
@@ -146,6 +182,12 @@ async def start(
                 "DOWNGRADE_NOT_SELF_SERVE",
                 "A move to a smaller plan takes effect at the end of your billing period, so it cannot be bought here.",
             )
+    due = await tax_register.tax_on(conn, country=where, net=price["minimum_monthly"])
+    if due is None:
+        raise PartnerError(
+            "TAX_NOT_CONFIGURED",
+            "Tax is not set up for your country yet, so this plan cannot be bought online. Nothing was charged. Ask our team.",
+        )
     account = await orders.account_of(conn, tenant_id)
     if account is None:
         if not legal_name or not legal_name.strip():
@@ -157,17 +199,25 @@ async def start(
             conn,
             legal_name=legal_name.strip(),
             kind="DIRECT",
-            country=(country or "").strip().upper() or None,
+            country=where,
             currency=price["currency"],
             reseller_of=None,
             actor=principal,
         )
         await orders.link_tenant(conn, account, tenant_id, now)
     held = await sub.waiting(conn, tenant_id, tier)
-    if held is not None and (held["charge"], held["minimum_monthly"], held["currency"]) != (
+    if held is not None and (
+        held["charge"],
+        held["minimum_monthly"],
+        held["currency"],
+        held["country"],
+        held["tax_amount"],
+    ) != (
         price["charge"],
         price["minimum_monthly"],
         price["currency"],
+        where,
+        due[0],
     ):
         await _cancel(conn, tenant_id, held)
         held = None
@@ -179,6 +229,9 @@ async def start(
             currency=price["currency"],
             charge=price["charge"],
             minimum_monthly=price["minimum_monthly"],
+            country=where,
+            tax_amount=due[0],
+            tax_code=due[1],
             created_by=principal,
         )
     if held["minimum_monthly"] == 0:
@@ -201,6 +254,8 @@ async def start(
     return {
         "subscription": view(held),
         "amount": format(held["minimum_monthly"], "f"),
+        "tax_amount": format(held["tax_amount"], "f"),
+        "tax_label": held["tax_code"],
         "currency": held["currency"],
         "label": LABEL[tier],
         "activated": False,
@@ -236,7 +291,7 @@ async def activate(
     if row["status"] != "PENDING_PAYMENT":
         raise PartnerError("PLAN_STATE_INVALID", "That plan is not waiting for payment.")
     if currency.upper() != row["currency"] or amount_minor != to_minor_units(
-        row["minimum_monthly"], row["currency"]
+        row["minimum_monthly"] + row["tax_amount"], row["currency"]
     ):
         raise PartnerError(
             "PAYMENT_AMOUNT_MISMATCH",

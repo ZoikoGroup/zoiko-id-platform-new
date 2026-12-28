@@ -1,13 +1,13 @@
 "use client";
 
 import type { BillingOverview, BillingOverviewState } from "@zoiko/api-client";
-import { Badge, Banner, Button, RelativeTime, cn } from "@zoiko/ui";
-import { AlertTriangle, Building2, Check, Clock, FileText, Info, Layers, type LucideIcon } from "lucide-react";
+import { Banner, Button, RelativeTime, cn } from "@zoiko/ui";
+import { AlertTriangle, Building2, Check, Clock, Info, Layers, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
 
-import { BILLING_KEY, money } from "./shared";
+import { BILLING_KEY, planName } from "./shared";
 
 const STATE_THEME: Record<
   BillingOverviewState,
@@ -63,6 +63,9 @@ const STATE_THEME: Record<
   },
 };
 
+/** Tabs no longer offered on this page: the next action may name one, and is then shown as words, not a button. */
+const REMOVED_TABS = ["invoices", "commitments", "profile", "payment"];
+
 /** B01. The server says what state the account is in and the one thing worth doing next; this page only shows it. Nothing here is a default:
  * a free account has no invoice, no price and no invented total. */
 export function OverviewSection({ goto }: { goto: (tab: string) => void }) {
@@ -97,7 +100,7 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="min-w-64 flex-1 text-sm text-ink">{act.reason}</p>
-          {act.kind !== "NONE" && act.target ? (
+          {act.kind !== "NONE" && act.target && !REMOVED_TABS.includes(act.target) ? (
             <Button onPress={() => goto(act.target as string)}>{act.label}</Button>
           ) : act.kind === "CONTACT_SALES" ? (
             <Banner tone="info" className="max-w-md">
@@ -120,7 +123,7 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
             <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB] dark:text-brand-500">Plan</div>
               <div className="mt-0.5 font-serif text-lg font-bold leading-snug text-ink sm:text-xl">
-                {o.plan.code ?? "Free (no paid plan)"}
+                {o.plan.code ? planName(o.plan.code) : "Free (no paid plan)"}
               </div>
             </div>
           </div>
@@ -162,44 +165,6 @@ function Overview({ o, goto }: { o: BillingOverview; goto: (tab: string) => void
         </Banner>
       ) : null}
 
-      <BillingCard
-        title="Recent billing activity"
-        description="Real invoices only. Nothing appears here until one is issued."
-        icon={FileText}
-        padded={false}
-      >
-        {o.recent_activity.length ? (
-          <ul className="divide-y divide-border">
-            {o.recent_activity.map((a) => (
-              <li key={a.invoice_id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-sm">
-                <span className="font-mono text-xs">{a.ref ?? "—"}</span>
-                <span className="tabular font-medium text-ink">{money(a.amount, a.currency)}</span>
-                <Badge tone={a.status === "PAID" ? "ok" : "warn"}>{a.status === "PAID" ? "Settled" : "Open"}</Badge>
-                <span className="ms-auto text-xs text-ink-subtle">{a.at ? new Date(a.at).toLocaleDateString("en-GB") : ""}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB] dark:bg-brand-50 dark:text-brand-500">
-              <FileText aria-hidden className="size-5" />
-            </span>
-            <h3 className="mt-4 font-serif text-base font-bold text-ink">No invoices issued yet</h3>
-            <p className="mt-1 max-w-md text-sm text-ink-muted">
-              {o.state === "FREE"
-                ? "Issued invoices from the platform ledger will appear here. A free account has no invoices."
-                : "Issued invoices from the platform ledger will appear here."}
-            </p>
-          </div>
-        )}
-        {o.recent_activity.length ? (
-          <div className="border-t border-border/60 px-5 py-3.5">
-            <Button variant="secondary" onPress={() => goto("invoices")}>
-              All invoices
-            </Button>
-          </div>
-        ) : null}
-      </BillingCard>
     </div>
   );
 }

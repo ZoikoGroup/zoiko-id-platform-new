@@ -2456,6 +2456,52 @@
         ]
       }
     },
+    "/v1/machine/agent-usage": {
+      "get": {
+        "description": "The month's runs and the mandate limits in use, agent by agent, for the Usage page.",
+        "operationId": "agent_usage_v1_machine_agent_usage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Agent Usage V1 Machine Agent Usage Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Usage",
+        "tags": [
+          "agent-registers"
+        ]
+      }
+    },
     "/v1/machine/agents": {
       "get": {
         "operationId": "list_agents_v1_machine_agents_get",
@@ -7253,6 +7299,50 @@
           }
         },
         "summary": "Add Order",
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/v1/machine/payables/orders/read": {
+      "post": {
+        "description": "CR-208: fill a purchase request in from the supplier's quotation. Read only: the file is scanned, read and not kept.",
+        "operationId": "read_order_quote_v1_machine_payables_orders_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Order Quote V1 Machine Payables Orders Read Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Order Quote",
         "tags": [
           "payables"
         ]

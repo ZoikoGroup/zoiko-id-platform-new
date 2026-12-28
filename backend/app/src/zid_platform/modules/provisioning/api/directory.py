@@ -15,6 +15,7 @@ second administrator where the tenant's policy asks for one, and a fresh strong 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -105,6 +106,15 @@ def view(s: store.Sync) -> dict[str, Any]:
     }
 
 
+def _plan_mode(request: Request) -> Enforcement:
+    mode: Enforcement = getattr(
+        request.app.state,
+        "sso_scim_plan_enforcement",
+        getattr(request.app.state, "commercial_enforcement", "shadow"),
+    )
+    return mode
+
+
 def _owner(caller: Caller) -> str:
     return caller.ctx.principal_id or ""
 
@@ -129,7 +139,7 @@ async def list_syncs(request: Request, caller: CallerDep) -> dict[str, Any]:
 async def create_sync(body: DirectorySyncIn, request: Request, caller: CallerDep) -> dict[str, Any]:
     tenant_id = caller.ctx.tenant_id or ""
     now = datetime.now(UTC)
-    enforcement: Enforcement = getattr(request.app.state, "commercial_enforcement", "shadow")
+    enforcement = _plan_mode(request)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
         await protected_action(
             conn,
@@ -187,7 +197,12 @@ async def run_now(
 
 
 async def _set_status(
-    sync_id: uuid.UUID, status: str, body: DirectorySyncActionIn, request: Request, caller: Caller
+    sync_id: uuid.UUID,
+    status: str,
+    body: DirectorySyncActionIn,
+    request: Request,
+    caller: Caller,
+    allow: Callable[[Any], Awaitable[object]] | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with tenant_transaction(request_engine(request), caller.ctx) as conn:
@@ -200,6 +215,8 @@ async def _set_status(
             change=f"directory:{status.lower()}:{s.sync_id}",
             approval_request_id=body.approval_request_id,
         )
+        if allow is not None:
+            await allow(conn)
         changed = await store.set_status(conn, s.sync_id, status, now)
     assert changed is not None
     return view(changed)
@@ -216,7 +233,14 @@ async def pause(
 async def resume(
     sync_id: uuid.UUID, body: DirectorySyncActionIn, request: Request, caller: CallerDep
 ) -> dict[str, Any]:
-    return await _set_status(sync_id, "ACTIVE", body, request, caller)
+    async def allow(
+        conn: Any,
+    ) -> None:  # switching it back on is new work; pausing is never held back
+        await require_feature(
+            conn, "advanced.scim-automated-provisioning", enforcement=_plan_mode(request)
+        )
+
+    return await _set_status(sync_id, "ACTIVE", body, request, caller, allow)
 
 
 @router.put("/provisioning/directory-syncs/{sync_id}/credential")

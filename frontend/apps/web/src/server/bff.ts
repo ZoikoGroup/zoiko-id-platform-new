@@ -181,6 +181,9 @@ const PASSTHROUGH_PREFIXES = [
   "/authn/step-up",
   // Email + password sign-in: runs before there is a session.
   "/authn/password/login$",
+  // An invitee creating their password from the emailed link: also before there is a session.
+  "/authn/invitation/lookup$",
+  "/authn/invitation/password$",
   "/authn/recovery$",
   "/authn/recovery/",
   "/oauth2/authorize",

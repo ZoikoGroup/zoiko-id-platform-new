@@ -1,6 +1,8 @@
 """The password fallback sign-in API (ZID-AUTH-001 §15, §28): for a person who has lost their passkey.
 
     POST   /authn/password/login    {client_id, email, password} -> identity session (AAL-Z1, amr pwd) + __Host- cookie
+    POST   /authn/invitation/lookup    {client_id, ticket} -> {email} for an emailed invitation link, else {email: null}
+    POST   /authn/invitation/password  {client_id, ticket, password}: the invitee's first password, and a session (AAL-Z1)
     GET    /authn/password          the caller's password state (access token)
     PUT    /authn/password          {password}: set or change it. Needs a confirmed security email and a fresh step-up
     DELETE /authn/password          remove it. Needs a fresh step-up
@@ -43,6 +45,14 @@ RESOURCE = "password-credential"
 
 class PasswordLoginIn(ClientRef):
     email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class InvitationIn(ClientRef):
+    ticket: str = Field(min_length=8, max_length=512)
+
+
+class InvitationPasswordIn(InvitationIn):
     password: str = Field(min_length=1, max_length=1024)
 
 
@@ -90,6 +100,10 @@ async def password_login(
     ):  # the attempt is already counted and recorded (the transaction above committed)
         raise ZidError("AUTHENTICATION_FAILED", "Authentication failed.", http_status=401)
     _set_cookie(response, done.handle, done.session, request, body.client_id)
+    return _session_view(done)
+
+
+def _session_view(done: service.PasswordLogin) -> dict[str, Any]:
     s = done.session
     return {
         "session_id": s.session_id,
@@ -99,6 +113,51 @@ async def password_login(
         "auth_time": s.auth_time.isoformat(),
         "expires_at": s.expires_at.isoformat(),
     }
+
+
+@router.post("/authn/invitation/lookup")
+async def invitation_lookup(body: InvitationIn, request: Request) -> dict[str, Any]:
+    """Whether this invitation link can create a password, and for which address. `email` is null when it cannot (a passkey link)."""
+    _check_origin(request, _settings(request))
+    tenant = await _tenant(request, body.client_id)
+    async with tenant_transaction(request_engine(request), _ctx().with_identity(tenant, None)) as c:
+        email = await service.invitation_address(
+            c, tenant, body.ticket, now=datetime.now(UTC), contacts=_contacts(request)
+        )
+    return {"email": email}
+
+
+@router.post("/authn/invitation/password")
+async def invitation_password(
+    body: InvitationPasswordIn, request: Request, response: Response
+) -> dict[str, Any]:
+    """The invitee creates their password from the emailed link and is signed in."""
+    settings = _settings(request)
+    _check_origin(request, settings)
+    tenant = await _tenant(request, body.client_id)
+    try:
+        async with tenant_transaction(
+            request_engine(request), _ctx().with_identity(tenant, None)
+        ) as c:
+            done = await service.create_from_invitation(
+                c,
+                settings,
+                tenant_id=tenant,
+                ticket=body.ticket,
+                password=body.password,
+                now=datetime.now(UTC),
+                contacts=_contacts(request),
+            )
+    except AuthnError as e:
+        if e.code == "EMAIL_IN_USE":
+            raise ZidError(
+                e.code,
+                "This email address already has a password here. Sign in with it instead.",
+                http_status=409,
+            ) from e
+        raise _password_error(e) from e
+    _set_cookie(response, done.handle, done.session, request, body.client_id)
+    return _session_view(done)
 
 
 @router.get("/authn/password")

@@ -35,7 +35,7 @@ from zid_platform.modules.decision.ports import (
 from zid_platform.modules.organization.ports import KybGateError, kyb_gate_action
 from zid_platform.modules.session.ports import signed_key_service_caller
 from zid_platform.modules.signals.ports import security_view
-from zid_platform.passkey_policy import passkey_optional
+from zid_platform.passkey_policy import assurance_level, passkey_optional
 
 # A SUSPENDED tenant gets no protected decisions except its governed lifecycle (resume/offboard;
 # OVERLAY-001 §2 "ACTIVE after governed recovery").
@@ -183,7 +183,9 @@ async def protected_action(
             approval_state=approval_state,
         ),
         executor_id=caller.ctx.principal_id or "",
-        authority_request=AuthorityRequest(action, resource, now, actor_assurance=authn.level),
+        authority_request=AuthorityRequest(
+            action, resource, now, actor_assurance=assurance_level(authn.level)
+        ),
         authn=authn,
         security_state=fresh.state,
         catalog=catalog(),

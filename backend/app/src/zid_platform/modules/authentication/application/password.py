@@ -26,7 +26,9 @@ from zid_platform.modules.authentication.application.webauthn import (
 )
 from zid_platform.modules.authentication.domain import password as pw
 from zid_platform.modules.authentication.domain.authenticator import AuthnError
+from zid_platform.modules.authentication.infrastructure import authenticator_store as tickets
 from zid_platform.modules.authentication.infrastructure import password_store as store
+from zid_platform.modules.authentication.infrastructure.authenticator_store import Ticket
 from zid_platform.modules.configuration.ports import session_expiry
 from zid_platform.modules.principal.ports import load_principal
 from zid_platform.modules.session.ports import (
@@ -54,6 +56,8 @@ class ContactDirectory(Protocol):
     async def principal_address(
         self, conn: AsyncConnection, tenant_id: str, principal_id: str
     ) -> str | None: ...
+
+    async def address_hash(self, address: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +92,10 @@ async def login(
     """The new session, or None for any failure. The caller commits the transaction either way, so a failed attempt is counted and recorded."""
     owners = await contacts.principals_for_address(conn, tenant_id, email)
     if (
+        len(owners) > 1
+    ):  # e.g. invited again after a removal: only someone holding a password can mean to sign in
+        owners = [p for p in owners if await _has_password(conn, tenant_id, p)]
+    if (
         len(owners) != 1
     ):  # unknown address, or one shared by several people: nobody can sign in with it
         await _decoy(password)
@@ -115,6 +123,16 @@ async def login(
         await record_failure(conn, tenant_id=tenant_id, code=FAILED, ceremony="password", now=now)
         return None
     await store.set_attempts(conn, tenant_id, principal_id, 0, None, now)
+    return await _open_session(conn, settings, tenant_id, principal_id, now)
+
+
+async def _open_session(
+    conn: AsyncConnection,
+    settings: WebAuthnSettings,
+    tenant_id: str,
+    principal_id: str,
+    now: datetime,
+) -> PasswordLogin:
     principal, _ = await load_principal(conn, principal_id)
     session = Session(
         session_id=str(uuid.uuid4()),
@@ -148,6 +166,80 @@ async def login(
         },
     )
     return PasswordLogin(session, await issue_handle(conn, session.session_id), pw.PASSWORD_AMR)
+
+
+async def _has_password(conn: AsyncConnection, tenant_id: str, principal_id: str) -> bool:
+    cred = await store.get(conn, tenant_id, principal_id)
+    return cred is not None and cred.password_hash is not None
+
+
+async def _invited(
+    conn: AsyncConnection,
+    tenant_id: str,
+    ticket: str,
+    now: datetime,
+    contacts: ContactDirectory,
+) -> tuple[Ticket, str] | None:
+    """The emailed ticket and the address it went to, when it can still create this person's first password. None for every other case
+    (unknown, used, expired, shown on screen only, already enrolled), so the answer says nothing about which."""
+    live = await tickets.peek_ticket(conn, ticket, now)
+    if live is None or live.purpose != "BOOTSTRAP":
+        return None
+    sent_to = await tickets.emailed_address_hash(conn, live.ticket_hash)
+    if sent_to is None:
+        return None
+    try:
+        await _principal_active(conn, live.principal_id)
+    except AuthnError:
+        return None
+    if await tickets.for_principal(conn, live.principal_id) or await _has_password(
+        conn, tenant_id, live.principal_id
+    ):
+        return None
+    address = await contacts.principal_address(conn, tenant_id, live.principal_id)
+    if address is None or await contacts.address_hash(address) != sent_to:
+        return None
+    return live, address
+
+
+async def invitation_address(
+    conn: AsyncConnection,
+    tenant_id: str,
+    ticket: str,
+    *,
+    now: datetime,
+    contacts: ContactDirectory,
+) -> str | None:
+    """The address to show on the create-password page: whoever holds the emailed link has read that inbox."""
+    found = await _invited(conn, tenant_id, ticket, now, contacts)
+    return found[1] if found else None
+
+
+async def create_from_invitation(
+    conn: AsyncConnection,
+    settings: WebAuthnSettings,
+    *,
+    tenant_id: str,
+    ticket: str,
+    password: str,
+    now: datetime,
+    contacts: ContactDirectory,
+) -> PasswordLogin:
+    """The invitee's first password, from the link emailed to them. Spends the ticket and signs them in (AAL-Z1)."""
+    found = await _invited(conn, tenant_id, ticket, now, contacts)
+    if found is None:
+        raise AuthnError("ENROLLMENT_TICKET_INVALID")
+    live, address = found
+    for other in await contacts.principals_for_address(conn, tenant_id, address):
+        if other != live.principal_id and await _has_password(conn, tenant_id, other):
+            raise AuthnError("EMAIL_IN_USE")  # two passwords for one address would sign nobody in
+    pw.check_new_password(password)
+    hashed = await asyncio.to_thread(pw.hash_new_password, password)
+    if await tickets.spend_ticket(conn, live.ticket_hash, now) is None:
+        raise AuthnError("ENROLLMENT_TICKET_INVALID")
+    await store.set_hash(conn, tenant_id, live.principal_id, hashed, now)
+    await _audit(conn, tenant_id, live.principal_id, "authentication.password.set")
+    return await _open_session(conn, settings, tenant_id, live.principal_id, now)
 
 
 async def status(

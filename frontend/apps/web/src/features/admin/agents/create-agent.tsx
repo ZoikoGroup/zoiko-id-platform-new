@@ -92,7 +92,7 @@ function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => v
       <TextField label="Agent name" isRequired value={name} onChange={setName} placeholder="Invoice reader" description="What your team will call it. Its software and its release are named after it." />
       <div className="rounded-lg border border-border bg-surface-sunken p-3">
         <p className="text-sm font-medium text-ink">Signs in with a key (API)</p>
-        <p className="mt-0.5 text-xs text-ink-muted">A script, service or AI assistant that calls the platform&apos;s API.</p>
+        <p className="mt-0.5 text-xs text-ink-muted">A script or service that calls the platform&apos;s API.</p>
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-ink">What may it use?</legend>

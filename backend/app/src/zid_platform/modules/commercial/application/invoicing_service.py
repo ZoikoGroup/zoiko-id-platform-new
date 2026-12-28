@@ -16,10 +16,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from zid_platform.modules.commercial.application import activation_service as activations
-from zid_platform.modules.commercial.application import events
+from zid_platform.modules.commercial.application import events, tax_register
 from zid_platform.modules.commercial.application.adapters import (
     PaymentPort,
     TaxableLine,
+    TaxLine,
     TaxPort,
 )
 from zid_platform.modules.commercial.application.change_log import log_change
@@ -296,10 +297,12 @@ async def create_draft(
         if take <= 0:
             continue
         last_seq += 1
+        # the tax collected with that payment is given back in the same proportion, so the fee is not taxed twice
+        back = activations.tax_share(credit, take)
         await conn.execute(
             text(
-                "INSERT INTO commercial.invoice_line (line_id, invoice_id, tenant_id, seq, kind, sku, description, net, gross) "
-                "VALUES (:l, :i, :t, :q, 'CREDIT', 'ZID-BASE', :d, :n, :n)"
+                "INSERT INTO commercial.invoice_line (line_id, invoice_id, tenant_id, seq, kind, sku, description, net, gross, tax_amount, tax_code) "
+                "VALUES (:l, :i, :t, :q, 'CREDIT', 'ZID-BASE', :d, :n, :g, :x, :c)"
             ),
             {
                 "l": uuid.uuid4(),
@@ -308,6 +311,9 @@ async def create_draft(
                 "q": last_seq,
                 "d": "Platform fee paid in advance when the plan was activated",
                 "n": -take,
+                "g": -take - back,
+                "x": -back,
+                "c": credit["tax_code"] if back else None,
             },
         )
         remaining -= take
@@ -426,13 +432,13 @@ async def payment_customer(conn: AsyncConnection, tenant_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
-async def account_of_tenant(conn: AsyncConnection, tenant_id: str) -> dict[str, str] | None:
+async def account_of_tenant(conn: AsyncConnection, tenant_id: str) -> dict[str, Any] | None:
     """The commercial account that currently owns this tenant (the operator creates and links it with the order)."""
     row = (
         (
             await conn.execute(
                 text(
-                    "SELECT a.account_id, a.legal_name FROM commercial.account a JOIN commercial.account_tenant t "
+                    "SELECT a.account_id, a.legal_name, a.country FROM commercial.account a JOIN commercial.account_tenant t "
                     "ON t.account_id = a.account_id WHERE t.tenant_id = :t AND t.effective_to IS NULL"
                 ),
                 {"t": uuid.UUID(tenant_id)},
@@ -442,7 +448,11 @@ async def account_of_tenant(conn: AsyncConnection, tenant_id: str) -> dict[str, 
         .first()
     )
     return (
-        {"account_id": str(row["account_id"]), "legal_name": str(row["legal_name"])}
+        {
+            "account_id": str(row["account_id"]),
+            "legal_name": str(row["legal_name"]),
+            "country": row["country"],
+        }
         if row
         else None
     )
@@ -481,29 +491,55 @@ async def issue(
     if not 0 <= payment_terms_days <= 365:
         raise inv.InvoicingError("PAYMENT_TERMS_INVALID")
     lines = await invoice_lines(conn, invoice_id)
-    taxed = await tax.lines_for(
-        currency=i["currency"],
-        region=region,
-        country=await account_country(conn, str(i["tenant_id"])),
-        lines=[TaxableLine(ln["seq"], ln["kind"], ln["sku"], Decimal(ln["net"])) for ln in lines],
-    )
+    country = await account_country(conn, str(i["tenant_id"]))
+    registered = await tax_register.rate_for(conn, country)
+    taxed: dict[int, TaxLine] | None
+    if (
+        registered is not None
+    ):  # the operator's own rate for the country comes before any tax engine
+        code = f"REGISTER_{registered['tax_name']}_{registered['percent']}".upper().replace(
+            " ", "_"
+        )[:40]
+        taxed = {
+            ln["seq"]: TaxLine(
+                code, tax_register.amount_on(Decimal(ln["net"]), registered["percent"])
+            )
+            for ln in lines
+            if Decimal(ln["net"]) > 0
+        }
+    else:
+        taxed = await tax.lines_for(
+            currency=i["currency"],
+            region=region,
+            country=country,
+            lines=[
+                TaxableLine(ln["seq"], ln["kind"], ln["sku"], Decimal(ln["net"])) for ln in lines
+            ],
+        )
     if taxed is None and not allow_zero_tax:
         raise inv.InvoicingError(
             "TAX_NOT_CONFIGURED",
             "no tax engine answered; issue only with an explicit zero-tax override",
         )
     tax_status = "CONFIGURED" if taxed is not None else "ZERO_TAX_OVERRIDE"
+    # tax already collected with a prepaid first month (negative on its credit line) is taken back, never more than this invoice charges
+    owed = sum((_q(t.amount) for t in (taxed or {}).values() if t.amount > 0), ZERO)
     tax_total = ZERO
     for ln in lines:
         t = (taxed or {}).get(ln["seq"])
         amount = _q(t.amount) if t else ZERO
+        line_code = t.code if t else None
+        if ln["kind"] == "CREDIT" and Decimal(ln["tax_amount"]) < 0:
+            amount = -min(-Decimal(ln["tax_amount"]), owed)
+            owed += amount
+            line_code = ln["tax_code"] if amount else None
         tax_total += amount
         await conn.execute(
             text(
                 "UPDATE commercial.invoice_line SET tax_code = :c, tax_amount = :a, gross = net + :a "
                 "WHERE line_id = :l"
             ),
-            {"c": t.code if t else None, "a": amount, "l": ln["line_id"]},
+            {"c": line_code, "a": amount, "l": ln["line_id"]},
         )
     gross = Decimal(i["subtotal"]) + tax_total
     # A company that has purchase orders on record is invoiced only against one that fits (CW-11). The draw is a separate append-only row: the

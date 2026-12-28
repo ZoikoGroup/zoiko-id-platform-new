@@ -15,6 +15,7 @@ A company can use what its plan includes. It is told, before it tries, what need
 | One company at a time | An operator can set a single company to ENFORCE. This can only make it stricter. |
 | Exceptions | Operator overrides can grant a capability to one company, with a live period. |
 | Production applications | Own switch, `ZID_PRODUCTION_LIMIT_ENFORCEMENT`. |
+| Enterprise SSO and SCIM | Own switch, `ZID_SSO_SCIM_PLAN_ENFORCEMENT` (CR-199). |
 | Usage numbers (people, sign-ins, decisions, machine grants) | Counted. None is a hard limit. |
 | Compliance results (region, coverage) | Refused in every mode. A plan never overrides them. |
 | No plan on record | The company is on Developer. |
@@ -35,7 +36,7 @@ A company can use what its plan includes. It is told, before it tries, what need
 | Paid feature | Refused (402), naming the plan that has it | It was not bought |
 | Production applications | Refused for a new one; existing ones keep working | Countable, and nothing stops running |
 | Sign-ins, decisions, people, machine grants | Never refused; billed or followed up | Refusing a sign-in locks people out of their own company |
-| SSO connections above the included number | Allowed and billed (proposed) | The page already prices extras |
+| SSO and SCIM connections above the included number | Refused (CR-199): Business 1 of each, Scale 2 of each, none below Business | Product owner, 27 December 2026 |
 | Pause, emergency stop, revoke, reading and exporting your own records | Never restricted, on any plan or billing state | Safety and ownership are not paid features |
 
 ### 4.2 After a downgrade or non-payment
@@ -98,7 +99,7 @@ PE-1 comes first: its data takes weeks to collect.
 |---|---|---|---|
 | 1 | Approve the price book | Required before step 5 | CFO, CCO |
 | 2 | How long existing companies keep what they use | 90 days, by override | Founder, CCO |
-| 3 | Extra SSO connections | Bill, do not refuse | Product |
+| 3 | Extra SSO connections | Decided: refuse (CR-199) | Product |
 | 4 | Do Verify API production applications count in the plan's number? | They do today; confirm, since it can block a Developer or Launch customer | Product, CCO |
 | 5 | Days after a failed payment before new paid use is refused | 14 | CFO |
 

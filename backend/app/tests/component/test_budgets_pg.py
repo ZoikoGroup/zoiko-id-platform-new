@@ -229,7 +229,8 @@ def test_public_estimate_reproduces_the_worked_bill_and_never_quotes(
                 },
                 connections={"saml_sso": 2},
             )
-            assert out["status"] == "ESTIMATE" and out["monthly_estimate"] == "2053"
+            # Business includes 100,000 policy decisions since commercial_0050 (it was 5,000,000), so the overage line is larger
+            assert out["status"] == "ESTIMATE" and out["monthly_estimate"] == "2273.5"
             assert "not a quotation" in out["assumptions"][0]
             with pytest.raises(Exception, match="No such plan"):
                 await service.estimate(c, plan_code="NOPE", usage={}, connections={})

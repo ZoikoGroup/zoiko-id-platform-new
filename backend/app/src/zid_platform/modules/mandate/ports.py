@@ -169,6 +169,19 @@ async def mandates_executed_by(
     return [dict(x._mapping) for x in rows]
 
 
+async def limits_by_executor(conn: AsyncConnection, at: datetime) -> list[dict[str, Any]]:
+    """Each live mandate's money limit and how much of it is used (spent or held), by the agent that executes it. Read only."""
+    rows = await conn.execute(
+        text(
+            "SELECT m.executor_principal_id, m.value_limit, m.currency, m.valid_to, b.committed_value + b.reserved_value AS used "
+            "FROM agent.mandate m JOIN agent.mandate_balance b USING (mandate_id) "
+            "WHERE m.status = 'ACTIVE' AND m.valid_to > :now ORDER BY m.valid_to LIMIT 500"
+        ),
+        {"now": at},
+    )
+    return [dict(x._mapping) for x in rows]
+
+
 async def open_reservation_count(conn: AsyncConnection, mandate_ids: list[str]) -> int:
     """Capacity still held (reserved, or waiting to be reconciled) on these mandates. A stop does not free it."""
     return int(

@@ -10,13 +10,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { BaselineDialog } from "./baseline-dialog";
 import { AgentGovernanceHeader } from "./shell";
 import { GOV_KEY, codeText, govKey } from "./logic";
-
-// what each tool the platform runs itself is asked with at the gateway (the bill agent: bill-agent; the access review agent: access_posture_review)
-const KNOWN_REQUESTS: Record<string, { kind: string; purpose: string }> = {
-  "invoices.approve": { kind: "invoice", purpose: "bill-agent" },
-  read_mandate_metadata: { kind: "mandate", purpose: "access_posture_review" },
-  read_agent_identity_status: { kind: "agent", purpose: "access_posture_review" },
-};
+import { KNOWN_REQUESTS } from "./setup-logic";
 
 const toInput = (g: GovLease): GovLeaseInput => ({
   tool_id: g.tool_id,
@@ -57,7 +51,7 @@ function DraftDialog({ agentId, current, onClose }: { agentId: string; current: 
         leases: [...keep, { tool_id: tool, resource_kind: kind.trim(), resource_selector: selector.trim(), purpose: purpose.trim(), region: region.trim(), valid_until: until }],
         quotas: current?.quotas as Record<string, number | boolean> | undefined,
         region: region.trim(),
-        ai_enabled: current?.ai_enabled ?? false,
+        ai_enabled: false,
         risk_tier: current?.risk_tier ?? "LOW",
       });
     },
@@ -189,7 +183,7 @@ export function PermissionsWorkbench({ agentId }: { agentId: string }) {
       <QueryView query={access}>
         {(a) => (
           <div className="space-y-4">
-            {a.frozen ? <Banner tone="danger" title="Emergency stop in force" live="assertive">Every call is refused until the stop is restored by two independent people.</Banner> : null}
+            {a.frozen ? <Banner tone="danger" title="Emergency stop in force" live="assertive">Every call is refused until the stop is restored.</Banner> : null}
             {!a.company_baseline ? (
               <Banner tone="warn" title="No company baseline">
                 No agent can run until an Owner sets the company baseline (tools, regions, limits).

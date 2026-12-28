@@ -10,28 +10,31 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-_COLS = "price_id, tier, currency, charge, minimum_monthly, set_by, note, created_at"
+_COLS = "price_id, tier, market, currency, charge, minimum_monthly, set_by, note, created_at"
 
 
-async def current(conn: AsyncConnection) -> dict[str, dict[str, Any]]:
-    """The price in force for each tier that has one."""
+async def current(conn: AsyncConnection, market: str = "US") -> dict[str, dict[str, Any]]:
+    """The price in force in one market for each tier that has one."""
     rows = (
         await conn.execute(
             text(
-                f"SELECT DISTINCT ON (tier) {_COLS} FROM verify.people_tier_price ORDER BY tier, created_at DESC, price_id DESC"
-            )
+                f"SELECT DISTINCT ON (tier) {_COLS} FROM verify.people_tier_price WHERE market = :m ORDER BY tier, created_at DESC, price_id DESC"
+            ),
+            {"m": market},
         )
     ).all()
     return {r.tier: dict(r._mapping) for r in rows}
 
 
-async def history(conn: AsyncConnection, *, limit: int = 50) -> list[dict[str, Any]]:
+async def history(
+    conn: AsyncConnection, *, market: str = "US", limit: int = 50
+) -> list[dict[str, Any]]:
     rows = (
         await conn.execute(
             text(
-                f"SELECT {_COLS} FROM verify.people_tier_price ORDER BY created_at DESC, price_id DESC LIMIT :n"
+                f"SELECT {_COLS} FROM verify.people_tier_price WHERE market = :m ORDER BY created_at DESC, price_id DESC LIMIT :n"
             ),
-            {"n": limit},
+            {"m": market, "n": limit},
         )
     ).all()
     return [dict(r._mapping) for r in rows]
@@ -41,6 +44,7 @@ async def insert(
     conn: AsyncConnection,
     *,
     tier: str,
+    market: str,
     currency: str,
     charge: Decimal,
     minimum_monthly: Decimal,
@@ -50,11 +54,12 @@ async def insert(
     row = (
         await conn.execute(
             text(
-                "INSERT INTO verify.people_tier_price (tier, currency, charge, minimum_monthly, set_by, note) "
-                f"VALUES (:t, :c, :ch, :m, :by, :n) RETURNING {_COLS}"
+                "INSERT INTO verify.people_tier_price (tier, market, currency, charge, minimum_monthly, set_by, note) "
+                f"VALUES (:t, :mk, :c, :ch, :m, :by, :n) RETURNING {_COLS}"
             ),
             {
                 "t": tier,
+                "mk": market,
                 "c": currency,
                 "ch": charge,
                 "m": minimum_monthly,

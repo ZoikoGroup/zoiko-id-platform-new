@@ -15,7 +15,7 @@ export function PlanNotice() {
   const view = useCellQuery(["billing", "effective"], (a) => a.billing.effective(), { enabled: gated });
   const f = missingFeature(path, view.data);
   if (!f) return null;
-  const enforced = view.data?.commercial_enforcement === "enforce";
+  const enforced = f.enforced ?? view.data?.commercial_enforcement === "enforce";
   return (
     <div className="mb-4">
       <Banner tone={enforced ? "warn" : "info"} title={`${f.name} is not part of your plan`}>

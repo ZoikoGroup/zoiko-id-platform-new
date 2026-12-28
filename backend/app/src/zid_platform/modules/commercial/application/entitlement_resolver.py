@@ -442,13 +442,18 @@ async def require_feature(
 
 
 async def effective(
-    conn: AsyncConnection, *, enforcement: str = "shadow", now: datetime | None = None
+    conn: AsyncConnection,
+    *,
+    enforcement: str = "shadow",
+    feature_modes: dict[str, str] | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """What this tenant can use, as the customer reads it. Divergences from the Estate are for the owners and are not shown here."""
     now = now or datetime.now(UTC)
     m = band_matrix()
     ctx = await load_context(conn, now)
     band = m.band_of_plan(ctx.plan_code)
+    company_enforced = await company_mode(conn, "shadow") == "enforce"
     features = []
     for f in m.features.values():
         r = decide_one(m, ctx, f.feature_id, now, enforcement="enforce")
@@ -465,6 +470,9 @@ async def effective(
                 "reasons": list(d.reasons),
                 "upgrade_band": d.upgrade_band,
                 "note": f.note,
+                # whether a refusal of this feature is real here: some features have their own switch
+                "enforced": company_enforced
+                or (feature_modes or {}).get(f.feature_id, enforcement) == "enforce",
             }
         )
     return {
