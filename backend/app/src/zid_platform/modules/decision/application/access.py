@@ -165,7 +165,7 @@ async def evaluate_access(
             authn=authn,
             security_state=caller.security_state,
             catalog=catalog,
-            # the same floor as every protected action: where a password sign-in is enough (ZID_STEP_UP_ENFORCEMENT=off) asking here must not demand a passkey either
+            # no passkey is asked for where passkeys are optional: a password sign-in meets the floor, as for protected actions
             authn_floor=PASSKEY_OPTIONAL_FLOOR if passkey_optional() else None,
         )
         present = frozenset(

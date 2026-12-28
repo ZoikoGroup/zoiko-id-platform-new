@@ -12,6 +12,7 @@ from zid_platform.modules.verify_api.application import (
     people_tier_service,
     pricing_service,
     review_service,
+    unlimited_service,
     usage_service,
 )
 from zid_platform.modules.verify_api.application.service import VerifyApiCaller
@@ -33,6 +34,7 @@ __all__ = [
     "people_tier_service",
     "pricing_service",
     "review_service",
+    "unlimited_service",
     "usage_service",
     "verify_api_caller",
 ]

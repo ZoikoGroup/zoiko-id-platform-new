@@ -41,17 +41,18 @@ function mount(invitation: Invitation, extra: { defaultEmail?: string; onUpdated
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <ShareLink invitation={invitation} workspace="acme" onDone={() => undefined} {...extra} />
+        <ShareLink invitation={invitation} onDone={() => undefined} {...extra} />
       </ToastProvider>
     </QueryClientProvider>,
   );
 }
 
-describe("the invitation link screen", () => {
-  it("shows the link and a Send by email box that waits for a usable address", async () => {
+describe("the invitation email screen", () => {
+  it("shows no setup link and waits for a usable address before sending", async () => {
     const user = userEvent.setup();
     mount(base);
-    expect(screen.getByLabelText("Passkey setup link").textContent).toContain("/enroll?ticket=TICKET");
+    expect(screen.queryByText(/\/enroll\?ticket=/)).toBeNull();
+    expect(screen.queryByText(/passkey/i)).toBeNull();
     const send = screen.getByRole("button", { name: "Send by email" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true); // nothing typed yet
     await user.type(screen.getByLabelText("Email address"), "not-an-address");
@@ -61,8 +62,8 @@ describe("the invitation link screen", () => {
     await waitFor(() => expect(send.disabled).toBe(false));
   });
 
-  it("sends the typed address for this invitation and replaces the link with the fresh one", async () => {
-    const fresh = { ...base, enrollment_ticket: "FRESHbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", email: { status: "SENT", to: "a***@example.com" } } as Invitation;
+  it("sends the typed address for this invitation", async () => {
+    const fresh = { ...base, email: { status: "SENT", to: "a***@example.com" } } as Invitation;
     fake.tenant.emailInvitation.mockResolvedValue(fresh);
     const onUpdated = vi.fn();
     const user = userEvent.setup();
@@ -70,36 +71,22 @@ describe("the invitation link screen", () => {
     await user.type(screen.getByLabelText("Email address"), "asha.rao@example.com");
     await user.click(screen.getByRole("button", { name: "Send by email" }));
     await waitFor(() => expect(fake.tenant.emailInvitation).toHaveBeenCalledWith("as-1", "asha.rao@example.com"));
-    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(fresh)); // the page now holds the new single-use link
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(fresh));
   });
 
-  it("says plainly that the invitation was emailed, offers Send again, and lets the person finish", () => {
+  it("says plainly that the invitation was emailed and offers Send again", () => {
     mount({ ...base, email: { status: "SENT", to: "a***@example.com" } } as Invitation, { defaultEmail: "asha.rao@example.com" });
     expect(screen.getByText("Invitation emailed")).toBeTruthy();
     expect(screen.getByText(/a\*\*\*@example\.com/)).toBeTruthy(); // the masked address, never the whole one
     expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Done" }) as HTMLButtonElement).disabled).toBe(false); // no need to tick "I shared it"
+    expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
   });
 
-  it("hands over no link once the invitation was emailed: it is the invitee's alone", () => {
-    mount({ ...base, enrollment_ticket: undefined, email: { status: "SENT", to: "a***@example.com" } } as Invitation);
-    expect(screen.queryByLabelText("Passkey setup link")).toBeNull();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
-  });
-
-  it("keeps Done locked until the person confirms they shared the link, when nothing was emailed", async () => {
-    const user = userEvent.setup();
-    mount(base);
-    expect((screen.getByRole("button", { name: "Done" }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole("checkbox"));
-    await waitFor(() => expect((screen.getByRole("button", { name: "Done" }) as HTMLButtonElement).disabled).toBe(false));
-  });
-
-  it("explains a failed email without losing the link", () => {
+  it("explains a failed email without handing out a link", () => {
     mount({ ...base, email: { status: "NOT_CONFIGURED" } } as Invitation);
     expect(screen.getByText("Email is not switched on")).toBeTruthy();
-    expect(screen.getByLabelText("Passkey setup link")).toBeTruthy(); // the link is still there to copy
+    expect(screen.queryByText(/\/enroll\?ticket=/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
     expect(screen.queryByText("NOT_CONFIGURED")).toBeNull(); // no raw code
   });
 });

@@ -206,3 +206,16 @@ describe("the whole path, one step at a time", () => {
     expect(state(inputs({ ...live, agents: [agent({ status: "RETIRED" })] }), "agent").state).toBe("you");
   });
 });
+
+describe("adding another agent", () => {
+  it("leaves a finished agent and its key alone, and never picks up some other leftover key", () => {
+    const first = { build_id: "a", kind: "API_CLIENT", name: DAARA_KEY_NAME, review_status: "APPROVED", artifact_digest: "d1", registered_at: "2026-01-01" } as never;
+    const leftover = { build_id: "x", kind: "API_CLIENT", name: "Old key", review_status: "APPROVED", artifact_digest: "d2", registered_at: "2026-02-01" } as never;
+    const release = { blueprint_id: DAARA_BLUEPRINT, version: "1.0.0", review_status: "APPROVED", artifact_digest: "d1" } as never;
+    const agent = { agent_principal_id: "one", blueprint_id: DAARA_BLUEPRINT, blueprint_version: "1.0.0", status: "ACTIVE" } as never;
+    expect(chosenBuild([first, leftover], [release], [agent])?.build_id).toBe("a"); // as before: the first agent's key
+    expect(chosenBuild([first, leftover], [release], [agent], ["one"])).toBeNull(); // another: register a new key
+    const second = { ...(first as object), build_id: "b", artifact_digest: "d3", registered_at: "2026-03-01" } as never;
+    expect(chosenBuild([first, leftover, second], [release], [agent], ["one"])?.build_id).toBe("b");
+  });
+});

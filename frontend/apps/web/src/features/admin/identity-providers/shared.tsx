@@ -74,7 +74,7 @@ function errorShape(e: unknown) {
 export function StepUpNote({ approval }: { approval?: ReactNode }) {
   return (
     <Banner tone="info" icon={Fingerprint} title="Critical action (R3)">
-      You may be asked to confirm with your passkey before the cell applies it.
+      Check the details before you apply it.
       {approval ? <> {approval}</> : null}
     </Banner>
   );
@@ -121,7 +121,6 @@ export function R3ActionDialog({
       intent={
         <div className="space-y-2">
           <div>{intent}</div>
-          {risk === "R3" ? <p>When you commit, the cell asks for a fresh passkey check if your current sign-in is not recent enough.</p> : null}
         </div>
       }
       scope={scope}
@@ -190,7 +189,7 @@ export function FormDialog({
       <form onSubmit={submit} noValidate className="space-y-5">
         {risk ? (
           <div className="flex items-center gap-2 text-xs text-ink-muted">
-            <RiskBadge risk={risk} /> {risk === "R3" ? "May need a fresh passkey check." : null}
+            <RiskBadge risk={risk} />
           </div>
         ) : null}
         {children}

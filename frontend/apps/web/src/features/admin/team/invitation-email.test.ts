@@ -22,8 +22,8 @@ describe("what the inviter reads about the email", () => {
     }
   });
 
-  it("tells the person to share the link themselves when email is off", () => {
-    expect(emailNotice({ status: "NOT_CONFIGURED" })?.body).toMatch(/share it yourself/);
+  it("says nothing was sent when email is off", () => {
+    expect(emailNotice({ status: "NOT_CONFIGURED" })?.body).toMatch(/Nothing was sent/);
   });
 
   it("says an unusable address was not sent", () => {

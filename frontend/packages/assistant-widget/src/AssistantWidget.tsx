@@ -373,7 +373,6 @@ export function AssistantWidget({ apiBase = DEFAULT_API_BASE, locale = "en-US", 
               </button>
             </div>
           </header>
-          {data?.sample_content ? <p className="zpa-banner">{COPY.sample}</p> : null}
 
           <div className="zpa-body">
             {load.state === "idle" || load.state === "loading" ? (

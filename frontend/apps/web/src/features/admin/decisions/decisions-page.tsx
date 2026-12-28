@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { ApiErrorView, jsonInput, useCellMutation, useCellQuery } from "@/lib/cell";
-import { useRuntime } from "@/lib/runtime";
 
 import { DECIMAL_RE, FormProblem, PrincipalField, shortId, useMe } from "../authority/shared";
 import { DecisionResult, OutcomeBadge } from "./decision-result";
@@ -40,7 +39,6 @@ type Entry = { id: number; at: string; request: EvaluationRequest; result: Evalu
 
 export function DecisionsPage() {
   const me = useMe();
-  const { confirmIdentity } = useRuntime();
   const [subjectType, setSubjectType] = useState("principal");
   const [subjectPicked, setSubjectPicked] = useState("");
   const subjectId = subjectPicked || me || ""; // asking about yourself unless you choose someone else
@@ -230,12 +228,6 @@ export function DecisionsPage() {
             <DecisionResult
               request={current.request}
               result={current.result}
-              onStepUp={() => {
-                // Ask the same question again once the person has confirmed with their passkey.
-                void confirmIdentity().then((ok) => {
-                  if (ok) evaluate.mutate(current.request);
-                });
-              }}
             />
           ) : (
             <EmptyState icon={ShieldCheck} title="No decision yet" compact>

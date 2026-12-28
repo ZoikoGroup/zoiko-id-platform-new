@@ -22,7 +22,11 @@ export const ROLE_COPY: Record<string, { label: string; help: string }> = {
   APPROVER: { label: "Approver", help: "Independently approves changes that another person asked for. Cannot approve their own request." },
   OPERATOR: { label: "Operator", help: "Runs the assigned verification and credential work. No policy or role administration." },
   VIEWER: { label: "Viewer", help: "Reads redacted views only. Cannot change anything." },
+  MEMBER: { label: "Member", help: "Signs in and uses applications. No administration." },
 };
+/** The two roles a company gives people. Owner is the account holder; other roles may still be held from before. */
+export const OFFERED_ROLES = ["ADMIN", "MEMBER"];
+
 export const roleCopy = (r: string) => ROLE_COPY[r] ?? { label: r.charAt(0) + r.slice(1).toLowerCase(), help: "" };
 
 export const BUNDLE_COPY: Record<BillingBundle, { label: string; help: string }> = {

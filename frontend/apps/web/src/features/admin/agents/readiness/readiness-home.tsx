@@ -1,16 +1,45 @@
 "use client";
 
-import type { ReadinessProposal, ReadinessSetup } from "@zoiko/api-client";
-import { Badge, Banner, ButtonLink, Card, DateTime, EmptyState, PageHeader, StatusBadge } from "@zoiko/ui";
+import type { AgentItem, ReadinessProposal, ReadinessSetup } from "@zoiko/api-client";
+import { Badge, Banner, Button, ButtonLink, Card, DateTime, EmptyState, PageHeader, StatusBadge } from "@zoiko/ui";
 import { Bot, Plus } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
-import { useCellQuery } from "@/lib/cell";
+import { newIdempotencyKey, useCellMutation, useCellQuery } from "@/lib/cell";
+import { AGENTS_KEY } from "../shared";
 
 import { LimitsCard, ScheduleStatus } from "./limits-and-schedule";
 import { READINESS_KEY, RULE_TEXT, RUN_STATE_TEXT, severityTone } from "./logic";
 import { NO_CHANGE_NOTICE } from "./proposal-card";
-import { ReadinessQuery } from "./shared";
+import { ReadinessQuery, WriteError } from "./shared";
+
+/** An agent this page can set up and run: live, not a sub-agent, built from the access readiness description (the server refuses any other) and holding both read tools. */
+export const canCheckReadiness = (a: AgentItem): boolean =>
+  a.blueprint_id === "daara" && a.status !== "RETIRED" && a.status !== "REVOKED" && !a.parent_agent_id && ["read_mandate_metadata", "read_agent_identity_status"].every((t) => a.allowed_tools.includes(t));
+
+const NEXT_STEP: Record<ReadinessSetup["status"], string> = {
+  DRAFT: "Next: open the setup, choose what it checks and do the practice run.",
+  SANDBOX_READY: "Next: open the setup and send it for approval.",
+  PENDING_APPROVAL: "Waiting: another person has to approve the setup.",
+  APPROVED: "Ready: press Run now.",
+  PAUSED: "Paused: open the setup to resume it.",
+};
+
+/** How many of today's runs this agent has used. Each agent counts its own; the number allowed is one company setting. */
+function TodaysRuns({ agentId }: { agentId: string }) {
+  const runs = useCellQuery([...READINESS_KEY, "runs", agentId], (api) => api.accessReadiness.runs(agentId));
+  const limits = useCellQuery([...READINESS_KEY, "limits"], (api) => api.accessReadiness.limits());
+  const [now] = useState(() => Date.now());
+  const allowed = limits.data?.limits?.runs_per_day;
+  if (!runs.data) return null;
+  const used = runs.data.items.filter((r) => r.state !== "CANCELED" && now - Date.parse(r.created_at) < 86_400_000).length;
+  return (
+    <p className={`text-sm ${allowed != null && used >= allowed ? "font-medium text-danger-fg" : "text-ink-muted"}`}>
+      {allowed == null ? `Runs in the last 24 hours: ${used} (no daily limit)` : `Runs in the last 24 hours: ${used} of ${allowed}${used >= allowed ? ". The limit is used up: raise it under Limits below, or wait." : ""}`}
+    </p>
+  );
+}
 
 function Runs({ agentId }: { agentId: string }) {
   const runs = useCellQuery([...READINESS_KEY, "runs", agentId], (api) => api.accessReadiness.runs(agentId));
@@ -38,6 +67,7 @@ function Runs({ agentId }: { agentId: string }) {
 }
 
 function SetupRow({ s }: { s: ReadinessSetup }) {
+  const run = useCellMutation((api, id: string) => api.accessReadiness.startRun(id, newIdempotencyKey()), { invalidate: [[...READINESS_KEY, "runs", s.agent_id]] });
   return (
     <Card
       title={s.display_name}
@@ -48,13 +78,68 @@ function SetupRow({ s }: { s: ReadinessSetup }) {
           <ButtonLink size="lg" href={`/admin/agents/readiness/${encodeURIComponent(s.agent_id)}/setup`}>
             Open setup
           </ButtonLink>
+          {s.status === "APPROVED" ? (
+            <Button size="lg" variant="primary" pending={run.isPending} onPress={() => run.mutate(s.agent_id)}>
+              Run now
+            </Button>
+          ) : null}
         </span>
       }
     >
+      <p className="text-sm text-ink">{NEXT_STEP[s.status]}</p>
+      <TodaysRuns agentId={s.agent_id} />
+      {run.error ? <WriteError error={run.error} /> : null}
       <ScheduleStatus setup={s} />
       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Runs</h3>
       <Runs agentId={s.agent_id} />
     </Card>
+  );
+}
+
+/** Every agent that can do this check, each with its one next step: the ones set up with their runs, then the ones still to set up. */
+function Agents({ setups }: { setups: ReadinessSetup[] }) {
+  const agents = useCellQuery([...AGENTS_KEY, ""], (api) => api.agents.list(undefined));
+  const done = new Set(setups.map((s) => s.agent_id));
+  const waiting = (agents.data?.items ?? []).filter((a) => canCheckReadiness(a) && !done.has(a.agent_principal_id));
+  const finished = setups.filter((s) => s.status === "APPROVED" || s.status === "PAUSED").map((s) => s.agent_id);
+  return (
+    <div className="space-y-4">
+      {finished.length ? (
+        <ButtonLink size="lg" icon={<Plus aria-hidden className="size-4" />} href={`/admin/agents/readiness/start?skip=${finished.map(encodeURIComponent).join(",")}`}>
+          Add another agent
+        </ButtonLink>
+      ) : null}
+      {setups.map((s) => (
+        <SetupRow key={s.setup_id} s={s} />
+      ))}
+      {waiting.map((a) => (
+        <Card
+          key={a.agent_principal_id}
+          title={a.agent_name}
+          description={`Agent ${a.agent_principal_id.slice(0, 8)}… · not set up yet`}
+          actions={
+            a.status === "ACTIVE" ? (
+              <ButtonLink size="lg" variant="primary" href={`/admin/agents/readiness/${encodeURIComponent(a.agent_principal_id)}/setup`}>
+                Set up {a.agent_name}
+              </ButtonLink>
+            ) : (
+              <ButtonLink size="lg" href="/admin/agents">
+                Switch it on first
+              </ButtonLink>
+            )
+          }
+        >
+          <p className="text-sm text-ink-muted">
+            {a.status === "ACTIVE" ? "Next: choose what it checks, do the practice run, and have another person approve it." : "This agent is not active yet. Finish switching it on, then set it up here."}
+          </p>
+        </Card>
+      ))}
+      {!setups.length && !waiting.length ? (
+        <EmptyState icon={Bot} title="No access readiness agent set up yet">
+          Use the step-by-step setup: it shows where you are, whose turn it is, and the next button. Nothing runs until a second person approves it.
+        </EmptyState>
+      ) : null}
+    </div>
   );
 }
 
@@ -88,17 +173,11 @@ export function ReadinessHomePage() {
         }
       />
       <div className="space-y-5">
-        <ReadinessQuery query={setups}>
-          {(data) =>
-            data.items.length ? (
-              <div className="space-y-4">{data.items.map((s) => <SetupRow key={s.setup_id} s={s} />)}</div>
-            ) : (
-              <EmptyState icon={Bot} title="No access readiness agent set up yet">
-                Use the step-by-step setup: it shows where you are, whose turn it is, and the next button. Nothing runs until a second person approves it.
-              </EmptyState>
-            )
-          }
-        </ReadinessQuery>
+        <Banner tone="info" title="How to use each agent">
+          1. Set up: choose what the agent checks. 2. Approve: another person approves that setup. 3. Run: press Run now, then read the suggestions below. Each agent counts its own runs.
+          To add one more, press Add another agent and follow the steps.
+        </Banner>
+        <ReadinessQuery query={setups}>{(data) => <Agents setups={data.items} />}</ReadinessQuery>
         <LimitsCard />
         <Card title="Review proposals" description="Suggestions an agent made for a person to review.">
           <Banner tone="info" title="No access permissions will change">

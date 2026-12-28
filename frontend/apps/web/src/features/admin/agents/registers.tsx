@@ -9,8 +9,7 @@ export function RegistersSection() {
     <Banner tone="info" title="Bills and purchases have their own page">
       <p>
         Add and upload bills, keep the supplier list and its bank details, approve purchases and pay approved bills from <strong>Bills &amp; Payments</strong>. An agent
-        holding <span className="font-mono text-xs">invoices.approve</span> or <span className="font-mono text-xs">purchases.create</span> works on the same records from{" "}
-        <strong>Run a tool</strong>.
+        holding <span className="font-mono text-xs">invoices.approve</span> or <span className="font-mono text-xs">purchases.approve</span> works on the same records.
       </p>
       <Link className={buttonClass("primary", "sm", "mt-3")} href="/admin/payables">
         Open Bills &amp; Payments

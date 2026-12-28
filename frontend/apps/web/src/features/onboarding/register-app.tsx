@@ -39,7 +39,7 @@ const ENVIRONMENTS: { id: AppEnvironment; label: string; description: string }[]
 ];
 
 const OBLIGATIONS: { id: PepObligation; label: string; hint: string }[] = [
-  { id: "STEP_UP", label: "Ask the person to confirm again", hint: "A fresh passkey check before a sensitive action." },
+  { id: "STEP_UP", label: "Ask the person to confirm again", hint: "A fresh sign-in before a sensitive action." },
   { id: "HUMAN_APPROVAL", label: "Wait for a person to approve", hint: "A named human signs off before it goes ahead." },
   { id: "COMMIT_RECHECK", label: "Check again at the last moment", hint: "Re-ask just before the change is saved." },
   { id: "MANDATE_RESERVE", label: "Reserve a spending limit", hint: "Hold part of an agreed limit while the action runs." },
