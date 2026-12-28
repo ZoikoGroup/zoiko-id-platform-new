@@ -1591,6 +1591,12 @@ export function createOperatorApi(t: Transport) {
       verifyTiers: (market = "US") => get<M.VerifyTierList>(`/operator/verify-api/people-tiers?market=${seg(market)}`),
       verifyTierSet: (tier: string, body: M.VerifyTierIn) => t.request<M.VerifyTierPrice>("PUT", `/operator/verify-api/people-tiers/${seg(tier)}`, { body }),
       /** Every company's settlement of a month (2026-11), and the run that charges each company for checks above the minimum it paid up front. */
+      /** Companies whose company verification is complete, and unlimited identity verification given to a chosen one (CR-210). */
+      verifyCompanies: () => get<M.Items<M.VerifyUnlimitedCompany>>("/operator/verify-api/companies"),
+      verifyUnlimitedGrant: (tenantId: string, body: { reason: string }) =>
+        post<M.VerifyUnlimited & { tenant_id: string }>(`/operator/verify-api/unlimited/${seg(tenantId)}:grant`, body),
+      verifyUnlimitedRevoke: (tenantId: string, reason: string) => post<{ tenant_id: string; unlimited: boolean }>(`/operator/verify-api/unlimited/${seg(tenantId)}:revoke`, { reason }),
+      verifyUnlimitedUsage: (tenantId: string) => get<M.VerifyUnlimitedUsage>(`/operator/verify-api/unlimited/${seg(tenantId)}/usage`),
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
       verifySettlementRun: (month: string) => post<M.VerifySettlementRun>(`/operator/verify-api/settlements/${seg(month)}:run`, {}),
       /** Who enforcement would refuse, from what shadow mode has seen (plan-enforcement-design, PE-1). */

@@ -42,6 +42,7 @@ from zid_platform.modules.verify_api.ports import (
     people_tier_service,
     pricing_service,
     review_service,
+    unlimited_service,
     usage_service,
 )
 
@@ -408,5 +409,91 @@ async def run_settlement(month: str, request: Request, op: OperatorDep) -> dict[
             return await people_settlement_service.run_month(
                 conn, first, payments=payments, operator=op.principal_id, now=now
             )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+class UnlimitedGrantBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(max_length=500)
+
+
+class UnlimitedRevokeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(max_length=500)
+
+
+async def _may_grant(conn: Any, operator: str) -> None:
+    """Giving or taking away free use is a money decision: it needs the same approved, unexpired billing capability as settling a month."""
+    if not await has_capability(
+        conn, operator, "commercial.billing.manage", None, "verify_unlimited:*", datetime.now(UTC)
+    ):
+        raise ZidError(
+            "OPERATOR_CAPABILITY_REQUIRED",
+            "This needs an approved, unexpired commercial.billing.manage grant.",
+            http_status=403,
+        )
+
+
+@router.get("/operator/verify-api/companies")
+async def verified_companies(request: Request, op: OperatorDep) -> dict[str, Any]:
+    """Companies whose company verification is complete, with their unlimited access and this month's checks (CR-210)."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        await _may_grant(conn, op.principal_id)
+        return {"items": await unlimited_service.operator_list(conn)}
+
+
+@router.post("/operator/verify-api/unlimited/{tenant_id}:grant", status_code=201)
+async def grant_unlimited(
+    tenant_id: uuid.UUID, body: UnlimitedGrantBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        await _may_grant(conn, op.principal_id)
+        try:
+            return await unlimited_service.grant(
+                conn,
+                str(tenant_id),
+                op.principal_id,
+                reason=body.reason,
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.post("/operator/verify-api/unlimited/{tenant_id}:revoke")
+async def revoke_unlimited(
+    tenant_id: uuid.UUID, body: UnlimitedRevokeBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        await _may_grant(conn, op.principal_id)
+        try:
+            return await unlimited_service.revoke(
+                conn, str(tenant_id), op.principal_id, body.reason
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.get("/operator/verify-api/unlimited/{tenant_id}/usage")
+async def unlimited_usage(
+    tenant_id: uuid.UUID, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    """What a company with unlimited access has used over the last twelve months (CR-210)."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        await _may_grant(conn, op.principal_id)
+        try:
+            return await unlimited_service.usage(conn, str(tenant_id))
         except PartnerError as e:
             raise go_live_fail(e) from e

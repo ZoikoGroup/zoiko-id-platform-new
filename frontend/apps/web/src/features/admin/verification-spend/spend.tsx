@@ -87,7 +87,12 @@ function PlanCard() {
       <div className="space-y-4 text-sm">
         {q.isPending && q.fetchStatus !== "idle" ? <LoadingRows rows={3} /> : null}
         {q.isError ? <Failed error={q.error} /> : null}
-        {v && !v.plan ? (
+        {v?.unlimited ? (
+          <Banner tone="ok" title="Unlimited identity verification">
+            Zoiko has given your company unlimited identity verification. Checks are counted but not charged. {v.checks_used} completed this month.
+          </Banner>
+        ) : null}
+        {v && !v.plan && !v.unlimited ? (
           <EmptyState
             title="You are not on a verification plan yet"
             action={<ButtonLink href="/verify-api" variant="primary">Choose a plan</ButtonLink>}
@@ -95,7 +100,7 @@ function PlanCard() {
             {v.checks_used > 0 ? `${v.checks_used} checks have completed this month. ` : ""}A plan gives you a monthly credit of checks at a fixed price per check. Until you choose one there is no credit to show.
           </EmptyState>
         ) : null}
-        {v?.plan && st && meter ? (
+        {v?.plan && st && meter && !v.unlimited ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge state={v.plan.status} />

@@ -11,6 +11,7 @@ import { agentsFor, mandatesFor } from "../agents/tool-run-logic";
 
 import { BILL_JOB, PURCHASE_JOB, billAgentPolicy, billAgentSteps, cleanAmount, money } from "./payables-logic";
 import { BillAgentSteps } from "./bill-agent-steps";
+import { JobAgents } from "./job-agents";
 import { ALL, KEYS } from "./shared";
 
 export function SettingsSection() {
@@ -71,7 +72,7 @@ function PolicyCard({ policy }: { policy: AP.Policy }) {
   return (
     <Card
       title="Approval rules"
-      description="Changing these is a high-risk action: you may be asked to confirm with your passkey."
+      description="Changing these is a high-risk action: check them before saving."
       actions={
         <Button size="sm" pending={save.isPending} onPress={submit}>
           Save rules
@@ -166,6 +167,19 @@ function BillAgentCard({ policy, purchases = false }: { policy: AP.Policy; purch
         </div>
       }
     >
+      <JobAgents
+        agents={agents.data?.items ?? []}
+        tool={job.tool}
+        baseName={purchases ? "Purchase approval agent" : "Invoice approval agent"}
+        inUse={current?.agent_id ?? null}
+        mandates={mandates.data?.items ?? []}
+        busy={save.isPending}
+        onUse={(id) => {
+          const own = mandatesFor(mandates.data?.items ?? [], id, job.tool);
+          setAgentId(id);
+          setMandateId(own.length === 1 ? own[0]!.mandate_id : "");
+        }}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Select
           label="Agent"
@@ -203,8 +217,7 @@ function BillAgentCard({ policy, purchases = false }: { policy: AP.Policy; purch
       </div>
       {purchases && agents.data && eligible.length === 0 ? (
         <Banner tone="warn" title="No agent can approve purchases yet">
-          Only an agent with the tool <span className="font-mono text-xs">purchases.approve</span> is listed. An agent that only records purchase requests
-          (<span className="font-mono text-xs">purchases.create</span>) cannot approve. To set one up:
+          Only an agent with the tool <span className="font-mono text-xs">purchases.approve</span> is listed. To set one up:
           <ol className="mt-2 list-decimal pl-5">
             <li>
               <Link className="font-medium underline" href="/admin/agents?tab=tools">Open Tools</Link>, register <strong>Approve purchases</strong> and activate it.
@@ -251,6 +264,18 @@ function AuditAgentCard({ policy }: { policy: AP.Policy }) {
         </div>
       }
     >
+      <JobAgents
+        agents={agents.data?.items ?? []}
+        tool="evidence.lookup"
+        baseName="Audit agent"
+        inUse={policy.audit_run?.agent_id ?? null}
+        mandates={null}
+        busy={save.isPending}
+        onUse={(id) => {
+          setAgentId(id);
+          save.mutate({ audit_run: { agent_id: id }, version: policy.version });
+        }}
+      />
       <Select
         label="Agent"
         value={agentId || null}

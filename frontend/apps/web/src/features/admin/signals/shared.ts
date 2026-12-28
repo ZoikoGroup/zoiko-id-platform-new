@@ -37,7 +37,7 @@ export const CANONICAL_EVENTS = [
 export const OVERRIDE_STATES = [
   { id: "TRUSTED", label: "Trusted", description: "Clear the subject: normal access resumes." },
   { id: "ELEVATED_RISK", label: "Elevated risk", description: "Access continues; policies may tighten." },
-  { id: "STEP_UP_REQUIRED", label: "Step-up required", description: "The next protected action needs a fresh passkey check." },
+  { id: "STEP_UP_REQUIRED", label: "Step-up required", description: "The next protected action needs a fresh sign-in." },
   { id: "REAUTH_REQUIRED", label: "Re-authentication required", description: "Sessions must sign in again." },
   { id: "RESTRICTED", label: "Restricted", description: "Only low-risk actions are allowed." },
 ] as const;

@@ -1,13 +1,13 @@
 "use client";
 
 import type { DecisionOutcome, EvaluationRequest, EvaluationResult } from "@zoiko/api-client";
-import { Badge, Button, Code, CopyId, DateTime, JsonView, KeyValues, RiskBadge, type Tone } from "@zoiko/ui";
+import { Badge, Code, CopyId, DateTime, JsonView, KeyValues, RiskBadge, type Tone } from "@zoiko/ui";
 import { AlertTriangle, CheckCircle2, CloudOff, KeyRound, Stamp, XCircle, type LucideIcon } from "lucide-react";
 
 const OUTCOMES: Record<DecisionOutcome, { tone: Tone; icon: LucideIcon; label: string; meaning: string }> = {
   ALLOW: { tone: "ok", icon: CheckCircle2, label: "Allow", meaning: "The enforcement point may proceed, provided it fulfils every obligation." },
   DENY: { tone: "danger", icon: XCircle, label: "Deny", meaning: "The subject has no authority for this action on this resource in this context." },
-  STEP_UP: { tone: "warn", icon: KeyRound, label: "Step-up", meaning: "Allowed only after the subject re-authenticates at a higher assurance level." },
+  STEP_UP: { tone: "warn", icon: KeyRound, label: "Step-up", meaning: "Allowed only after the person is confirmed again." },
   APPROVAL_REQUIRED: { tone: "info", icon: Stamp, label: "Approval required", meaning: "A transaction-bound approval from a second administrator is needed first." },
   STATE_UNAVAILABLE: {
     tone: "warn",
@@ -37,12 +37,9 @@ export function OutcomeBadge({ result }: { result: EvaluationResult }) {
 export function DecisionResult({
   request,
   result,
-  onStepUp,
 }: {
   request: EvaluationRequest;
   result: EvaluationResult;
-  /** Confirms the person with a passkey, then asks the same question again. */
-  onStepUp?: () => void;
 }) {
   const c = result.context;
   const def = c.outcome ? OUTCOMES[c.outcome] : undefined;
@@ -56,17 +53,6 @@ export function DecisionResult({
         </span>
       </div>
       {def ? <p className="text-sm text-ink-muted">{def.meaning}</p> : null}
-      {c.outcome === "STEP_UP" && onStepUp ? (
-        <div className="rounded-lg border border-warn-fg/20 bg-warn-bg p-3 text-sm text-ink-muted">
-          <p>
-            Releasing a payment is a critical action, so it needs a fresh passkey check first. This is the policy working as designed: confirm it is you and the same
-            question is asked again.
-          </p>
-          <Button className="mt-2" size="sm" onPress={onStepUp}>
-            Confirm with passkey and ask again
-          </Button>
-        </div>
-      ) : null}
 
       <div>
         <h3 className="text-2xs font-semibold uppercase tracking-wider text-ink-subtle">Reason codes</h3>

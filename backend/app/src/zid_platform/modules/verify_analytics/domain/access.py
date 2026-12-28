@@ -1,5 +1,5 @@
 """Who may see what in the Command Center (ZID-CPS-WF-02 section 09, 07.12). Same shape as billing access: the five tenant roles stay as they are;
-the Owner holds every analytics key; anyone else holds exactly the bundles an Owner granted, and no bundle carries the right to grant. Cost and
+the Owner and an Administrator hold every analytics key; anyone else holds exactly the bundles one of them granted, and no bundle carries the right to grant. Cost and
 price figures are not here: they stay behind the billing permission layer, so Billing Admin remains its own authority (D-04, Q29)."""
 
 from __future__ import annotations
@@ -15,7 +15,8 @@ PERMISSIONS: dict[str, str] = {
     "analytics.corrections.approve": "Approve another person's correction",
     "analytics.access.delegate": "Give or take away analytics access",
 }
-OWNER_ONLY = frozenset({"analytics.access.delegate"})
+MANAGERS = frozenset({"OWNER", "ADMIN"})
+MANAGER_ONLY = frozenset({"analytics.access.delegate"})
 
 BUNDLES: dict[str, frozenset[str]] = {
     "ANALYTICS_VIEWER": frozenset({"analytics.read"}),
@@ -40,17 +41,17 @@ class AccessError(ValueError):
 
 def validate_catalogue() -> None:
     for name, keys in BUNDLES.items():
-        if keys - set(PERMISSIONS) or keys & OWNER_ONLY:
+        if keys - set(PERMISSIONS) or keys & MANAGER_ONLY:
             raise AccessError("ANALYTICS_CATALOGUE_INVALID", name)
 
 
 def allowed(roles: tuple[str, ...], granted: frozenset[str], permission: str) -> bool:
-    """The Owner holds every key; anyone else needs a live grant naming it. An unknown key is refused."""
+    """The Owner and an Administrator hold every key; anyone else needs a live grant naming it. An unknown key is refused."""
     if permission not in PERMISSIONS:
         return False
-    if "OWNER" in roles:
+    if MANAGERS.intersection(roles):
         return True
-    return permission not in OWNER_ONLY and permission in granted
+    return permission not in MANAGER_ONLY and permission in granted
 
 
 def check_grant(
@@ -63,9 +64,10 @@ def check_grant(
     now: datetime,
     expires_at: datetime | None,
 ) -> frozenset[str]:
-    if "OWNER" not in actor_roles:
+    if not MANAGERS.intersection(actor_roles):
         raise AccessError(
-            "ANALYTICS_DELEGATION_OWNER_ONLY", "Only an Owner gives analytics access."
+            "ANALYTICS_DELEGATION_OWNER_ONLY",
+            "Only an Owner or Administrator gives analytics access.",
         )
     if bundle not in BUNDLES:
         raise AccessError("ANALYTICS_BUNDLE_UNKNOWN", "Unknown analytics access bundle.")

@@ -256,6 +256,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/verify-api/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verified Companies
+         * @description Companies whose company verification is complete, with their unlimited access and this month's checks (CR-210).
+         */
+        get: operations["verified_companies_operator_verify_api_companies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/verify-api/go-live-requests": {
         parameters: {
             query?: never;
@@ -569,6 +589,60 @@ export interface paths {
          * @description Money moves here, so it needs the same approved, unexpired billing capability as collecting an invoice. A month already settled is skipped; a failed charge is tried again.
          */
         post: operations["run_settlement_operator_verify_api_settlements__month__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/unlimited/{tenant_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unlimited Usage
+         * @description What a company with unlimited access has used over the last twelve months (CR-210).
+         */
+        get: operations["unlimited_usage_operator_verify_api_unlimited__tenant_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/unlimited/{tenant_id}:grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant Unlimited */
+        post: operations["grant_unlimited_operator_verify_api_unlimited__tenant_id__grant_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/unlimited/{tenant_id}:revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Unlimited */
+        post: operations["revoke_unlimited_operator_verify_api_unlimited__tenant_id__revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2108,6 +2182,16 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** UnlimitedGrantBody */
+        UnlimitedGrantBody: {
+            /** Reason */
+            reason: string;
+        };
+        /** UnlimitedRevokeBody */
+        UnlimitedRevokeBody: {
+            /** Reason */
+            reason: string;
+        };
         /** UpdateBody */
         UpdateBody: {
             /** Reason */
@@ -2868,6 +2952,28 @@ export interface operations {
             };
         };
     };
+    verified_companies_operator_verify_api_companies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     open_go_live_requests_operator_verify_api_go_live_requests_get: {
         parameters: {
             query?: never;
@@ -3470,6 +3576,113 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlimited_usage_operator_verify_api_unlimited__tenant_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_unlimited_operator_verify_api_unlimited__tenant_id__grant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlimitedGrantBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_unlimited_operator_verify_api_unlimited__tenant_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlimitedRevokeBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

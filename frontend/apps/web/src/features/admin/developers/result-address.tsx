@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
-import { ADDRESS_RULES, addressProblem, isIdentityEvent } from "./result-address-logic";
+import { addressProblem, isIdentityEvent } from "./result-address-logic";
 import { ENDPOINTS_KEY, EVENT_TYPES_KEY } from "./shared";
 
 /** Where we send each result. Saving an address is enough: it is used straight away. An application (a project) can have any number of addresses and receives only its own results. */
@@ -15,26 +15,30 @@ export function ResultAddress({ appId = "", apps = [], onAppChange }: { appId?: 
   const qc = useQueryClient();
   const eps = useCellQuery(ENDPOINTS_KEY, (api) => api.webhooks.endpoints());
   const types = useCellQuery(EVENT_TYPES_KEY, (api) => api.webhooks.eventTypes());
-  const [url, setUrl] = useState("");
+  const [urls, setUrls] = useState([""]);
   const refresh = () => void qc.invalidateQueries({ queryKey: ENDPOINTS_KEY });
 
   const save = useCellMutation(
-    async (api, v: { url: string }) => {
+    async (api, v: { urls: string[] }) => {
       const events = (types.data?.items ?? []).map((t) => t.type).filter(isIdentityEvent);
-      return api.webhooks.createEndpoint({ url: v.url.trim(), event_types: events, activate: true, ...(appId ? { application_id: appId } : {}) });
+      // one after another, and a saved one leaves the form: after a failure only the unsaved addresses are left to retry
+      for (const url of v.urls) {
+        await api.webhooks.createEndpoint({ url, event_types: events, activate: true, ...(appId ? { application_id: appId } : {}) });
+        setUrls((all) => all.filter((u) => u.trim() !== url));
+        refresh();
+      }
     },
     {
-      success: "Saved. Results will be sent to this address.",
-      onSuccess: () => {
-        setUrl("");
-        refresh();
-      },
+      success: "Saved. Results will be sent to these addresses.",
+      onSuccess: () => setUrls([""]),
     },
   );
   const remove = useCellMutation((api, e: WebhookEndpoint) => api.webhooks.retireEndpoint(e.endpoint_id), { onSuccess: refresh });
 
-  const problem = addressProblem(url);
-  const ready = url.trim() !== "" && problem === null && (types.data?.items ?? []).some((t) => isIdentityEvent(t.type));
+  const typed = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
+  const ready = typed.length > 0 && typed.every((u) => addressProblem(u) === null) && (types.data?.items ?? []).some((t) => isIdentityEvent(t.type));
+  const change = (index: number, value: string) => setUrls((all) => (all.length ? all : [""]).map((u, i) => (i === index ? value : u)));
+  const boxes = urls.length ? urls : [""];
 
   return (
     <div className="space-y-4">
@@ -72,18 +76,26 @@ export function ResultAddress({ appId = "", apps = [], onAppChange }: { appId?: 
                 ) : null}
                 {remove.error ? <ApiErrorView error={remove.error} /> : null}
                 <div className="space-y-3">
-                  <TextField
-                    label={mine.length ? "Add another address" : "Result address"}
-                    mono
-                    value={url}
-                    onChange={setUrl}
-                    placeholder="https://your-server.example/zoiko-id/webhook"
-                    description="The full address, including the path, exactly as your server serves it."
-                    errorMessage={problem ?? undefined}
-                  />
-                  <Button pending={save.isPending} isDisabled={!ready} onPress={() => save.mutate({ url })}>
-                    Save address
-                  </Button>
+                  {boxes.map((url, i) => (
+                    <TextField
+                      key={i}
+                      label={i ? `Address ${i + 1}` : mine.length ? "Add another address" : "Result address"}
+                      mono
+                      value={url}
+                      onChange={(v) => change(i, v)}
+                      placeholder="https://your-server.example/zoiko-id/webhook"
+                      description={i ? undefined : "The full address, including the path, exactly as your server serves it."}
+                      errorMessage={addressProblem(url) ?? undefined}
+                    />
+                  ))}
+                  <div className="flex flex-wrap gap-2">
+                    <Button pending={save.isPending} isDisabled={!ready} onPress={() => save.mutate({ urls: typed })}>
+                      {typed.length > 1 ? "Save addresses" : "Save address"}
+                    </Button>
+                    <Button variant="secondary" isDisabled={save.isPending} onPress={() => setUrls([...boxes, ""])}>
+                      + One more address
+                    </Button>
+                  </div>
                   {save.error ? <ApiErrorView error={save.error} title="The address was not saved" onRetry={() => save.reset()} /> : null}
                 </div>
               </div>
@@ -92,17 +104,6 @@ export function ResultAddress({ appId = "", apps = [], onAppChange }: { appId?: 
         }}
       </QueryView>
 
-      <Card title="What the address has to do">
-        <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-muted">
-          {ADDRESS_RULES.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ol>
-        <p className="mt-3 text-sm text-ink-muted">
-          No server code yet? You can skip this: ask for each result from your server with the decision call, or watch the Verifications tab. A webhook is what lets a result reach you even when the person never comes back
-          to your site.
-        </p>
-      </Card>
     </div>
   );
 }

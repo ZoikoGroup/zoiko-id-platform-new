@@ -97,16 +97,6 @@ export function ToolRunsSection() {
               options={waiting.map((b) => ({ id: b.bill_id, label: `${b.supplier_name ?? b.vendor} · ${b.reference}`, description: money(b.amount, b.currency) }))}
             />
           ) : null}
-          {form.tool === "purchases.create" ? (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Vendor" isRequired value={form.vendor} onChange={(v) => set({ vendor: v })} />
-                <TextField label="What is being bought" isRequired value={form.description} onChange={(v) => set({ description: v })} />
-                <TextField label="Amount" isRequired mono value={form.amount} onChange={(v) => set({ amount: v })} placeholder="12000.00" />
-                <TextField label="Currency" isRequired mono value={form.currency} onChange={(v) => set({ currency: v })} />
-              </div>
-            </>
-          ) : null}
           {needsMandate ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <Select

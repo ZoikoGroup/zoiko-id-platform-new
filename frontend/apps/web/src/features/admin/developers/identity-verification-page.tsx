@@ -8,10 +8,8 @@ import { useState } from "react";
 import { useCellQuery } from "@/lib/cell";
 
 import { ConnectGuideSection } from "./connect-guide";
-import { DeliveriesSection } from "./deliveries";
 import { CertificationSection, TryItSection } from "./diagnostics";
 import { MoreSection } from "./developers-page";
-import { EndpointsSection } from "./endpoints";
 import { OverviewSection } from "./overview";
 import { ResultAddress } from "./result-address";
 import { ResultsHero } from "./results";
@@ -84,18 +82,7 @@ export function IdentityVerificationPage() {
           {
             id: "endpoints",
             label: "Webhooks",
-            content: (
-              <div className="space-y-6">
-                <ResultAddress appId={app?.application_id ?? ""} apps={list} onAppChange={setAppId} />
-                <DeliveriesSection />
-                <details className="rounded-lg border border-border p-3">
-                  <summary className="cursor-pointer text-sm font-medium text-ink">More options: several addresses, pause or retire one</summary>
-                  <div className="mt-4">
-                    <EndpointsSection identityOnly />
-                  </div>
-                </details>
-              </div>
-            ),
+            content: <ResultAddress appId={app?.application_id ?? ""} apps={list} onAppChange={setAppId} />,
           },
           { id: "results", label: "Verifications and usage", content: <VerifyApiSection show="activity" /> },
           { id: "plan", label: "Plan and payment", content: <VerifyPlanSection /> },

@@ -52,7 +52,7 @@ export function OrdersSection({ canAsk = true }: { canAsk?: boolean } = {}) {
               selectedKey={open}
               empty={
                 <EmptyState icon={ShoppingCart} title="No purchases yet">
-                  Ask for one here, or let an agent with the purchases.create tool ask under its mandate.
+                  Ask for one here. If you set up a purchase agent, it approves requests inside its limit.
                 </EmptyState>
               }
             />

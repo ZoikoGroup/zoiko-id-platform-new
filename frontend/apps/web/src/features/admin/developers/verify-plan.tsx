@@ -94,6 +94,15 @@ const PLAN_ICON = [KeyRound, Building2, ShieldCheck] as const;
 /** The plan the company has, or the state of having none, as the dark banner under the page header. Everything in it is the company's own plan record. */
 export function PlanHero({ offer }: { offer: VerifyPlanOffer }) {
   const a = offer.active;
+  if (offer.unlimited) {
+    return (
+      <section aria-label="Your plan" className="rounded-2xl bg-gradient-to-br from-[#0a1b33] via-[#0c2748] to-[#123764] p-6 text-white shadow-card sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-info-solid">Your plan</p>
+        <h2 className="mt-2 font-display text-3xl font-bold">Unlimited</h2>
+        <p className="mt-2 text-sm text-white/75">Zoiko has given your company unlimited identity verification. There is nothing to pay.</p>
+      </section>
+    );
+  }
   if (!a) {
     return (
       <section aria-label="Your plan" className="rounded-2xl bg-gradient-to-br from-[#0a1b33] via-[#0c2748] to-[#123764] p-6 text-white shadow-card sm:p-8">
@@ -144,6 +153,7 @@ const formatWhen = (iso: string): string => new Date(iso).toLocaleString("en-US"
 /** The chips under the page title: the plan the company is on and the promise about price changes. Nothing when there is no plan. */
 export function planChips(offer: VerifyPlanOffer): { icon: "plan" | "lock"; text: string }[] {
   const a = offer.active;
+  if (offer.unlimited) return [{ icon: "plan", text: "Unlimited" }];
   if (!a) return [];
   return [
     { icon: "plan", text: `${a.name}${a.activated_at ? ` · on since ${formatWhen(a.activated_at)}` : ""}` },
@@ -310,6 +320,13 @@ export function VerifyPlanSection() {
       ) : null}
       <QueryView query={offer} loadingRows={2}>
         {(d) => {
+          if (d.unlimited) {
+            return (
+              <Banner tone="ok" title="Unlimited identity verification">
+                Your company has unlimited identity verification, so there is no plan to buy. Your usage and results are shown as usual.
+              </Banner>
+            );
+          }
           const others = d.plans.filter((p) => p.tier !== d.active?.tier).map((p) => p.name);
           const pick = others.length ? `Pick ${others.join(" or ")} below, or compare costs first.` : "Compare costs below.";
           const steps: { icon: LucideIcon; tint: string; title: string; text: string }[] = [
