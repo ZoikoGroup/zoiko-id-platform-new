@@ -2,9 +2,9 @@
 
 import { AssistantWidget } from "@zoiko/assistant-widget";
 import { createGuideFetch } from "@zoiko/console-guide";
-import { ZoikoMark } from "@zoiko/ui";
 import { useMemo } from "react";
 
+import { AssistantMark } from "@/components/assistant-mark";
 import { useRuntime } from "@/lib/runtime";
 
 /** The guide reuses the public assistant's UI with its own wording, so nobody mistakes it for the public assistant. Module-level: a stable reference. */
@@ -46,7 +46,7 @@ export function ConsoleGuide() {
       apiBase="/guide"
       fetchImpl={guideFetch}
       copy={COPY}
-      logo={<ZoikoMark />}
+      logo={<AssistantMark />}
       audiences={[]}
       fallbackLinks={[{ label: "Profile", href: "/account" }]}
     />
