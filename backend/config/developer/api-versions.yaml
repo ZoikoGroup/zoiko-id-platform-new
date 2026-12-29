@@ -22,7 +22,7 @@ releases:
   - version: "1.1"
     major: 1
     released: "2026-12-08"
-    state: CURRENT
+    state: SUPPORTED
     breaking: false
     snapshot: contracts/openapi/partner/verify-api-1.1.json
     digest: "sha-256:45bf09baa1336df50136aa9ecedd72a58271f6f267880472ddc2ac5d644a89f0"
@@ -32,4 +32,16 @@ releases:
       - "Hosted capture on a session: capture requirements, a one-time capture nonce, capture consent and the capture upload itself."
       - "Sessions accept an optional expected_name to compare against the name read from the document."
       - "The status filter on the session list accepts values up to 40 characters (was 24)."
+    migration: null
+  - version: "1.2"
+    major: 1
+    released: "2026-12-29"
+    state: CURRENT
+    breaking: false
+    snapshot: contracts/openapi/partner/verify-api-1.2.json
+    digest: "sha-256:bbf1a6523d7c70f19ae303a0794feeaf2e30c77763bb69a7a6c48a6411047dd5"
+    supported_until: null
+    announced: null
+    changelog:
+      - "The hosted capture upload accepts an optional back_image_base64: the back of a two-sided identity document. It does not change any result."
     migration: null

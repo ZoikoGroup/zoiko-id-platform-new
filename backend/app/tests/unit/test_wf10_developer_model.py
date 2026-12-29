@@ -558,7 +558,7 @@ def test_the_real_register_is_consistent_and_every_snapshot_is_exactly_what_was_
             r.version
         )  # a snapshot edited after release changes its digest and fails here
         assert av.secret_problems(text or "") == []
-    assert [r.version for r in releases if r.state == "CURRENT"] == ["1.1"]
+    assert [r.version for r in releases if r.state == "CURRENT"] == ["1.2"]
 
 
 def test_the_current_snapshot_equals_what_the_code_publishes_so_an_unrecorded_change_fails_the_build() -> (
