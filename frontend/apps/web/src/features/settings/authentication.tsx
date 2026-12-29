@@ -10,10 +10,11 @@ import { ConflictBanner, isConflict, SETTINGS_KEY, SettingsHistory } from "./sha
 
 const DEFAULT = "default";
 const HOURS = [1, 2, 4, 8, 12];
-const MINUTES = [5, 10, 15, 30];
+const MINUTES = [5, 10, 15, 30, 60, 120, 180];
+const span = (m: number) => (m >= 60 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`);
 
 const hoursOptions = [{ id: DEFAULT, label: "Platform default (12 hours)" }, ...HOURS.map((h) => ({ id: String(h), label: `${h} hour${h === 1 ? "" : "s"}` }))];
-const minutesOptions = [{ id: DEFAULT, label: "Platform default (30 minutes)" }, ...MINUTES.map((m) => ({ id: String(m), label: `${m} minutes` }))];
+const minutesOptions = [{ id: DEFAULT, label: "Platform default (3 hours)" }, ...MINUTES.map((m) => ({ id: String(m), label: span(m) }))];
 
 export function AuthenticationSettings() {
   const all = useCellQuery(SETTINGS_KEY, (api) => api.settings.all());

@@ -11,11 +11,11 @@ from zid_platform.modules.authentication.domain.authenticator import AuthnError
 NOW = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
 
 
-def test_a_new_password_is_twelve_to_one_hundred_twenty_eight_characters_and_not_blank() -> None:
-    pw.check_new_password("a" * 12)
+def test_a_new_password_is_eight_to_one_hundred_twenty_eight_characters_and_not_blank() -> None:
+    pw.check_new_password("a" * 8)
     pw.check_new_password("a" * 128)
     for bad, code in (
-        ("a" * 11, "PASSWORD_TOO_SHORT"),
+        ("a" * 7, "PASSWORD_TOO_SHORT"),
         ("a" * 129, "PASSWORD_TOO_LONG"),
         (" " * 20, "PASSWORD_TOO_SHORT"),
     ):

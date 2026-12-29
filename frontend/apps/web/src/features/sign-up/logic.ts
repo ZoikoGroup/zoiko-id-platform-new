@@ -59,7 +59,7 @@ export function emailLooksValid(raw: string): boolean {
 }
 
 /** The same rule the server applies: length is what matters, with no composition tricks. */
-export const PASSWORD_MIN = 12;
+export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 export const PASSWORD_RULE = `Choose a password of ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`;
 export function passwordLengthOk(p: string): boolean {

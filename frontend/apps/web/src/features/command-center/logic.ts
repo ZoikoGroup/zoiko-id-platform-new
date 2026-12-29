@@ -254,3 +254,33 @@ export function stageShares(stages: VA.Failures["stages"], unfinished: number | 
   const total = unfinished ?? seen;
   return stages.map((s) => (s.suppressed || s.count === null || !total ? null : Math.round((s.count / total) * 100)));
 }
+
+const FALLBACK_ZONES = [
+  "UTC", "Africa/Cairo", "Africa/Johannesburg", "Africa/Lagos", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Mexico_City",
+  "America/New_York", "America/Sao_Paulo", "America/Toronto", "Asia/Bangkok", "Asia/Calcutta", "Asia/Dhaka", "Asia/Dubai", "Asia/Hong_Kong",
+  "Asia/Jakarta", "Asia/Karachi", "Asia/Kolkata", "Asia/Manila", "Asia/Seoul", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo",
+  "Australia/Sydney", "Europe/Amsterdam", "Europe/Berlin", "Europe/Dublin", "Europe/London", "Europe/Madrid", "Europe/Paris", "Pacific/Auckland",
+];
+
+/** The timezones a person can pick for the window: the browser's own list (or a short fallback), UTC, and the one already in use so it never disappears from the list. */
+export function timezoneOptions(current: string): { id: string; label: string }[] {
+  const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  const ids = new Set<string>(["UTC", ...(supported.length ? supported : FALLBACK_ZONES)]);
+  if (current) ids.add(current);
+  return [...ids].sort((a, b) => (a === "UTC" ? -1 : b === "UTC" ? 1 : a.localeCompare(b))).map((id) => ({ id, label: id.replace(/_/g, " ") }));
+}
+
+/** Why a scheduled report cannot be created yet, in words; null when it can. `today` is a YYYY-MM-DD date. */
+export function scheduleProblem(f: { purpose: string; recipients: string; until: string }, today: string): string | null {
+  const ids = f.recipients.split(/[\s,]+/).filter(Boolean);
+  if (f.purpose.trim().length < 3) return "Say why the report is needed (at least 3 characters).";
+  if (ids.length === 0) return "Add at least one recipient: the member principal id, separated by commas.";
+  if (ids.length > 20) return "A schedule can have at most 20 recipients.";
+  if (!ids.every((i) => i.length === 36)) return "Each recipient must be a full member principal id (36 characters).";
+  if (!f.until) return "Choose the date the schedule ends.";
+  if (f.until <= today) return "The end date must be after today.";
+  const limit = new Date(`${today}T00:00:00Z`);
+  limit.setUTCFullYear(limit.getUTCFullYear() + 1);
+  if (f.until > limit.toISOString().slice(0, 10)) return "The end date can be at most a year from today.";
+  return null;
+}

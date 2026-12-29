@@ -204,7 +204,7 @@ function Check({ c }: { c: IdvCase }) {
   const exhausted = state === "RETAKE" && isFace(c.route) && (c.attempts?.CAPTURE ?? 0) >= FACE_ATTEMPTS;
   const again = useCellMutation((api) => api.idv.abandon(c.case_id), { invalidate: [MY_IDV_KEY] });
   return (
-    <Card title={isFace(c.route) ? "Identity verification" : `${DOC_LABEL[docKindOf(c)]} verification`}>
+    <Card title={isFace(c.route) ? "Your identity check" : `${DOC_LABEL[docKindOf(c)]} verification`}>
       <div className="space-y-4 text-sm">
         <Answer c={c} />
         {exhausted ? <ReviewOffer c={c} /> : null}
@@ -241,7 +241,7 @@ export function IdentityProofingPage() {
   const retake = latest && !approved && isFace(latest.route) && (state === "RETAKE" || state === "SEND") && (latest.attempts?.CAPTURE ?? 0) < FACE_ATTEMPTS ? latest : null;
   return (
     <div className="space-y-6">
-      <PageHeader title="Verify your identity" description="Photograph an identity document and yourself. We compare the two and tell you the result." />
+      <PageHeader title="Identity verification" description="Photograph an identity document and yourself. We compare the two and tell you the result." />
       {next && approved ? (
         <AutoContinue to={next} title="Identity verified" once={`idv-approved:${approved.case_id}`}>
           Your identity check is complete. We will take you back to where you were.

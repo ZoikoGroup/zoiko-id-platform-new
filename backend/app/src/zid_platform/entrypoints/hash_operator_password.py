@@ -2,7 +2,7 @@
 
     python -m zid_platform.entrypoints.hash_operator_password
 
-Prompts for the password (not echoed, asked twice, at least 12 characters) and prints the scrypt hash to put in the
+Prompts for the password (not echoed, asked twice, at least 8 characters) and prints the scrypt hash to put in the
 operator's `password_hash`. The password itself is never printed or stored.
 """
 

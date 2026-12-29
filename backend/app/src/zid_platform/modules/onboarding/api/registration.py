@@ -236,7 +236,7 @@ class IntentBody(BaseModel):
     country: str = Field(min_length=2, max_length=2)
     journey: str = Field(min_length=1, max_length=16)
     email: str = Field(min_length=3, max_length=254)
-    # The password the person signs in with, 12 to 128 characters (checked by the service). The web sign-up always sends it; only its hash is kept,
+    # The password the person signs in with, 8 to 128 characters (checked by the service). The web sign-up always sends it; only its hash is kept,
     # and only until the link is used. Left out, the account is made as before and gets the one-passkey ticket (older clients stay compatible).
     password: str | None = Field(default=None, min_length=1, max_length=1024, repr=False)
     locale: str | None = Field(default=None, max_length=35)

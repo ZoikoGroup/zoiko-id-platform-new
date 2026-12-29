@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { failureSummary, stageShares, topRefusal, ago, basis, lagMinutes, rangeLabel, shortLabel, sourceName, summary, countText, dayLabel, dayTotals, fillDays, placeLabels, niceScale, defaultWindow, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
+import { failureSummary, stageShares, topRefusal, ago, basis, lagMinutes, rangeLabel, shortLabel, sourceName, summary, countText, dayLabel, dayTotals, fillDays, placeLabels, niceScale, defaultWindow, scheduleProblem, timezoneOptions, failureHeadline, label, shown, splitRefusals, viewOf, VIEWS } from "./logic";
 
 describe("Command Center figures (WF-02 truthfulness rules)", () => {
   it("has the five governed views and falls back to the overview", () => {
@@ -185,5 +185,33 @@ describe("the sessions-per-day chart", () => {
     for (const t of low) expect(t + 22).toBeLessThanOrEqual(200);
     expect(new Set(low).size).toBe(3);
     expect(placeLabels([2], opts)).toEqual([0]);
+  });
+});
+
+describe("the timezone list", () => {
+  it("always offers UTC first and keeps the zone already in use", () => {
+    const o = timezoneOptions("Asia/Calcutta");
+    expect(o[0]?.id).toBe("UTC");
+    expect(o.some((z) => z.id === "Asia/Calcutta")).toBe(true);
+    expect(timezoneOptions("Mars/Olympus").some((z) => z.id === "Mars/Olympus")).toBe(true);
+    expect(new Set(o.map((z) => z.id)).size).toBe(o.length);
+  });
+});
+
+describe("scheduleProblem", () => {
+  const id = "01a2a107-d365-75f3-a292-693c471e5c33";
+  const ok = { purpose: "Weekly check", recipients: id, until: "2027-03-01" };
+  it("says what is missing, in order", () => {
+    expect(scheduleProblem({ ...ok, purpose: "" }, "2026-12-23")).toMatch(/why the report/);
+    expect(scheduleProblem({ ...ok, recipients: "" }, "2026-12-23")).toMatch(/at least one recipient/);
+    expect(scheduleProblem({ ...ok, recipients: "abc" }, "2026-12-23")).toMatch(/36 characters/);
+    expect(scheduleProblem({ ...ok, until: "" }, "2026-12-23")).toMatch(/Choose the date/);
+  });
+  it("refuses an end date in the past, today, or more than a year away; accepts one in between", () => {
+    expect(scheduleProblem({ ...ok, until: "2026-12-02" }, "2026-12-23")).toMatch(/after today/);
+    expect(scheduleProblem({ ...ok, until: "2026-12-23" }, "2026-12-23")).toMatch(/after today/);
+    expect(scheduleProblem({ ...ok, until: "2027-12-24" }, "2026-12-23")).toMatch(/at most a year/);
+    expect(scheduleProblem({ ...ok, until: "2027-12-23" }, "2026-12-23")).toBeNull();
+    expect(scheduleProblem(ok, "2026-12-23")).toBeNull();
   });
 });

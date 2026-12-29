@@ -422,7 +422,7 @@ async def initiate(
             password_hash = await hash_new_password(password)
         except AuthnError as e:
             raise RegistrationError(
-                "PASSWORD_INVALID", "The password must be 12 to 128 characters."
+                "PASSWORD_INVALID", "The password must be 8 to 128 characters."
             ) from e
     if (
         notice_version != env.notice_version
