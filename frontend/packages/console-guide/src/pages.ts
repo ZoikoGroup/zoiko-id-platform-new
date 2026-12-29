@@ -16,7 +16,7 @@ export const PAGES: readonly GuidePage[] = [
   { id: "onboarding", label: "Onboarding", href: "/admin/onboarding", group: "Workspace", keywords: "onboarding setup get started checklist activation pilot plan" },
   { id: "organization", label: "Company Verification", href: "/admin/organization", group: "Verify", keywords: "company verification organization kyb legal entity registry" },
   { id: "applications", label: "Applications & OAuth", href: "/admin/applications", group: "Identity & Authority", keywords: "applications apps clients oauth relying party" },
-  { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", group: "Operations", keywords: "integrations connectors directory" },
+  { id: "integrations", label: "Integrations", href: "/admin/integrations", group: "Operations", keywords: "integrations connectors directory" },
   { id: "team", label: "Team & Invitations", href: "/admin/team", group: "Identity & Authority", keywords: "team members invite invitation invitations roles people users add remove" },
   { id: "setup", label: "Organization Setup", href: "/organizations/current/setup", group: "Workspace", keywords: "organization setup structure units" },
   { id: "payables", label: "Bills & Payments", href: "/admin/payables", group: "Operations", keywords: "bills vendor supplier invoices accounts payable approve bill pay suppliers bank details purchase order payment batch bank file" },

@@ -2,8 +2,6 @@
 
 import type {
   Connector,
-  ConnectorAuthProfile,
-  ConnectorCapability,
   ConnectorType,
 } from "@zoiko/api-client";
 import {
@@ -11,8 +9,6 @@ import {
   Button,
   ButtonLink,
   Card,
-  Checkbox,
-  Code,
   DataTable,
   Dialog,
   EmptyState,
@@ -23,41 +19,26 @@ import {
   TextField,
   type Column,
 } from "@zoiko/ui";
-import { Cable, Globe, KeyRound, Plus } from "lucide-react";
+import { Cable, Globe, KeyRound } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
-import { missingFeature } from "@/components/plan-notice-logic";
-import { ApiErrorView, QueryView, UpgradeAsk, useCellMutation, useCellQuery } from "@/lib/cell";
+import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
 import { ApprovalStep } from "./shared";
 import { UserText } from "@/lib/user-text";
 
 const CONNECTORS_KEY = ["integration", "connectors"];
 
-const TYPES: { id: ConnectorType; label: string; prefix?: string }[] = [
-  { id: "OIDC_IDP", label: "OpenID Connect identity provider", prefix: "federation_connection:" },
-  { id: "SAML_IDP", label: "SAML identity provider", prefix: "federation_connection:" },
-  { id: "SCIM", label: "SCIM directory", prefix: "provisioning_source:" },
-  { id: "HRIS", label: "HR system (HRIS)", prefix: "provisioning_source:" },
-  { id: "SIGNALS", label: "Shared signals (SSF)" },
-  { id: "WEBHOOK", label: "Webhook" },
-  { id: "DIRECTORY", label: "Directory lookup" },
-];
-const CAPABILITIES: { id: ConnectorCapability; label: string }[] = [
-  { id: "AUTHN", label: "Sign-in" },
-  { id: "PROVISIONING", label: "Provisioning" },
-  { id: "GROUPS", label: "Groups" },
-  { id: "HR_LIFECYCLE", label: "HR lifecycle" },
-  { id: "SIGNALS", label: "Security signals" },
-  { id: "WEBHOOK", label: "Webhooks" },
-  { id: "DIRECTORY_LOOKUP", label: "Directory lookup" },
-];
-const AUTH: { id: ConnectorAuthProfile; label: string }[] = [
-  { id: "OAUTH_CLIENT", label: "OAuth client" },
-  { id: "MTLS", label: "Mutual TLS" },
-  { id: "WORKLOAD_IDENTITY", label: "Workload identity" },
-  { id: "SECRET", label: "Shared secret" },
-];
+const TYPES: Partial<Record<ConnectorType, string>> = {
+  OIDC_IDP: "OpenID Connect identity provider",
+  SAML_IDP: "SAML identity provider",
+  SCIM: "SCIM directory",
+  HRIS: "HR system (HRIS)",
+  SIGNALS: "Shared signals (SSF)",
+  WEBHOOK: "Webhook",
+  DIRECTORY: "Directory lookup",
+};
 const QUARANTINE_REASONS = [
   { id: "SUSPECTED_COMPROMISE", label: "Suspected compromise" },
   { id: "CONFIGURATION_DRIFT", label: "Configuration drift" },
@@ -65,101 +46,7 @@ const QUARANTINE_REASONS = [
   { id: "MAINTENANCE", label: "Planned maintenance" },
 ];
 
-function toggle<T>(list: T[], v: T): T[] {
-  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-}
-
 /* ------------------------------------------------------------------------------- connectors */
-
-function RegisterConnector({ onClose }: { onClose: () => void }) {
-  const [type, setType] = useState<ConnectorType>("OIDC_IDP");
-  const [name, setName] = useState("");
-  const [source, setSource] = useState("");
-  const [caps, setCaps] = useState<ConnectorCapability[]>(["AUTHN"]);
-  const [auth, setAuth] = useState<ConnectorAuthProfile>("OAUTH_CLIENT");
-  const [fresh, setFresh] = useState("");
-  const prefix = TYPES.find((t) => t.id === type)?.prefix;
-  const create = useCellMutation(
-    (api) =>
-      api.integration.createConnector({
-        connector_type: type,
-        display_name: name.trim(),
-        source_ref: source.trim() || null,
-        capabilities: caps,
-        auth_profile: auth,
-        freshness_minutes: fresh ? Number(fresh) : null,
-      }),
-    { invalidate: [CONNECTORS_KEY], success: "Connector registered", onSuccess: onClose },
-  );
-  const sourceOk = !prefix || source.trim().startsWith(prefix);
-  const freshOk = !fresh || (/^\d+$/.test(fresh) && Number(fresh) >= 1 && Number(fresh) <= 10080);
-  const valid = name.trim() && caps.length && sourceOk && freshOk;
-  return (
-    <Dialog
-      isOpen
-      onOpenChange={(o) => !o && !create.isPending && onClose()}
-      title="Register a connector"
-      description="A system Zoiko iD takes identity facts from: an identity provider, directory, HR system or signal stream."
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" isDisabled={create.isPending} onPress={onClose}>
-            Cancel
-          </Button>
-          <Button pending={create.isPending} isDisabled={!valid} onPress={() => create.mutate(undefined)}>
-            Register
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="Type" value={type} onChange={(v) => setType(v as ConnectorType)} options={TYPES} />
-          <TextField label="Name" isRequired value={name} onChange={setName} placeholder="Okta workforce" />
-        </div>
-        <TextField
-          label="Source"
-          mono
-          isRequired={!!prefix}
-          value={source}
-          onChange={setSource}
-          placeholder={prefix ? `${prefix}<id>` : "optional"}
-          description={
-            prefix ? (
-              <>
-                The {prefix === "federation_connection:" ? "identity provider connection" : "provisioning source"} it represents, as{" "}
-                <Code>{`${prefix}<id>`}</Code>. Create it first under {prefix === "federation_connection:" ? "Identity providers" : "Provisioning"}.
-              </>
-            ) : undefined
-          }
-          errorMessage={source && !sourceOk ? `Must start with ${prefix}` : undefined}
-        />
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-ink">What it provides</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {CAPABILITIES.map((c) => (
-              <Checkbox key={c.id} isSelected={caps.includes(c.id)} onChange={() => setCaps((l) => toggle(l, c.id))}>
-                {c.label}
-              </Checkbox>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="How Zoiko iD authenticates to it" value={auth} onChange={(v) => setAuth(v as ConnectorAuthProfile)} options={AUTH} />
-          <TextField
-            label="Freshness (minutes)"
-            inputMode="numeric"
-            value={fresh}
-            onChange={setFresh}
-            description="How old its facts may be before high-risk decisions fail closed. Default by type."
-            errorMessage={!freshOk ? "1 to 10080 minutes." : undefined}
-          />
-        </div>
-        {create.error ? <ApiErrorView error={create.error} title="The connector was not registered" /> : null}
-      </div>
-    </Dialog>
-  );
-}
 
 function CredentialDialog({ connector, onClose }: { connector: Connector; onClose: () => void }) {
   const [secret, setSecret] = useState("");
@@ -225,7 +112,7 @@ function QuarantineDialog({ connector, onClose }: { connector: Connector; onClos
       <div className="space-y-4">
         <p className="text-sm text-ink-muted">
           Its facts stop being trusted at once: high-risk decisions that depend on it fail closed, and dependants follow its disable behaviour.
-          Releasing it later needs a second administrator.
+          Its stored secret is cancelled, so enter it again after a release. Releasing it needs a second administrator.
         </p>
         <Select label="Reason" value={reason} onChange={setReason} options={QUARANTINE_REASONS} />
         {q.error ? <ApiErrorView error={q.error} /> : null}
@@ -255,32 +142,13 @@ function ReleaseDialog({ connector, onClose }: { connector: Connector; onClose: 
   );
 }
 
-/** Registering a provider is free on every plan; signing people in through it is Enterprise SSO, which some plans do not include. Said here, before anyone sets it up. */
-function SsoPlanNote() {
-  const view = useCellQuery(["billing", "effective"], (api) => api.billing.effective());
-  const f = missingFeature("/admin/identity-providers", view.data);
-  if (!f) return null;
-  return (
-    <Banner tone="info" title="Registering a provider works on your plan. Signing people in through it does not.">
-      <span className="block">
-        Signing people in through an identity provider is {f.name}, which your plan does not include. You can register the provider now and use it once your plan includes it.
-      </span>
-      <span className="mt-2 block">
-        <UpgradeAsk reason={`${f.name} is not part of your plan.`} />
-      </span>
-    </Banner>
-  );
-}
-
 function ConnectorsSection() {
   const connectors = useCellQuery(CONNECTORS_KEY, (api) => api.integration.connectors(), { refetchInterval: 30_000 });
-  const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState<{ kind: "credential" | "quarantine" | "release"; c: Connector } | null>(null);
   const columns: Column<Connector>[] = [
     { key: "name", header: "Connector", pinned: true, render: (c) => <span className="font-medium text-ink"><UserText>{c.display_name}</UserText></span>, sortValue: (c) => c.display_name },
-    { key: "type", header: "Type", render: (c) => TYPES.find((t) => t.id === c.connector_type)?.label ?? c.connector_type },
+    { key: "type", header: "Type", render: (c) => TYPES[c.connector_type] ?? c.connector_type },
     { key: "health", header: "Health", render: (c) => <StatusBadge state={c.health} kind="Connector health" size="xs" />, sortValue: (c) => c.health },
-    { key: "fresh", header: "Fresh until", render: (c) => <RelativeTime value={c.fresh_until} /> },
     { key: "last", header: "Last success", render: (c) => <RelativeTime value={c.last_success_at} /> },
     { key: "failures", header: "Failures", align: "end", render: (c) => c.consecutive_failures },
     {
@@ -307,12 +175,6 @@ function ConnectorsSection() {
   ];
   return (
     <div className="space-y-4">
-      <SsoPlanNote />
-      <div className="flex justify-end">
-        <Button icon={<Plus aria-hidden className="size-4" />} onPress={() => setAdding(true)}>
-          Register connector
-        </Button>
-      </div>
       <Card padded={false}>
         <QueryView query={connectors}>
           {(r) =>
@@ -320,13 +182,13 @@ function ConnectorsSection() {
               <DataTable caption="Connectors" columns={columns} rows={r.items} rowKey={(c) => c.connector_id} />
             ) : (
               <EmptyState title="No connectors yet" icon={Cable}>
-                Register the identity provider, directory or HR system your company already uses.
+                A connector appears here by itself when you add an <Link className="font-medium underline" href="/admin/identity-providers">identity provider</Link> with its secret, or a
+                directory sync under <Link className="font-medium underline" href="/admin/provisioning">Provisioning</Link>.
               </EmptyState>
             )
           }
         </QueryView>
       </Card>
-      {adding ? <RegisterConnector onClose={() => setAdding(false)} /> : null}
       {dialog?.kind === "credential" ? <CredentialDialog connector={dialog.c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "quarantine" ? <QuarantineDialog connector={dialog.c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === "release" ? <ReleaseDialog connector={dialog.c} onClose={() => setDialog(null)} /> : null}
@@ -334,15 +196,14 @@ function ConnectorsSection() {
   );
 }
 
-/** Integrations (UX-001 §15; OVERLAY-001 §11, §14-15, §24): connectors and their health, write-only
- * credentials. */
+/** Integrations (UX-001 §15; OVERLAY-001 §15, §24): the connections the company's sign-in and directory set up, their health, their secret and their off switch. */
 export function IntegrationsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Globe}
         title="Integrations"
-        description="The systems your company already runs and how Zoiko iD connects to them."
+        description="The connections your sign-in and directory setup made: see their health, change a secret or switch one off."
         actions={
           <ButtonLink href="/admin/applications" variant="secondary">
             Applications
