@@ -90,7 +90,7 @@ const NAV: NavGroup[] = [
     label: "Operations",
     items: [
       { id: "developers", label: "Developers", href: "/admin/developers", icon: Code },
-      { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
+      { id: "integrations", label: "Integrations", href: "/admin/integrations", icon: Cable },
       { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
       { id: "evidence", label: "Security & Audit", href: "/admin/evidence", icon: ShieldCheck },
       { id: "payables", label: "Bills & Payments", href: "/admin/payables", icon: Banknote },
@@ -114,9 +114,8 @@ const NAV: NavGroup[] = [
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
-      { id: "my-verification", label: "Identity Verification", href: "/account/verification", icon: ScanFace },
+      { id: "my-idv", label: "Identity Verification", href: "/account/identity-proofing", icon: ScanFace },
       { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", icon: LifeBuoy },
-      { id: "my-idv", label: "Passport Identity Check", href: "/account/identity-proofing", icon: ScanFace },
     ],
   },
 ];

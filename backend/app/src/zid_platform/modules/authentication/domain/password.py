@@ -46,7 +46,7 @@ __all__ = [
 
 
 def check_new_password(password: str) -> None:
-    """A new password is 12 to 128 characters and not blank. Length is the rule that matters (NIST SP 800-63B): no composition tricks."""
+    """A new password is 8 to 128 characters and not blank. Length is the rule that matters (NIST SP 800-63B): no composition tricks."""
     if len(password) < MIN_LENGTH:
         raise AuthnError("PASSWORD_TOO_SHORT", f"at least {MIN_LENGTH} characters")
     if len(password) > MAX_LENGTH:

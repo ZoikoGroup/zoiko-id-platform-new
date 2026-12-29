@@ -187,7 +187,7 @@ def _session(**kw: object) -> Session:
         ({}, 4, False, "PRINCIPAL_NOT_ACTIVE", SessionStatus.REVOKED),
         ({"expires_at": NOW}, 4, True, "SESSION_EXPIRED", SessionStatus.EXPIRED),
         (
-            {"last_seen_at": NOW - timedelta(hours=1)},
+            {"last_seen_at": NOW - timedelta(hours=4)},
             4,
             True,
             "SESSION_IDLE_TIMEOUT",

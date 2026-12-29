@@ -154,7 +154,7 @@ async def live_recovery_ticket(conn: AsyncConnection, ticket: str, now: datetime
 
 
 async def hash_new_password(password: str) -> str:
-    """Check a new password (12 to 128 characters, not blank) and return its salted scrypt hash. Raises `AuthnError` (PASSWORD_TOO_SHORT or
+    """Check a new password (8 to 128 characters, not blank) and return its salted scrypt hash. Raises `AuthnError` (PASSWORD_TOO_SHORT or
     PASSWORD_TOO_LONG) when it does not qualify. The work runs in a thread so it does not block the event loop."""
     import asyncio
 

@@ -124,11 +124,11 @@ describe("the sign-up form", () => {
     await user.selectOptions(screen.getByLabelText(/Country or region where you live/), "GB");
     await waitFor(() => expect(screen.queryByText("Not available yet")).toBeNull());
     await user.type(screen.getByLabelText(/Email address/), "jane@example.com");
-    await user.type(screen.getByLabelText(/^Password/), "too short");
-    await user.type(screen.getByLabelText(/^Confirm password/), "too short");
+    await user.type(screen.getByLabelText(/^Password/), "short");
+    await user.type(screen.getByLabelText(/^Confirm password/), "short");
     await waitFor(() => expect((screen.getByRole("button", { name: "Continue securely" }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole("button", { name: "Continue securely" }));
-    expect((await screen.findAllByText("Choose a password of 12 to 128 characters.")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Choose a password of 8 to 128 characters.")).length).toBeGreaterThan(0);
     expect(calls.some((c) => c.url.includes("/intents"))).toBe(false);
     await user.clear(screen.getByLabelText(/^Password/));
     await user.type(screen.getByLabelText(/^Password/), "a long enough password");

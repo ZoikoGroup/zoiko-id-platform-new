@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, ChevronDown, Minus } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, ChevronDown, Eye, EyeOff, Minus } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import {
   Checkbox as AriaCheckbox,
   ComboBox as AriaComboBox,
@@ -77,8 +77,11 @@ export function TextField({
   inputClassName,
   ...props
 }: TextFieldProps) {
+  // every password field gets an eye that shows or hides what is typed, so a long password can be checked before it is saved
+  const [shown, setShown] = useState(false);
+  const isPassword = type === "password" && !multiline;
   return (
-    <AriaTextField {...props} type={type} isInvalid={Boolean(errorMessage)} className={cn("flex flex-col gap-1.5", className)}>
+    <AriaTextField {...props} type={isPassword && shown ? "text" : type} isInvalid={Boolean(errorMessage)} className={cn("flex flex-col gap-1.5", className)}>
       <Label className={labelClass}>
         {label}
         {props.isRequired ? <RequiredMark /> : null}
@@ -86,12 +89,25 @@ export function TextField({
       {multiline ? (
         <TextArea rows={rows} placeholder={placeholder} className={cn(inputClass, mono && "font-mono text-xs")} />
       ) : (
-        <Input
-          placeholder={placeholder}
-          autoComplete={autoComplete}
-          inputMode={inputMode}
-          className={cn(inputClass, mono && "font-mono", inputClassName)}
-        />
+        <div className="relative">
+          <Input
+            placeholder={placeholder}
+            autoComplete={autoComplete}
+            inputMode={inputMode}
+            className={cn(inputClass, mono && "font-mono", isPassword && "pe-11", inputClassName)}
+          />
+          {isPassword ? (
+            <button
+              type="button"
+              onClick={() => setShown((v) => !v)}
+              aria-label={shown ? "Hide the password" : "Show the password"}
+              aria-pressed={shown}
+              className="absolute end-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-ink-subtle outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              {shown ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
+            </button>
+          ) : null}
+        </div>
       )}
       {description ? (
         <Text slot="description" className="text-xs text-ink-subtle">

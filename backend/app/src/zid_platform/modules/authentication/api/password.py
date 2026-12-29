@@ -71,7 +71,7 @@ def _password_error(e: AuthnError) -> ZidError:
     if e.code in ("PASSWORD_TOO_SHORT", "PASSWORD_TOO_LONG"):
         return ZidError(
             e.code,
-            "The password must be 12 to 128 characters.",
+            "The password must be 8 to 128 characters.",
             http_status=422,
         )
     return _error(e)

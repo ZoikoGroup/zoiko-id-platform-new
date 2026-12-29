@@ -20,7 +20,7 @@ export function useConnection() {
  * The connection in plain words, for someone who has never done it. Four steps, each with a clear next action and a
  * check mark when it is done; the code is one click away and already carries this company's own addresses.
  */
-export function ConnectGuide({ apps }: { apps: IntegrationApplication[] }) {
+export function ConnectGuide({ apps, onManage }: { apps: IntegrationApplication[]; onManage?: () => void }) {
   const connection = useConnection();
   const first = apps[0];
   const clientId = apps.find((a) => a.pep_client_id)?.pep_client_id ?? null;
@@ -39,9 +39,15 @@ export function ConnectGuide({ apps }: { apps: IntegrationApplication[] }) {
           ) : (
             <>Give it a name and say which details it will always send with each question.</>
           )}
-          <ButtonLink href="/admin/applications" size="sm" variant="secondary" className="mt-2">
-            {apps.length > 0 ? "Manage applications" : "Register an application"}
-          </ButtonLink>
+          {onManage ? (
+            <Button size="sm" variant="secondary" className="mt-2" onPress={onManage}>
+              {apps.length > 0 ? "Manage applications" : "Register an application"}
+            </Button>
+          ) : (
+            <ButtonLink href="/admin/applications" size="sm" variant="secondary" className="mt-2">
+              {apps.length > 0 ? "Manage applications" : "Register an application"}
+            </ButtonLink>
+          )}
         </Item>
         <Item done={Boolean(clientId)} title="Give it a key to identify itself">
           {clientId ? (

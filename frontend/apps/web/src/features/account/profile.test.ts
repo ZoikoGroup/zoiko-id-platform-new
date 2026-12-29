@@ -4,7 +4,7 @@ import { passwordProblem } from "./profile";
 
 describe("a new password", () => {
   it("must be long enough, and the same twice", () => {
-    expect(passwordProblem("short", "short")).toMatch(/at least 12/);
+    expect(passwordProblem("short", "short")).toMatch(/at least 8/);
     expect(passwordProblem("a long enough password", "a different password!")).toMatch(/not the same/);
     expect(passwordProblem("a long enough password", "a long enough password")).toBeNull();
   });

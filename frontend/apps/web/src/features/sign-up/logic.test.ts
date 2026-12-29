@@ -146,7 +146,7 @@ describe("the emailed link", () => {
 
 describe("the password", () => {
   const base = { journey: "PERSONAL" as const, country: "GB", email: "a@b.co" };
-  it("needs 12 to 128 characters, and the two entries must match", () => {
+  it("needs 8 to 128 characters, and the two entries must match", () => {
     expect(validate({ ...base, password: "short", confirmPassword: "short" }).map((e) => e.field)).toEqual(["password"]);
     expect(validate({ ...base, password: "x".repeat(129), confirmPassword: "x".repeat(129) }).map((e) => e.field)).toEqual(["password"]);
     expect(validate({ ...base, password: " ".repeat(14), confirmPassword: " ".repeat(14) }).map((e) => e.field)).toEqual(["password"]);

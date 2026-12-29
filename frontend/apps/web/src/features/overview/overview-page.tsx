@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Circle,
   ExternalLink,
-  Globe,
   KeyRound,
   PartyPopper,
   Rocket,
@@ -114,7 +113,6 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
   const company = useCompanyCheck();
 
   const joined = (members.data?.items ?? []).filter((m) => m.progress === "ACTIVE").length;
-  const verifiedDomains = (domains.data?.items ?? []).filter((d) => d.status === "VERIFIED").length;
   const steps = companySteps({ status: tenant.status, companyVerified: company.check.verified, domains: domains.data?.items, apps: apps.data?.items, connectors: connectors.data?.items });
   const loadingSteps = domains.isPending || apps.isPending || connectors.isPending || company.pending;
   const complete = steps.filter((s) => s.done).length;
@@ -123,8 +121,8 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
   return (
     <div className="space-y-4">
       {/* Company summary row */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <Panel className="col-span-2 flex items-center gap-3 p-3.5 sm:col-span-3 sm:p-4 xl:col-span-1">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[1.6fr_1fr_1fr]">
+        <Panel className="col-span-2 flex items-center gap-3 p-3.5 sm:p-4 xl:col-span-1">
           <Tile icon={Building2} />
           <div className="min-w-0 flex-1 border-s border-border ps-4">
             <p className="text-sm text-ink-muted">Workspace</p>
@@ -135,8 +133,7 @@ function AdminOverview({ tenant, environment }: { tenant: TenantView; environmen
           <EnvPill environment={environment} className="hidden sm:inline-flex" />
         </Panel>
         <SummaryCard icon={Users} label="Team" href="/admin/team" value={members.isPending ? <Skeleton className="h-7 w-8" /> : joined} note={joined === 1 ? "Member" : "Members"} />
-        <SummaryCard icon={Globe} label="Domains" href="/admin/domains" value={domains.isPending ? <Skeleton className="h-7 w-8" /> : verifiedDomains} note="Verified" />
-        <SummaryCard className="col-span-2 sm:col-span-1" icon={ShieldCheck} label="Verification" href="/admin/organization" value={company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />} />
+        <SummaryCard icon={ShieldCheck} label="Verification" href="/admin/organization" value={company.pending ? <Skeleton className="h-7 w-24" /> : <StateChip label={company.check.word} tone={company.check.tone} />} />
       </div>
 
       <RecoveryPrompt />
