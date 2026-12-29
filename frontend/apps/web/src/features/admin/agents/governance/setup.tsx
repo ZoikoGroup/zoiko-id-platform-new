@@ -39,6 +39,8 @@ function Steps({ agentId, access, agentTools, active, alone }: { agentId: string
   const rulesDone = rulesAllow(rules, picked, region.trim()) && picked.length > 0;
   const isLive = picked.length > 0 && picked.every((t) => live.includes(t));
   const problem = setupProblem(picked, region, days);
+  // a request someone has sent and nobody has decided yet: sending another would only stack a second one
+  const waiting = access.requested.some((p) => p.state === "PENDING_APPROVAL");
 
   const allow = useCellMutation<void, unknown>(
     (api) => api.agentGovernance.setBaseline(baselineBody(rules, [...(rules?.allowed_tools ?? []), ...picked], [...(rules?.allowed_regions ?? []), region.trim()].join(" "))),
@@ -106,16 +108,33 @@ function Steps({ agentId, access, agentTools, active, alone }: { agentId: string
             Finish creating the agent first, then approve its permissions here.
           </Banner>
         ) : null}
-        <p>
-          {alone
-            ? "You approve this yourself and it takes effect at once. The record shows that one person approved it."
-            : "Another Owner or Admin approves it under Approvals. Nothing changes until they do."}
-        </p>
-        {isLive && access.effective_leases[0] ? <p className="text-ink-muted">Allowed until {access.effective_leases[0].valid_until.slice(0, 10)}.</p> : null}
-        <Button isDisabled={!active || !rulesDone || !!problem} pending={approve.isPending} onPress={() => approve.mutate()}>
-          {alone ? (isLive ? "Approve again" : "Approve and switch on") : "Send for approval"}
+        {isLive && !waiting ? (
+          <Banner tone="ok" title="Approved and switched on">
+            {access.effective_leases[0] ? `The agent may work until ${access.effective_leases[0].valid_until.slice(0, 10)}. ` : ""}
+            Send a new request only if you change the settings above or the time is running out.
+          </Banner>
+        ) : (
+          <p>
+            {alone
+              ? "You approve this yourself and it takes effect at once. The record shows that one person approved it."
+              : "Another Owner or Admin approves it under Approvals. Nothing changes until they do."}
+          </p>
+        )}
+        {waiting ? (
+          <Banner tone="info" title="Waiting for approval" live="polite">
+            A request is with the approvers. This page updates when they decide.{" "}
+            <ButtonLink href="/admin/agents/governance/approvals" variant="secondary">Open approvals</ButtonLink>
+          </Banner>
+        ) : null}
+        <Button
+          variant={isLive ? "secondary" : "primary"}
+          isDisabled={!active || !rulesDone || !!problem || waiting}
+          pending={approve.isPending}
+          onPress={() => approve.mutate()}
+        >
+          {alone ? (isLive ? "Approve again" : "Approve and switch on") : isLive ? "Send a change for approval" : "Send for approval"}
         </Button>
-        {sent ? (
+        {sent && !waiting && !isLive ? (
           <Banner tone="info" title="Sent for approval" live="polite">
             <ButtonLink href="/admin/agents/governance/approvals" variant="secondary">Open approvals</ButtonLink>
           </Banner>
@@ -127,7 +146,7 @@ function Steps({ agentId, access, agentTools, active, alone }: { agentId: string
 }
 
 export function GovernanceSetup({ agentId }: { agentId: string }) {
-  const access = useCellQuery(govKey("access", agentId), (a) => a.agentGovernance.effectiveAccess(agentId));
+  const access = useCellQuery(govKey("access", agentId), (a) => a.agentGovernance.effectiveAccess(agentId), { refetchInterval: 20000 });
   const agent = useCellQuery(["admin", "agents", agentId], (a) => a.agents.get(agentId));
   const overview = useCellQuery(govKey("overview"), (a) => a.agentGovernance.overview());
   return (
