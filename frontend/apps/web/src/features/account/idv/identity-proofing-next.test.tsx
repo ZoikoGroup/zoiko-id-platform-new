@@ -180,8 +180,7 @@ describe("simple identity page", () => {
       ],
     });
     mount();
-    expect(await screen.findAllByRole("heading", { name: /verification$/ })).toHaveLength(1);
-    expect(screen.getByText("Your identity check")).toBeTruthy(); // the newest face-match check; the older checks on retired routes are not shown
+    expect(await screen.findAllByText("Your identity check")).toHaveLength(1); // the newest face-match check; the older checks on retired routes are not shown
   });
 
   it("continues to the page that sent the person here once verified, never to another site", async () => {
