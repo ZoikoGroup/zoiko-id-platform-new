@@ -97,11 +97,6 @@ export function pickableTools(tools: ToolItem[]): ToolItem[] {
   return tools.filter((t) => t.status === "ACTIVE");
 }
 
-/** A tool that only reads or can be undone, at a low risk class: what an API agent may hold by default. Others may be refused when the key is connected. */
-export function readsOrUndoes(t: ToolItem): boolean {
-  return (t.side_effect === "NONE" || t.side_effect === "REVERSIBLE") && t.default_risk_class <= 1;
-}
-
 /** The highest risk class a key-signed (API) agent can act at when IT calls the tool. Proving a key on each request is basic assurance (Z1),
  * which clears risk 1 and nothing above it, so a call the agent makes itself to a risk 2 or 3 tool is refused. */
 export const API_AGENT_MAX_RISK = 1;

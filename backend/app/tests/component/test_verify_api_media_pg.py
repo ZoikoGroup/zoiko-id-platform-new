@@ -461,3 +461,20 @@ def test_the_single_approver_flag_lasts_one_transaction_only(owner_url: str) -> 
         "on",
         "",
     ]  # it does not leak to the next transaction on the same pooled connection
+
+
+def test_the_back_of_a_document_is_kept_and_listed_beside_the_front(
+    rt_url: str, owner_url: str, world: World, vault: FakeVault, keep_three_days: None
+) -> None:
+    co = Company(world, owner_url)
+    kept = run(
+        rt_url,
+        co.tenant,
+        lambda c: media.keep_capture(
+            c, tenant_id=co.tenant, session_id=co.session_id, document=JPEG, back=JPEG, selfie=PNG,
+            captured_at=NOW, now=NOW,
+        ),
+    )  # fmt: skip
+    assert kept == 3
+    listing = run(rt_url, co.tenant, lambda c: media.listing(c, co.session_id, NOW))
+    assert sorted(i["kind"] for i in listing["items"]) == ["DOCUMENT", "DOCUMENT_BACK", "SELFIE"]

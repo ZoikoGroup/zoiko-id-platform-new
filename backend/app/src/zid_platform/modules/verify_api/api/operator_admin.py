@@ -2,6 +2,8 @@
 
 Every route is an operator action behind the operator gate (operator client, operator tenant, fresh AAL-Z3, a live grant):
 GET  /operator/verify-api/go-live-requests                  every company's open requests, oldest first
+GET  /operator/verify-api/corrections                       corrected results and missed confirmations that need a person (CR-211)
+POST /operator/verify-api/corrections/{tenant_id} | :close  enter a correction the platform cannot detect; record what was done and close an item
 POST /operator/verify-api/go-live-requests/{id}:review      take it into review (this person cannot then approve it)
 POST /operator/verify-api/go-live-requests/{id}:approve     confirm each item and approve; leaves the company's production grant and its digest
 POST /operator/verify-api/go-live-requests/{id}:decline     decline, with a reason the company reads
@@ -34,6 +36,7 @@ from zid_platform.modules.verify_api.ports import (
     PartnerError,
     case_fail,
     cases_service,
+    correction_service,
     go_live_fail,
     go_live_service,
     logo_service,
@@ -41,6 +44,7 @@ from zid_platform.modules.verify_api.ports import (
     people_settlement_service,
     people_tier_service,
     pricing_service,
+    receipt_service,
     review_service,
     unlimited_service,
     usage_service,
@@ -495,5 +499,118 @@ async def unlimited_usage(
         await _may_grant(conn, op.principal_id)
         try:
             return await unlimited_service.usage(conn, str(tenant_id))
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+class ReceiptRequirementBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm_within_hours: int = Field(ge=1, le=2160)
+    contract_ref: str = Field(min_length=3, max_length=200)
+
+
+@router.put("/operator/verify-api/applications/{tenant_id}/{application_id}/receipt-requirement")
+async def set_receipt_requirement(
+    tenant_id: uuid.UUID,
+    application_id: uuid.UUID,
+    body: ReceiptRequirementBody,
+    request: Request,
+    op: OperatorDep,
+) -> dict[str, Any]:
+    """Record that this company agreed to confirm which decision it applied, by when, under which contract (addendum A02)."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        try:
+            return await receipt_service.require(
+                conn,
+                tenant_id=str(tenant_id),
+                application_id=str(application_id),
+                hours=body.confirm_within_hours,
+                contract_ref=body.contract_ref,
+                set_by=op.principal_id,
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.get("/operator/verify-api/applications/{tenant_id}/{application_id}/receipts-overdue")
+async def overdue_receipts(
+    tenant_id: uuid.UUID, application_id: uuid.UUID, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    """Partner operations: decisions whose confirmation is past its agreed deadline."""
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        return await receipt_service.overdue(conn, str(tenant_id), str(application_id))
+
+
+class CorrectionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: str = Field(max_length=20)
+    reference: str = Field(min_length=1, max_length=200)
+    what: str = Field(min_length=3, max_length=500)
+
+
+class CorrectionCloseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: str = Field(max_length=20)
+    reference: str = Field(min_length=1, max_length=200)
+    revision: int = Field(ge=1)
+    resolution: str = Field(min_length=10, max_length=1000)
+
+
+@router.get("/operator/verify-api/corrections")
+async def list_corrections(
+    request: Request, op: OperatorDep, sandbox: bool = False
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        return await correction_service.work_list(conn, sandbox=sandbox)
+
+
+@router.post("/operator/verify-api/corrections/{tenant_id}", status_code=201)
+async def add_correction(
+    tenant_id: uuid.UUID, body: CorrectionBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        try:
+            return await correction_service.add(
+                conn,
+                tenant_id=str(tenant_id),
+                kind=body.kind,
+                reference=body.reference,
+                what=body.what,
+                operator=op.principal_id,
+            )
+        except PartnerError as e:
+            raise go_live_fail(e) from e
+
+
+@router.post("/operator/verify-api/corrections/{tenant_id}:close")
+async def close_correction(
+    tenant_id: uuid.UUID, body: CorrectionCloseBody, request: Request, op: OperatorDep
+) -> dict[str, Any]:
+    async with (
+        tenant_transaction(request_engine(request), request.state.operator_ctx) as conn,
+        operator_scope(conn),
+    ):
+        try:
+            return await correction_service.close(
+                conn,
+                tenant_id=str(tenant_id),
+                kind=body.kind,
+                reference=body.reference,
+                revision=body.revision,
+                resolution=body.resolution,
+                operator=op.principal_id,
+            )
         except PartnerError as e:
             raise go_live_fail(e) from e

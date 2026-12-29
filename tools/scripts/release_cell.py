@@ -4,7 +4,7 @@
     release_cell.py fingerprint CELL.json [--config FILE ...]     the fingerprint of one release cell (stdout), with the config files hashed in
     release_cell.py drift      CELL.json FINGERPRINT              exit 1 if the cell no longer matches a recorded fingerprint
     release_cell.py ledger-verify LEDGER.json                     exit 1 if any entry was changed, removed or reordered
-    release_cell.py issue  --cell CELL.json --ledger L.json --signoffs S.json --claims MONITORING.json --key PRIVATE.pem [--ttl-hours 24] > TOKEN.json
+    release_cell.py issue  --cell CELL.json --ledger L.json --signoffs S.json --claims MONITORING.json --key PRIVATE.pem [--ttl-hours 24] [--applicability A.json] [--gate-mode shadow|enforce] > TOKEN.json
     release_cell.py verify --token TOKEN.json --cell CELL.json --public PUBLIC.pem
 
 What it adds to the existing pieces: `release_gate.py` decides whether an artifact may be promoted (signature, provenance, SBOM, findings); `trace_workbench.py assess` decides G0 to G4 for a release tuple.
@@ -26,12 +26,14 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gate_refs
 import trace_workbench as tw
 
 CELL_FIELDS = ("product_id", "release_id", "code_sha", "artifact_digest", "schema_revision", "config_hash", "policy_versions", "providers", "market", "region", "tenant_cohort", "window_start", "window_end")
 ASSESSOR_ROLES = ("assessor_security", "assessor_qa", "assessor_privacy")  # independent: never the implementer
 FUNCTIONAL_ROLES = ("release_manager", "executive")
 MAX_CLAIMS_REPORT_AGE = timedelta(hours=24)
+GATE_REGISTER = Path(__file__).resolve().parents[2] / "backend" / "config" / "release" / "gate-register.json"
 
 
 def _canon(v: Any) -> bytes:
@@ -127,17 +129,25 @@ class Signoff:
     person: str
     fingerprint: str
     at: str
+    # which document's gate this approves (addendum A01); empty on a sign-off given before the reference was required, and never filled in for it
+    source_id: str = ""
+    source_revision: str = ""
+    gate_id: str = ""
+    criteria: Sequence[str] = ()
+    evidence_head: str = ""
+    decision: str = "approve"  # approve | reject | withdrawn
+    expires_at: str = ""
 
 
 def signoff_problems(signoffs: Sequence[Signoff], fp: str, implementers: Sequence[str]) -> list[str]:
     """Sign-offs count only for this fingerprint, from people who did not build it, once each. Every assessor role and every functional role must be present."""
     out: list[str] = []
-    live = [s for s in signoffs if s.fingerprint == fp]
-    stale = len(signoffs) - len(live)
+    live = [s for s in signoffs if s.fingerprint == fp and s.decision == "approve"]
+    stale = len([s for s in signoffs if s.fingerprint != fp])
     if stale:
         out.append(f"{stale} sign-off(s) were given for a different cell and no longer count")
-    people = [s.person for s in live]
-    if len(set(people)) < len(people):
+    held = {(s.person, s.role) for s in live}  # one role signing several gates is one role
+    if len({person for person, _ in held}) < len(held):
         out.append("one person signed in more than one role")
     for s in live:
         if s.person in implementers:
@@ -174,7 +184,7 @@ def claims_problems(monitoring: Mapping[str, Any] | None, now: datetime) -> list
 # ---------------------------------------------------------------------------------------------------- REL-04 and REL-12 decision and token
 
 
-def release_problems(*, cell: Mapping[str, Any], ledger: Sequence[Mapping[str, Any]], signoffs: Sequence[Signoff], monitoring: Mapping[str, Any] | None, manifest: tw.Manifest, implementers: Sequence[str], now: datetime) -> list[str]:  # fmt: skip
+def release_problems(*, cell: Mapping[str, Any], ledger: Sequence[Mapping[str, Any]], signoffs: Sequence[Signoff], monitoring: Mapping[str, Any] | None, manifest: tw.Manifest, implementers: Sequence[str], now: datetime, applicability: Mapping[str, Any] | None = None, enforce_gates: bool = False) -> list[str]:  # fmt: skip
     """Every reason this cell may not be released. Empty means it may. The same function runs when a token is issued, so there is no second, weaker path."""
     try:
         fp = fingerprint(cell)
@@ -187,7 +197,18 @@ def release_problems(*, cell: Mapping[str, Any], ledger: Sequence[Mapping[str, A
     out += claims_problems(monitoring, now)
     for g in tw.assess(manifest):
         out += [f"{g.gate}: {b}" for b in g.blockers]
+    if enforce_gates:
+        out += gate_mismatches(cell, ledger, signoffs, applicability, implementers, now)
     return out
+
+
+def gate_mismatches(cell: Mapping[str, Any], ledger: Sequence[Mapping[str, Any]], signoffs: Sequence[Signoff], applicability: Mapping[str, Any] | None, implementers: Sequence[str], now: datetime) -> list[str]:  # fmt: skip
+    """The gate-reference findings for this cell. Read-only: a comparison run prints them, an enforcing run blocks on them. A register that cannot be read blocks."""
+    try:
+        register = _load(str(GATE_REGISTER))
+    except (OSError, ValueError):
+        return ["GATE_MAPPING_UNKNOWN: the gate register cannot be read"]
+    return gate_refs.gate_problems(signoffs, applicability, register, fingerprint=fingerprint(cell), ledger_head=head(ledger), implementers=implementers, now=now)
 
 
 def issue_token(*, problems: Sequence[str], cell: Mapping[str, Any], ledger: Sequence[Mapping[str, Any]], signoffs: Sequence[Signoff], private_pem: bytes, now: datetime, ttl: timedelta = timedelta(hours=24)) -> dict[str, Any]:  # fmt: skip
@@ -268,7 +289,15 @@ def main(argv: list[str] | None = None) -> int:
         raw = _load(_arg(a, "--signoffs") or "")
         signoffs = [Signoff(**s) for s in raw["signoffs"]]
         manifest = tw.manifest_from_json(raw["manifest"])
-        problems = release_problems(cell=cell, ledger=ledger, signoffs=signoffs, monitoring=_load(_arg(a, "--claims") or "") if _arg(a, "--claims") else None, manifest=manifest, implementers=raw.get("implementers", []), now=now)
+        applicability = _load(_arg(a, "--applicability") or "") if _arg(a, "--applicability") else None
+        mode = _arg(a, "--gate-mode", "shadow")
+        if mode not in ("shadow", "enforce"):
+            print("--gate-mode must be shadow or enforce", file=sys.stderr)
+            return 2
+        problems = release_problems(cell=cell, ledger=ledger, signoffs=signoffs, monitoring=_load(_arg(a, "--claims") or "") if _arg(a, "--claims") else None, manifest=manifest, implementers=raw.get("implementers", []), now=now, applicability=applicability, enforce_gates=mode == "enforce")
+        if mode == "shadow" and not missing_fields(cell):
+            for finding in gate_mismatches(cell, ledger, signoffs, applicability, raw.get("implementers", []), now):
+                print(f"gate comparison (not blocking): {finding}", file=sys.stderr)
         try:
             tok = issue_token(problems=problems, cell=cell, ledger=ledger, signoffs=signoffs, private_pem=Path(_arg(a, "--key") or "").read_bytes(), now=now, ttl=timedelta(hours=float(_arg(a, "--ttl-hours", "24") or 24)))
         except PermissionError as e:

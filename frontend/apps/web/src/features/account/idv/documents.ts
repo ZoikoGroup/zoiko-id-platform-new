@@ -52,6 +52,14 @@ export function documentLabel(value: string): string {
   return value;
 }
 
+/** Identity documents with something on the back, so both sides are photographed. The back is kept only for a person to look at if the check goes to review:
+ * verification is by the face on the front, and nothing reads the back. */
+const TWO_SIDED = new Set(["driving_license", "national_id", "aadhaar", "voter_id", "residence_permit", "permanent_resident_card", "government_photo_id", "government_employee_id"]);
+
+export function hasBack(value: string): boolean {
+  return TWO_SIDED.has(value);
+}
+
 /** What to photograph, in plain words, for the chosen identity document. */
 export function photographAdvice(value: string): string {
   switch (value) {

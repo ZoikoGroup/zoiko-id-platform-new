@@ -1154,6 +1154,21 @@ tables:
     module: verify_api
     tenant_scoped: true
     source: "ZID-CP-WF10 WF-10.01 (CR-173): a partner server confirms it received a delivered webhook and checked its signature; append-only"
+  verify.api_receipt_requirement:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "Closure addendum A02: the agreed deadline and contract for a customer to confirm it applied a decision"
+  verify.api_application_receipt:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "Closure addendum A02: what a customer's server says it applied; append-only"
+  verify.correction_followup:
+    role: cell
+    module: verify_api
+    tenant_scoped: true
+    source: "CR-211: what an operator did about a corrected result; closed rows are kept unchanged"
   verify.api_scope_change:
     role: cell
     module: verify_api

@@ -471,6 +471,19 @@
               }
             ]
           },
+          "back_image_base64": {
+            "anyOf": [
+              {
+                "maxLength": 11184826,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Image Base64"
+          },
           "captured_at": {
             "format": "date-time",
             "title": "Captured At",

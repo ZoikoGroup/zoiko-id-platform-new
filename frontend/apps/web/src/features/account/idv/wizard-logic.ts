@@ -1,3 +1,4 @@
+import { hasBack } from "./documents";
 import { imageProblem } from "./logic";
 
 /** The screens of identity verification. The person is guided one task at a time, as in the reference product: what you need, your details, how it works, which document, a
@@ -47,10 +48,11 @@ type Photo = { type: string; size: number } | null;
 
 /** The screen a person is sent back to when something is missing: the first one that is not ready, or null when everything is. The agreement is given on the review screen
  * itself, so it is not a reason to go back. */
-export function firstIncomplete(input: { details: WizardDetails; docType: string; document: Photo; selfie: Photo; agreed?: boolean }): WizardStep | null {
+export function firstIncomplete(input: { details: WizardDetails; docType: string; document: Photo; back?: Photo; selfie: Photo; agreed?: boolean }): WizardStep | null {
   if (detailsProblem(input.details)) return "DETAILS";
   if (!input.docType) return "DOCUMENT";
   if (!input.document || imageProblem(input.document)) return "DOCUMENT_PHOTO";
+  if (hasBack(input.docType) && (!input.back || imageProblem(input.back))) return "DOCUMENT_PHOTO";
   if (!input.selfie || imageProblem(input.selfie)) return "SELFIE";
   return null;
 }

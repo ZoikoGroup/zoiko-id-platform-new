@@ -864,6 +864,61 @@ def test_rectifying_an_externally_sourced_fact_asks_the_source_instead_of_overwr
         privacy._RECTIFICATION_SOURCES.pop("REGISTRY", None)
 
 
+def test_a_correction_stays_open_for_each_recipient_until_it_acknowledges(rt_url: str) -> None:
+    """A02 / GDPR Art 19: who had to be told of a correction, and who has answered, is kept on the request."""
+    tenant, author, reviewer, subject, agent = uid(), uid(), uid(), uid(), uid()
+
+    async def run() -> None:
+        async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+            await governed_contract(c, tenant, author, reviewer)
+            await registry.register_processor(
+                c,
+                tenant,
+                processor_id="crm",
+                name="CRM",
+                role="RECIPIENT",
+                data_categories=["D1"],
+                locations=["GB"],
+                created_by=author,
+                deletion_sla_days=30,
+                contract_ref="DPA-2",
+            )
+            await c.execute(
+                text(
+                    "INSERT INTO privacy.data_map_entry (entry_id, tenant_id, subject_principal_id, store, object_ref, "
+                    "object_type, purpose_code, data_category, trigger_at, processor_id) VALUES (gen_random_uuid(), :t, :s, 'crm.contacts', 'contact-1', "
+                    "'CONTACT', 'SERVICE', 'D1', now(), 'crm')"
+                ),
+                {"t": uuid.UUID(tenant), "s": uuid.UUID(subject)},
+            )
+            r = await privacy.open_request(
+                c,
+                tenant,
+                request_type="RECTIFICATION",
+                subject_principal_id=subject,
+                requester_principal_id=subject,
+                jurisdiction_pack_id="uk-gdpr",
+                authn_level=1,
+                auth_age=timedelta(minutes=1),
+                scope={"fact": {"kind": "SELF_ASSERTED", "field": "display_name"}},
+            )
+            rid = str(r.request_id)
+            await privacy.verify_request(
+                c, tenant, rid, verified=True, level=2, method="step-up", actor=agent
+            )
+            out = await privacy.fulfil_request(c, tenant, rid, actor=agent)
+            items = {i["item_id"]: i for i in out.fulfilment_items}
+            assert items["notify:crm"]["state"] == "PENDING_PROCESSOR_ACK"
+            done = await privacy.acknowledge_item(
+                c, tenant, rid, "notify:crm", ack_ref="CRM-77", actor=agent
+            )
+            told = {i["item_id"]: i for i in done.fulfilment_items}["notify:crm"]
+            assert done.status == "REVIEW"  # the correction itself is still with people
+            assert told["state"] == "DONE" and told["acknowledged_at"]
+
+    asyncio.run(run())
+
+
 async def _newsletter_consent(
     c: Any, tenant: str, author: str, reviewer: str, subject: str, *, also_on_contract: bool = False
 ) -> str:

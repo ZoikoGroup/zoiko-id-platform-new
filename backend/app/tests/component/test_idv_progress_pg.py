@@ -14,7 +14,10 @@ def test_progress_is_saved_read_replaced_and_forgotten(rt_url: str, owner_url: s
     o = onboard(rt_url)
     me = o.bearer(o.owner, scope=SCOPE)
     with app_for(rt_url, o, auto_entry()) as api:
-        assert api.get("/v1/idv/progress", headers=me).json() == {"saved": False}
+        assert api.get("/v1/idv/progress", headers=me).json() == {
+            "saved": False,
+            "photos_kept_days": 0,
+        }
         put = api.put(
             "/v1/idv/progress",
             headers=me,
@@ -41,4 +44,7 @@ def test_progress_is_saved_read_replaced_and_forgotten(rt_url: str, owner_url: s
             assert api.put("/v1/idv/progress", headers=me, json=bad).status_code == 422, bad
 
         assert api.delete("/v1/idv/progress", headers=me).status_code == 204
-        assert api.get("/v1/idv/progress", headers=me).json() == {"saved": False}
+        assert api.get("/v1/idv/progress", headers=me).json() == {
+            "saved": False,
+            "photos_kept_days": 0,
+        }
