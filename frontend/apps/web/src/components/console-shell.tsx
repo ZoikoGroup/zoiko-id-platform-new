@@ -90,7 +90,7 @@ const NAV: NavGroup[] = [
     label: "Operations",
     items: [
       { id: "developers", label: "Developers", href: "/admin/developers", icon: Code },
-      { id: "integrations", label: "Integrations & Webhooks", href: "/admin/integrations", icon: Cable },
+      { id: "integrations", label: "Integrations", href: "/admin/integrations", icon: Cable },
       { id: "provisioning", label: "Provisioning (SCIM)", href: "/admin/provisioning", icon: Download },
       { id: "evidence", label: "Security & Audit", href: "/admin/evidence", icon: ShieldCheck },
       { id: "payables", label: "Bills & Payments", href: "/admin/payables", icon: Banknote },
