@@ -107,7 +107,8 @@ def test_audiences_must_be_exact_and_few():
 
 
 def test_an_api_bound_agent_may_hold_only_tools_that_read_or_can_be_undone():
-    """The code behind an API client is unproven, so nothing irreversible, nothing that moves money, nothing above the risk ceiling."""
+    """With the ceiling set to `low`: nothing irreversible, nothing that moves money, nothing above the risk ceiling."""
+    a.configure_ceiling("low")
     assert a.api_tool_blockers("NONE", 1) == []
     assert a.api_tool_blockers("REVERSIBLE", 1) == []
     assert a.api_tool_blockers("REVERSIBLE", 2) == [
@@ -118,11 +119,19 @@ def test_an_api_bound_agent_may_hold_only_tools_that_read_or_can_be_undone():
     assert a.api_tool_blockers("NONE", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]
     assert a.api_tool_blockers("IRREVERSIBLE", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]  # reported once
     assert a.API_ATTESTATION_CAP == 1
+    a.configure_ceiling("all")
+
+
+def test_by_default_an_api_bound_agent_may_hold_any_tool() -> None:
+    """CR-213."""
+    assert a.tool_ceiling() == "all"
+    assert a.api_tool_blockers("EXTERNAL_TRANSACTION", 3) == []
 
 
 def test_with_the_ceiling_lifted_nothing_is_refused_here_and_it_goes_back_to_the_default() -> None:
-    """CR-181: ZID_API_AGENT_TOOL_CEILING=all removes only this cap; the default stays exactly as it was."""
+    """CR-181: ZID_API_AGENT_TOOL_CEILING chooses the cap; `low` brings it back."""
     try:
+        a.configure_ceiling("low")
         assert a.tool_ceiling() == "low"
         assert a.api_tool_blockers("EXTERNAL_TRANSACTION", 3) == ["API_AGENT_TOOL_NOT_ALLOWED"]
         a.configure_ceiling("all")
@@ -134,9 +143,10 @@ def test_with_the_ceiling_lifted_nothing_is_refused_here_and_it_goes_back_to_the
             "API_AGENT_TOOL_NOT_ALLOWED"
         ]  # the default can still be asked for
         assert a.API_ATTESTATION_CAP == 1  # a key still proves a key, never the code
-    finally:
         a.configure_ceiling("low")
-    assert a.api_tool_blockers("IRREVERSIBLE", 1) == ["API_AGENT_TOOL_NOT_ALLOWED"]
+        assert a.api_tool_blockers("IRREVERSIBLE", 1) == ["API_AGENT_TOOL_NOT_ALLOWED"]
+    finally:
+        a.configure_ceiling("all")
 
 
 def test_the_ceiling_accepts_only_the_two_known_values() -> None:
@@ -144,4 +154,4 @@ def test_the_ceiling_accepts_only_the_two_known_values() -> None:
 
     with pytest.raises(ValueError):
         a.configure_ceiling("most")
-    assert a.tool_ceiling() == "low"
+    assert a.tool_ceiling() == "all"  # a refused value changes nothing

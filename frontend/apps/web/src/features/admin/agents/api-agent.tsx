@@ -145,8 +145,8 @@ export function RegisterApiClientDialog({
         ) : (
           <>
             <Banner tone="info" title="What this proves, and what it does not">
-              An API client proves it holds a key, not what code runs behind it. Which tools an agent bound to one may hold is set for this deployment: by default only tools that read
-              or can be undone. Where the deployment allows every tool, a tool that moves money still needs a mandate and a person&apos;s approval for each call. The exact limit for this
+              An API client proves it holds a key, not what code runs behind it. By default an agent bound to one may hold any tool. A tool
+              with a side effect still needs a mandate, and one that cannot be undone still needs a person&apos;s approval for each call. The exact limit for this
               agent is shown once it is bound. Changing a key is a new registration that needs its own approval.
             </Banner>
             <TextField

@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from zid_platform.modules.verification.application import capture_checks
 from zid_platform.modules.verification.application import document_integrity as integrity
 from zid_platform.modules.verification.application import idv_case as svc
 from zid_platform.modules.verification.application.capture_checks import (
@@ -47,6 +48,8 @@ from zid_platform.modules.verification.infrastructure.image_inspect import (
 FACE_ROUTE_ID = "WEB_FACE"
 CASE_ERROR = svc.CaseError
 Case = svc.Case
+# the back of a card, cleaned: callers outside this module reach it here
+clean_back = capture_checks.clean_back
 
 # the case-service codes that mean "no tries left", which the caller turns into a final, inconclusive result
 EXHAUSTED_CODES = frozenset({"RETRY_CEILING_REACHED", "FACE_ATTEMPTS_USED_UP"})

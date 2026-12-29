@@ -138,6 +138,70 @@
         "title": "ChangeClass",
         "type": "string"
       },
+      "CorrectionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "maxLength": 20,
+            "title": "Kind",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "what": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reference",
+          "what"
+        ],
+        "title": "CorrectionBody",
+        "type": "object"
+      },
+      "CorrectionCloseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "maxLength": 20,
+            "title": "Kind",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "resolution": {
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Resolution",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "reference",
+          "revision",
+          "resolution"
+        ],
+        "title": "CorrectionCloseBody",
+        "type": "object"
+      },
       "DeclareBody": {
         "additionalProperties": false,
         "properties": {
@@ -684,6 +748,29 @@
           }
         },
         "title": "ReadinessBody",
+        "type": "object"
+      },
+      "ReceiptRequirementBody": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_within_hours": {
+            "maximum": 2160.0,
+            "minimum": 1.0,
+            "title": "Confirm Within Hours",
+            "type": "integer"
+          },
+          "contract_ref": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Contract Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm_within_hours",
+          "contract_ref"
+        ],
+        "title": "ReceiptRequirementBody",
         "type": "object"
       },
       "RestoreBody": {
@@ -2119,6 +2206,128 @@
         ]
       }
     },
+    "/operator/verify-api/applications/{tenant_id}/{application_id}/receipt-requirement": {
+      "put": {
+        "description": "Record that this company agreed to confirm which decision it applied, by when, under which contract (addendum A02).",
+        "operationId": "set_receipt_requirement_operator_verify_api_applications__tenant_id___application_id__receipt_requirement_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptRequirementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Receipt Requirement Operator Verify Api Applications  Tenant Id   Application Id  Receipt Requirement Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Receipt Requirement",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/applications/{tenant_id}/{application_id}/receipts-overdue": {
+      "get": {
+        "description": "Partner operations: decisions whose confirmation is past its agreed deadline.",
+        "operationId": "overdue_receipts_operator_verify_api_applications__tenant_id___application_id__receipts_overdue_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Overdue Receipts Operator Verify Api Applications  Tenant Id   Application Id  Receipts Overdue Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overdue Receipts",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
     "/operator/verify-api/cases": {
       "get": {
         "operationId": "open_cases_operator_verify_api_cases_get",
@@ -2316,6 +2525,161 @@
           }
         },
         "summary": "Verified Companies",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/corrections": {
+      "get": {
+        "operationId": "list_corrections_operator_verify_api_corrections_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sandbox",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Sandbox",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Corrections Operator Verify Api Corrections Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Corrections",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/corrections/{tenant_id}": {
+      "post": {
+        "operationId": "add_correction_operator_verify_api_corrections__tenant_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Correction Operator Verify Api Corrections  Tenant Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Correction",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/operator/verify-api/corrections/{tenant_id}:close": {
+      "post": {
+        "operationId": "close_correction_operator_verify_api_corrections__tenant_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionCloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Close Correction Operator Verify Api Corrections  Tenant Id  Close Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Correction",
         "tags": [
           "verify-api"
         ]

@@ -7,6 +7,7 @@ import { IdentityReviewsView } from "@/features/identity/identity-reviews";
 import { useDirectMode } from "@/features/commercial/mode";
 import { ReviewHoldsView } from "@/features/commercial/review-holds";
 import { VerifyCasesView } from "@/features/commercial/verify-cases";
+import { VerifyCorrectionsView } from "@/features/commercial/verify-corrections";
 import { VerifyGoLiveView } from "@/features/commercial/verify-go-live";
 import { VerifyLogosView } from "@/features/commercial/verify-logos";
 import { VerifyPricesView } from "@/features/commercial/verify-prices";
@@ -46,6 +47,7 @@ export function IdentityOpsPage() {
           { id: "logos", label: "Logos", content: <VerifyLogosView /> },
           { id: "cases", label: "Disputes and appeals", content: <VerifyCasesView /> },
           { id: "holds", label: "Reviews on hold", content: <ReviewHoldsView /> },
+          { id: "corrections", label: "Corrections", content: <VerifyCorrectionsView /> },
           { id: "unlimited", label: "Unlimited access", content: <VerifyUnlimitedView /> },
           { id: "tiers", label: "Plans and prices", content: <VerifyTiersView /> },
           { id: "settlement", label: "Monthly settlement", content: <VerifySettlementView /> },

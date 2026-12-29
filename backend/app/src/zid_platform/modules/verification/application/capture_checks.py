@@ -66,6 +66,17 @@ async def scan_and_clean(raw: bytes, *, scanner: Any, transport: Any, what: str 
         ) from e
 
 
+async def clean_back(raw: bytes, *, scanner: Any, transport: Any) -> bytes | None:
+    """The back of a card, to be kept for a person to look at: scanned and cleaned like the front, and never read. None when it cannot be made safe, so it is
+    not kept; the back never decides or fails a verification."""
+    try:
+        return await scan_and_clean(
+            raw, scanner=scanner, transport=transport, what="back of the document"
+        )
+    except CaptureError:
+        return None
+
+
 async def clean_and_read(
     raw: bytes, *, scanner: Any, transport: Any
 ) -> tuple[bytes, DocumentReading]:

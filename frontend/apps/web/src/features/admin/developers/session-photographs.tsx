@@ -9,7 +9,7 @@ import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/ce
 import { photoOutcome } from "./results-logic";
 
 const when = (iso: string | null | undefined): string => (iso ? new Date(iso).toLocaleString("en-GB") : "-");
-const KIND: Record<string, string> = { DOCUMENT: "Document photograph", SELFIE: "Selfie" };
+const KIND: Record<string, string> = { DOCUMENT: "Document photograph", DOCUMENT_BACK: "Back of the document", SELFIE: "Selfie" };
 
 /** The photographs kept for one verification, when the deployment keeps them. Listing them is free; opening one needs a reason, which is recorded with who and when before the image comes back.
  * The image lives only in this component's state: close the dialog, or press Hide, and it is gone from the page. */

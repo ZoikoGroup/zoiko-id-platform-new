@@ -1,0 +1,10 @@
+{
+  "note": "The five meanings of G3 from the Project Closure and Engineering Addendum, page 4. Add a source, revision and gate here before a release can require it. The two identifiers marked to_confirm are engineering labels until the document owners give the register identifiers.",
+  "sources": [
+    {"source_id": "ZID-ENG-TRC-001", "source_revision": "1.0", "gate_id": "G3", "meaning": "Production"},
+    {"source_id": "ZID-ENG-REL-002", "source_revision": "1.0", "gate_id": "G3", "meaning": "External and operational readiness"},
+    {"source_id": "ZID-UAT-005", "source_revision": "2.0", "gate_id": "G3", "meaning": "Security and privacy"},
+    {"source_id": "ZID-COM-CL-011", "source_revision": "1.0", "gate_id": "G3", "meaning": "Security engineering", "to_confirm": true},
+    {"source_id": "ZID-GLOBAL-FOOTER", "source_revision": "6.0", "gate_id": "G3", "meaning": "Legal, offices and claims", "to_confirm": true}
+  ]
+}

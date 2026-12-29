@@ -26,11 +26,11 @@ API_ALLOWED_SIDE_EFFECTS = frozenset({"NONE", "REVERSIBLE"})
 ALL_SIDE_EFFECTS = frozenset({"NONE", "REVERSIBLE", "IRREVERSIBLE", "EXTERNAL_TRANSACTION"})
 HIGHEST_RISK_CLASS = 3  # the highest class a tool carries (R0 to R3)
 
-# What an API-bound agent may hold is the deployment's choice (ZID_API_AGENT_TOOL_CEILING, CR-181): "low" (the default) keeps the cap above; "all" lifts it so an API-bound agent
-# may hold any registered tool. Lifting it removes only THIS cap. Every other control on a tool still applies on every call: the agent's chain, the mandate a side-effecting tool
+# What an API-bound agent may hold is the deployment's choice (ZID_API_AGENT_TOOL_CEILING, CR-181): "all" (the default since CR-213, the product owner's instruction) lets an API-bound
+# agent hold any registered tool; "low" keeps the cap above. Lifting it removes only THIS cap. Every other control on a tool still applies on every call: the agent's chain, the mandate a side-effecting tool
 # always needs, the human approval bound to the exact call, the policy decision, and the single-use grant bound to the arguments.
 CEILINGS = ("low", "all")
-_ceiling = "low"
+_ceiling = "all"
 
 
 def configure_ceiling(value: str) -> None:
