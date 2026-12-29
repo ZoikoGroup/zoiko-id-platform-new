@@ -496,10 +496,10 @@ export function RiskSection() {
 
 // ------------------------------------------------------------------------------- mandate signing
 
-export function MandateSigningSection() {
+export function MandateSigningSection({ initialId = "" }: { initialId?: string }) {
   const qc = useQueryClient();
-  const [id, setId] = useState("");
-  const [loaded, setLoaded] = useState<string | null>(null);
+  const [id, setId] = useState(initialId);
+  const [loaded, setLoaded] = useState<string | null>(isMandateId(initialId) ? initialId.trim() : null);
   const valid = isMandateId(id);
   const view = useCellQuery([...KEY, "mandate", loaded ?? ""], (api) => api.agents.mandateSigning(loaded!), { enabled: !!loaded });
   const sign = useCellMutation<"sign" | "countersign", unknown>((api, role) => api.agents.signMandate(loaded!, view.data!.canonical_hash, role), {

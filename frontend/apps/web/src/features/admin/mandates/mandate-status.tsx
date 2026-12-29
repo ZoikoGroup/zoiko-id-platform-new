@@ -97,8 +97,8 @@ export function StatusChangeDialog({ mandate, move, onClose }: { mandate: Mandat
         <p>{copy.body}</p>
         {move === "activate" ? (
           <p>
-            Before it can be activated, the person who hands on the authority must confirm its exact terms.{" "}
-            <Link className="font-medium text-brand-700 underline" href="/admin/agents/controls">
+            Before it can be activated, the person who hands on the authority must confirm its exact terms. The link opens Agent controls with this mandate ready; confirm it there, then come back and press Activate.{" "}
+            <Link className="font-medium text-brand-700 underline" href={`/admin/agents/controls?mandate=${encodeURIComponent(mandate.mandate_id)}`}>
               Confirm it in Agent controls
             </Link>
             .

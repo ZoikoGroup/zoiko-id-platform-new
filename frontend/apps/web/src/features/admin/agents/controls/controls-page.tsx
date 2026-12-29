@@ -1,6 +1,7 @@
 "use client";
 
 import { Banner, PageHeader, Tabs } from "@zoiko/ui";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ActionsSection, CredentialsSection, MandateSigningSection, ProvidersSection, RiskSection, StopsSection } from "./sections";
@@ -9,7 +10,10 @@ type Tab = "stops" | "actions" | "providers" | "credentials" | "mandates" | "ris
 
 /** Agent controls (ZID-CP-WF07, CR-169). What each part can and cannot do is said where it is used. */
 export function AgentControlsPage() {
-  const [tab, setTab] = useState<Tab>("stops");
+  // /admin/agents/controls?mandate=<id> opens Mandate signing with that mandate already read (the link in the Activate dialog)
+  const params = useSearchParams();
+  const mandate = params?.get("mandate") ?? "";
+  const [tab, setTab] = useState<Tab>(mandate ? "mandates" : "stops");
   return (
     <>
       <PageHeader
@@ -29,7 +33,7 @@ export function AgentControlsPage() {
             { id: "actions", label: "Calls and receipts", content: <ActionsSection /> },
             { id: "providers", label: "Outside providers", content: <ProvidersSection /> },
             { id: "credentials", label: "Credentials", content: <CredentialsSection /> },
-            { id: "mandates", label: "Mandate signing", content: <MandateSigningSection /> },
+            { id: "mandates", label: "Mandate signing", content: <MandateSigningSection initialId={mandate} /> },
             { id: "risk", label: "Places to look", content: <RiskSection /> },
           ]}
         />
