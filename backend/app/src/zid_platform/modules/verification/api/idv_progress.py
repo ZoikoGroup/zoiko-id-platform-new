@@ -17,6 +17,7 @@ from zid_db import tenant_transaction
 from zid_errors import ZidError
 
 from zid_platform.api_auth import Caller, authenticated_caller, request_engine
+from zid_platform.modules.verification.application.idv_media import keep_days
 
 router = APIRouter(tags=["identity"])
 CallerDep = Annotated[Caller, Depends(authenticated_caller)]
@@ -55,9 +56,11 @@ async def get_progress(request: Request, caller: CallerDep) -> dict[str, Any]:
             .first()
         )
     if row is None:
-        return {"saved": False}
+        return {"saved": False, "photos_kept_days": keep_days()}
     return {
         "saved": True,
+        # said on the wizard before the person agrees (CR-212)
+        "photos_kept_days": keep_days(),
         "step": row["step"],
         "doc_type": row["doc_type"],
         "country": row["country"],

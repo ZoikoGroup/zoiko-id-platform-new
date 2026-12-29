@@ -51,6 +51,7 @@ from zid_platform.modules.verification.application import (
     idv_review,
     suspensions,
 )
+from zid_platform.modules.verification.application.capture_checks import clean_back
 from zid_platform.modules.verification.application.idv_document import read_document
 from zid_platform.modules.verification.domain import document_details
 from zid_platform.modules.verification.domain.countries import Capability
@@ -178,6 +179,8 @@ def view(c: svc.Case, notice: str | None = None) -> dict[str, Any]:
         "policy_version": c.policy_version,
         "policy_hash": c.policy_hash,
         "notice_version": notice,
+        # so the person is told, before agreeing, whether the company keeps the photographs (CR-212); 0 keeps none
+        "photos_kept_days": idv_media.keep_days(),
         "reviewers": len(s.reviewers),
         "attempts": c.attempts,
         "version": c.version,
@@ -269,6 +272,10 @@ class DocumentImageIn(CaptureFacts):
     )
     consent: bool = False
     details: DetailsIn | None = None
+    # the back of a two-sided card: kept with the pair if this try goes to a person, never read
+    back_image_base64: str | None = Field(
+        default=None, min_length=8, max_length=(8 * 1024 * 1024 * 4) // 3 + 16
+    )
 
 
 class ConsentIn(BaseModel):
@@ -743,6 +750,18 @@ async def document_image(
             ),
             face=face,
         )
+        days = idv_media.keep_days() if face_route is not None else 0
+        back = None
+        if (
+            face_route is not None
+            and body.back_image_base64
+            and (days or out.decision is not Decision.APPROVED)
+        ):
+            back = await clean_back(
+                _b64(body.back_image_base64),
+                scanner=getattr(request.app.state, "evidence_scanner", None),
+                transport=transport,
+            )
         if (
             face_route is not None
             and out.decision is not Decision.APPROVED
@@ -752,7 +771,14 @@ async def document_image(
         ):
             # the last try failed: keep this pair for seven days so the person can ask for a review, now or after a reload. Nobody who is verified, or who still has a try left, has a photograph kept.
             await idv_media.save_review_pair(
-                conn, tenant, out, document=clean, selfie=held["selfie"], captured_at=now, now=now
+                conn,
+                tenant,
+                out,
+                document=clean,
+                selfie=held["selfie"],
+                back=back,
+                captured_at=now,
+                now=now,
             )
         if keep and kind is not None:
             await idv_media.save(
@@ -765,6 +791,19 @@ async def document_image(
                 captured_at=body.captured_at,
                 retention_days=rules.media_retention_days,
                 now=now,
+            )
+        if days and kind is not None:
+            # last, so a reviewer's photographs saved above cannot retire it: the company's record of the case (CR-212)
+            await idv_media.save_record(
+                conn,
+                tenant,
+                out,
+                document=clean,
+                back=back,
+                selfie=held.get("selfie"),
+                captured_at=now,
+                now=now,
+                days=days,
             )
         return out
 
@@ -960,6 +999,59 @@ async def media_read(
         "reads_left": got["reads_left"],
     }
     return JSONResponse(body, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
+
+
+async def _admin_case(conn: Any, caller: Caller, case_id: uuid.UUID) -> None:
+    """Only an owner or administrator of the company reaches its kept photographs; to anyone else the case reads as absent."""
+    if await svc.get(conn, str(case_id)) is None or not await _company_admin(conn, caller):
+        raise ZidError("CASE_NOT_FOUND", "No such case.", http_status=404)
+
+
+@router.get("/v1/idv/cases/{case_id}/photos")
+async def case_photos(case_id: uuid.UUID, request: Request, caller: CallerDep) -> dict[str, Any]:
+    """What is kept of this person's identity check (never an image), and every time someone opened one: who, which, why and when."""
+    _scope(caller, "verification:read")
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await _admin_case(conn, caller, case_id)
+        return await idv_media.list_records(conn, str(case_id), now=datetime.now(UTC))
+
+
+@router.post("/v1/idv/cases/{case_id}/photos/{media_id}:open")
+async def open_case_photo(
+    case_id: uuid.UUID, media_id: str, body: ReasonIn, request: Request, caller: CallerDep
+) -> JSONResponse:
+    """One kept photograph, after the administrator says why: the protected `evidence.object.read` act. The reason is recorded before the image is returned, and the answer is never cached."""
+    _scope(caller, "verification:read")
+    me, tenant = str(caller.ctx.principal_id), str(caller.ctx.tenant_id or "")
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await _admin_case(conn, caller, case_id)
+        await protected_action(
+            conn, caller, action="evidence.object.read", resource=f"idv_case:{case_id}"
+        )
+        try:
+            got = await idv_media.open_record(
+                conn,
+                tenant,
+                str(case_id),
+                media_id,
+                viewer=me,
+                reason=body.reason,
+                now=datetime.now(UTC),
+            )
+        except svc.CaseError as e:
+            raise _fail(e) from e
+        except LedgerError as e:
+            raise ZidError(
+                "MEDIA_NOT_AVAILABLE", "The photograph is no longer held.", http_status=410
+            ) from e
+    return JSONResponse(
+        {
+            "content_type": got["content_type"],
+            "image_base64": base64.b64encode(got["content"]).decode("ascii"),
+            "kind": got["kind"],
+        },
+        headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+    )
 
 
 async def _reviewer_decision(

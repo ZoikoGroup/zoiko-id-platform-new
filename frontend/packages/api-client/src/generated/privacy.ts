@@ -2302,6 +2302,8 @@ export interface components {
         /** DocumentImageIn */
         DocumentImageIn: {
             attestation?: components["schemas"]["zid_platform__modules__verification__api__idv_cases__AttestationIn"] | null;
+            /** Back Image Base64 */
+            back_image_base64?: string | null;
             /**
              * Captured At
              * Format: date-time

@@ -4,6 +4,7 @@ import { Banner, Button, TextField } from "@zoiko/ui";
 import { useEffect, useState } from "react";
 
 import { CameraStep } from "@/features/account/idv/camera-step";
+import { documentLabel, hasBack, IDENTITY_DOCUMENTS } from "@/features/account/idv/documents";
 import { fileToBase64 } from "@/features/account/idv/logic";
 
 import type { EmbedEvent } from "./embed-events";
@@ -17,7 +18,9 @@ type Call = (body: unknown) => Promise<{ ok: boolean; data?: unknown }>;
 type Step =
   | { kind: "notice" }
   | { kind: "details" }
+  | { kind: "type" }
   | { kind: "document" }
+  | { kind: "back" }
   | { kind: "selfie" }
   | { kind: "sending" }
   | { kind: "end"; text: string; back: string | null; outcome: "completed" | "declined" | "exhausted" };
@@ -33,6 +36,9 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one message per change of step
   }, [step.kind]);
   const [doc, setDoc] = useState<File | null>(null);
+  // which document, only to know whether to ask for its back. The back is kept for a person to look at; nothing reads it.
+  const [docType, setDocType] = useState("");
+  const [back, setBack] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [number, setNumber] = useState("");
   const [nonce, setNonce] = useState<string | null>(null);
@@ -57,7 +63,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
       }
       await freshNonce();
       // the person types a name only when the company did not send it (or turn the check off)
-      setStep({ kind: nameSource === "person" ? "details" : "document" });
+      setStep({ kind: nameSource === "person" ? "details" : "type" });
     } catch {
       setProblem("That could not be sent right now. Please try again.");
     } finally {
@@ -91,6 +97,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         captured_at: new Date().toISOString(),
         image_base64: await fileToBase64(document),
         selfie_base64: await fileToBase64(selfie),
+        ...(back && hasBack(docType) ? { back_image_base64: await fileToBase64(back) } : {}),
         ...(nameSource === "person" ? { name: name.trim() } : {}),
         ...(number.trim() ? { number: number.trim() } : {}),
         ...(recording ? { liveness_frames: recording } : {}),
@@ -158,7 +165,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
           isDisabled={why !== null}
           onPress={() => {
             setProblem(null);
-            setStep({ kind: "document" });
+            setStep({ kind: "type" });
           }}
         >
           Continue
@@ -171,6 +178,55 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
       <p role="status" className="text-ink-muted">
         We have your photographs and are checking them. This takes a few seconds.
       </p>
+    );
+  }
+  if (step.kind === "type") {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Which document will you use?</h1>
+        <p className="text-ink-muted">Choose a document with your photograph on it. For a card, we ask for both sides.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {IDENTITY_DOCUMENTS.map((d) => (
+            <Button
+              key={d.value}
+              variant="secondary"
+              onPress={() => {
+                setDocType(d.value);
+                setDoc(null);
+                setBack(null);
+                setStep({ kind: "document" });
+              }}
+            >
+              {d.label}
+            </Button>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (step.kind === "back") {
+    return (
+      <section className="space-y-3">
+        <p className="text-sm font-medium text-ink-muted" aria-live="polite">
+          {attemptsText(left)}
+        </p>
+        <CameraStep
+          key="back"
+          title={`Back of your ${documentLabel(docType).toLowerCase()}`}
+          hint="Turn the card over and photograph the back, flat, in good light, all four corners in view."
+          facing="environment"
+          frame="document"
+          allowUpload={!cameraOnly}
+          skipReviewWhenAuto
+          uploadLabel="Upload a photograph of the back"
+          deviceLabel="Take a photograph of the back with your device's camera app"
+          onBack={() => setStep({ kind: "document" })}
+          onUse={(f) => {
+            setBack(f);
+            setStep({ kind: "selfie" });
+          }}
+        />
+      </section>
     );
   }
   if (step.kind === "document" || step.kind === "selfie") {
@@ -193,7 +249,7 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
         {isDoc ? (
           <CameraStep
             key="document"
-            title="Photograph your identity document"
+            title={hasBack(docType) ? `Front of your ${documentLabel(docType).toLowerCase()}` : "Photograph your identity document"}
             hint="Put the document on a plain surface and fit it inside the frame. The photograph of your face on it must be clear."
             facing="environment"
             frame="document"
@@ -201,11 +257,11 @@ export function LiveCheck({ requestedBy, noticeVersion, attemptsLeft, photosKept
             skipReviewWhenAuto
             uploadLabel="Upload a photograph of the document"
             deviceLabel="Take a photograph of the document with your device's camera app"
-            onBack={() => setStep({ kind: "notice" })}
+            onBack={() => setStep({ kind: "type" })}
             onUse={(f) => {
               setDoc(f);
               setRetry(null);
-              setStep({ kind: "selfie" });
+              setStep({ kind: hasBack(docType) ? "back" : "selfie" });
             }}
           />
         ) : liveness && asked ? (

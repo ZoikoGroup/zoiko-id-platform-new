@@ -10,6 +10,7 @@
 #    forward while it runs), the migration versions are identical, and the number of tables, indexes, triggers and row-level-security policies match;
 # 4. runs the platform's own evidence verifier on the RESTORED copy (the hash chain, every entry signature, every checkpoint's root, link and signature, every
 #    timestamp token) inside the platform image, with the signing keys' PUBLIC half and the timestamp authority's root;
+#    and that no corrected Verify API result came back at an older version (superseded_check.py);
 # 5. writes docs/runbooks/drills/restore-drill-<date>.md with what it found, and exits 0 only if every check passed.
 #
 # It never writes to the live database and never prints a secret. The live database is read twice (counts) and dumped once. Docker, and the rehearsal stack running.
@@ -41,6 +42,9 @@ TABLES=(platform.tenant core.principal authz.authority_grant agent.agent_profile
 echo "restore drill ${STAMP}: counting the live tables"
 declare -A BEFORE AFTER RESTORED
 for t in "${TABLES[@]}"; do BEFORE[$t]="$(count "$LIVE" "$t" 2>/dev/null || echo -1)"; done
+# every Verify API result that had been corrected before the backup, with its latest version
+CORRECTED="select session_id||','||max(decision_version) from verify.api_decision group by session_id"
+live -c "$CORRECTED having max(decision_version) > 1" > "$WORK/corrected.csv" 2>/dev/null || { echo "could not list the corrected results"; FAIL=1; }
 
 echo "backing up ${LIVE} (consistent snapshot) to ${DUMP}"
 T0=$(date +%s)
@@ -74,6 +78,12 @@ if [ "$FAIL" -eq 0 ]; then
   shape() { "$1" -c "select (select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema'))||' tables, '||(select count(*) from pg_indexes where schemaname not in ('pg_catalog','information_schema'))||' indexes, '||(select count(*) from pg_policies)||' row-level-security policies, '||(select count(*) from pg_trigger where not tgisinternal)||' triggers'"; }
   S_LIVE="$(shape live)"; S_DRILL="$(shape drill)"
   [ "$S_LIVE" = "$S_DRILL" ] && SHAPE="identical (${S_DRILL})" || { SHAPE="DIFFERENT (live: ${S_LIVE}; restored: ${S_DRILL})"; FAIL=1; }
+fi
+
+SUPERSEDED="not run"
+if [ "$FAIL" -eq 0 ]; then
+  drill -c "$CORRECTED" > "$WORK/restored.csv"
+  if SUPERSEDED="$(python "$(win "${ROOT}/tools/scripts/superseded_check.py")" "$(win "$WORK/corrected.csv")" "$(win "$WORK/restored.csv")")"; then :; else FAIL=1; fi
 fi
 
 # The platform's own evidence verifier, on the restored copy, in the platform image on the stack's network.
@@ -138,6 +148,10 @@ fi
   echo
   echo "- Migration versions: ${MIG:-not checked}"
   echo "- Schema: ${SHAPE:-not checked}"
+  echo
+  echo "## Corrected results"
+  echo
+  echo "${SUPERSEDED:-not run}"
   echo
   echo "## Evidence verification on the restored copy"
   echo

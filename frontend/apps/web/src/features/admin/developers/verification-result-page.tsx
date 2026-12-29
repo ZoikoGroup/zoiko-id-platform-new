@@ -40,7 +40,7 @@ type Step = { at: string; title: string; note?: string; tone: "brand" | "info" |
 function steps(created: string, media: VerifyApiMediaList | undefined, decisions: VerifyApiDecision[]): Step[] {
   const out: Step[] = [{ at: created, title: "Session started", tone: "brand" }];
   for (const m of media?.items ?? []) {
-    out.push({ at: m.captured_at, title: m.kind === "SELFIE" ? "Selfie taken" : "Document photographed", note: `attempt ${m.attempt}${m.result === "REFUSED" ? ", refused" : ""}`, tone: "info" });
+    out.push({ at: m.captured_at, title: m.kind === "SELFIE" ? "Selfie taken" : m.kind === "DOCUMENT_BACK" ? "Back of the document photographed" : "Document photographed", note: `attempt ${m.attempt}${m.result === "REFUSED" ? ", refused" : ""}`, tone: "info" });
   }
   for (const d of decisions) {
     const o = outcomeLabel(d.outcome);

@@ -459,6 +459,7 @@ async def capture(
     captured_at: str,
     image_base64: str,
     selfie_base64: str,
+    back_image_base64: str | None = None,
     name: str | None = None,
     number: str | None = None,
     birth_date: date | None = None,
@@ -474,6 +475,7 @@ async def capture(
         captured_at=captured_at,
         image_base64=image_base64,
         selfie_base64=selfie_base64,
+        back_image_base64=back_image_base64,
         name=name,
         number=number,
         birth_date=birth_date,
@@ -491,6 +493,7 @@ async def capture_for(
     captured_at: str,
     image_base64: str,
     selfie_base64: str,
+    back_image_base64: str | None = None,
     name: str | None = None,
     number: str | None = None,
     birth_date: date | None = None,
@@ -506,6 +509,14 @@ async def capture_for(
         _b64(image_base64, "document photograph"),
         _b64(selfie_base64, "live photograph"),
     )
+    # scanned and cleaned only where photographs are kept at all; nothing else is done with it
+    back = None
+    if back_image_base64 and media.keep_days() > 0:
+        back = await partner_capture.clean_back(
+            _b64(back_image_base64, "back of the document"),
+            scanner=sv.scanner,
+            transport=sv.imaging,
+        )
     liveness = None
     if active_liveness_on():
         if not liveness_frames:
@@ -559,6 +570,7 @@ async def capture_for(
                 tenant_id=tenant,
                 session_id=row["session_id"],
                 document=image,
+                back=back,
                 selfie=selfie,
                 captured_at=taken,
                 now=now,
@@ -571,7 +583,7 @@ async def capture_for(
                 # What the person sent was refused (a name not on the document, an unreadable picture). The company can look at it with the reason, so it is kept in this same transaction, and the
                 # request is allowed to commit before the person is told (`KeptRefusal`: the route answers with the refusal after the commit).
                 await media.keep_capture(
-                    conn, tenant_id=tenant, session_id=row["session_id"], document=image, selfie=selfie,
+                    conn, tenant_id=tenant, session_id=row["session_id"], document=image, selfie=selfie, back=back,
                     captured_at=taken, now=now, result="REFUSED", reason_code=e.code,
                 )  # fmt: skip
                 await ss.announce_attempt(

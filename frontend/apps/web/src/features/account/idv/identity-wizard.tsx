@@ -11,7 +11,7 @@ import { useCellMutation, useCellQuery } from "@/lib/cell";
 import { Answer } from "./answer";
 import { CameraStep } from "./camera-step";
 import { COUNTRIES } from "./countries";
-import { IDENTITY_DOCUMENTS, documentLabel, photographAdvice } from "./documents";
+import { IDENTITY_DOCUMENTS, documentLabel, hasBack, photographAdvice } from "./documents";
 import { Failed } from "./failed";
 import { FACE_ATTEMPTS, FACE_ROUTE, MY_IDV_KEY, fileToBase64 } from "./logic";
 import { useObjectUrl } from "./use-object-url";
@@ -329,6 +329,9 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
   const [docType, setDocType] = useState("");
   const [document, setDocument] = useState<File | null>(null);
   const [selfie, setSelfie] = useState<File | null>(null);
+  // the back of a two-sided document; `side` is which of the two the document screen is taking
+  const [back, setBack] = useState<File | null>(null);
+  const [side, setSide] = useState<"front" | "back">("front");
   const [agreed, setAgreed] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -341,6 +344,9 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
   // Progress is kept on the server: the screen, the document type and the country, and nothing else (no photograph, no name, no date of birth).
   const saved = useCellQuery(["idv-progress"], (api) => api.idv.progress());
   const resume = resumeFrom(saved.data);
+  // said before anything is agreed: whether the company keeps the photographs, and for how long (0 keeps none)
+  const keptDays = saved.data?.photos_kept_days ?? 0;
+  const keptNote = keptDays > 0 ? `Your company keeps these photographs for ${keptDays} days. Its owner, and administrators the owner allows, can open them and must record why.` : "Neither photograph is kept when the platform decides.";
   const [dismissed, setDismissed] = useState(false);
   const save = useCellMutation<{ step: string; doc_type: string; country: string }, unknown>((api, b) => api.idv.saveProgress(b));
   const saveNow = save.mutate;
@@ -357,15 +363,19 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
   if (retakeKey && retakeKey !== seenRetake) {
     setSeenRetake(retakeKey);
     setDocument(null);
+    setBack(null);
+    setSide("front");
     setSelfie(null);
     setAgreed(false);
     setShown(null);
-    setStep("DOCUMENT_PHOTO");
+    // after a reload the document is not known, and without it the back of a card would not be asked for
+    setStep(docType ? "DOCUMENT_PHOTO" : "DOCUMENT");
   }
   const startOver = useCellMutation<void, unknown>((api) => api.idv.abandon(retake?.case_id ?? ""), {
     invalidate: [MY_IDV_KEY],
     onSuccess: () => {
       setDocument(null);
+      setBack(null);
       setSelfie(null);
       setAgreed(false);
       setStep("INTRO");
@@ -376,6 +386,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
   const set = (k: keyof WizardDetails) => (v: string) => setDetails((d) => ({ ...d, [k]: v }));
   const next = (to: WizardStep) => {
     setShown(null);
+    setSide("front");
     setStep(to);
   };
 
@@ -386,6 +397,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
       const openNew = async () => (await api.idv.open(marketFor(details.country), FACE_ROUTE)).case_id;
       const documentBase64 = await fileToBase64(document);
       const selfieBase64 = await fileToBase64(selfie);
+      const backBase64 = back && hasBack(docType) ? await fileToBase64(back) : null;
       const send = async (caseId: string) => {
         const { nonce } = await api.idv.nonce(caseId);
         return api.idv.documentImage(caseId, {
@@ -393,6 +405,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
           image_base64: documentBase64,
           captured_at: new Date().toISOString(),
           selfie_base64: selfieBase64,
+          ...(backBase64 ? { back_image_base64: backBase64 } : {}),
           consent: agreed,
           ...(detailsProblem(details) ? {} : { details: { name: fullName(details), birth_date: details.birth } }),
         });
@@ -500,7 +513,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
                 title="Privacy"
                 accent="from-emerald-500/20 to-teal-500/5 text-emerald-600 dark:text-emerald-400 ring-emerald-500/25"
               >
-                We use your photographs for this check only. Your details are compared once with the document and are not stored.
+                {keptDays > 0 ? keptNote : "We use your photographs for this check only."} Your details are compared once with the document and are not stored.
               </InfoCard>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-border/80 bg-surface-sunken/50 px-4 py-3 text-xs font-medium text-ink-muted">
@@ -585,7 +598,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
                 Look at the camera, in good light, with only you in the picture. Fit your face inside the oval.
               </Numbered>
               <Numbered n={3} title="We decide, or a person does" icon={<ShieldCheck className="size-4" />} last>
-                We compare the face on your document with your live photograph, and you see the result straight away. If we cannot be sure, a person looks at it. Neither photograph is kept when the platform decides.
+                We compare the face on your document with your live photograph, and you see the result straight away. If we cannot be sure, a person looks at it. {keptNote}
               </Numbered>
             </ol>
             <Banner tone="info" title="Before the camera check">
@@ -658,7 +671,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
           </div>
         ) : null}
 
-        {step === "DOCUMENT_PHOTO" ? (
+        {step === "DOCUMENT_PHOTO" && side === "front" ? (
           <CameraStep
             key="document"
             title={`Photograph of your ${docName.toLowerCase()}`}
@@ -674,6 +687,28 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
             onBack={() => next("DOCUMENT")}
             onUse={(f) => {
               setDocument(f);
+              if (hasBack(docType)) setSide("back");
+              else next("SELFIE");
+            }}
+          />
+        ) : null}
+
+        {step === "DOCUMENT_PHOTO" && side === "back" ? (
+          <CameraStep
+            key="document-back"
+            title={`Back of your ${docName.toLowerCase()}`}
+            hint="Turn the card over and photograph the back, flat, in good light, all four corners in view."
+            facing="environment"
+            frame="document"
+            allowUpload
+            acceptPdf
+            skipReviewWhenAuto
+            uploadLabel="Back of the document"
+            deviceLabel="Back of the document from your device camera"
+            busy={submit.isPending}
+            onBack={() => setSide("front")}
+            onUse={(f) => {
+              setBack(f);
               next("SELFIE");
             }}
           />
@@ -702,6 +737,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
             <div className="space-y-4">
               <section aria-label="Your photographs" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Thumb file={document} caption="Identity document" retake="Retake the document photograph" onRetake={() => next("DOCUMENT_PHOTO")} />
+                {hasBack(docType) ? <Thumb file={back} caption="Back of the document" retake="Retake both sides" onRetake={() => next("DOCUMENT_PHOTO")} /> : null}
                 <Thumb file={selfie} caption="Selfie" retake="Retake the selfie" onRetake={() => next("SELFIE")} />
               </section>
               <section aria-label="Your details" hidden={!!retake && !!detailsProblem(details)} className="rounded-2xl border border-border bg-surface-sunken/40 p-4 sm:p-5">
@@ -742,7 +778,7 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
                   <ShieldCheck className="size-4" />
                 </span>
                 <Checkbox isSelected={agreed} onChange={setAgreed}>
-                  I agree that a program compares my live photograph with the photograph on my document. Neither photograph is kept when the platform decides.
+                  I agree that a program compares my live photograph with the photograph on my document. {keptNote}
                 </Checkbox>
               </div>
             </div>
@@ -768,9 +804,9 @@ export function IdentityWizard({ retake = null }: { retake?: IdvCase | null }) {
                   isDisabled={!agreed}
                   icon={<ShieldCheck aria-hidden className="size-4" />}
                   onPress={() => {
-                    const back = firstIncomplete({ details, docType, document, selfie });
+                    const missing = firstIncomplete({ details, docType, document, back, selfie });
                     // on a retake the typed details may be gone (the page was reloaded): only the two photographs are needed again
-                    if (back && !(retake && (back === "DETAILS" || back === "DOCUMENT"))) return next(back);
+                    if (missing && !(retake && (missing === "DETAILS" || missing === "DOCUMENT"))) return next(missing);
                     submit.mutate();
                   }}
                 >

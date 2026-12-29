@@ -121,7 +121,7 @@ async def detail(conn: AsyncConnection, case_id: str, *, now: datetime) -> dict[
             "status": row.status, "requested_at": row.requested_at.isoformat(), "photos_kept_until": row.retain_until.isoformat(),
             "decided_at": row.decided_at.isoformat() if row.decided_at else None, "decision_code": row.decision_code,
         },
-        "photos": {k: await idv_media.describe(conn, case_id, now=now, kind=k) for k in idv_media.REVIEW_KINDS},
+        "photos": {k: await idv_media.describe(conn, case_id, now=now, kind=k) for k in idv_media.SHOWN_KINDS},
         "reject_codes": sorted(svc.REJECT_CODES),
     }  # fmt: skip
 
@@ -129,7 +129,7 @@ async def detail(conn: AsyncConnection, case_id: str, *, now: datetime) -> dict[
 async def open_photo(
     conn: AsyncConnection, tenant_id: str, case_id: str, *, kind: str, reviewer: str, reason: str, now: datetime
 ) -> dict[str, Any]:  # fmt: skip
-    if kind not in idv_media.REVIEW_KINDS:
+    if kind not in idv_media.SHOWN_KINDS:
         raise svc.CaseError("CODE_INVALID", "Say which photograph: document or selfie.")
     return await idv_media.open_grant(
         conn, tenant_id, case_id, reviewer=reviewer, reason=reason, now=now, kind=kind

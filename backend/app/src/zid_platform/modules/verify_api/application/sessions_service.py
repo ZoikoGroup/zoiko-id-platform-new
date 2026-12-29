@@ -255,6 +255,9 @@ async def _load(
     return await _expire_if_due(conn, row, now)
 
 
+load_own = _load  # this application's own session, locked, in its environment (also used by the application receipts)
+
+
 # ------------------------------------------------------------------------------- the partner's server
 
 

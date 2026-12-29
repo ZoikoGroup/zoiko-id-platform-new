@@ -188,6 +188,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/verify-api/applications/{tenant_id}/{application_id}/receipt-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Receipt Requirement
+         * @description Record that this company agreed to confirm which decision it applied, by when, under which contract (addendum A02).
+         */
+        put: operations["set_receipt_requirement_operator_verify_api_applications__tenant_id___application_id__receipt_requirement_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/applications/{tenant_id}/{application_id}/receipts-overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overdue Receipts
+         * @description Partner operations: decisions whose confirmation is past its agreed deadline.
+         */
+        get: operations["overdue_receipts_operator_verify_api_applications__tenant_id___application_id__receipts_overdue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/verify-api/cases": {
         parameters: {
             query?: never;
@@ -270,6 +310,57 @@ export interface paths {
         get: operations["verified_companies_operator_verify_api_companies_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Corrections */
+        get: operations["list_corrections_operator_verify_api_corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/corrections/{tenant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Correction */
+        post: operations["add_correction_operator_verify_api_corrections__tenant_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/verify-api/corrections/{tenant_id}:close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Correction */
+        post: operations["close_correction_operator_verify_api_corrections__tenant_id__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1967,6 +2058,26 @@ export interface components {
          * @enum {string}
          */
         ChangeClass: "STANDARD" | "RISKY" | "FIX" | "SECURITY";
+        /** CorrectionBody */
+        CorrectionBody: {
+            /** Kind */
+            kind: string;
+            /** Reference */
+            reference: string;
+            /** What */
+            what: string;
+        };
+        /** CorrectionCloseBody */
+        CorrectionCloseBody: {
+            /** Kind */
+            kind: string;
+            /** Reference */
+            reference: string;
+            /** Resolution */
+            resolution: string;
+            /** Revision */
+            revision: number;
+        };
         /** DeclareBody */
         DeclareBody: {
             /** Cells */
@@ -2134,6 +2245,13 @@ export interface components {
             recovery_keys_ready: boolean;
             /** Replica Lag S */
             replica_lag_s?: number | null;
+        };
+        /** ReceiptRequirementBody */
+        ReceiptRequirementBody: {
+            /** Confirm Within Hours */
+            confirm_within_hours: number;
+            /** Contract Ref */
+            contract_ref: string;
         };
         /** RestoreBody */
         RestoreBody: {
@@ -2823,6 +2941,78 @@ export interface operations {
             };
         };
     };
+    set_receipt_requirement_operator_verify_api_applications__tenant_id___application_id__receipt_requirement_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRequirementBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overdue_receipts_operator_verify_api_applications__tenant_id___application_id__receipts_overdue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     open_cases_operator_verify_api_cases_get: {
         parameters: {
             query?: never;
@@ -2970,6 +3160,113 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    list_corrections_operator_verify_api_corrections_get: {
+        parameters: {
+            query?: {
+                sandbox?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_correction_operator_verify_api_corrections__tenant_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_correction_operator_verify_api_corrections__tenant_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionCloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

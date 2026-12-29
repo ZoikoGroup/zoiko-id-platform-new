@@ -47,12 +47,13 @@ async def keep_capture(
     session_id: str,
     document: bytes,
     selfie: bytes,
+    back: bytes | None = None,
     captured_at: datetime,
     now: datetime,
     result: str = "SUBMITTED",
     reason_code: str | None = None,
 ) -> int:
-    """Keep the two photographs of this attempt. Returns how many were kept. Never raises: a photograph that cannot be kept must not undo the verification, so a failure keeps nothing for this attempt."""
+    """Keep the photographs of this attempt. Returns how many were kept. Never raises: a photograph that cannot be kept must not undo the verification, so a failure keeps nothing for this attempt."""
     days = keep_days()
     if days <= 0:
         return 0
@@ -62,7 +63,13 @@ async def keep_capture(
             subject = partner_capture.applicant_for(session_id)
             expires = now + timedelta(days=days)
             kept = 0
-            for kind, content in (("DOCUMENT", document), ("SELFIE", selfie)):
+            for kind, content in (
+                ("DOCUMENT", document),
+                ("DOCUMENT_BACK", back),
+                ("SELFIE", selfie),
+            ):
+                if content is None:
+                    continue
                 content_type = _type_of(content)
                 if content_type is None:
                     continue

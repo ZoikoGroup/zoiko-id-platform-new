@@ -1167,7 +1167,7 @@ export function createCellApi(t: Transport) {
       open: (market: string, route = "CHIP") => post<M.IdvCase>("/v1/idv/cases", { market, route }),
       nonce: (id: string) => post<{ case_id: string; nonce: string; issued_at: string }>(`/v1/idv/cases/${seg(id)}/nonce`),
       /** The platform measures the photograph, reads its printed lines and checks the envelope itself; nothing here states a result. */
-      documentImage: (id: string, body: { nonce: string; image_base64: string; captured_at: string; declared?: { surname: string; given_names: string; document_number: string; birth_date: string }; selfie_base64?: string; consent?: boolean; details?: { name?: string; number?: string; birth_date?: string } }) =>
+      documentImage: (id: string, body: { nonce: string; image_base64: string; captured_at: string; declared?: { surname: string; given_names: string; document_number: string; birth_date: string }; selfie_base64?: string; back_image_base64?: string; consent?: boolean; details?: { name?: string; number?: string; birth_date?: string } }) =>
         post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/document-image`, { ...body, virtual_camera: null, channel: "WEB" }),
       consent: (id: string, noticeVersion: string, consented: boolean) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/consent`, { notice_version: noticeVersion, consented }),
       withdraw: (id: string) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/consent:withdraw`),
@@ -1176,6 +1176,8 @@ export function createCellApi(t: Transport) {
       /** A reviewer's side of a case that people decide (CR-124): the photograph is opened only with a reason, for minutes, and never appears in a list. */
       reviewView: (id: string) => get<M.IdvReview>(`/v1/idv/cases/${seg(id)}/review`),
       reviewQueue: () => get<M.IdvQueue>("/v1/idv/review-queue"),
+      photos: (id: string) => get<M.IdvCasePhotos>(`/v1/idv/cases/${seg(id)}/photos`),
+      openPhoto: (id: string, mediaId: string, reason: string) => post<M.IdvCasePhotoOpened>(`/v1/idv/cases/${seg(id)}/photos/${seg(mediaId)}:open`, { reason }),
       attestDate: (id: string, expired: boolean) => post<M.IdvCase>(`/v1/idv/cases/${seg(id)}/attest-date`, { expired }),
       mediaAccess: (id: string, reason: string) => post<M.IdvMediaGrant>(`/v1/idv/cases/${seg(id)}/media:access`, { reason }),
       mediaRead: (id: string, grantId: string) => get<M.IdvMedia>(`/v1/idv/cases/${seg(id)}/media/${seg(grantId)}`),
@@ -1597,6 +1599,12 @@ export function createOperatorApi(t: Transport) {
         post<M.VerifyUnlimited & { tenant_id: string }>(`/operator/verify-api/unlimited/${seg(tenantId)}:grant`, body),
       verifyUnlimitedRevoke: (tenantId: string, reason: string) => post<{ tenant_id: string; unlimited: boolean }>(`/operator/verify-api/unlimited/${seg(tenantId)}:revoke`, { reason }),
       verifyUnlimitedUsage: (tenantId: string) => get<M.VerifyUnlimitedUsage>(`/operator/verify-api/unlimited/${seg(tenantId)}/usage`),
+      /** Corrected results that need a person, and the agreed confirmation deadline of an application (CR-211). */
+      verifyCorrections: (sandbox: boolean) => get<M.CorrectionList>(`/operator/verify-api/corrections?sandbox=${sandbox}`),
+      verifyCorrectionAdd: (body: { tenant_id: string; kind: M.CorrectionKind; reference: string; what: string }) => post<{ revision: number }>(`/operator/verify-api/corrections/${seg(body.tenant_id)}`, { kind: body.kind, reference: body.reference, what: body.what }),
+      verifyCorrectionClose: (body: { tenant_id: string; kind: M.CorrectionKind; reference: string; revision: number; resolution: string }) => post<{ revision: number }>(`/operator/verify-api/corrections/${seg(body.tenant_id)}:close`, { kind: body.kind, reference: body.reference, revision: body.revision, resolution: body.resolution }),
+      verifyReceiptDeadline: (tenantId: string, applicationId: string, body: { confirm_within_hours: number; contract_ref: string }) =>
+        t.request<{ required_since: string }>("PUT", `/operator/verify-api/applications/${seg(tenantId)}/${seg(applicationId)}/receipt-requirement`, { body }),
       verifySettlements: (month: string) => get<M.VerifySettlementMonth>(`/operator/verify-api/settlements/${seg(month)}`),
       verifySettlementRun: (month: string) => post<M.VerifySettlementRun>(`/operator/verify-api/settlements/${seg(month)}:run`, {}),
       /** Who enforcement would refuse, from what shadow mode has seen (plan-enforcement-design, PE-1). */
@@ -1842,7 +1850,7 @@ export function createOperatorApi(t: Transport) {
       /** Identity checks sent to an operator after every photo try failed (CR-190): the two photographs open only with a reason, and one operator decides. */
       idvReviewQueue: (status: "OPEN" | "APPROVED" | "REJECTED" = "OPEN") => get<{ items: M.IdvReviewQueueItem[] }>("/v1/idv/review/queue", { status }),
       idvReviewCase: (caseId: string) => get<M.IdvReviewCase>(`/v1/idv/review/cases/${seg(caseId)}`),
-      idvReviewPhotoAccess: (caseId: string, kind: "document" | "selfie", reason: string) => post<M.IdvReviewGrant>(`/v1/idv/review/cases/${seg(caseId)}/photos:access`, { kind, reason }),
+      idvReviewPhotoAccess: (caseId: string, kind: "document" | "document_back" | "selfie", reason: string) => post<M.IdvReviewGrant>(`/v1/idv/review/cases/${seg(caseId)}/photos:access`, { kind, reason }),
       idvReviewPhoto: (caseId: string, grantId: string) => get<M.IdvReviewPhoto>(`/v1/idv/review/cases/${seg(caseId)}/photos/${seg(grantId)}`),
       idvReviewApprove: (caseId: string) => post<{ case_id: string; decision: string; state: string }>(`/v1/idv/review/cases/${seg(caseId)}:approve`),
       idvReviewReject: (caseId: string, code: string) => post<{ case_id: string; decision: string; state: string }>(`/v1/idv/review/cases/${seg(caseId)}:reject`, { code }),

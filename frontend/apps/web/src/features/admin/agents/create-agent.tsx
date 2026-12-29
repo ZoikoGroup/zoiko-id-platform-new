@@ -30,7 +30,6 @@ import {
   progress,
   keyAgentCanUse,
   platformRuns,
-  readsOrUndoes,
   stepToShow,
   suggestedAudience,
   type Batch,
@@ -117,10 +116,6 @@ function PlanForm({ tools, onDone }: { tools: ToolItem[]; onDone: (p: Plan) => v
             ) : platformRuns(t) && t.default_risk_class > 1 ? (
               <Badge size="xs" tone="info">
                 risk {t.default_risk_class}: started from Run a tool
-              </Badge>
-            ) : !readsOrUndoes(t) ? (
-              <Badge size="xs" tone="warn">
-                may be refused
               </Badge>
             ) : null}
           </Checkbox>

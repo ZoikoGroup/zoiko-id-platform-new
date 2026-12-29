@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from conftest import ctx  # noqa: F401
-from onboarding_fixture import onboard
+from onboarding_fixture import give_role, onboard
 from test_idv_media_pg import (  # noqa: F401
     READING,
     app_for,
@@ -340,3 +340,100 @@ def test_a_new_case_does_not_reset_a_persons_attempts(
         assert (
             fourth.status_code == 429 and fourth.json()["error"]["code"] == "FACE_ATTEMPTS_USED_UP"
         ), fourth.text
+
+
+def test_the_back_of_a_card_is_kept_with_the_pair_for_review_and_never_otherwise(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.1)  # never matches, so the last try keeps its photographs
+    o = onboard(rt_url)
+    me = o.bearer(o.owner, scope=SCOPE)
+    held = "SELECT checks->>'kind' FROM verify.idv_case_media WHERE case_id = CAST(:c AS uuid) AND superseded_at IS NULL"
+    with app_for(rt_url, o, face_entry(0.363)) as api:
+        api.app.state.idv_face_route_ack = FACE_ROUTE_ACK
+        case = api.post(
+            "/v1/idv/cases", headers=me, json={"market": "GB", "route": "WEB_FACE"}
+        ).json()["case_id"]
+        for attempt in range(3):
+            nonce = api.post(f"/v1/idv/cases/{case}/nonce", headers=me).json()["nonce"]
+            sent = api.post(
+                f"/v1/idv/cases/{case}/document-image",
+                headers=me,
+                json={
+                    "nonce": nonce,
+                    "image_base64": base64.b64encode(photo()).decode(),
+                    "back_image_base64": base64.b64encode(photo()).decode(),
+                    "selfie_base64": base64.b64encode(photo()).decode(),
+                    "captured_at": datetime.now(UTC).isoformat(),
+                    "channel": "WEB",
+                    "consent": True,
+                },
+            )
+            assert sent.status_code == 200, sent.text
+            if attempt < 2:
+                assert rows(owner_url, held, c=case) == []  # a try is left: nothing is kept
+    assert sorted(r[0] for r in rows(owner_url, held, c=case)) == [
+        "document",
+        "document_back",
+        "selfie",
+    ]
+
+
+def test_a_company_that_keeps_photographs_lets_only_its_administrators_open_them_with_a_reason(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZID_VERIFY_KEEP_PHOTOS_DAYS", "14")
+    similarity(monkeypatch, 0.6)
+    # opening a photograph is raw evidence; owners and administrators hold that right (CR-205), and this fixture has to name it
+    o = onboard(rt_url, extra_actions=("evidence.object.read",), extra_resources=("idv_case:*",))
+    me, colleague = o.bearer(o.owner, scope=SCOPE), o.bearer(o.second, scope=SCOPE)
+    with app_for(rt_url, o, face_entry(0.363)) as api:
+        api.app.state.idv_face_route_ack = FACE_ROUTE_ACK
+        case = api.post(
+            "/v1/idv/cases", headers=me, json={"market": "GB", "route": "WEB_FACE"}
+        ).json()
+        assert case["photos_kept_days"] == 14  # said before anything is photographed
+        case = case["case_id"]
+        nonce = api.post(f"/v1/idv/cases/{case}/nonce", headers=me).json()["nonce"]
+        image = base64.b64encode(photo()).decode()
+        done = api.post(
+            f"/v1/idv/cases/{case}/document-image",
+            headers=me,
+            json={
+                "nonce": nonce,
+                "image_base64": image,
+                "back_image_base64": image,
+                "selfie_base64": image,
+                "captured_at": datetime.now(UTC).isoformat(),
+                "channel": "WEB",
+                "consent": True,
+            },
+        )
+        assert done.json()["decision"] == "APPROVED", done.json()
+
+        photos = f"/v1/idv/cases/{case}/photos"
+        listed = api.get(photos, headers=me).json()
+        assert sorted(i["kind"] for i in listed["items"]) == [
+            "record_back",
+            "record_document",
+            "record_selfie",
+        ]
+        assert listed["opened"] == [] and "image_base64" not in str(listed)
+        # these are not the reviewer's photographs: a decided case shows the reviewer none
+        assert api.get(f"/v1/idv/cases/{case}/review", headers=me).json()["photo"] == {
+            "has_photo": False
+        }
+        one = f"{photos}/{listed['items'][0]['media_id']}:open"
+        why = {"reason": "Checking a complaint about this check"}
+        # a colleague who is not an owner or administrator is told there is no such case
+        assert api.get(photos, headers=colleague).status_code == 404
+        assert api.post(one, headers=colleague, json=why).status_code == 404
+        assert api.post(one, headers=me, json={"reason": "short"}).status_code == 422
+        got = api.post(one, headers=me, json=why)
+        assert got.status_code == 200, got.text
+        assert got.json()["image_base64"] and got.headers["cache-control"] == "no-store"
+        log = api.get(photos, headers=me).json()["opened"]
+        assert [(e["reason"], e["opened_by"]) for e in log] == [(why["reason"], o.owner)]
+        give_role(rt_url, o, o.second, "ADMIN")
+        assert api.post(one, headers=colleague, json=why).status_code == 200
+        assert len(api.get(photos, headers=colleague).json()["opened"]) == 2

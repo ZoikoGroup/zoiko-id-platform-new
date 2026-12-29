@@ -48,7 +48,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   if (!sameOrigin(req)) return errorJson(403, "CSRF_REJECTED", "The request could not be verified.");
   const { token } = await ctx.params;
   if (!validToken(token)) return errorJson(404, "LAUNCH_INVALID", "This link cannot be used.");
-  let body: { action?: string; outcome?: string; consented?: unknown; notice_version?: unknown; nonce?: unknown; captured_at?: unknown; image_base64?: unknown; selfie_base64?: unknown; name?: unknown; number?: unknown; birth_date?: unknown; liveness_frames?: unknown };
+  let body: { action?: string; outcome?: string; consented?: unknown; notice_version?: unknown; nonce?: unknown; captured_at?: unknown; image_base64?: unknown; selfie_base64?: unknown; back_image_base64?: unknown; name?: unknown; number?: unknown; birth_date?: unknown; liveness_frames?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -70,6 +70,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     body.captured_at.length <= 40 &&
     typeof body.image_base64 === "string" &&
     typeof body.selfie_base64 === "string" &&
+    (body.back_image_base64 === undefined || typeof body.back_image_base64 === "string") &&
     // the name is sent only when the person typed it; when the company sent it with the session there is none (CR-187)
     (body.name === undefined || body.name === null || (typeof body.name === "string" && body.name.trim().length > 0 && body.name.length <= 120)) &&
     (body.number === undefined || body.number === null || (typeof body.number === "string" && body.number.length <= 40)) &&
@@ -80,6 +81,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       captured_at: body.captured_at,
       image_base64: body.image_base64,
       selfie_base64: body.selfie_base64,
+      ...(typeof body.back_image_base64 === "string" ? { back_image_base64: body.back_image_base64 } : {}),
       ...(typeof body.name === "string" ? { name: body.name } : {}),
       ...(typeof body.number === "string" && body.number.trim() ? { number: body.number } : {}),
       ...(typeof body.birth_date === "string" && body.birth_date ? { birth_date: body.birth_date } : {}),

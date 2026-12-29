@@ -107,7 +107,7 @@ function Capture({ c }: { c: IdvCase }) {
           {live ? <p role="status">Live photograph ready: {live.name}</p> : null}
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1" />
-            <span>I agree that a program compares my live photograph with the photograph on my document. Neither photograph is kept.</span>
+            <span>I agree that a program compares my live photograph with the photograph on my document. {(c.photos_kept_days ?? 0) > 0 ? `Your company keeps these photographs for ${c.photos_kept_days} days. Its owner, and administrators the owner allows, can open them and must record why.` : "Neither photograph is kept."}</span>
           </label>
         </div>
       ) : null}

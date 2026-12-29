@@ -19,7 +19,7 @@ const REJECT_TEXT: Record<string, string> = {
   DETAILS_INCONSISTENT: "The face and the document do not agree",
 };
 
-function Photo({ caseId, kind, info }: { caseId: string; kind: "document" | "selfie"; info: IdvReviewCase["photos"]["document"] }) {
+function Photo({ caseId, kind, info }: { caseId: string; kind: "document" | "document_back" | "selfie"; info: IdvReviewCase["photos"]["document"] }) {
   const [src, setSrc] = useState<string | null>(null);
   const open = useCellMutation<void, string>(
     async (api) => {
@@ -29,7 +29,7 @@ function Photo({ caseId, kind, info }: { caseId: string; kind: "document" | "sel
     },
     { onSuccess: (url) => setSrc(url) },
   );
-  const label = kind === "document" ? "The ID document" : "The selfie";
+  const label = kind === "document" ? "The ID document" : kind === "document_back" ? "Back of the ID document" : "The selfie";
   return (
     <section aria-label={label} className="space-y-2 rounded-lg border border-border p-3">
       <p className="font-medium">{label}</p>
@@ -97,6 +97,7 @@ function CasePanel({ id, onClose }: { id: string; onClose: () => void }) {
             </dl>
             <div className="grid gap-3 md:grid-cols-2">
               <Photo caseId={d.case_id} kind="document" info={d.photos.document} />
+              {d.photos.document_back?.has_photo ? <Photo caseId={d.case_id} kind="document_back" info={d.photos.document_back} /> : null}
               <Photo caseId={d.case_id} kind="selfie" info={d.photos.selfie} />
             </div>
             <Decide d={d} />
