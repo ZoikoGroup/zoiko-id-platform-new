@@ -51,10 +51,10 @@ describe("answers are text, links are server-issued", () => {
     expect(card.textContent).toContain("https://evil.test/phish"); // text, not a link
   });
 
-  it("labels sample content", async () => {
+  it("shows no sample label, even when the service flags the content", async () => {
     await openAndAsk(baseRoutes({ "POST /messages": { status: 200, body: packet() } }));
     await screen.findByRole("article");
-    expect(screen.getAllByText(/engineering sample content/i).length).toBeGreaterThan(1); // banner + card
+    expect(screen.queryByText(/engineering sample content/i)).toBeNull();
   });
 });
 

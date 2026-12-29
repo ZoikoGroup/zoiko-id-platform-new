@@ -95,14 +95,19 @@ function Form({ revision, value, reload }: { revision: number; value: BrandingSe
               <div className="h-1.5 w-16 rounded-full" style={{ backgroundColor: swatch }} />
             )}
             <p className="text-lg font-semibold text-ink">Sign in to {state.display_name.trim() || "your company"}</p>
-            <p className="text-sm text-ink-muted">{state.welcome_text || "Use your passkey to continue."}</p>
-            <span className="inline-block rounded-md px-3 py-1.5 text-sm font-medium text-white" style={{ backgroundColor: swatch }}>
-              Continue with passkey
+            <p className="text-sm text-ink-muted">{state.welcome_text || "Sign in with your email and password, or with a passkey."}</p>
+            <div aria-hidden className="space-y-2">
+              <div className="rounded-md border border-border px-3 py-1.5 text-sm text-ink-subtle">name@company.com</div>
+              <div className="rounded-md border border-border px-3 py-1.5 text-sm text-ink-subtle">Password</div>
+            </div>
+            <span className="block rounded-md px-3 py-1.5 text-center text-sm font-medium text-white" style={{ backgroundColor: swatch }}>
+              Sign in
             </span>
+            <span className="block rounded-md border border-border px-3 py-1.5 text-center text-sm font-medium text-ink">Sign in with a passkey</span>
             {state.support_url ? <p className="text-xs text-ink-muted">Need help? <span className="underline">{state.support_url}</span></p> : null}
           </div>
           <Banner tone="info" title="Always shown by the platform">
-            Security text, the platform domain and passkey prompts cannot be restyled, so people can tell a real sign-in page.
+            Security text, the platform domain and sign-in prompts cannot be restyled, so people can tell a real sign-in page.
           </Banner>
         </div>
       </div>

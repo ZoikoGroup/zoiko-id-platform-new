@@ -99,7 +99,7 @@ describe("proxy", () => {
     const res = await bff.proxy(
       new Request("https://id.test/api/bff/sessions/abc:revoke", {
         method: "POST",
-        headers: { ...h, "x-zid-csrf": "csrf-token", "idempotency-key": "k1", "content-type": "application/json" },
+        headers: { ...h, "x-zid-csrf": "csrf-token", "idempotency-key": "k1", "x-download-token": "dl-token", "content-type": "application/json" },
         body: "{}",
       }),
       ["sessions", "abc:revoke"],
@@ -109,6 +109,7 @@ describe("proxy", () => {
     expect(seen?.get("authorization")).toBe("Bearer at");
     expect(seen?.get("cookie")).toBeNull();
     expect(seen?.get("idempotency-key")).toBe("k1");
+    expect(seen?.get("x-download-token")).toBe("dl-token"); // an export download is refused by the cell without it
     expect(res.headers.get("set-cookie") ?? "").not.toContain("x=y");
     expect(res.headers.get("cache-control")).toContain("no-store");
   });

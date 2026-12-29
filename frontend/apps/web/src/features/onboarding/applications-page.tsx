@@ -179,7 +179,7 @@ export function ApplicationsPage() {
           {tab === "credentials" ? <CredentialsPanel apps={appItems} clients={clientItems} loading={apps.isPending || clients.isPending} /> : null}
           {tab === "test" ? (
             <Panel icon={SquareCheckBig} title="Test & validate" description="Connect your application, then watch its first access questions arrive.">
-              <div className="p-5">{apps.isPending ? <LoadingRows rows={3} /> : <ConnectGuide apps={appItems} />}</div>
+              <div className="p-5">{apps.isPending ? <LoadingRows rows={3} /> : <ConnectGuide apps={appItems} onManage={() => setTab("applications")} />}</div>
             </Panel>
           ) : null}
         </div>

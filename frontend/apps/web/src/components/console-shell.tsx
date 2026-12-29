@@ -114,9 +114,8 @@ const NAV: NavGroup[] = [
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
-      { id: "my-verification", label: "Identity Verification", href: "/account/verification", icon: ScanFace },
+      { id: "my-idv", label: "Identity Verification", href: "/account/identity-proofing", icon: ScanFace },
       { id: "recovery-codes", label: "Recovery Codes", href: "/account/recovery", icon: LifeBuoy },
-      { id: "my-idv", label: "Passport Identity Check", href: "/account/identity-proofing", icon: ScanFace },
     ],
   },
 ];

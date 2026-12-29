@@ -191,9 +191,9 @@ function CreatePassword({ ticket, email, company, next }: { ticket: string; emai
   const [again, setAgain] = useState("");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const short = password.length > 0 && password.length < 12;
+  const short = password.length > 0 && password.length < 8;
   const differs = again.length > 0 && again !== password;
-  const usable = password.length >= 12 && password.length <= 128 && again === password;
+  const usable = password.length >= 8 && password.length <= 128 && again === password;
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -237,8 +237,8 @@ function CreatePassword({ ticket, email, company, next }: { ticket: string; emai
             autoComplete="new-password"
             value={password}
             onChange={setPassword}
-            description="At least 12 characters."
-            errorMessage={short ? "Use at least 12 characters." : undefined}
+            description="At least 8 characters."
+            errorMessage={short ? "Use at least 8 characters." : undefined}
           />
           <TextField
             label="Repeat password"
