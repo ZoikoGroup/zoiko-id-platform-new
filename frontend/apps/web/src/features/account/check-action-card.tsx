@@ -26,7 +26,6 @@ export function CheckAction() {
 
   const [action, setAction] = useState("");
   const [amount, setAmount] = useState("");
-  const [reference, setReference] = useState("");
   const [mandateId, setMandateId] = useState("");
   const [answer, setAnswer] = useState<EvaluationResult | null>(null);
 
@@ -52,12 +51,13 @@ export function CheckAction() {
               options={[{ id: "__none__", label: "No limit, just my permission" }, ...active.map((m) => ({ id: m.mandate_id, label: `Up to ${m.value_limit ?? "any"} ${m.currency ?? ""}`.trim() }))]}
             />
           ) : null}
-          <TextField label={`Amount${mandate?.currency ? ` (${mandate.currency})` : " (optional)"}`} value={amount} onChange={(v) => { setAmount(v); setAnswer(null); }} inputMode="decimal" mono placeholder="0.00" isDisabled={!mandate?.currency} />
-          <TextField label="Reference (optional)" value={reference} onChange={setReference} description="For example an invoice number." />
+          {mandate?.currency ? (
+            <TextField label={`Amount (${mandate.currency})`} value={amount} onChange={(v) => { setAmount(v); setAnswer(null); }} inputMode="decimal" mono placeholder="0.00" />
+          ) : null}
           <Button
             pending={ask.isPending}
             isDisabled={!me || !chosen}
-            onPress={() => me && ask.mutate(buildCheck({ me, action: chosen, reference, amount, currency: mandate?.currency ?? null, mandateId: mandate?.mandate_id ?? null }))}
+            onPress={() => me && ask.mutate(buildCheck({ me, action: chosen, reference: "", amount, currency: mandate?.currency ?? null, mandateId: mandate?.mandate_id ?? null }))}
           >
             Check
           </Button>
