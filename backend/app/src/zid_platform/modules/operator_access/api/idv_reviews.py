@@ -69,7 +69,7 @@ actions = Actions(
 
 class AccessIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["document", "selfie"]
+    kind: Literal["document", "document_back", "selfie"]
     reason: str = Field(min_length=10, max_length=500)
 
 

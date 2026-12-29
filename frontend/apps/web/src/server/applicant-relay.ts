@@ -11,7 +11,7 @@ const RULES: ReadonlyArray<[string, RegExp]> = [
 
 export const TOKEN_HEADER = "x-zoiko-applicant-token";
 /** A document and a live photograph, base64, with room for the JSON around them. */
-export const MAX_BODY_BYTES = 24 * 1024 * 1024;
+export const MAX_BODY_BYTES = 32 * 1024 * 1024; // three photographs of up to 6 MB, as base64
 
 export function allowed(method: string, path: string): boolean {
   return RULES.some(([m, re]) => m === method && re.test(path));

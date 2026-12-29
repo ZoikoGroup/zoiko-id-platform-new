@@ -4985,9 +4985,11 @@ export type KybPolicyProposed = { policy_hash: string; market_key: string; versi
 
 /** An identity proofing case (WF03, CR-110): codes and states only, no document data, image or score. */
 export type IdvDecision = "APPROVED" | "REVIEW_REQUIRED" | "REJECTED" | "INDETERMINATE" | "ABANDONED";
-export type IdvProgress = { saved: boolean; step?: string; doc_type?: string; country?: string; updated_at?: string };
+export type IdvProgress = { saved: boolean; photos_kept_days?: number; step?: string; doc_type?: string; country?: string; updated_at?: string };
 export type IdvCase = {
   case_id: string;
+  /** How many days the company keeps this check's photographs; 0 or absent keeps none. */
+  photos_kept_days?: number;
   market: string;
   route: string;
   state: "OPEN" | "CLOSED";
@@ -5022,7 +5024,7 @@ export type IdvReviewCase = {
   created_at: string;
   face: string;
   review: { status: "OPEN" | "APPROVED" | "REJECTED"; requested_at: string; photos_kept_until: string; decided_at: string | null; decision_code: string | null };
-  photos: { document: IdvReviewPhotoInfo; selfie: IdvReviewPhotoInfo };
+  photos: { document: IdvReviewPhotoInfo; selfie: IdvReviewPhotoInfo; document_back?: IdvReviewPhotoInfo };
   reject_codes: string[];
 };
 export type IdvReviewGrant = { grant_id: string; expires_at: string; reads_left: number };
@@ -5228,6 +5230,10 @@ export type IdvQueueItem = { case_id: string; market: string; route: string; cre
 export type IdvQueue = { items: IdvQueueItem[]; overdue: number };
 export type IdvMediaGrant = { grant_id: string; expires_at: string; reads_left: number };
 export type IdvMedia = { content_type: string; image_base64: string; checks: Record<string, string>; reads_left: number };
+export type IdvCasePhotoKind = "record_document" | "record_back" | "record_selfie";
+export type IdvCasePhoto = { media_id: string; kind: IdvCasePhotoKind; captured_at: string; expires_at: string; available: boolean };
+export type IdvCasePhotos = { keeping_days: number; items: IdvCasePhoto[]; opened: { access_id: string; opened_by: string; reason: string; kind: IdvCasePhotoKind; opened_at: string }[] };
+export type IdvCasePhotoOpened = { content_type: string; image_base64: string; kind: IdvCasePhotoKind };
 export type AgeCheckIn = { threshold: number; birth_date?: string };
 export type AgeCheckResult = { threshold: number; result: "AT_LEAST" | "UNDER" | "UNDETERMINED"; method: "VERIFIED_BIRTH_DATE" | "ESTIMATION" | "SELF_DECLARED"; valid_until: string | null; reason_codes: string[]; fallback_offered: boolean; limitations: string[] };
 
@@ -5317,7 +5323,7 @@ export type VerifyApiRisk = { rules_version: string; level: "LOW" | "MEDIUM" | "
 /** A photograph kept for a verification: a pointer, never the image. */
 export type VerifyApiMedia = {
   media_id: string;
-  kind: "DOCUMENT" | "SELFIE";
+  kind: "DOCUMENT" | "DOCUMENT_BACK" | "SELFIE";
   attempt: number;
   content_type: string;
   byte_length: number;
@@ -5608,6 +5614,11 @@ export type VerifySettlementMonth = { month: string; items: VerifySettlement[] }
 export type VerifyUnlimited = { granted_at: Iso };
 /** One verified company on the operator's list (CR-210). */
 export type VerifyUnlimitedCompany = { tenant_id: string; company: string; company_verified: boolean; production_open: boolean; checks_this_month: number; unlimited: boolean; granted_at: Iso | null; reason: string | null };
+/** A corrected result, or a missed confirmation, waiting for an operator (CR-211). */
+export type CorrectionKind = "VERIFY_API" | "IDENTITY_CASE" | "PASS" | "CREDENTIAL" | "OTHER";
+export type CorrectionItem = { tenant_id: string; company: string; kind: CorrectionKind; reference: string; revision: number; application: string | null; environment: string | null; outcome: string | null; previous_outcome: string | null; what: string | null; changed_at: Iso; customer_confirmed: boolean; due_at: Iso | null; overdue: boolean; approval_withdrawn: boolean };
+export type CorrectionApplication = { tenant_id: string; company: string; application_id: string; name: string; environment: string; confirm_within_hours: number | null; contract_ref: string | null };
+export type CorrectionList = { items: CorrectionItem[]; applications: CorrectionApplication[]; companies: { tenant_id: string; company: string }[] };
 /** What a company with unlimited access used, month by month (CR-210). `live` counts real checks, `test` the sandbox. */
 export type VerifyUnlimitedCounts = { sessions_started: number; verified: number; not_verified: number; inconclusive: number; review_required: number; canceled: number; expired: number };
 export type VerifyUnlimitedMonth = { month: string; unlimited: boolean; checks_completed: number; live: VerifyUnlimitedCounts; test: VerifyUnlimitedCounts; applications: (VerifyUnlimitedCounts & { application_id: string; application_name: string; environment: string })[] };

@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { ApiErrorView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { CasePhotos } from "./case-photos";
 import { canReview, claimText, DECISION, explainReason, IDV_KEY, problemText, SIGNAL_LABEL, signalWords } from "./logic";
 import { ReviewerPanel } from "./reviewer-panel";
 import { ReviewQueue } from "./review-queue";
@@ -50,6 +51,7 @@ function Detail({ c }: { c: IdvCase }) {
       <p className="text-ink-subtle">
         Decided under the market's rules {c.policy_version} (digest {c.policy_hash.slice(0, 15)}…).
       </p>
+      <CasePhotos key={c.case_id} caseId={c.case_id} />
       {canReview(c) ? (
         <>
           <ReviewerPanel caseId={c.case_id} />

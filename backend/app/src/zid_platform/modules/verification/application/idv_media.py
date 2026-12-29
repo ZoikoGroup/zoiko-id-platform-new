@@ -8,6 +8,7 @@ that lasts minutes and reads at most three times, and every grant is a stored re
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -71,14 +72,17 @@ async def supersede(conn: AsyncConnection, case_id: str, now: datetime) -> None:
 
 
 REVIEW_PHOTO_DAYS = 7  # the two photographs of a person sent for review are kept this long and no longer, whatever the market's own period is
-REVIEW_KINDS = ("document", "selfie")
+REVIEW_KINDS = ("document", "selfie")  # both must be held for a review to be asked for
+SHOWN_KINDS = (*REVIEW_KINDS, "document_back")  # a card with two sides also has its back
 
 
 async def save_review_pair(
-    conn: AsyncConnection, tenant_id: str, case: Case, *, document: bytes, selfie: bytes, captured_at: datetime, now: datetime
+    conn: AsyncConnection, tenant_id: str, case: Case, *, document: bytes, selfie: bytes, captured_at: datetime, now: datetime,
+    back: bytes | None = None,
 ) -> None:  # fmt: skip
-    """The last attempt's two photographs, each under its own kind, kept REVIEW_PHOTO_DAYS days."""
-    for n, (kind, content) in enumerate((("document", document), ("selfie", selfie))):
+    """The last attempt's photographs, each under its own kind, kept REVIEW_PHOTO_DAYS days."""
+    photos = (("document", document), ("document_back", back), ("selfie", selfie))
+    for n, (kind, content) in enumerate((k, c) for k, c in photos if c is not None):
         sniffed = sniff(content)
         if sniffed is None:
             raise CaseError("CODE_INVALID", "The photographs must be JPEG or PNG images.")
@@ -88,14 +92,134 @@ async def save_review_pair(
         )  # fmt: skip
 
 
+# what a company keeps of its own member's identity check (CR-212): kept apart from the reviewer's photographs, so neither replaces the other
+RECORD_KINDS = ("record_document", "record_back", "record_selfie")
+MAX_KEEP_DAYS = 90
+
+
+def keep_days() -> int:
+    """How many days the photographs of an account's identity check are kept for the company; 0 (the default) keeps none. The same setting the hosted link uses."""
+    try:
+        days = int(os.environ.get("ZID_VERIFY_KEEP_PHOTOS_DAYS", "0").strip() or "0")
+    except ValueError:
+        return 0
+    return max(0, min(days, MAX_KEEP_DAYS))
+
+
+async def save_record(
+    conn: AsyncConnection, tenant_id: str, case: Case, *, document: bytes, back: bytes | None, selfie: bytes | None,
+    captured_at: datetime, now: datetime, days: int,
+) -> None:  # fmt: skip
+    """The latest try's photographs, front, back and live, for the company's own record of the case. A later try replaces them."""
+    await conn.execute(
+        text(
+            "UPDATE verify.idv_case_media SET superseded_at = :now WHERE case_id = :c AND superseded_at IS NULL AND checks->>'kind' = ANY(:kinds)"
+        ),
+        {"now": now, "c": uuid.UUID(case.case_id), "kinds": list(RECORD_KINDS)},
+    )
+    for kind, content in zip(RECORD_KINDS, (document, back, selfie), strict=True):
+        sniffed = None if content is None else sniff(content)
+        if content is None or sniffed is None:
+            continue
+        await save(
+            conn, tenant_id, case, content, content_type=sniffed, checks={"kind": kind}, captured_at=captured_at,
+            retention_days=days, now=now, retire_older=False,
+        )  # fmt: skip
+
+
+async def list_records(conn: AsyncConnection, case_id: str, *, now: datetime) -> dict[str, Any]:
+    """Which photographs are held for this case, and every time one was opened. Never an image."""
+    held = (
+        await conn.execute(
+            text(
+                "SELECT media_id, checks->>'kind' AS kind, captured_at, expires_at FROM verify.idv_case_media "
+                "WHERE case_id = :c AND superseded_at IS NULL AND checks->>'kind' = ANY(:kinds) ORDER BY created_at, media_id"
+            ),
+            {"c": uuid.UUID(case_id), "kinds": list(RECORD_KINDS)},
+        )
+    ).all()
+    opened = (
+        await conn.execute(
+            text(
+                "SELECT g.grant_id, g.reviewer, g.reason, g.created_at, m.checks->>'kind' AS kind FROM verify.idv_media_grant g "
+                "JOIN verify.idv_case_media m ON m.media_id = g.media_id WHERE m.case_id = :c AND m.checks->>'kind' = ANY(:kinds) ORDER BY g.created_at DESC"
+            ),
+            {"c": uuid.UUID(case_id), "kinds": list(RECORD_KINDS)},
+        )
+    ).all()
+    return {
+        "keeping_days": keep_days(),
+        "items": [
+            {
+                "media_id": str(r.media_id),
+                "kind": r.kind,
+                "captured_at": r.captured_at.isoformat(),
+                "expires_at": r.expires_at.isoformat(),
+                "available": r.expires_at > now,
+            }
+            for r in held
+        ],
+        "opened": [
+            {
+                "access_id": str(r.grant_id),
+                "opened_by": str(r.reviewer),
+                "reason": r.reason,
+                "kind": r.kind,
+                "opened_at": r.created_at.isoformat(),
+            }
+            for r in opened
+        ],
+    }
+
+
+async def open_record(
+    conn: AsyncConnection, tenant_id: str, case_id: str, media_id: str, *, viewer: str, reason: str, now: datetime
+) -> dict[str, Any]:  # fmt: skip
+    """One kept photograph for a company administrator. Who, when and why are recorded before the image is read; the record cannot be used a second time."""
+    text_reason = reason.strip()
+    if not 10 <= len(text_reason) <= 500:
+        raise CaseError(
+            "REASON_REQUIRED", "Say why you need to see the photograph (10 to 500 characters)."
+        )
+    try:
+        key = uuid.UUID(media_id)
+    except ValueError as e:
+        raise CaseError("MEDIA_NOT_FOUND", "There is no such photograph on this case.") from e
+    media = (
+        await conn.execute(
+            text(
+                "SELECT vault_object_id, content_type, checks->>'kind' AS kind, expires_at FROM verify.idv_case_media "
+                "WHERE media_id = :m AND case_id = :c AND superseded_at IS NULL AND checks->>'kind' = ANY(:kinds)"
+            ),
+            {"m": key, "c": uuid.UUID(case_id), "kinds": list(RECORD_KINDS)},
+        )
+    ).first()
+    if media is None:
+        raise CaseError("MEDIA_NOT_FOUND", "There is no such photograph on this case.")
+    if media.expires_at <= now:
+        raise CaseError("MEDIA_EXPIRED", "The retention period for this photograph has ended.")
+    await conn.execute(
+        text(
+            "INSERT INTO verify.idv_media_grant (grant_id, tenant_id, media_id, reviewer, reason, reads, created_at, expires_at) "
+            "VALUES (:g, :t, :m, :r, :why, :reads, :now, :exp)"
+        ),
+        {
+            "g": uuid.uuid4(), "t": uuid.UUID(tenant_id), "m": key, "r": uuid.UUID(viewer), "why": text_reason, "reads": MAX_READS,
+            "now": now, "exp": now + timedelta(minutes=GRANT_MINUTES),
+        },
+    )  # fmt: skip
+    content = await review_photo.read(conn, tenant_id, str(media.vault_object_id))
+    return {"content_type": media.content_type, "content": content, "kind": media.kind}
+
+
 async def _latest(conn: AsyncConnection, case_id: str, kind: str | None = None) -> Any:
     return (
         await conn.execute(
             text(
                 "SELECT media_id, vault_object_id, content_type, byte_length, checks, captured_at, expires_at FROM verify.idv_case_media "
-                "WHERE case_id = :c AND superseded_at IS NULL AND (CAST(:k AS text) IS NULL OR checks->>'kind' = :k) ORDER BY created_at DESC LIMIT 1"
+                "WHERE case_id = :c AND superseded_at IS NULL AND (checks->>'kind' = :k OR (CAST(:k AS text) IS NULL AND NOT COALESCE(checks->>'kind', '') = ANY(:records))) ORDER BY created_at DESC LIMIT 1"
             ),
-            {"c": uuid.UUID(case_id), "k": kind},
+            {"c": uuid.UUID(case_id), "k": kind, "records": list(RECORD_KINDS)},
         )
     ).first()
 

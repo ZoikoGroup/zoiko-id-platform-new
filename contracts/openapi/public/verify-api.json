@@ -53,6 +53,46 @@
         "title": "ApplicationBody",
         "type": "object"
       },
+      "ApplicationReceiptBody": {
+        "additionalProperties": false,
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "title": "Applied At",
+            "type": "string"
+          },
+          "applied_revision": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Applied Revision",
+            "type": "integer"
+          },
+          "event_ref": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Ref"
+          },
+          "outcome": {
+            "pattern": "^(APPLIED|FAILED)$",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "applied_revision",
+          "outcome",
+          "applied_at"
+        ],
+        "title": "ApplicationReceiptBody",
+        "type": "object"
+      },
       "CertificationRunBody": {
         "additionalProperties": false,
         "properties": {
@@ -853,6 +893,19 @@
       "HostedCaptureBody": {
         "additionalProperties": false,
         "properties": {
+          "back_image_base64": {
+            "anyOf": [
+              {
+                "maxLength": 8388624,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Image Base64"
+          },
           "birth_date": {
             "anyOf": [
               {
@@ -8452,6 +8505,106 @@
           }
         },
         "summary": "Get Session",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/application-receipts": {
+      "post": {
+        "description": "Your server says which decision_version its own system committed. A delivered webhook proves delivery only. Send APPLIED after your change is committed, or FAILED if it was not.\nA repeat changes nothing; an older, unknown future or conflicting statement is kept and does not close the check.",
+        "operationId": "record_application_receipt_v1_verify_api_verification_sessions__session_id__application_receipts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationReceiptBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Record Application Receipt V1 Verify Api Verification Sessions  Session Id  Application Receipts Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Application Receipt",
+        "tags": [
+          "verify-api"
+        ]
+      }
+    },
+    "/v1/verify-api/verification-sessions/{session_id}/application-state": {
+      "get": {
+        "description": "The decision revision that is current, the one your system confirmed, and whether anything is still open.",
+        "operationId": "application_state_v1_verify_api_verification_sessions__session_id__application_state_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Application State V1 Verify Api Verification Sessions  Session Id  Application State Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Application State",
         "tags": [
           "verify-api"
         ]

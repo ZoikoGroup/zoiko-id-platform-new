@@ -8,6 +8,8 @@ GET  /v1/verify-api/verification-sessions                              page thro
 GET  /v1/verify-api/verification-sessions/{id}                         where one session is                            verifications:read
 GET  /v1/verify-api/verification-sessions/{id}/decision                the minimized decision                          decisions:read
 POST /v1/verify-api/verification-sessions/{id}:cancel                  end a session                                   verifications:create
+POST /v1/verify-api/verification-sessions/{id}/application-receipts    your system says which decision revision it applied   decisions:read
+GET  /v1/verify-api/verification-sessions/{id}/application-state       the revision expected, the one confirmed, and what is open   decisions:read
 POST /v1/verify-api/verification-sessions/{id}/resume-token            a fresh launch link for a person who left      verifications:resume
 GET  /v1/verify-api/verification-sessions/{id}/capture-requirements  the notice to show and the steps, for a partner that takes the photographs in its own screens   verifications:capture
 POST /v1/verify-api/verification-sessions/{id}/capture-consent        the person's answer to that notice, attested by the partner                    verifications:capture
@@ -41,12 +43,13 @@ POST /v1/verify-api/hosted/{token}/capture                             a LIVE se
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from zid_context import RequestContext, current_context
 from zid_db import tenant_transaction
 from zid_errors import ZidError
@@ -60,6 +63,7 @@ from zid_platform.modules.verify_api.application import (
     partner_live,
     partner_spec,
     people_tier_service,
+    receipt_service,
 )
 from zid_platform.modules.verify_api.application import sessions_service as svc
 from zid_platform.modules.verify_api.application.throttle import FailureLimiter
@@ -196,6 +200,8 @@ class HostedCaptureBody(BaseModel):
     captured_at: str = Field(max_length=40)
     image_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
     selfie_base64: str = Field(min_length=8, max_length=_IMAGE_B64)
+    # the back of a two-sided document, optional: kept for people to look at where the deployment keeps photographs, never read
+    back_image_base64: str | None = Field(default=None, min_length=8, max_length=_IMAGE_B64)
     # typed by the person, compared once with the platform's own reading of the document, never stored
     name: str | None = Field(
         default=None, min_length=1, max_length=120
@@ -574,6 +580,45 @@ async def get_decision(session_id: str, request: Request, who: VerifyApiDep) -> 
         raise _fail(e) from e
 
 
+class ApplicationReceiptBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    applied_revision: int = Field(ge=1, le=1_000_000)
+    outcome: str = Field(pattern=r"^(APPLIED|FAILED)$")
+    applied_at: AwareDatetime
+    event_ref: uuid.UUID | None = None
+
+
+@router.post("/v1/verify-api/verification-sessions/{session_id}/application-receipts")
+async def record_application_receipt(
+    session_id: str, body: ApplicationReceiptBody, request: Request, who: VerifyApiDep
+) -> dict[str, Any]:
+    """Your server says which decision_version its own system committed. A delivered webhook proves delivery only. Send APPLIED after your change is committed, or FAILED if it was not.
+    A repeat changes nothing; an older, unknown future or conflicting statement is kept and does not close the check."""
+    try:
+        async with _tx(request, who) as conn:
+            return await receipt_service.record(
+                conn,
+                who,
+                session_id,
+                revision=body.applied_revision,
+                outcome=body.outcome,
+                applied_at=body.applied_at,
+                event_ref=str(body.event_ref) if body.event_ref else None,
+            )
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
+@router.get("/v1/verify-api/verification-sessions/{session_id}/application-state")
+async def application_state(session_id: str, request: Request, who: VerifyApiDep) -> dict[str, Any]:
+    """The decision revision that is current, the one your system confirmed, and whether anything is still open."""
+    try:
+        async with _tx(request, who) as conn:
+            return await receipt_service.status(conn, who, session_id)
+    except PartnerError as e:
+        raise _fail(e) from e
+
+
 @router.post("/v1/verify-api/verification-sessions/{session_id}:cancel")
 async def cancel_session(session_id: str, request: Request, who: VerifyApiDep) -> dict[str, Any]:
     try:
@@ -664,6 +709,7 @@ async def capture_photos(
                         captured_at=body.captured_at,
                         image_base64=body.image_base64,
                         selfie_base64=body.selfie_base64,
+                        back_image_base64=body.back_image_base64,
                         name=body.name,
                         number=body.number,
                         birth_date=body.birth_date,
@@ -826,6 +872,7 @@ async def hosted_capture(token: str, body: HostedCaptureBody, request: Request) 
             captured_at=body.captured_at,
             image_base64=body.image_base64,
             selfie_base64=body.selfie_base64,
+            back_image_base64=body.back_image_base64,
             name=body.name,
             number=body.number,
             birth_date=body.birth_date,

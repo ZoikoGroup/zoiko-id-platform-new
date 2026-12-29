@@ -36,6 +36,7 @@ describe("who supplies the name", () => {
     const user = userEvent.setup();
     view("company");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.click(await screen.findByRole("button", { name: "Passport" }));
     await waitFor(() => expect(screen.getByText(/step 1 of 2/i)).toBeTruthy());
     expect(screen.queryByLabelText(/full name on the document/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: /your details/i })).toBeNull();
@@ -45,6 +46,7 @@ describe("who supplies the name", () => {
     const user = userEvent.setup();
     view("none");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.click(await screen.findByRole("button", { name: "Passport" }));
     await waitFor(() => expect(screen.getByText(/step 1 of 2/i)).toBeTruthy());
     expect(screen.queryByLabelText(/full name on the document/i)).toBeNull();
   });

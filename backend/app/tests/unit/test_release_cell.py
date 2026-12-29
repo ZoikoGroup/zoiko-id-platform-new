@@ -326,3 +326,149 @@ def test_the_deploy_check_refuses_a_forged_expired_drifted_or_re_evidenced_token
         "token": {**tok["token"], "expires_at": (NOW + timedelta(days=900)).isoformat()},
     }
     assert rc.verify_token(forged, pub, cell(), led, NOW) == ["the token signature is not valid"]
+
+
+# ---------------------------------------------------------------------------------------------------- addendum A01: a gate belongs to a document and revision
+
+REGISTER = rc._load(str(rc.GATE_REGISTER))
+REFS = [(s["source_id"], s["source_revision"], s["gate_id"]) for s in REGISTER["sources"]]
+
+
+def need(ref: tuple[str, str, str]) -> dict[str, object]:
+    return {
+        "source_id": ref[0],
+        "source_revision": ref[1],
+        "gate_id": ref[2],
+        "criteria": ["C1"],
+        "roles": ["release_manager"],
+    }
+
+
+def record(*refs: tuple[str, str, str]) -> dict[str, object]:
+    return {
+        "action": "activate",
+        "cell_fingerprint": rc.fingerprint(cell()),
+        "required": [need(r) for r in refs],
+    }
+
+
+def gate_signoff(ref: tuple[str, str, str], **kw: object) -> object:
+    fp = rc.fingerprint(cell())
+    args: dict[str, object] = {
+        "role": "release_manager",
+        "person": "rita",
+        "fingerprint": fp,
+        "at": NOW.isoformat(),
+        "source_id": ref[0],
+        "source_revision": ref[1],
+        "gate_id": ref[2],
+        "criteria": ["C1"],
+        "evidence_head": rc.head(ledger_for(fp)),
+    }
+    args.update(kw)
+    return rc.Signoff(**args)  # type: ignore[arg-type]
+
+
+def mismatches(
+    signed: list[object],
+    applicability: dict[str, object] | None,
+    c: dict[str, object] | None = None,
+) -> list[str]:
+    return rc.gate_mismatches(
+        c or cell(), ledger_for(rc.fingerprint(cell())), signed, applicability, ["ivan"], NOW
+    )
+
+
+def test_a01_1_no_document_s_g3_can_stand_in_for_another_s() -> None:
+    assert len(REFS) == 5
+    substitutions = [(a, b) for a in REFS for b in REFS if a != b]
+    assert len(substitutions) == 20
+    for signed, needed in substitutions:
+        assert any(
+            p.startswith("GATE_NOT_MET") for p in mismatches([gate_signoff(signed)], record(needed))
+        ), (signed, needed)
+    for ref in REFS:
+        assert mismatches([gate_signoff(ref)], record(ref)) == []
+
+
+def test_a01_2_a_bare_g3_stays_unresolved_and_old_sign_offs_are_not_rewritten() -> None:
+    bare = gate_signoff(REFS[0], source_id="", source_revision="")
+    found = mismatches([bare], record(REFS[0]))
+    assert any(p.startswith("GATE_SOURCE_REQUIRED") for p in found) and any(
+        p.startswith("GATE_NOT_MET") for p in found
+    )
+    assert bare.source_id == ""  # type: ignore[attr-defined]
+
+
+def test_a01_3_a_changed_policy_or_another_tenant_needs_a_fresh_review() -> None:
+    signed = [gate_signoff(REFS[1])]
+    for changed in (cell(policy_versions={"workflow": "4"}), cell(tenant_cohort="another-company")):
+        assert any(
+            p.startswith("GATE_CONTEXT_CHANGED")
+            for p in mismatches(signed, record(REFS[1]), changed)
+        )
+    assert any(
+        p.startswith("GATE_CONTEXT_CHANGED")
+        for p in mismatches([gate_signoff(REFS[1], evidence_head="0" * 64)], record(REFS[1]))
+    )
+
+
+def test_a_rejected_expired_withdrawn_self_signed_or_unknown_gate_does_not_clear() -> None:
+    ref = REFS[1]
+    assert any(
+        p.startswith("GATE_CONFLICT")
+        for p in mismatches(
+            [
+                gate_signoff(ref),
+                gate_signoff(ref, role="executive", person="eve", decision="withdrawn"),
+            ],
+            record(ref),
+        )
+    )
+    for bad in (
+        gate_signoff(ref, expires_at=NOW.isoformat()),
+        gate_signoff(ref, expires_at="not a date"),
+        gate_signoff(ref, person="ivan"),
+        gate_signoff(ref, criteria=[]),
+    ):
+        assert any(p.startswith("GATE_NOT_MET") for p in mismatches([bad], record(ref)))
+    assert any(
+        p.startswith("GATE_MAPPING_UNKNOWN")
+        for p in mismatches([], record(("ZID-OTHER", "1.0", "G3")))
+    )
+    assert mismatches([], None)[0].startswith("GATE_APPLICABILITY_UNKNOWN")
+
+
+def test_the_gate_references_block_only_when_enforced() -> None:
+    assert problems(cell()) == []
+    assert any(
+        p.startswith("GATE_APPLICABILITY_UNKNOWN") for p in problems(cell(), enforce_gates=True)
+    )
+    fp = rc.fingerprint(cell())
+    assert any(
+        "assessor_privacy has not signed" in p
+        for p in problems(
+            cell(),
+            signoffs=[
+                s
+                if s.role != "assessor_privacy"
+                else rc.Signoff(s.role, s.person, fp, s.at, decision="reject")
+                for s in signoffs(fp)
+            ],
+        )
+    )
+
+
+# --- closure addendum A02.5: a restore must not bring a superseded result back ---
+
+
+def test_a_restore_that_revives_a_corrected_result_is_reported() -> None:
+    import superseded_check as sc
+
+    live = sc.versions(["vfs_a,2", "vfs_b,3"])
+    assert sc.revived(live, sc.versions(["vfs_a,2", "vfs_b,3", "vfs_c,1"])) == []
+    # a backup taken before the corrections: one result is older, one is missing altogether
+    assert sc.revived(live, sc.versions(["vfs_a,1"])) == [
+        "vfs_a: corrected to version 2, restored at 1",
+        "vfs_b: corrected to version 3, restored at none",
+    ]

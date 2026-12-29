@@ -1302,6 +1302,24 @@ def register_rectification_source(kind: str, recheck: Callable[..., Awaitable[st
     _RECTIFICATION_SOURCES[kind] = recheck
 
 
+async def _recipient_notices(
+    conn: AsyncConnection, tenant_id: str, r: Row[Any]
+) -> list[dict[str, Any]]:
+    """GDPR Art 19: every processor holding the subject's data is to be told of the correction. Each stays open until
+    that recipient acknowledges, so the request keeps who had to be told and who has answered."""
+    subject = str(r.subject_principal_id)
+    await discover_subject(conn, tenant_id, subject)
+    holders = {
+        str(e.processor_id)
+        for e in await store.subject_entries(conn, subject)
+        if e.processor_id and e.status != "DISPOSED"
+    }
+    return [
+        _item(f"notify:{p}", "PENDING_PROCESSOR_ACK", processor_id=p, notice="CORRECTION")
+        for p in sorted(holders)
+    ]
+
+
 async def _rectification_items(
     conn: AsyncConnection, tenant_id: str, r: Row[Any]
 ) -> list[dict[str, Any]]:
@@ -1494,6 +1512,7 @@ async def fulfil_request(
     else:  # RECTIFICATION, COMPLAINT: privacy operations decide
         if rtype is RightsType.RECTIFICATION:
             items = await _rectification_items(conn, tenant_id, r)
+            items += await _recipient_notices(conn, tenant_id, r)
         else:
             items = [_item("review", "PENDING", route="privacy-ops")]
         return await store.update_request(
@@ -1592,8 +1611,8 @@ async def acknowledge_item(
     ack_ref: str,
     actor: str,
 ) -> Row[Any]:
-    """A processor/recipient confirmed deletion (PRIV-12, PRIV-20): only an explicit acknowledgement
-    moves its stage on."""
+    """A processor/recipient confirmed a deletion or a correction (PRIV-12, PRIV-20): only an explicit
+    acknowledgement moves its stage on."""
     r = await _load(conn, request_id)
     items = [dict(i) for i in r.fulfilment_items]
     target = next((i for i in items if i["item_id"] == item_id), None)
@@ -1602,24 +1621,36 @@ async def acknowledge_item(
     target.update(
         state="DONE",
         ack_ref_commitment=commitment(ack_ref, tenant_id=tenant_id, kind="processor-ack"),
+        acknowledged_at=_now().isoformat(),
     )
-    status = summarize(items)
+    correction = target.get("notice") == "CORRECTION"
+    closed = RightsStatus(r.status) in TERMINAL_RIGHTS
+    if closed:  # a late acknowledgement is recorded; it does not reopen or rewrite the decision
+        status = RightsStatus(r.status)
+    elif r.status == RightsStatus.REVIEW.value and any(i["state"] == "PENDING" for i in items):
+        status = RightsStatus.REVIEW  # people still have to decide the correction
+    else:
+        status = summarize(items)
     out = await store.update_request(
         conn,
         r,
         fulfilment_items=items,
         status=status.value,
-        completed_at=_now() if status in TERMINAL_RIGHTS else None,
+        completed_at=r.completed_at if closed else (_now() if status in TERMINAL_RIGHTS else None),
     )
-    await _event(
-        conn,
-        tenant_id,
-        "privacy.processor.deletion.confirmed",
-        ("rights_request_item", f"{request_id}:{item_id}"),
-        {"request_id": request_id, "item_id": item_id},
-        actor=actor,
-    )
-    await _after_fulfil(conn, tenant_id, out, actor)
+    if (
+        not correction
+    ):  # the catalogue has no event for a correction notice; the request holds the record
+        await _event(
+            conn,
+            tenant_id,
+            "privacy.processor.deletion.confirmed",
+            ("rights_request_item", f"{request_id}:{item_id}"),
+            {"request_id": request_id, "item_id": item_id},
+            actor=actor,
+        )
+    if not closed:
+        await _after_fulfil(conn, tenant_id, out, actor)
     return out
 
 

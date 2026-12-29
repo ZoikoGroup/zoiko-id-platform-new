@@ -47,6 +47,9 @@ describe("the hosted capture page", () => {
     expect((screen.getByRole("button", { name: /continue/i }) as HTMLButtonElement).disabled).toBe(true); // no name, no way on
     await user.type(screen.getByLabelText(/full name on the document/i), "Anna Mueller");
     await user.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /which document/i })).toBeTruthy());
+    expect(await violations(container)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Passport" }));
     await waitFor(() => expect(screen.getByText(/step 1 of 2/i)).toBeTruthy());
     expect(await violations(container)).toEqual([]);
     for (const b of screen.getAllByRole("button")) expect((b.textContent ?? "").trim() || b.getAttribute("aria-label")).toBeTruthy();

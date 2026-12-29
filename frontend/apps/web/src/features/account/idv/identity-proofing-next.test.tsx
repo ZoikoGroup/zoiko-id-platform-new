@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ idv: { cases: vi.fn(), open: vi.fn(), abandon: vi.fn(), nonce: vi.fn(), documentImage: vi.fn() } }));
+const fake = vi.hoisted(() => ({ idv: { cases: vi.fn(), open: vi.fn(), abandon: vi.fn(), nonce: vi.fn(), documentImage: vi.fn(), progress: vi.fn() } }));
 const nav = vi.hoisted(() => ({ next: null as string | null, push: vi.fn() }));
 
 vi.mock("@/lib/runtime", () => ({
@@ -73,6 +73,13 @@ function mount() {
 }
 
 describe("simple identity page", () => {
+  it("says before anything is photographed that the company keeps the photographs, when it does", async () => {
+    fake.idv.cases.mockResolvedValue({ items: [] });
+    fake.idv.progress.mockResolvedValue({ saved: false, photos_kept_days: 14 });
+    mount();
+    expect(await screen.findByText(/Your company keeps these photographs for 14 days/)).toBeTruthy();
+  });
+
   it("starts a person at the first of eight screens, the same for every country", async () => {
     fake.idv.cases.mockResolvedValue({ items: [] });
     mount();
@@ -125,6 +132,10 @@ describe("simple identity page", () => {
     await user.upload(screen.getByLabelText("Document photograph"), jpeg("doc.jpg"));
     await user.click(await screen.findByRole("button", { name: "Use this photo" }));
 
+    // a driving licence has two sides: the back is asked for next
+    await user.upload(await screen.findByLabelText("Back of the document"), jpeg("back.jpg"));
+    await user.click(await screen.findByRole("button", { name: "Use this photo" }));
+
     // the selfie: taken with the device's camera app when the browser cannot open one
     expect(await screen.findByText("Take a selfie")).toBeTruthy();
     await user.upload(screen.getByLabelText("Live photograph"), jpeg("me.jpg"));
@@ -141,7 +152,8 @@ describe("simple identity page", () => {
     await user.click(submitButton);
     await waitFor(() => expect(fake.idv.open).toHaveBeenCalledWith("GLOBAL", "WEB_FACE"));
     await waitFor(() => expect(fake.idv.documentImage).toHaveBeenCalledTimes(1));
-    const [id, body] = fake.idv.documentImage.mock.calls[0] as [string, { image_base64: string; selfie_base64?: string; consent?: boolean; details?: { name?: string; birth_date?: string } }];
+    const [id, body] = fake.idv.documentImage.mock.calls[0] as [string, { image_base64: string; back_image_base64?: string; selfie_base64?: string; consent?: boolean; details?: { name?: string; birth_date?: string } }];
+    expect(body.back_image_base64?.length).toBeGreaterThan(0);
     expect(id).toBe("c1");
     expect(body.image_base64.length).toBeGreaterThan(0);
     expect(body.selfie_base64?.length).toBeGreaterThan(0);
@@ -165,8 +177,8 @@ describe("simple identity page", () => {
     mount();
     expect(await screen.findByText("We could not verify this photograph")).toBeTruthy();
     expect(screen.queryByText("Rejected")).toBeNull();
-    // the answer is on the wizard itself, at the photograph step, not on another form
-    expect(screen.getByText("Photograph your identity document")).toBeTruthy();
+    // the answer is on the wizard itself, not on another form: after a reload it asks which document first, then the photograph
+    expect(screen.getByRole("radio", { name: "Passport" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send for verification" })).toBeNull();
   });
 
@@ -206,6 +218,9 @@ describe("simple identity page", () => {
     mount();
     expect(await screen.findByText("We could not verify this photograph")).toBeTruthy();
     expect(screen.getByText("Attempt 2 of 3")).toBeTruthy();
+    // this visit does not know which document it was, so it asks again (a passport has no back)
+    await user.click(await screen.findByRole("radio", { name: "Passport" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Photograph your identity document")).toBeTruthy();
     const jpeg = (name: string) => new File([new Uint8Array(30 * 1024)], name, { type: "image/jpeg" });
     await user.upload(screen.getByLabelText("Document photograph"), jpeg("doc.jpg"));

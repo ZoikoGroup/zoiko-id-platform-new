@@ -2244,6 +2244,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/verify-api/verification-sessions/{session_id}/application-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Application Receipt
+         * @description Your server says which decision_version its own system committed. A delivered webhook proves delivery only. Send APPLIED after your change is committed, or FAILED if it was not.
+         *     A repeat changes nothing; an older, unknown future or conflicting statement is kept and does not close the check.
+         */
+        post: operations["record_application_receipt_v1_verify_api_verification_sessions__session_id__application_receipts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verify-api/verification-sessions/{session_id}/application-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Application State
+         * @description The decision revision that is current, the one your system confirmed, and whether anything is still open.
+         */
+        get: operations["application_state_v1_verify_api_verification_sessions__session_id__application_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify-api/verification-sessions/{session_id}/capture": {
         parameters: {
             query?: never;
@@ -2474,6 +2515,20 @@ export interface components {
             redirect_origins?: string[] | null;
             /** Scopes */
             scopes?: string[] | null;
+        };
+        /** ApplicationReceiptBody */
+        ApplicationReceiptBody: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Applied Revision */
+            applied_revision: number;
+            /** Event Ref */
+            event_ref?: string | null;
+            /** Outcome */
+            outcome: string;
         };
         /** CertificationRunBody */
         CertificationRunBody: {
@@ -2721,6 +2776,8 @@ export interface components {
         };
         /** HostedCaptureBody */
         HostedCaptureBody: {
+            /** Back Image Base64 */
+            back_image_base64?: string | null;
             /** Birth Date */
             birth_date?: string | null;
             /** Captured At */
@@ -7380,6 +7437,76 @@ export interface operations {
         };
     };
     get_session_v1_verify_api_verification_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_application_receipt_v1_verify_api_verification_sessions__session_id__application_receipts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationReceiptBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    application_state_v1_verify_api_verification_sessions__session_id__application_state_get: {
         parameters: {
             query?: never;
             header?: never;

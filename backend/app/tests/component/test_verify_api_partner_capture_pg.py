@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from test_idv_face_route_pg import similarity
 from test_idv_media_pg import fake_imaging as _fake_imaging  # noqa: F401  (autouse fixture)
-from test_idv_media_pg import photo
+from test_idv_media_pg import photo, rows
 from test_verify_api_go_live_pg import ALL, GOOD, SIGN, Company, code, operator_tx, uid
 from test_verify_api_live_pg import (  # noqa: F401  (autouse fixtures)
     PAGE,
@@ -116,7 +116,7 @@ class Partner:
             "/capture-consent", {"consented": True, "notice_version": version, "notice_shown": True}
         )
 
-    def photos(self, nonce: str) -> Any:
+    def photos(self, nonce: str, **extra: str) -> Any:
         return self.post(
             "/capture",
             {
@@ -124,6 +124,7 @@ class Partner:
                 "captured_at": datetime.now(UTC).isoformat(),
                 "image_base64": base64.b64encode(photo()).decode(),
                 "selfie_base64": base64.b64encode(photo()).decode(),
+                **extra,
             },
         )
 
@@ -365,3 +366,29 @@ def test_when_production_opens_by_itself_the_owner_can_verify_in_a_country_not_t
         )  # no longer the typed list; any remaining refusal is the platform's own policy
     finally:
         co.close()
+
+
+def test_a_partner_may_send_the_back_of_a_card_and_it_changes_no_result(
+    rt_url: str, owner_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    similarity(monkeypatch, 0.6)
+    monkeypatch.setenv("ZID_VERIFY_KEEP_PHOTOS_DAYS", "3")
+    co = Company(rt_url)
+    try:
+        bearer = production_app(co, with_capture=True)
+        publish(co)
+        sid = create(co, bearer, expected_name="Anna Mueller").json()["session_id"]
+        p = Partner(co, bearer, sid)
+        p.agree()
+        nonce = p.post("/capture-nonce").json()["nonce"]
+        done = p.photos(nonce, back_image_base64=base64.b64encode(photo()).decode())
+        assert done.status_code == 200, done.text
+        assert co.http.get(f"{p.base}/decision", headers=bearer).json()["outcome"] == "verified"
+    finally:
+        co.close()
+    assert sorted(
+        r[0]
+        for r in rows(
+            owner_url, "SELECT kind FROM verify.api_session_media WHERE session_id = :s", s=sid
+        )
+    ) == ["DOCUMENT", "DOCUMENT_BACK", "SELFIE"]

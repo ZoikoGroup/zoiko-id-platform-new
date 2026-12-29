@@ -124,6 +124,11 @@ async def require_live_allowed(conn: AsyncConnection, tenant_id: str) -> None:
         )
 
 
+async def companies(conn: AsyncConnection) -> list[tuple[str, str]]:
+    """(tenant_id, name) of every company that is not closed. Operator scope."""
+    return await _directory(conn) if _directory else []
+
+
 async def operator_list(
     conn: AsyncConnection, *, now: datetime | None = None
 ) -> list[dict[str, Any]]:

@@ -16,6 +16,7 @@ from zid_db import tenant_transaction
 from zid_platform.modules.machine.application import agents as agents_service
 from zid_platform.modules.machine.application import api_agents as svc
 from zid_platform.modules.machine.application import tool_gateway as gateway
+from zid_platform.modules.machine.domain import api_agents as limits
 from zid_platform.modules.machine.domain.agents import MachineError, SideEffect, Tool, ToolStatus
 from zid_platform.modules.machine.infrastructure import machine_store
 
@@ -28,6 +29,15 @@ EC = {
 }
 AUD = ["https://api.client.example.test"]
 ARGS = "sha256:" + "c" * 64
+
+
+@pytest.fixture(autouse=True)
+def _capped(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """These tests are about the cap, which a deployment turns on with `low` (the default is `all`, CR-213)."""
+    monkeypatch.setenv("ZID_API_AGENT_TOOL_CEILING", "low")
+    limits.configure_ceiling("low")
+    yield
+    limits.configure_ceiling("all")
 
 
 class Registry:
