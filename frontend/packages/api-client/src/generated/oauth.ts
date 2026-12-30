@@ -366,6 +366,8 @@ export interface components {
     schemas: {
         /** ConsentDecision */
         ConsentDecision: {
+            /** Claims */
+            claims?: string[] | null;
             /**
              * Decision
              * @enum {string}
