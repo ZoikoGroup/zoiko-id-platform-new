@@ -234,7 +234,11 @@ async def oauth_metadata(request: Request) -> Response:
         settings = _settings(request)
     except OAuthError as e:
         return _oauth_error(e)
-    return JSONResponse(metadata(settings.issuer, oidc=False))
+    return JSONResponse(
+        metadata(
+            settings.issuer, oidc=False, authorization_endpoint=settings.authorization_endpoint
+        )
+    )
 
 
 @router.get("/.well-known/openid-configuration")
@@ -243,7 +247,9 @@ async def oidc_metadata(request: Request) -> Response:
         settings = _settings(request)
     except OAuthError as e:
         return _oauth_error(e)
-    return JSONResponse(metadata(settings.issuer, oidc=True))
+    return JSONResponse(
+        metadata(settings.issuer, oidc=True, authorization_endpoint=settings.authorization_endpoint)
+    )
 
 
 # ---------------------------------------------------------------------- consent (third parties)

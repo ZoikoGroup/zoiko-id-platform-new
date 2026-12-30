@@ -487,6 +487,7 @@ def create_app(
             consent_url=settings.consent_url,
             sso_login_url=_sso_login_url(settings),
             workspace_of=_tenant_workspace_of,
+            authorization_endpoint=settings.authorization_endpoint,
         )
         from .modules.federation.application.oidc_login import FederationSettings, env_secrets
 

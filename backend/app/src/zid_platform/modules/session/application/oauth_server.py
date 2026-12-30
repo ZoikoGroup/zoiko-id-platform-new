@@ -100,6 +100,8 @@ class ServerSettings:
     # External SSO (CR-214): the page a third-party app's signed-out user is sent to. None = the switch is off.
     sso_login_url: str | None = None
     workspace_of: WorkspaceLookup | None = None
+    # where discovery sends browsers to authorize, when not the issuer's host (the sign-in cookie's host)
+    authorization_endpoint: str | None = None
 
     @property
     def token_endpoint(self) -> str:
@@ -1110,12 +1112,14 @@ async def introspect(
         return out
 
 
-def metadata(issuer: str, *, oidc: bool) -> dict[str, Any]:
+def metadata(
+    issuer: str, *, oidc: bool, authorization_endpoint: str | None = None
+) -> dict[str, Any]:
     """RFC 8414 / OpenID Connect Discovery 1.0 for what this server really supports."""
     base = issuer.rstrip("/")
     doc: dict[str, Any] = {
         "issuer": issuer,
-        "authorization_endpoint": f"{base}/oauth2/authorize",
+        "authorization_endpoint": authorization_endpoint or f"{base}/oauth2/authorize",
         "token_endpoint": f"{base}/oauth2/token",
         "pushed_authorization_request_endpoint": f"{base}/oauth2/par",
         "revocation_endpoint": f"{base}/oauth2/revoke",

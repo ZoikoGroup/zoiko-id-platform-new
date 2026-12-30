@@ -44,6 +44,9 @@ class Settings(ServiceSettings):
     # /sso/start page, on the host that holds the sign-in cookie; the switch needs it.
     sso_external_enabled: bool = False
     sso_login_url: str | None = None
+    # ZID_AUTHORIZATION_ENDPOINT: the authorization_endpoint discovery advertises (the issuer stays as it is),
+    # normally the console's /oauth2/authorize, where the sign-in cookie is
+    authorization_endpoint: str | None = None
     # ZID_BILLING_RETURN_ORIGIN: the console origin Stripe's hosted card page returns to (default: the origin of
     # ZID_CONSENT_URL, which is the console); set it when the console and the consent page are on different hosts
     billing_return_origin: str | None = None
