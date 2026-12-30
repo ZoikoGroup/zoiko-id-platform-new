@@ -86,6 +86,14 @@ Not done until decision 4: the access token still carries the internal `sub`, th
 app can decode it. `/principals/{principal_id}/...` also takes the internal id, which a pairwise app no longer receives.
 No real partner before this is settled, and none that is still `public`.
 
+## Step A4, part 1: email and consent details
+
+An app registered with the `email` scope gets `email` from `userinfo` only (never inside a token), while the live consent
+includes it. `email_verified` is always `false`: an inviter can set the address, and the record does not say who proved
+it. A declined claim is remembered. `GET /oauth2/consent/{ref}` adds `app_name`, `publisher` and `claims`; `POST` takes
+an optional `claims` list. C2's `allowed_claims` is the registered scopes; there is no second column.
+Left for later: `name`/`profile` (no source), `amr`, `acr_values`, RS256.
+
 ## Still open
 
 - C6: the addresses, and whether company verification already covers the domain.

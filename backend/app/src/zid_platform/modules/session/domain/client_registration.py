@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 SELF_SERVICE_SCOPES = frozenset(
-    {"openid", "verification:read", "verification:execute", "presentation:request"}
+    {"openid", "email", "verification:read", "verification:execute", "presentation:request"}
 )
 CLIENT_TYPES = frozenset({"PUBLIC", "CONFIDENTIAL"})
 PRIVATE_JWK_MEMBERS = frozenset({"d", "p", "q", "dp", "dq", "qi", "k", "oth"})

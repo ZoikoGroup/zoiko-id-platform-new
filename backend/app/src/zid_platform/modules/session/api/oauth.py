@@ -221,7 +221,11 @@ async def userinfo_endpoint(
             headers={"WWW-Authenticate": 'Bearer error="insufficient_scope", scope="openid"'},
         )
     claims = await userinfo_claims(
-        request.app.state.engine, ctx=caller.ctx, client_id=caller.client_id
+        request.app.state.engine,
+        _settings(request),
+        ctx=caller.ctx,
+        client_id=caller.client_id,
+        scope=caller.scope,
     )
     return JSONResponse(claims, headers=NO_STORE)
 
@@ -286,6 +290,7 @@ async def consent_request(ref: str, request: Request) -> Response:
     try:
         details = await consent_details(
             request.app.state.engine,
+            _settings(request),
             ref=ref,
             session_handle=request.cookies.get(SESSION_COOKIE),
             base_ctx=_ctx(),
@@ -299,6 +304,8 @@ async def consent_request(ref: str, request: Request) -> Response:
 class ConsentDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approve", "deny"]
+    # the claims the person ticked; left out means every requested permission was allowed
+    claims: list[str] | None = None
 
 
 @router.post("/oauth2/consent/{ref}")
@@ -312,6 +319,7 @@ async def consent_decision(ref: str, body: ConsentDecision, request: Request) ->
             ref=ref,
             session_handle=request.cookies.get(SESSION_COOKIE),
             approve=body.decision == "approve",
+            claims=body.claims,
             base_ctx=_ctx(),
             now=datetime.now(UTC),
         )

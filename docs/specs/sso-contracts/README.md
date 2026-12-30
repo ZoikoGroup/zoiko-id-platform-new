@@ -2,7 +2,8 @@
 
 Status: DRAFT, and it may change. Example data to build screens against. Built so far, behind `ZID_SSO_EXTERNAL_ENABLED`
 (off by default): C1, the C5 redirect (`invalid_client`, `invalid_redirect`, `login_required`), and the app and publisher names
-(an app registered before this shows its client id as its name). The existing consent fields are also built. The rest is not.
+(an app registered before this shows its client id as its name). C3 is built: `GET` returns `app_name`, `publisher` and `claims`, `POST` takes an
+optional `claims` list (left out: everything shown was allowed). C2's `allowed_claims` is the app's registered scopes. The rest is not.
 
 `/sso/start` must always send the person through `/sign-in` with `returnTo` set to the encoded `resume_path`, even when a session
 already exists: an app that asked for a fresh sign-in (`prompt=login`, `max_age`) is refused otherwise.

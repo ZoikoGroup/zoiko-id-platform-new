@@ -20,7 +20,7 @@ import json
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -87,6 +87,10 @@ SSO_PENDING_LIMIT = 1000
 
 logger = logging.getLogger("zid.sso")
 
+CLAIM_SCOPES = frozenset({"email"})  # what a person may allow an app without
+# (connection, tenant id, principal id) -> the person's email address, or None; wired from communication
+EmailLookup = Callable[[AsyncConnection, str, str], Awaitable[str | None]]
+
 # (connection, tenant id) -> that company's workspace row, or None; wired from the tenant module in main.py
 WorkspaceLookup = Callable[[AsyncConnection, str], Awaitable[dict[str, str] | None]]
 
@@ -103,6 +107,7 @@ class ServerSettings:
     # External SSO (CR-214): the page a third-party app's signed-out user is sent to. None = the switch is off.
     sso_login_url: str | None = None
     workspace_of: WorkspaceLookup | None = None
+    email_of: EmailLookup | None = None
     # where discovery sends browsers to authorize, when not the issuer's host (the sign-in cookie's host)
     authorization_endpoint: str | None = None
 
@@ -369,9 +374,14 @@ async def authorize(
             return with_query(sso_url, {"request": ref})
         assert session is not None  # every path without a session returned above
         if not req.client.first_party or "consent" in req.prompt:
-            covered = "consent" not in req.prompt and await oauth_store.consent_covers(
-                conn, session.principal_id, req.client.client_id, req.scope
+            granted, declined = await oauth_store.consent_state(
+                conn, session.principal_id, req.client.client_id
             )
+            covered = (
+                "consent" not in req.prompt and bool(granted) and req.scope <= granted | declined
+            )
+            if covered:
+                req = replace(req, scope=req.scope - declined)
             if not covered:
                 if "none" in req.prompt or settings.consent_url is None:
                     return fail("consent_required", "the user has not consented to this client")
@@ -416,6 +426,16 @@ async def _issue_code(
     return with_query(req.redirect_uri, {"code": code, "state": req.state, "iss": settings.issuer})
 
 
+async def _app_names(
+    conn: AsyncConnection, settings: ServerSettings, tenant: str, client_id: str
+) -> tuple[str, str | None, str | None]:
+    """(app name, publisher, workspace) as the pages show them: what was registered, else the company's."""
+    name, publisher = await oauth_store.client_names(conn, client_id)
+    company = await settings.workspace_of(conn, tenant) if settings.workspace_of else None
+    found = company or {}
+    return name or client_id, publisher or found.get("display_name"), found.get("workspace")
+
+
 async def sso_transaction_details(
     engine: AsyncEngine,
     settings: ServerSettings,
@@ -440,13 +460,12 @@ async def sso_transaction_details(
         if row is None:
             raise unknown
         client_id = str(row["client_id"])
-        app_name, publisher = await oauth_store.client_names(conn, client_id)
-        company = await settings.workspace_of(conn, tenant) if settings.workspace_of else None
+        app_name, publisher, workspace = await _app_names(conn, settings, tenant, client_id)
     return {
         "client_id": client_id,
-        "app_name": app_name or client_id,
-        "publisher": publisher or (company or {}).get("display_name"),
-        "workspace": (company or {}).get("workspace"),
+        "app_name": app_name,
+        "publisher": publisher,
+        "workspace": workspace,
         "resume_path": with_query("/oauth2/authorize", {"client_id": client_id, "sso_txn": ref}),
         "expires_at": row["expires_at"].isoformat(),
     }
@@ -483,13 +502,14 @@ async def _consent_session(conn: AsyncConnection, row: dict[str, Any], handle: s
 
 async def consent_details(
     engine: AsyncEngine,
+    settings: ServerSettings,
     *,
     ref: str,
     session_handle: str | None,
     base_ctx: RequestContext,
     now: datetime,
 ) -> dict[str, Any]:
-    _, request_id, ctx = await _consent_context(engine, ref, session_handle, base_ctx)
+    tenant, request_id, ctx = await _consent_context(engine, ref, session_handle, base_ctx)
     async with tenant_transaction(engine, ctx) as conn:
         row = await oauth_store.peek_consent_request(conn, request_id, now)
         if row is None:
@@ -497,8 +517,17 @@ async def consent_details(
                 "invalid_request", "consent request unknown", status=404, redirectable=False
             )
         await _consent_session(conn, row, session_handle or "")
+        client_id = str(row["client_id"])
+        app_name, publisher, _ = await _app_names(conn, settings, tenant, client_id)
+        purposes = await oauth_store.client_claim_purposes(conn, client_id)
     return {
-        "client_id": row["client_id"],
+        "client_id": client_id,
+        "app_name": app_name,
+        "publisher": publisher,
+        "claims": [
+            {"name": claim, "required": False, "purpose": purposes.get(claim)}
+            for claim in sorted(CLAIM_SCOPES & set(row["scopes"]))
+        ],
         "scopes": list(row["scopes"]),
         "expires_at": row["expires_at"].isoformat(),
     }
@@ -511,6 +540,7 @@ async def decide_consent(
     ref: str,
     session_handle: str | None,
     approve: bool,
+    claims: list[str] | None = None,
     base_ctx: RequestContext,
     now: datetime,
 ) -> str:
@@ -535,6 +565,16 @@ async def decide_consent(
                 req.state,
                 settings.issuer,
             )
+        # no list means the page showed every requested permission and the person allowed them all
+        declined: frozenset[str] = frozenset()
+        if claims is not None:
+            asked = req.scope & CLAIM_SCOPES
+            if not set(claims) <= asked:
+                raise OAuthError(
+                    "invalid_request", "a claim that was not requested", redirectable=False
+                )
+            declined = asked - set(claims)
+            req = replace(req, scope=req.scope - declined)
         await oauth_store.grant_consent(
             conn,
             tenant_id=tenant,
@@ -542,6 +582,7 @@ async def decide_consent(
             client_id=req.client.client_id,
             scopes=req.scope,
             now=now,
+            declined=declined,
         )
         return await _issue_code(conn, settings, req, session, tenant, now)
 
@@ -1139,19 +1180,38 @@ async def introspect(
 
 
 async def userinfo_claims(
-    engine: AsyncEngine, *, ctx: RequestContext, client_id: str
+    engine: AsyncEngine,
+    settings: ServerSettings,
+    *,
+    ctx: RequestContext,
+    client_id: str,
+    scope: frozenset[str],
 ) -> dict[str, Any]:
     """OIDC UserInfo: the same `sub` as the app's ID token. A pairwise app learns no internal id."""
     tenant, principal = ctx.tenant_id or "", ctx.principal_id or ""
     async with tenant_transaction(engine, ctx) as conn:
         client = await oauth_store.load_client(conn, client_id)
-        if client is None or client.subject_type != "pairwise":
-            return {"sub": principal, "tenant_id": tenant}
-        return {
-            "sub": await oauth_store.pairwise_subject(
-                conn, tenant_id=tenant, sector=client.sector, principal_id=principal
-            )
-        }
+        claims: dict[str, Any] = {"sub": principal, "tenant_id": tenant}
+        if client is not None and client.subject_type == "pairwise":
+            claims = {
+                "sub": await oauth_store.pairwise_subject(
+                    conn, tenant_id=tenant, sector=client.sector, principal_id=principal
+                )
+            }
+        # the token says what was asked for; the registration and the live consent say what still holds
+        if (
+            client is not None
+            and "email" in scope
+            and "email" in client.scopes
+            and settings.email_of
+        ):
+            granted, _ = await oauth_store.consent_state(conn, principal, client_id)
+            if client.first_party or "email" in granted:
+                address = await settings.email_of(conn, tenant, principal)
+                if address:
+                    # an inviter can set an address nobody proved, and the record does not tell them apart
+                    claims |= {"email": address, "email_verified": False}
+        return claims
 
 
 def metadata(
@@ -1200,7 +1260,9 @@ def metadata(
                 "acr",
                 "nonce",
                 "sid",
+                "email",
+                "email_verified",
             ],
-            "scopes_supported": ["openid"],
+            "scopes_supported": ["openid", "email"],
         }
     return doc

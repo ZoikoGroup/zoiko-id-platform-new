@@ -479,19 +479,20 @@ async def claim_par(
     return dict(row.params), row.dpop_jkt
 
 
-async def consent_covers(
-    conn: AsyncConnection, principal_id: str, client_id: str, scopes: frozenset[str]
-) -> bool:
+async def consent_state(
+    conn: AsyncConnection, principal_id: str, client_id: str
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(granted, declined) scopes of the person's live consent for this app; both empty without one."""
     row = (
         await conn.execute(
             text(
-                "SELECT scopes FROM authn.oauth_consent WHERE principal_id = :p AND client_id = :c "
-                "AND revoked_at IS NULL"
+                "SELECT scopes, declined FROM authn.oauth_consent WHERE principal_id = :p "
+                "AND client_id = :c AND revoked_at IS NULL"
             ),
             {"p": uuid.UUID(principal_id), "c": client_id},
         )
     ).first()
-    return row is not None and scopes <= set(row.scopes)
+    return (frozenset(row.scopes), frozenset(row.declined)) if row else (frozenset(), frozenset())
 
 
 async def grant_consent(
@@ -502,22 +503,25 @@ async def grant_consent(
     client_id: str,
     scopes: frozenset[str],
     now: datetime,
+    declined: frozenset[str] = frozenset(),
 ) -> None:
     """Widening is a new consent; the previous one stays as history (revoked)."""
     old = (
         await conn.execute(
             text(
                 "UPDATE authn.oauth_consent SET revoked_at = :now WHERE principal_id = :p "
-                "AND client_id = :c AND revoked_at IS NULL RETURNING scopes"
+                "AND client_id = :c AND revoked_at IS NULL RETURNING scopes, declined"
             ),
             {"p": uuid.UUID(principal_id), "c": client_id, "now": now},
         )
     ).first()
-    merged = sorted(scopes | set(old.scopes if old else ()))
+    # the newest answer wins, both ways: a claim unticked now is taken back, one ticked now is no longer declined
+    merged = sorted((scopes | set(old.scopes if old else ())) - declined)
+    refused = sorted((declined | set(old.declined if old else ())) - scopes)
     await conn.execute(
         text(
             "INSERT INTO authn.oauth_consent (consent_id, tenant_id, principal_id, client_id, "
-            "scopes, granted_at) VALUES (:id, :t, :p, :c, :s, :now)"
+            "scopes, declined, granted_at) VALUES (:id, :t, :p, :c, :s, :d, :now)"
         ),
         {
             "id": uuid.uuid4(),
@@ -525,6 +529,7 @@ async def grant_consent(
             "p": uuid.UUID(principal_id),
             "c": client_id,
             "s": merged,
+            "d": refused,
             "now": now,
         },
     )
@@ -779,3 +784,24 @@ async def client_sid(
             )
         ).scalar_one()
     )
+
+
+async def set_client_claim_purposes(
+    conn: AsyncConnection, client_id: str, purposes: dict[str, str]
+) -> None:
+    await conn.execute(
+        text(
+            "UPDATE authn.oauth_client SET claim_purposes = CAST(:p AS jsonb) WHERE client_id = :c"
+        ),
+        {"p": json.dumps(purposes), "c": client_id},
+    )
+
+
+async def client_claim_purposes(conn: AsyncConnection, client_id: str) -> dict[str, str]:
+    found = (
+        await conn.execute(
+            text("SELECT claim_purposes FROM authn.oauth_client WHERE client_id = :c"),
+            {"c": client_id},
+        )
+    ).scalar_one_or_none()
+    return dict(found or {})

@@ -4,6 +4,20 @@
       "ConsentDecision": {
         "additionalProperties": false,
         "properties": {
+          "claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims"
+          },
           "decision": {
             "enum": [
               "approve",

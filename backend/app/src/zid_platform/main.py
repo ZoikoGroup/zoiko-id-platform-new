@@ -478,6 +478,7 @@ def create_app(
         app.state.token_settings = TokenSettings(
             settings.token_issuer, settings.token_audience, keyring
         )
+        from .modules.communication.ports import principal_address as _principal_address
         from .modules.tenant.ports import workspace_of as _tenant_workspace_of
 
         app.state.oauth_settings = ServerSettings(
@@ -487,6 +488,7 @@ def create_app(
             consent_url=settings.consent_url,
             sso_login_url=_sso_login_url(settings),
             workspace_of=_tenant_workspace_of,
+            email_of=_principal_address,
             authorization_endpoint=settings.authorization_endpoint,
         )
         from .modules.federation.application.oidc_login import FederationSettings, env_secrets

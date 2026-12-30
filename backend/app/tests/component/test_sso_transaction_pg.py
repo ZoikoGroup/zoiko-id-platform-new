@@ -18,6 +18,7 @@ from test_oauth_pg import AUD, CB, COOKIE, FORM, ISS, client, uid
 from zid_crypto import KeyRing, LocalSigner, sign_jws
 from zid_db import tenant_transaction
 from zid_platform.main import create_app
+from zid_platform.modules.communication.ports import set_principal_contact
 from zid_platform.modules.principal.domain.principal import (
     Principal,
     PrincipalStatus,
@@ -367,6 +368,103 @@ def test_signed_out_user_signs_in_and_returns(rt_url: str, monkeypatch: pytest.M
         again = ids(registered, session_two)
         assert again[0] == payroll_ids[0] and again[1] != payroll_ids[1]
         assert ids(third, session_one)[0] == alice  # an app registered before stays as it was
+
+        # A4: email is released by userinfo only, while the person's live consent includes it
+        async def register_with_email() -> str:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                made = await OAuthClientGateway().register(
+                    c,
+                    tenant_id=tenant,
+                    name="ACME Mail",
+                    client_type="PUBLIC",
+                    redirect_uris=[CB],
+                    jwks=None,
+                    scopes=["openid", "email"],
+                    audience=AUD,
+                    claim_purposes={"email": "Send payslips"},
+                )
+            return str(made["client_id"])
+
+        mail = asyncio.run(register_with_email())
+
+        def userinfo(acc: str) -> dict[str, str]:
+            proof_jwt = sign_jws(
+                key,
+                {
+                    "htm": "GET",
+                    "htu": AUD + "/oauth2/userinfo",
+                    "jti": uid(),
+                    "iat": int(datetime.now(UTC).timestamp()),
+                    "ath": access_token_hash(acc),
+                },
+                typ="dpop+jwt",
+                extra_header={"jwk": key.public_jwk()},
+            )
+            r = http.get(
+                "/oauth2/userinfo",
+                headers={"Authorization": f"DPoP {acc}", "DPoP": proof_jwt},
+            )
+            assert r.status_code == 200, r.text
+            return dict(r.json())
+
+        def sign_in(claims: list[str] | None, *, asked: bool, **more: str) -> str:
+            """The access token; `asked` says whether the consent page is expected."""
+            verifier = secrets.token_urlsafe(48)
+            q = params(mail, verifier, scope="openid email", **more)
+            location = get(http, "/oauth2/authorize", q, session_one).headers["location"]
+            assert location.startswith(CONSENT_UI) is asked, location
+            if asked:
+                ref = query(location)["consent_request"]
+                shown = http.get(
+                    f"/oauth2/consent/{ref}", headers={"Cookie": f"{COOKIE}={session_one}"}
+                ).json()
+                assert (shown["app_name"], shown["publisher"]) == ("ACME Mail", "Acme Ltd"), shown
+                assert shown["claims"] == [
+                    {"name": "email", "required": False, "purpose": "Send payslips"}
+                ]
+                decision: dict[str, object] = {"decision": "approve"}
+                if claims is not None:
+                    decision["claims"] = claims
+                location = http.post(
+                    f"/oauth2/consent/{ref}",
+                    json=decision,
+                    headers={"Cookie": f"{COOKIE}={session_one}", "Origin": ISS},
+                ).json()["redirect_to"]
+            r = http.post(
+                "/oauth2/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": mail,
+                    "code": query(location)["code"],
+                    "redirect_uri": CB,
+                    "code_verifier": verifier,
+                },
+                headers={**FORM, "DPoP": proof("/oauth2/token", key)},
+            )
+            assert r.status_code == 200, r.text
+            assert "email" not in claims_of(r.json()["id_token"])
+            assert "email" not in claims_of(r.json()["access_token"])
+            return str(r.json()["access_token"])
+
+        allowed = sign_in(None, asked=True)
+        assert "email" not in userinfo(allowed)  # no address is stored yet
+
+        async def add_address() -> None:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                await set_principal_contact(c, tenant, alice, "alice@acme.example", actor=None)
+
+        asyncio.run(add_address())
+        info = userinfo(allowed)
+        assert (info["email"], info["email_verified"]) == ("alice@acme.example", False), info
+
+        without = sign_in([], asked=True, prompt="consent")
+        assert "email" not in userinfo(without)
+        assert "email" not in userinfo(allowed)  # the older token loses it too
+        assert "email" not in userinfo(sign_in(None, asked=False))  # declined: not asked again
+
+        # an app not registered for email cannot ask for it
+        r = get(http, "/oauth2/authorize", params(third, "v" * 50, scope="openid email"), None)
+        assert "invalid_scope" in r.headers["location"], r.headers["location"]
 
         # each app may only have so many sign-ins waiting
         monkeypatch.setattr(oauth_server, "SSO_PENDING_LIMIT", 1)

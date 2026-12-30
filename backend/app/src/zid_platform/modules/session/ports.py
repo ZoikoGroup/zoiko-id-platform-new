@@ -40,6 +40,7 @@ from zid_platform.modules.session.infrastructure.oauth_store import (
     client_tenant,
     list_clients,
     load_client,
+    set_client_claim_purposes,
     set_client_display_name,
     set_client_status,
 )
@@ -95,6 +96,7 @@ class OAuthClientGateway:
         jwks: dict[str, Any] | None,
         scopes: Sequence[str],
         audience: str,
+        claim_purposes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         redirects, public_keys, granted, auth_method = check_registration(
             client_type, redirect_uris, jwks, scopes
@@ -117,6 +119,8 @@ class OAuthClientGateway:
         )
         await register_client(conn, client)
         await set_client_display_name(conn, client.client_id, name)
+        if claim_purposes:
+            await set_client_claim_purposes(conn, client.client_id, dict(claim_purposes))
         return _client_view(client)
 
     async def register_machine(
