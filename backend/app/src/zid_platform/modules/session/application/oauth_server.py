@@ -394,6 +394,7 @@ async def authorize(
                     scopes=req.scope,
                     params=params,
                     pushed=pushed,
+                    now=now,
                     expires_at=now + CONSENT_TTL,
                 )
                 return with_query(settings.consent_url, {"consent_request": ref})

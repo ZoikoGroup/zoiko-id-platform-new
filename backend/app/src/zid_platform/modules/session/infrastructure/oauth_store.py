@@ -588,14 +588,15 @@ async def open_consent_request(
     scopes: frozenset[str],
     params: dict[str, str],
     pushed: bool,
+    now: datetime,
     expires_at: datetime,
 ) -> str:
     request_id = opaque_token()
     await conn.execute(
         text(
             "INSERT INTO authn.consent_request (request_hash, tenant_id, principal_id, session_id, "
-            "client_id, scopes, params, pushed, expires_at) VALUES (:h, :t, :p, :s, :c, :sc, "
-            "CAST(:params AS jsonb), :pushed, :exp)"
+            "client_id, scopes, params, pushed, created_at, expires_at) VALUES (:h, :t, :p, :s, :c, :sc, "
+            "CAST(:params AS jsonb), :pushed, :now, :exp)"
         ),
         {
             "h": token_hash(request_id),
@@ -606,6 +607,8 @@ async def open_consent_request(
             "sc": sorted(scopes),
             "params": json.dumps(params),
             "pushed": pushed,
+            # both times from one clock: the table refuses more than 10 minutes between them
+            "now": now,
             "exp": expires_at,
         },
     )

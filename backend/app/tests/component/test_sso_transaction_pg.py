@@ -29,6 +29,7 @@ from zid_platform.modules.session.application import oauth_server
 from zid_platform.modules.session.domain.oauth import pkce_challenge
 from zid_platform.modules.session.domain.session import Session, SessionStatus
 from zid_platform.modules.session.domain.tokens import access_token_hash
+from zid_platform.modules.session.infrastructure import oauth_store
 from zid_platform.modules.session.infrastructure.oauth_store import create_client
 from zid_platform.modules.session.infrastructure.session_store import create_session, issue_handle
 from zid_platform.modules.session.ports import OAuthClientGateway
@@ -465,6 +466,25 @@ def test_signed_out_user_signs_in_and_returns(rt_url: str, monkeypatch: pytest.M
         # an app not registered for email cannot ask for it
         r = get(http, "/oauth2/authorize", params(third, "v" * 50, scope="openid email"), None)
         assert "invalid_scope" in r.headers["location"], r.headers["location"]
+
+        # a database clock behind the app's must not refuse a consent request
+        async def consent_from_a_fast_clock() -> None:
+            ahead = datetime.now(UTC) + timedelta(seconds=30)
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                await oauth_store.open_consent_request(
+                    c,
+                    tenant_id=tenant,
+                    principal_id=alice,
+                    session_id=uid(),
+                    client_id=third,
+                    scopes=frozenset({"openid"}),
+                    params={},
+                    pushed=False,
+                    now=ahead,
+                    expires_at=ahead + oauth_server.CONSENT_TTL,
+                )
+
+        asyncio.run(consent_from_a_fast_clock())
 
         # each app may only have so many sign-ins waiting
         monkeypatch.setattr(oauth_server, "SSO_PENDING_LIMIT", 1)
