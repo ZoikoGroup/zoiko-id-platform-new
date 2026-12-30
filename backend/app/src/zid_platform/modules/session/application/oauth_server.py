@@ -869,6 +869,10 @@ async def _exchange(
     actor_principal = await _service_principal(conn, client)
     session = None
     if subject.session_id is not None:
+        source = await oauth_store.load_client(conn, subject.client_id)
+        if client.first_party and source is not None and not source.first_party:
+            # CR-216: otherwise the exchange would turn a partner app's limited token into an unlimited one.
+            raise OAuthError("invalid_grant", "subject_token cannot be exchanged by this client")
         session = await session_store.load_session(conn, subject.session_id)
         if session is None or session.principal_id != subject.subject:
             raise OAuthError("invalid_grant", "subject session invalid")

@@ -1,0 +1,14 @@
+{
+  "request": "GET /oauth2/consent/ref_example_51ab",
+  "response_200": {
+    "client_id": "payroll-3f9a21c4",
+    "scopes": ["openid", "email"],
+    "expires_at": "2027-01-04T10:10:00+00:00",
+    "app_name": "ACME Payroll",
+    "publisher": "Acme Ltd",
+    "claims": [{ "name": "email", "required": false, "purpose": "Send payslips" }]
+  },
+  "post_body_approve": { "decision": "approve", "claims": ["email"] },
+  "post_body_deny": { "decision": "deny" },
+  "post_response_200": { "redirect_to": "http://127.0.0.1:4001/callback?code=example&state=example" }
+}

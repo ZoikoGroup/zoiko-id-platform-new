@@ -1,0 +1,8 @@
+{
+  "session_ended": true,
+  "apps": [
+    { "name": "ACME Payroll", "status": "notified" },
+    { "name": "ACME Expenses", "status": "pending" },
+    { "name": "ACME HR", "status": "unknown" }
+  ]
+}

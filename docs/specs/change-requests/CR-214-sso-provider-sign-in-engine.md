@@ -1,0 +1,75 @@
+# CR-214: Zoiko iD as SSO provider, sign-in engine: decisions, route map and contracts
+
+Status: PROPOSED, awaiting CTO sign-off (SSO step A0), 30 December 2026. Source documents: ZID-GA03-SSO-002 v1.0 and
+ZID-WF-SSO-2026-12-30 v2.0. Developer B's records are CR-215; the partner-token limit is CR-216.
+
+## Route map (from a code read, not a conformance test)
+
+| Route | State | Gap |
+|---|---|---|
+| GET /.well-known/openid-configuration | Built, public | Advertises the `api.` host for sign-in; `subject_types_supported` is `public` |
+| GET /oauth2/jwks | Built, public | The documents suggest /.well-known/jwks.json; their paths are provisional |
+| GET /oauth2/authorize | Partial | No sign-in page for a signed-out person; same company only; `acr_values` ignored |
+| POST /oauth2/token | Built | |
+| GET /oauth2/userinfo | Partial | Returns the internal person id and tenant id only |
+| POST /oauth2/revoke, /par, /introspect | Built | |
+| GET/POST /connect/endsession | Missing | No RP-initiated or back-channel logout |
+| GET /saml2/metadata, GET/POST /saml2/sso | Missing | SAML exists only for inbound sign-in |
+
+## Settled facts
+
+- Company SSO keeps `returnTo` (auth-bff `beginAuthorization` and its callback).
+- The confirmed email is the person's security contact in the communication module (`contact_directory.principal_address`).
+  No reliable display-name source was found; settle it before the `name` claim (step A4).
+- Accounts are per company. Inviting people from another company needs a new design.
+- Local database: the consoles are first-party; self-registered applications are not.
+
+## Decisions to sign
+
+| # | Decision | Recommended |
+|---|---|---|
+| 1 | Who can sign in to a partner app first | The partner company's own members |
+| 2 | Sign-in address | Issuer stays on `api.`; `authorization_endpoint` moves to `app.` |
+| 3 | User id given to apps | Random per app sector and person; own `sid` per app |
+| 4 | Third-party access tokens | Open: opaque, or a pairwise id the server maps back |
+| 5 | Client secrets | Keep refusing them |
+| 6 | Sandbox | Open: separate issuer, or environment check |
+| 7 | Signing keys | Open: KMS/HSM, or the database as the VM setup does today |
+| 8 | SAML in the first release | Open |
+| 9 | Release switch | `ZID_SSO_EXTERNAL_ENABLED`, off by default |
+
+## Contracts between Developer A and B (example JSON)
+
+C1, sign-in transaction. `authorize` redirects to `/sso/start?request=<ref>`; `GET /oauth2/sso/{ref}` answers:
+
+```json
+{"client_id": "payroll-3f9a21c4", "app_name": "ACME Payroll", "publisher": "Acme Ltd", "workspace": "acme",
+ "resume_path": "/oauth2/authorize?client_id=payroll-3f9a21c4&sso_txn=<ref>", "expires_at": "2026-12-30T10:10:00Z"}
+```
+
+C2, app record (new OAuth client columns):
+
+```json
+{"sector_id": "acme.example", "environment": "SANDBOX", "lifecycle_status": "DRAFT", "publisher_name": "Acme Ltd",
+ "post_logout_redirect_uris": [], "backchannel_logout_uri": null, "allowed_claims": ["email"]}
+```
+
+C3, consent. `GET /oauth2/consent/{ref}` adds the first object; `POST` accepts the second:
+
+```json
+{"app_name": "ACME Payroll", "publisher": "Acme Ltd", "claims": [{"name": "email", "required": false, "purpose": "Payslips"}]}
+{"decision": "approve", "claims": ["email"]}
+```
+
+C4, sign-out result:
+
+```json
+{"session_ended": true, "apps": [{"name": "ACME Payroll", "status": "notified"}, {"name": "ACME HR", "status": "unknown"}]}
+```
+
+C5, error page: `/sso/error?code=<code>&ref=<support id>`. Codes: `invalid_client`, `invalid_redirect`, `access_denied`,
+`login_required`, `interaction_required`, `temporarily_unavailable`, `region_blocked`.
+
+## Still open
+
+- Deploy team: which third-party clients exist on live (query in CR-216).

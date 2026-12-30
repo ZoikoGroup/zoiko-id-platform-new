@@ -1,0 +1,12 @@
+{
+  "redirect": "/sso/error?code=invalid_redirect&ref=ZID-A7C2F",
+  "codes": [
+    "invalid_client",
+    "invalid_redirect",
+    "access_denied",
+    "login_required",
+    "interaction_required",
+    "temporarily_unavailable",
+    "region_blocked"
+  ]
+}

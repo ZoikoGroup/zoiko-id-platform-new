@@ -41,7 +41,7 @@ from zid_platform.modules.session.domain.tokens import (
     validate_access_claims,
     validate_dpop_claims,
 )
-from zid_platform.modules.session.infrastructure import session_store
+from zid_platform.modules.session.infrastructure import oauth_store, session_store
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +59,7 @@ class Authenticated:
     aal: AAL  # base level of the identity session (Z0 when no session is bound)
     auth_time: datetime | None
     sender_constrained: bool
+    partner: bool = False  # a person's token held by an app that is not first-party
 
 
 def _split(authorization: str) -> tuple[str, str]:
@@ -155,6 +156,7 @@ async def authenticate(
     ctx = base_ctx.with_identity(claims.tenant_id, claims.subject)
     failure: str | None = None
     aal, auth_time = AAL.Z0, None
+    partner = False
     async with tenant_transaction(engine, ctx) as conn:
         if proof is not None and not await session_store.record_dpop_proof(
             conn,
@@ -166,6 +168,10 @@ async def authenticate(
         ):
             raise TokenError("DPOP_PROOF_REPLAYED")
         if claims.session_id is not None:
+            # CR-216: a person's token held by a partner app reaches only the routes in partner_access. Every real user token comes
+            # from a registered client, so a client id with no registration is not a partner's.
+            client = await oauth_store.load_client(conn, claims.client_id)
+            partner = client is not None and not client.first_party
             session = await session_store.load_session(conn, claims.session_id)
             if session is None or session.principal_id != claims.subject:
                 raise TokenError("SESSION_INVALID")
@@ -222,7 +228,7 @@ async def authenticate(
     if failure is not None:  # raised after commit, so the new session state is kept
         raise TokenError(failure)
     bound = proof is not None or claims.cnf_x5t is not None
-    return Authenticated(claims, ctx, aal, auth_time, bound)
+    return Authenticated(claims, ctx, aal, auth_time, bound, partner)
 
 
 __all__ = [

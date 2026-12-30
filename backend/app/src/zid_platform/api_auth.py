@@ -26,6 +26,7 @@ from zid_platform.modules.decision.domain.pdp import AuthnFact
 from zid_platform.modules.session.ports import TokenError, TokenSettings, authenticate
 from zid_platform.modules.signals.ports import security_view
 from zid_platform.modules.tenant.ports import cached_placement, placement
+from zid_platform.partner_access import partner_may_call
 
 # The risk class the shared authentication seam reads security state for. Protected (R2/R3)
 # actions re-read the committed state in their own transaction (protected.py), never this one.
@@ -129,6 +130,14 @@ async def authenticated_caller(request: Request) -> Caller:
         raise ZidError(
             code, "Authentication failed.", http_status=401, headers=_challenge(scheme, e.code)
         ) from e
+    if auth.partner and not partner_may_call(
+        request.method, getattr(request.scope.get("route"), "path", None), auth.claims.scope
+    ):
+        raise ZidError(
+            "SCOPE_INSUFFICIENT",
+            "This app may not do this for the signed-in person.",
+            http_status=403,
+        )
     tenant_status = await _require_home_cell(request, engine, auth.ctx)
     # Metering (CR-023): who is calling, for the usage middleware; and the tenant's request limit. Both
     # run only after authentication, so an unauthenticated flood never touches a tenant's allowance.

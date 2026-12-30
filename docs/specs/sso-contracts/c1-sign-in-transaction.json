@@ -1,0 +1,13 @@
+{
+  "redirect_from_authorize": "/sso/start?request=ref_example_8f2c",
+  "request": "GET /oauth2/sso/ref_example_8f2c",
+  "response_200": {
+    "client_id": "payroll-3f9a21c4",
+    "app_name": "ACME Payroll",
+    "publisher": "Acme Ltd",
+    "workspace": "acme",
+    "resume_path": "/oauth2/authorize?client_id=payroll-3f9a21c4&sso_txn=ref_example_8f2c",
+    "expires_at": "2027-01-04T10:10:00+00:00"
+  },
+  "response_404": { "error": "invalid_request", "error_description": "sign-in request unknown or expired" }
+}

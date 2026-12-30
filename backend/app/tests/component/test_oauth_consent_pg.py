@@ -131,6 +131,18 @@ def test_third_party_consent_approve_deny_reuse_and_revoke(rt_url: str) -> None:
         # a first-party client is never asked
         r = authorize(first, "f" * 43)
         assert r.status_code == 303 and "code" in query(r.headers["location"])
+        own = http.post(
+            "/oauth2/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": first,
+                "code": query(r.headers["location"])["code"],
+                "redirect_uri": CB,
+                "code_verifier": "f" * 43,
+            },
+            headers={**FORM, "DPoP": proof(ISS + "/oauth2/token")},
+        )
+        assert own.status_code == 200, own.text
 
         # third party: parked on a consent request the UI can show, to this session only
         verifier = secrets.token_urlsafe(48)
@@ -183,15 +195,18 @@ def test_third_party_consent_approve_deny_reuse_and_revoke(rt_url: str) -> None:
         assert q["error"] == "access_denied" and q["state"] == "s-1"
 
         # the user sees and withdraws consents; the client's refresh tokens end with it
-        acc = tokens["access_token"]
+        partner = tokens["access_token"]
+        acc = own.json()["access_token"]
 
-        def api(method: str, path: str) -> Response:
+        def api(method: str, path: str, acc: str = acc) -> Response:
             return http.request(
                 method,
                 path,
                 headers={"Authorization": f"DPoP {acc}", "DPoP": proof(AUD + path, method, acc)},
             )
 
+        assert api("GET", "/oauth2/consents", partner).status_code == 403  # CR-216
+        assert api("POST", f"/oauth2/consents/{third}:revoke", partner).status_code == 403
         r = api("GET", "/oauth2/consents")
         assert r.status_code == 200, r.text
         assert [c["client_id"] for c in r.json()["items"]] == [third]
