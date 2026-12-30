@@ -27,7 +27,7 @@ from zid_platform.modules.session.domain.oauth import (
 _CLIENT_COLS = (
     "client_id, tenant_id, client_type, profile, redirect_uris, grant_types, scopes, audiences, "
     "token_auth_method, dpop_bound, status, first_party, require_dpop_nonce, refresh_ttl_seconds, "
-    "jwks, tls_subject_dn, service_principal_id, require_par"
+    "jwks, tls_subject_dn, service_principal_id, require_par, subject_type, sector_id"
 )
 
 
@@ -65,6 +65,8 @@ def _client(m: Any) -> OAuthClient:
         tls_subject_dn=m["tls_subject_dn"],
         service_principal_id=str(m["service_principal_id"]) if m["service_principal_id"] else None,
         require_par=m["require_par"],
+        subject_type=m["subject_type"],
+        sector_id=m["sector_id"],
     )
 
 
@@ -118,7 +120,7 @@ async def create_client(conn: AsyncConnection, c: OAuthClient) -> None:
         text(
             f"INSERT INTO authn.oauth_client ({_CLIENT_COLS}) VALUES (:id, :t, :type, :profile, "
             ":redirects, :grants, :scopes, :aud, :auth, :dpop, :status, :fp, :nonce, :ttl, "
-            "CAST(:jwks AS jsonb), :dn, :sp, :par)"
+            "CAST(:jwks AS jsonb), :dn, :sp, :par, :stype, :sector)"
         ),
         {
             "id": c.client_id,
@@ -139,6 +141,8 @@ async def create_client(conn: AsyncConnection, c: OAuthClient) -> None:
             "dn": c.tls_subject_dn,
             "sp": uuid.UUID(c.service_principal_id) if c.service_principal_id else None,
             "par": c.require_par,
+            "stype": c.subject_type,
+            "sector": c.sector_id,
         },
     )
 
@@ -720,6 +724,58 @@ async def pending_sso_transactions(conn: AsyncConnection, client_id: str, now: d
                     "AND used_at IS NULL AND expires_at > :now"
                 ),
                 {"c": client_id, "now": now},
+            )
+        ).scalar_one()
+    )
+
+
+async def pairwise_subject(
+    conn: AsyncConnection, *, tenant_id: str, sector: str, principal_id: str
+) -> str:
+    """This person's id in this sector, made on first use. One statement: two first sign-ins agree."""
+    return str(
+        (
+            await conn.execute(
+                text(
+                    "INSERT INTO authn.pairwise_subject (tenant_id, sector, principal_id, subject) "
+                    "VALUES (:t, :s, :p, :new) ON CONFLICT (tenant_id, sector, principal_id) "
+                    "DO UPDATE SET subject = authn.pairwise_subject.subject RETURNING subject"
+                ),
+                {
+                    "t": uuid.UUID(tenant_id),
+                    "s": sector,
+                    "p": uuid.UUID(principal_id),
+                    "new": str(uuid.uuid4()),
+                },
+            )
+        ).scalar_one()
+    )
+
+
+async def client_sid(
+    conn: AsyncConnection,
+    *,
+    tenant_id: str,
+    session_id: str,
+    client_id: str,
+    expires_at: datetime,
+) -> str:
+    """The `sid` this app knows this identity session by."""
+    return str(
+        (
+            await conn.execute(
+                text(
+                    "INSERT INTO authn.client_session (tenant_id, session_id, client_id, sid, expires_at) "
+                    "VALUES (:t, :s, :c, :new, :exp) ON CONFLICT (tenant_id, session_id, client_id) "
+                    "DO UPDATE SET sid = authn.client_session.sid RETURNING sid"
+                ),
+                {
+                    "t": uuid.UUID(tenant_id),
+                    "s": uuid.UUID(session_id),
+                    "c": client_id,
+                    "new": str(uuid.uuid4()),
+                    "exp": expires_at,
+                },
             )
         ).scalar_one()
     )

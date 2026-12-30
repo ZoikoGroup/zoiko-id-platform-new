@@ -43,6 +43,7 @@ PURGE: tuple[tuple[str, str], ...] = (
     ("authn.authorization_code", "expires_at < :grace"),
     ("authn.par_request", "expires_at < :grace"),
     ("authn.sso_transaction", "expires_at < :grace"),
+    ("authn.client_session", "expires_at < :grace"),
     ("authn.dpop_nonce", "expires_at < :now"),
     ("authn.dpop_proof_jti", "expires_at < :now"),
     ("authn.webauthn_challenge", "expires_at < :grace"),

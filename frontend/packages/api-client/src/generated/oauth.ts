@@ -349,7 +349,7 @@ export interface paths {
         };
         /**
          * Userinfo Endpoint
-         * @description OIDC Core §5.3. Zoiko keeps no profile PII in tokens or here: subject and tenant only.
+         * @description OIDC Core §5.3. Zoiko keeps no profile PII in tokens or here: subject, and the tenant for our own apps.
          */
         get: operations["userinfo_endpoint_oauth2_userinfo_get"];
         put?: never;

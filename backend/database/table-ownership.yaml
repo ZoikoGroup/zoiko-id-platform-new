@@ -724,6 +724,16 @@ tables:
     module: session
     tenant_scoped: true
     source: "ZID-GA03-SSO-002 (authorization waiting for sign-in: single use, <= 10 min); CR-214"
+  authn.pairwise_subject:
+    role: cell
+    module: session
+    tenant_scoped: true
+    source: "ZID-GA03-SSO-002 (a different user id per app sector); CR-214"
+  authn.client_session:
+    role: cell
+    module: session
+    tenant_scoped: true
+    source: "ZID-GA03-SSO-002 (the sid one app knows a session by); CR-214"
   authn.consent_request:
     role: cell
     module: session

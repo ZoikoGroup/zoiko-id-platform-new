@@ -31,7 +31,7 @@ ZID-WF-SSO-2026-12-30 v2.0. Developer B's records are CR-215; the partner-token 
 | 1 | Who can sign in to a partner app first | The partner company's own members |
 | 2 | Sign-in address | Issuer stays on `api.`; `authorization_endpoint` moves to `app.` |
 | 3 | User id given to apps | Random per app sector and person; own `sid` per app |
-| 4 | Third-party access tokens | Open: opaque, or a pairwise id the server maps back |
+| 4 | Third-party access tokens | Open: opaque, or a pairwise id the server maps back. Must cover `sub`, `sid` and `tenant_id` |
 | 5 | Client secrets | Keep refusing them |
 | 6 | Sandbox | Open: separate issuer, or environment check |
 | 7 | Signing keys | The database now (as the VM setup does today); KMS before public release |
@@ -75,6 +75,16 @@ reinstate; a reason is required to reject or suspend. Evidence: contract referen
 (yes/no and reference), incident contact, security contact email, domain proof, reviewer, decision time. Zoiko staff approve
 in the operator console (never the submitter); only staff suspend (with a reason, effective at once) or reinstate. Pilot domain proof is a
 manual check with a recorded reference; DNS later.
+
+## Step A3, partly built
+
+A newly registered sign-in app is `pairwise`: its ID token and `userinfo` carry a random `sub` per sector and, in the ID
+token, its own `sid`; `userinfo` leaves out `tenant_id`. Apps registered before stay `public`, so no existing account
+breaks. Whoever builds editing of `sector_id` must prove the sector is the app's own: apps of one sector share ids.
+
+Not done until decision 4: the access token still carries the internal `sub`, the shared `sid` and `tenant_id`, and an
+app can decode it. `/principals/{principal_id}/...` also takes the internal id, which a pairwise app no longer receives.
+No real partner before this is settled, and none that is still `public`.
 
 ## Still open
 

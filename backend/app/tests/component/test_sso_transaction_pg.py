@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
@@ -25,6 +27,7 @@ from zid_platform.modules.principal.infrastructure.principal_store import create
 from zid_platform.modules.session.application import oauth_server
 from zid_platform.modules.session.domain.oauth import pkce_challenge
 from zid_platform.modules.session.domain.session import Session, SessionStatus
+from zid_platform.modules.session.domain.tokens import access_token_hash
 from zid_platform.modules.session.infrastructure.oauth_store import create_client
 from zid_platform.modules.session.infrastructure.session_store import create_session, issue_handle
 from zid_platform.modules.session.ports import OAuthClientGateway
@@ -287,6 +290,83 @@ def test_signed_out_user_signs_in_and_returns(rt_url: str, monkeypatch: pytest.M
         body = http.get(f"/oauth2/sso/{query(r.headers['location'])['request']}").json()
         assert (body["app_name"], body["publisher"]) == ("ACME Payroll", "Acme Ltd"), body
         assert body["workspace"] == f"ws-{tenant[:8]}"
+
+        # A3: a newly registered app gets its own ids for a person; userinfo agrees with the ID token
+        async def register_second() -> str:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                made = await OAuthClientGateway().register(
+                    c,
+                    tenant_id=tenant,
+                    name="ACME Expenses",
+                    client_type="PUBLIC",
+                    redirect_uris=[CB],
+                    jwks=None,
+                    scopes=["openid"],
+                    audience=AUD,
+                )
+            return str(made["client_id"])
+
+        def claims_of(jwt: str) -> dict[str, str]:
+            part = jwt.split(".")[1]
+            return dict(json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))))
+
+        def ids(cid: str, cookie: str) -> tuple[str, str]:
+            verifier = secrets.token_urlsafe(48)
+            location = get(http, "/oauth2/authorize", params(cid, verifier), cookie).headers[
+                "location"
+            ]
+            if location.startswith(CONSENT_UI):
+                location = http.post(
+                    f"/oauth2/consent/{query(location)['consent_request']}",
+                    json={"decision": "approve"},
+                    headers={"Cookie": f"{COOKIE}={cookie}", "Origin": ISS},
+                ).json()["redirect_to"]
+            r = http.post(
+                "/oauth2/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": cid,
+                    "code": query(location)["code"],
+                    "redirect_uri": CB,
+                    "code_verifier": verifier,
+                },
+                headers={**FORM, "DPoP": proof("/oauth2/token", key)},
+            )
+            assert r.status_code == 200, r.text
+            id_token = claims_of(r.json()["id_token"])
+            acc = r.json()["access_token"]
+            info = http.get(
+                "/oauth2/userinfo",
+                headers={
+                    "Authorization": f"DPoP {acc}",
+                    "DPoP": sign_jws(
+                        key,
+                        {
+                            "htm": "GET",
+                            "htu": AUD + "/oauth2/userinfo",
+                            "jti": uid(),
+                            "iat": int(datetime.now(UTC).timestamp()),
+                            "ath": access_token_hash(acc),
+                        },
+                        typ="dpop+jwt",
+                        extra_header={"jwk": key.public_jwk()},
+                    ),
+                },
+            )
+            assert info.status_code == 200, info.text
+            if cid != third:
+                assert info.json() == {"sub": id_token["sub"]}, info.json()
+                assert alice not in (id_token["sub"], id_token["sid"])
+                assert tenant not in id_token.values()
+            return id_token["sub"], id_token["sid"]
+
+        expenses = asyncio.run(register_second())
+        session_one, session_two = new_session(), new_session()
+        payroll_ids, expenses_ids = ids(registered, session_one), ids(expenses, session_one)
+        assert payroll_ids[0] != expenses_ids[0] and payroll_ids[1] != expenses_ids[1]
+        again = ids(registered, session_two)
+        assert again[0] == payroll_ids[0] and again[1] != payroll_ids[1]
+        assert ids(third, session_one)[0] == alice  # an app registered before stays as it was
 
         # each app may only have so many sign-ins waiting
         monkeypatch.setattr(oauth_server, "SSO_PENDING_LIMIT", 1)

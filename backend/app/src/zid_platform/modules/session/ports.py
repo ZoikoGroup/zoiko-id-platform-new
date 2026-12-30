@@ -113,6 +113,7 @@ class OAuthClientGateway:
             status="ACTIVE",
             jwks=public_keys,
             require_par=False,
+            subject_type="pairwise",  # CR-214: apps must not be able to match a person between them
         )
         await register_client(conn, client)
         await set_client_display_name(conn, client.client_id, name)

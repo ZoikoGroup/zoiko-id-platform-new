@@ -87,6 +87,15 @@ class OAuthClient:
     tls_subject_dn: str | None = None  # tls_client_auth: RFC 4514 subject DN
     service_principal_id: str | None = None  # subject of client_credentials tokens
     require_par: bool = False
+    subject_type: str = (
+        "public"  # public: `sub` is the person's id; pairwise: a random one per sector
+    )
+    sector_id: str | None = None  # apps of one sector share pairwise ids; null: this app alone
+
+    @property
+    def sector(self) -> str:
+        # prefixed, so that a chosen sector can never equal another app's client id
+        return f"sector:{self.sector_id}" if self.sector_id else f"client:{self.client_id}"
 
     @property
     def confidential(self) -> bool:

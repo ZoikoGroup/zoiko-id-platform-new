@@ -43,6 +43,7 @@ from zid_platform.modules.session.application.oauth_server import (
     revoke,
     sso_transaction_details,
     token,
+    userinfo_claims,
 )
 from zid_platform.modules.session.domain.oauth import OAuthError
 from zid_platform.modules.session.infrastructure import oauth_store
@@ -209,17 +210,20 @@ async def introspect_endpoint(request: Request) -> Response:
 
 
 @router.get("/oauth2/userinfo")
-async def userinfo_endpoint(caller: Annotated[Caller, Depends(authenticated_caller)]) -> Response:
-    """OIDC Core §5.3. Zoiko keeps no profile PII in tokens or here: subject and tenant only."""
+async def userinfo_endpoint(
+    request: Request, caller: Annotated[Caller, Depends(authenticated_caller)]
+) -> Response:
+    """OIDC Core §5.3. Zoiko keeps no profile PII in tokens or here: subject, and the tenant for our own apps."""
     if "openid" not in caller.scope:
         return JSONResponse(
             {"error": "insufficient_scope"},
             status_code=403,
             headers={"WWW-Authenticate": 'Bearer error="insufficient_scope", scope="openid"'},
         )
-    return JSONResponse(
-        {"sub": caller.ctx.principal_id, "tenant_id": caller.ctx.tenant_id}, headers=NO_STORE
+    claims = await userinfo_claims(
+        request.app.state.engine, ctx=caller.ctx, client_id=caller.client_id
     )
+    return JSONResponse(claims, headers=NO_STORE)
 
 
 @router.get("/oauth2/jwks")

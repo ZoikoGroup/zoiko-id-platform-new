@@ -667,20 +667,22 @@ def _id_token(
     *,
     client_id: str,
     session: Session,
+    subject: str,
+    sid: str,
     nonce: str | None,
     now: datetime,
 ) -> str:
     iat = int(now.timestamp())
     claims: dict[str, Any] = {
         "iss": settings.issuer,
-        "sub": session.principal_id,
+        "sub": subject,
         "aud": client_id,
         "azp": client_id,
         "iat": iat,
         "exp": iat + int(ID_TOKEN_TTL.total_seconds()),
         "auth_time": int(session.auth_time.timestamp()),
         "acr": acr_for(session.aal),
-        "sid": session.session_id,
+        "sid": sid,
     }
     if nonce:
         claims["nonce"] = nonce
@@ -791,8 +793,26 @@ async def _redeem_code(
         await oauth_store.link_code_family(conn, code, family_id)
         body["refresh_token"] = refresh
     if "openid" in grant.scope:
+        subject, sid = session.principal_id, session.session_id
+        if client.subject_type == "pairwise":
+            subject = await oauth_store.pairwise_subject(
+                conn, tenant_id=tenant, sector=client.sector, principal_id=subject
+            )
+            sid = await oauth_store.client_sid(
+                conn,
+                tenant_id=tenant,
+                session_id=sid,
+                client_id=client.client_id,
+                expires_at=session.expires_at,
+            )
         body["id_token"] = _id_token(
-            settings, client_id=client.client_id, session=session, nonce=grant.nonce, now=now
+            settings,
+            client_id=client.client_id,
+            session=session,
+            subject=subject,
+            sid=sid,
+            nonce=grant.nonce,
+            now=now,
         )
     return TokenResult(body)
 
@@ -1118,6 +1138,22 @@ async def introspect(
         return out
 
 
+async def userinfo_claims(
+    engine: AsyncEngine, *, ctx: RequestContext, client_id: str
+) -> dict[str, Any]:
+    """OIDC UserInfo: the same `sub` as the app's ID token. A pairwise app learns no internal id."""
+    tenant, principal = ctx.tenant_id or "", ctx.principal_id or ""
+    async with tenant_transaction(engine, ctx) as conn:
+        client = await oauth_store.load_client(conn, client_id)
+        if client is None or client.subject_type != "pairwise":
+            return {"sub": principal, "tenant_id": tenant}
+        return {
+            "sub": await oauth_store.pairwise_subject(
+                conn, tenant_id=tenant, sector=client.sector, principal_id=principal
+            )
+        }
+
+
 def metadata(
     issuer: str, *, oidc: bool, authorization_endpoint: str | None = None
 ) -> dict[str, Any]:
@@ -1152,7 +1188,7 @@ def metadata(
     if oidc:
         doc |= {
             "userinfo_endpoint": f"{base}/oauth2/userinfo",
-            "subject_types_supported": ["public"],
+            "subject_types_supported": ["pairwise", "public"],
             "id_token_signing_alg_values_supported": ["ES256", "Ed25519"],
             "claims_supported": [
                 "sub",
