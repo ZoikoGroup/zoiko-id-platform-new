@@ -709,3 +709,17 @@ async def client_names(conn: AsyncConnection, client_id: str) -> tuple[str | Non
         )
     ).first()
     return (row.display_name, row.publisher_name) if row else (None, None)
+
+
+async def pending_sso_transactions(conn: AsyncConnection, client_id: str, now: datetime) -> int:
+    return int(
+        (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM authn.sso_transaction WHERE client_id = :c "
+                    "AND used_at IS NULL AND expires_at > :now"
+                ),
+                {"c": client_id, "now": now},
+            )
+        ).scalar_one()
+    )

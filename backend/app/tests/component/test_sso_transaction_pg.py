@@ -7,9 +7,11 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from conftest import ctx, engine
 from fastapi.testclient import TestClient
 from httpx import Response
+from sqlalchemy import text
 from test_oauth_pg import AUD, CB, COOKIE, FORM, ISS, client, uid
 from zid_crypto import KeyRing, LocalSigner, sign_jws
 from zid_db import tenant_transaction
@@ -20,10 +22,13 @@ from zid_platform.modules.principal.domain.principal import (
     PrincipalType,
 )
 from zid_platform.modules.principal.infrastructure.principal_store import create_principal
+from zid_platform.modules.session.application import oauth_server
 from zid_platform.modules.session.domain.oauth import pkce_challenge
 from zid_platform.modules.session.domain.session import Session, SessionStatus
 from zid_platform.modules.session.infrastructure.oauth_store import create_client
 from zid_platform.modules.session.infrastructure.session_store import create_session, issue_handle
+from zid_platform.modules.session.ports import OAuthClientGateway
+from zid_platform.modules.tenant.infrastructure.tenant_store import insert_workspace
 from zid_platform.settings import Settings
 
 CONSENT_UI = "https://app.zoiko.test/consent"
@@ -35,7 +40,7 @@ def query(location: str) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(urlsplit(location).query).items()}
 
 
-def test_signed_out_user_signs_in_and_returns(rt_url: str) -> None:
+def test_signed_out_user_signs_in_and_returns(rt_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     tenant, alice = uid(), uid()
     third, first = f"third-{uid()}", f"spa-{uid()}"
     other_app = f"third-{uid()}"
@@ -195,6 +200,100 @@ def test_signed_out_user_signs_in_and_returns(rt_url: str) -> None:
         assert r.headers["location"].startswith(CB) and "login_required" in r.headers["location"]
         r = get(http, "/oauth2/authorize", params(first, "v" * 50), None)
         assert r.headers["location"].startswith(CB) and "login_required" in r.headers["location"]
+
+        # a pushed request keeps its DPoP key through sign-in; max_age needs a sign-in that is recent enough
+        def proof(path: str, signer: LocalSigner) -> str:
+            return sign_jws(
+                signer,
+                {
+                    "htm": "POST",
+                    "htu": ISS + path,
+                    "jti": uid(),
+                    "iat": int(datetime.now(UTC).timestamp()),
+                },
+                typ="dpop+jwt",
+                extra_header={"jwk": signer.public_jwk()},
+            )
+
+        def exchange(code: str, verifier: str, signer: LocalSigner) -> Response:
+            return http.post(
+                "/oauth2/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": third,
+                    "code": code,
+                    "redirect_uri": CB,
+                    "code_verifier": verifier,
+                },
+                headers={**FORM, "DPoP": proof("/oauth2/token", signer)},
+            )
+
+        for signer, status in ((LocalSigner("other-key"), 400), (key, 200)):
+            verifier = secrets.token_urlsafe(48)
+            r = http.post(
+                "/oauth2/par",
+                data=params(third, verifier, max_age="30"),
+                headers={**FORM, "DPoP": proof("/oauth2/par", key)},
+            )
+            assert r.status_code == 201, r.text
+            old = new_session(age=timedelta(hours=1))
+            q = {"client_id": third, "request_uri": r.json()["request_uri"]}
+            r = get(http, "/oauth2/authorize", q, old)
+            ref = query(r.headers["location"])["request"]
+            refused(resume(ref, old))  # signed in longer ago than max_age
+            code = query(resume(ref, new_session(age=timedelta(seconds=5))))["code"]
+            assert exchange(code, verifier, signer).status_code == status
+
+        # an expired reference
+        ref, _ = park()
+
+        async def expire() -> None:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                await c.execute(
+                    text(
+                        "UPDATE authn.sso_transaction SET created_at = now() - interval '2 hours', "
+                        "expires_at = now() - interval '2 hours'"
+                    )
+                )
+
+        asyncio.run(expire())
+        assert http.get(f"/oauth2/sso/{ref}").status_code == 404
+        refused(resume(ref, handle))
+
+        # an app registered through the platform shows its own name and the company's
+        async def register() -> str:
+            async with engine(rt_url) as eng, tenant_transaction(eng, ctx(tenant)) as c:
+                await insert_workspace(
+                    c,
+                    workspace=f"ws-{tenant[:8]}",
+                    tenant_id=tenant,
+                    client_id=first,
+                    name="Acme Ltd",
+                )
+                made = await OAuthClientGateway().register(
+                    c,
+                    tenant_id=tenant,
+                    name="ACME Payroll",
+                    client_type="PUBLIC",
+                    redirect_uris=[CB],
+                    jwks=None,
+                    scopes=["openid"],
+                    audience=AUD,
+                )
+            return str(made["client_id"])
+
+        registered = asyncio.run(register())
+        r = get(http, "/oauth2/authorize", params(registered, "v" * 50), None)
+        body = http.get(f"/oauth2/sso/{query(r.headers['location'])['request']}").json()
+        assert (body["app_name"], body["publisher"]) == ("ACME Payroll", "Acme Ltd"), body
+        assert body["workspace"] == f"ws-{tenant[:8]}"
+
+        # each app may only have so many sign-ins waiting
+        monkeypatch.setattr(oauth_server, "SSO_PENDING_LIMIT", 1)
+        r = get(http, "/oauth2/authorize", params(registered, "v" * 50), None)
+        refused(r.headers["location"], "temporarily_unavailable")
+        park()  # another app is not held back by it
+        monkeypatch.undo()
 
         # untrusted requests: our error page for partners, raw JSON as before for our own consoles
         bad = {"redirect_uri": "https://evil.example/cb"}

@@ -81,6 +81,9 @@ from zid_platform.modules.session.infrastructure import oauth_store, session_sto
 
 CONSENT_TTL = timedelta(minutes=10)
 SSO_TTL = timedelta(minutes=10)
+# Anyone can open a transaction by calling authorize, so each app may only have this many waiting; with the
+# maintenance purge it bounds the table. A flood can hold one app's new sign-ins back for SSO_TTL, not others'.
+SSO_PENDING_LIMIT = 1000
 
 logger = logging.getLogger("zid.sso")
 
@@ -351,6 +354,9 @@ async def authorize(
         elif problem is not None:
             if sso_url is None or "none" in req.prompt:
                 return fail("login_required", problem)
+            waiting = await oauth_store.pending_sso_transactions(conn, req.client.client_id, now)
+            if waiting >= SSO_PENDING_LIMIT:
+                return stop("temporarily_unavailable", "too many sign-ins waiting for this app")
             ref = await oauth_store.open_sso_transaction(
                 conn,
                 tenant_id=tenant,
