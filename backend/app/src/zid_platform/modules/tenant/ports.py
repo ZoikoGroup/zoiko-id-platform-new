@@ -113,6 +113,7 @@ from zid_platform.modules.tenant.infrastructure.tenant_store import (
     search_workspaces,
     set_fields,
     workspace,
+    workspace_of,
 )
 
 
@@ -228,6 +229,7 @@ __all__ = [
     "unit_principals",
     "verified_domain_count",
     "workspace",
+    "workspace_of",
 ]
 
 

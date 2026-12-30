@@ -719,6 +719,11 @@ tables:
     module: session
     tenant_scoped: true
     source: "ZID-AUTH-001 §6.2 (third-party client consent); CR-009"
+  authn.sso_transaction:
+    role: cell
+    module: session
+    tenant_scoped: true
+    source: "ZID-GA03-SSO-002 (authorization waiting for sign-in: single use, <= 10 min); CR-214"
   authn.consent_request:
     role: cell
     module: session

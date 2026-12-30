@@ -478,11 +478,15 @@ def create_app(
         app.state.token_settings = TokenSettings(
             settings.token_issuer, settings.token_audience, keyring
         )
+        from .modules.tenant.ports import workspace_of as _tenant_workspace_of
+
         app.state.oauth_settings = ServerSettings(
             settings.token_issuer,
             keyring,
             settings.token_audience,
             consent_url=settings.consent_url,
+            sso_login_url=_sso_login_url(settings),
+            workspace_of=_tenant_workspace_of,
         )
         from .modules.federation.application.oidc_login import FederationSettings, env_secrets
 
@@ -953,6 +957,16 @@ def create_app(
 
             app.include_router(operator_profile_router)
     return app
+
+
+def _sso_login_url(settings: Settings) -> str | None:
+    """The SSO start page when the switch is on; a switch without a full address stops the start."""
+    if not settings.sso_external_enabled:
+        return None
+    url = settings.sso_login_url or ""
+    if not url.startswith(("https://", "http://")):
+        raise RuntimeError("ZID_SSO_EXTERNAL_ENABLED needs ZID_SSO_LOGIN_URL, a full address")
+    return url
 
 
 def _account_address_index() -> object:

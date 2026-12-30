@@ -1,7 +1,7 @@
 {
   "client_id": "payroll-3f9a21c4",
   "sector_id": "acme.example",
-  "environment": "SANDBOX",
+  "environment": "TEST",
   "lifecycle_status": "DRAFT",
   "publisher_name": "Acme Ltd",
   "post_logout_redirect_uris": ["http://127.0.0.1:4001/signed-out"],

@@ -40,6 +40,7 @@ from zid_platform.modules.session.infrastructure.oauth_store import (
     client_tenant,
     list_clients,
     load_client,
+    set_client_display_name,
     set_client_status,
 )
 from zid_platform.modules.session.infrastructure.oauth_store import (
@@ -114,6 +115,7 @@ class OAuthClientGateway:
             require_par=False,
         )
         await register_client(conn, client)
+        await set_client_display_name(conn, client.client_id, name)
         return _client_view(client)
 
     async def register_machine(

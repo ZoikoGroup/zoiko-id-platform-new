@@ -40,6 +40,10 @@ class Settings(ServiceSettings):
     verifier_client_id_prefix: Literal["openid_federation", "x509_hash"] = "openid_federation"
     verifier_certificate_chain: tuple[str, ...] = ()
     consent_url: str | None = None  # ZID_CONSENT_URL: consent UI for third-party OAuth clients
+    # External SSO (CR-214), off by default. ZID_SSO_LOGIN_URL is the absolute address of the console's
+    # /sso/start page, on the host that holds the sign-in cookie; the switch needs it.
+    sso_external_enabled: bool = False
+    sso_login_url: str | None = None
     # ZID_BILLING_RETURN_ORIGIN: the console origin Stripe's hosted card page returns to (default: the origin of
     # ZID_CONSENT_URL, which is the console); set it when the console and the consent page are on different hosts
     billing_return_origin: str | None = None

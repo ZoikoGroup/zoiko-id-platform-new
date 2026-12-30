@@ -641,6 +641,20 @@ async def workspace(conn: AsyncConnection, name: str) -> dict[str, str] | None:
     }
 
 
+async def workspace_of(conn: AsyncConnection, tenant_id: str) -> dict[str, str] | None:
+    """The workspace name and display name of one company."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT workspace, display_name FROM platform.workspace_directory "
+                "WHERE tenant_id = :t"
+            ),
+            {"t": uuid.UUID(tenant_id)},
+        )
+    ).first()
+    return {"workspace": row.workspace, "display_name": row.display_name} if row else None
+
+
 async def search_workspaces(
     conn: AsyncConnection, query: str, limit: int = 8
 ) -> list[dict[str, str]]:

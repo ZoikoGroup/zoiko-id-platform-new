@@ -11,7 +11,7 @@
     "incident_contact_email": "incidents@acme.example",
     "incident_contact_phone": "+442079460000",
     "security_contact_email": "security@acme.example",
-    "domain_proof": null
+    "domain_proof": { "method": "MANUAL", "reference": "DOM-CHECK-0007" }
   },
   "review": { "reviewer": null, "decided_at": null, "reason": null },
   "actions": {

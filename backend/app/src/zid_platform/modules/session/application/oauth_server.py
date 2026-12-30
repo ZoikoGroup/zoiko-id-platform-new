@@ -17,11 +17,13 @@ the error is returned, so an attacker's retry finds the revoked state.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from cryptography import x509
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -78,6 +80,12 @@ from zid_platform.modules.session.domain.tokens import (
 from zid_platform.modules.session.infrastructure import oauth_store, session_store
 
 CONSENT_TTL = timedelta(minutes=10)
+SSO_TTL = timedelta(minutes=10)
+
+logger = logging.getLogger("zid.sso")
+
+# (connection, tenant id) -> that company's workspace row, or None; wired from the tenant module in main.py
+WorkspaceLookup = Callable[[AsyncConnection, str], Awaitable[dict[str, str] | None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +97,9 @@ class ServerSettings:
     consent_url: str | None = (
         None  # the consent UI; without one, third parties get consent_required
     )
+    # External SSO (CR-214): the page a third-party app's signed-out user is sent to. None = the switch is off.
+    sso_login_url: str | None = None
+    workspace_of: WorkspaceLookup | None = None
 
     @property
     def token_endpoint(self) -> str:
@@ -107,6 +118,14 @@ class TokenFailure(OAuthError):
     def __init__(self, error: OAuthError, dpop_nonce: str | None) -> None:
         super().__init__(error.error, error.description, status=error.status)
         self.dpop_nonce = dpop_nonce
+
+
+def _sso_error_page(login_url: str, code: str, base_ctx: RequestContext, detail: str) -> str:
+    """Our own error page: a fixed code and a support reference, never text the page would have to show."""
+    support = base_ctx.correlation_id
+    logger.warning("sso error page code=%s ref=%s detail=%s", code, support, detail)
+    parts = urlsplit(login_url)
+    return with_query(f"{parts.scheme}://{parts.netloc}/sso/error", {"code": code, "ref": support})
 
 
 def acr_for(aal: int) -> str:
@@ -235,13 +254,39 @@ async def authorize(
     now: datetime,
 ) -> str:
     """The redirect location: the code, or an error the client may see. Raises only when the
-    redirect URI cannot be trusted (unknown client, unregistered redirect) - those never redirect."""
-    tenant = await _tenant_for(engine, params.get("client_id"), status=400)
+    redirect URI cannot be trusted (unknown client, unregistered redirect) - those never redirect.
+    With external SSO on, a third-party app's signed-out user goes to the sign-in page and comes back with
+    `sso_txn`, and an untrusted request shows our error page instead."""
+    try:
+        tenant = await _tenant_for(engine, params.get("client_id"), status=400)
+    except OAuthError as e:
+        if settings.sso_login_url is None:
+            raise
+        return _sso_error_page(settings.sso_login_url, "invalid_client", base_ctx, e.error)
     async with tenant_transaction(engine, base_ctx.with_identity(tenant, None)) as conn:
         client = await oauth_store.load_client(conn, params.get("client_id", ""))
+        sso_url = settings.sso_login_url if client is not None and not client.first_party else None
+
+        def stop(code: str, detail: str) -> str:
+            assert sso_url is not None
+            return _sso_error_page(sso_url, code, base_ctx, detail)
+
         pushed = False
         request_uri = params.get("request_uri")
-        if request_uri is not None:
+        resume: tuple[str, datetime] | None = None  # (transaction id, when it was opened)
+        if sso_url is not None and "sso_txn" in params:
+            ref_tenant, _, request_id = params["sso_txn"].partition(".")
+            row = (
+                await oauth_store.peek_sso_transaction(conn, request_id, now)
+                if ref_tenant == tenant and request_id
+                else None
+            )
+            if row is None or row["client_id"] != params.get("client_id"):
+                return stop("login_required", "sign-in request unknown, used or expired")
+            params = dict(row["params"])  # only what was validated when the request was parked
+            pushed = bool(row["pushed"])
+            resume = (request_id, row["created_at"])
+        elif request_uri is not None:
             claimed = (
                 await oauth_store.claim_par(
                     conn, request_uri, client_id=params.get("client_id", ""), now=now
@@ -264,7 +309,10 @@ async def authorize(
             )
         except OAuthError as e:
             if not e.redirectable:
-                raise
+                if sso_url is None:
+                    raise
+                code = "invalid_client" if e.error == "invalid_client" else "invalid_redirect"
+                return stop(code, e.description or e.error)
             return _error_location(params["redirect_uri"], e, params.get("state"), settings.issuer)
 
         def fail(error: str, description: str) -> str:
@@ -277,17 +325,41 @@ async def authorize(
             if session_handle
             else None
         )
+        problem: str | None = None
         if session is None or session.tenant_id != tenant:
-            return fail("login_required", "no authenticated session")
-        failure = await _session_ok(
-            conn, session, now=now, policy=settings.session_policy, idle=True
-        )
-        if failure is not None:
-            return fail("login_required", "session is not usable")
-        if "login" in req.prompt or (
-            req.max_age is not None and now - session.auth_time > timedelta(seconds=req.max_age)
+            problem = "no authenticated session"
+        elif (
+            await _session_ok(conn, session, now=now, policy=settings.session_policy, idle=True)
+            is not None
         ):
-            return fail("login_required", "fresh authentication required")
+            problem = "session is not usable"
+        else:
+            # signed in after the request was parked: that is the fresh sign-in the app asked for
+            signed_in_for_this = resume is not None and session.auth_time > resume[1]
+            too_old = req.max_age is not None and now - session.auth_time > timedelta(
+                seconds=req.max_age
+            )
+            if not signed_in_for_this and ("login" in req.prompt or too_old):
+                problem = "fresh authentication required"
+        if resume is not None:
+            if problem is not None:  # never back to the sign-in page: that could loop
+                return stop("login_required", problem)
+            if not await oauth_store.claim_sso_transaction(conn, resume[0], now):
+                return stop("login_required", "sign-in request already used")
+        elif problem is not None:
+            if sso_url is None or "none" in req.prompt:
+                return fail("login_required", problem)
+            ref = await oauth_store.open_sso_transaction(
+                conn,
+                tenant_id=tenant,
+                client_id=req.client.client_id,
+                params={**params, "client_id": req.client.client_id},
+                pushed=pushed,
+                now=now,
+                expires_at=now + SSO_TTL,
+            )
+            return with_query(sso_url, {"request": ref})
+        assert session is not None  # every path without a session returned above
         if not req.client.first_party or "consent" in req.prompt:
             covered = "consent" not in req.prompt and await oauth_store.consent_covers(
                 conn, session.principal_id, req.client.client_id, req.scope
@@ -334,6 +406,42 @@ async def _issue_code(
         expires_at=now + AUTHORIZATION_CODE_TTL,
     )
     return with_query(req.redirect_uri, {"code": code, "state": req.state, "iss": settings.issuer})
+
+
+async def sso_transaction_details(
+    engine: AsyncEngine,
+    settings: ServerSettings,
+    *,
+    ref: str,
+    base_ctx: RequestContext,
+    now: datetime,
+) -> dict[str, Any]:
+    """What the start page shows before anyone has signed in. Reading it consumes nothing."""
+    unknown = OAuthError(
+        "invalid_request", "sign-in request unknown or expired", status=404, redirectable=False
+    )
+    tenant, _, request_id = ref.partition(".")
+    if settings.sso_login_url is None or not request_id:
+        raise unknown
+    try:
+        tenant = str(uuid.UUID(tenant))
+    except ValueError as e:
+        raise unknown from e
+    async with tenant_transaction(engine, base_ctx.with_identity(tenant, None)) as conn:
+        row = await oauth_store.peek_sso_transaction(conn, request_id, now)
+        if row is None:
+            raise unknown
+        client_id = str(row["client_id"])
+        app_name, publisher = await oauth_store.client_names(conn, client_id)
+        company = await settings.workspace_of(conn, tenant) if settings.workspace_of else None
+    return {
+        "client_id": client_id,
+        "app_name": app_name or client_id,
+        "publisher": publisher or (company or {}).get("display_name"),
+        "workspace": (company or {}).get("workspace"),
+        "resume_path": with_query("/oauth2/authorize", {"client_id": client_id, "sso_txn": ref}),
+        "expires_at": row["expires_at"].isoformat(),
+    }
 
 
 async def _consent_context(

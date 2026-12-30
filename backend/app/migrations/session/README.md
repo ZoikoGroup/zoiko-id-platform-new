@@ -15,3 +15,4 @@ May create or alter **only** these tables (enforced by CI against `backend/datab
 - `authn.par_request`
 - `authn.oauth_consent`
 - `authn.consent_request`
+- `authn.sso_transaction`

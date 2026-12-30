@@ -633,3 +633,79 @@ async def claim_consent_request(
         )
     ).first()
     return dict(row._mapping) if row else None
+
+
+async def open_sso_transaction(
+    conn: AsyncConnection,
+    *,
+    tenant_id: str,
+    client_id: str,
+    params: dict[str, str],
+    pushed: bool,
+    now: datetime,
+    expires_at: datetime,
+) -> str:
+    request_id = opaque_token()
+    await conn.execute(
+        text(
+            "INSERT INTO authn.sso_transaction (request_hash, tenant_id, client_id, params, pushed, "
+            "created_at, expires_at) VALUES (:h, :t, :c, CAST(:params AS jsonb), :pushed, :now, :exp)"
+        ),
+        {
+            "h": token_hash(request_id),
+            "t": uuid.UUID(tenant_id),
+            "c": client_id,
+            "params": json.dumps(params),
+            "pushed": pushed,
+            "now": now,
+            "exp": expires_at,
+        },
+    )
+    return f"{tenant_id}.{request_id}"
+
+
+async def peek_sso_transaction(
+    conn: AsyncConnection, request_id: str, now: datetime
+) -> dict[str, Any] | None:
+    row = (
+        await conn.execute(
+            text(
+                "SELECT client_id, params, pushed, created_at, expires_at "
+                "FROM authn.sso_transaction WHERE request_hash = :h AND used_at IS NULL "
+                "AND expires_at > :now"
+            ),
+            {"h": token_hash(request_id), "now": now},
+        )
+    ).first()
+    return dict(row._mapping) if row else None
+
+
+async def claim_sso_transaction(conn: AsyncConnection, request_id: str, now: datetime) -> bool:
+    res = await conn.execute(
+        text(
+            "UPDATE authn.sso_transaction SET used_at = :now WHERE request_hash = :h "
+            "AND used_at IS NULL AND expires_at > :now"
+        ),
+        {"h": token_hash(request_id), "now": now},
+    )
+    return bool(res.rowcount)
+
+
+async def set_client_display_name(conn: AsyncConnection, client_id: str, name: str) -> None:
+    await conn.execute(
+        text("UPDATE authn.oauth_client SET display_name = :n WHERE client_id = :c"),
+        {"n": name, "c": client_id},
+    )
+
+
+async def client_names(conn: AsyncConnection, client_id: str) -> tuple[str | None, str | None]:
+    """(app name, publisher name) as registered; either may be unset."""
+    row = (
+        await conn.execute(
+            text(
+                "SELECT display_name, publisher_name FROM authn.oauth_client WHERE client_id = :c"
+            ),
+            {"c": client_id},
+        )
+    ).first()
+    return (row.display_name, row.publisher_name) if row else (None, None)

@@ -50,7 +50,7 @@ C1, sign-in transaction. `authorize` redirects to `/sso/start?request=<ref>`; `G
 C2, app record (new OAuth client columns):
 
 ```json
-{"sector_id": "acme.example", "environment": "SANDBOX", "lifecycle_status": "DRAFT", "publisher_name": "Acme Ltd",
+{"sector_id": "acme.example", "environment": "TEST", "lifecycle_status": "DRAFT", "publisher_name": "Acme Ltd",
  "post_logout_redirect_uris": [], "backchannel_logout_uri": null, "allowed_claims": ["email"], "claim_purposes": {"email": "Send payslips"}}
 ```
 
@@ -72,9 +72,11 @@ C5, error page: `/sso/error?code=<code>&ref=<support id>`. Codes: `invalid_clien
 
 C6, production approval ([example](../sso-contracts/c6-production-approval.json)): actions submit, approve, reject, suspend,
 reinstate; a reason is required to reject or suspend. Evidence: contract reference and signed date, privacy notice URL, DPA
-(yes/no and reference), incident contact, security contact email, domain proof, reviewer, decision time.
+(yes/no and reference), incident contact, security contact email, domain proof, reviewer, decision time. Zoiko staff approve
+in the operator console (never the submitter); only staff suspend (with a reason, effective at once) or reinstate. Pilot domain proof is a
+manual check with a recorded reference; DNS later.
 
 ## Still open
 
-- C6: the addresses, who may review, and the source of the domain proof.
+- C6: the addresses, and whether company verification already covers the domain.
 - Deploy team: which third-party clients exist on live (query in CR-216).

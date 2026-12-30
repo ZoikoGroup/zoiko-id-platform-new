@@ -13,8 +13,11 @@ Status: DRAFT. Example data to build screens against. Apart from the existing co
 | [c6-production-approval.json](c6-production-approval.json) | Production approval: evidence, actions and statuses | Sign-in engine | Approval screen (B6) |
 
 C6 adds a review (`approval_status`) on top of the existing application registry, whose environments are `DEV`, `TEST`, `STAGE`,
-`PROD` and whose statuses are `DRAFT`, `TESTING`, `ACTIVE`, `SUSPENDED`, `RETIRED`. Its addresses, who may review, and the source
-of the domain proof are still open.
+`PROD` and whose statuses are `DRAFT`, `TESTING`, `ACTIVE`, `SUSPENDED`, `RETIRED`. Zoiko staff approve and reject in the operator console, and the
+approver must not be the submitter. Only staff can suspend or reinstate; suspending needs a reason and takes effect at once. For the pilot the reviewer
+checks the domain by hand and records a reference; an automatic DNS check comes later. Still open: the addresses, and whether company verification already covers the domain.
+
+`environment` in C2 takes the registry's values. Of the C2 fields, only `publisher_name` has a database column so far.
 
 Rules for the screens: show a fixed message for each error code, never text taken from the address; treat an unknown
 code as `temporarily_unavailable`; show an app as signed out only when its status is `notified`.

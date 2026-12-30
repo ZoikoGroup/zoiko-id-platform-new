@@ -41,6 +41,7 @@ from zid_platform.modules.session.application.oauth_server import (
     metadata,
     par,
     revoke,
+    sso_transaction_details,
     token,
 )
 from zid_platform.modules.session.domain.oauth import OAuthError
@@ -251,6 +252,22 @@ async def oidc_metadata(request: Request) -> Response:
 def _origin_ok(request: Request) -> bool:
     webauthn = getattr(request.app.state, "webauthn_settings", None)
     return webauthn is not None and request.headers.get("origin") in webauthn.all_origins
+
+
+@router.get("/oauth2/sso/{ref}")
+async def sso_request(ref: str, request: Request) -> Response:
+    """For the SSO start page, before sign-in: which app is asking. No session; the reference is the secret."""
+    try:
+        details = await sso_transaction_details(
+            request.app.state.engine,
+            _settings(request),
+            ref=ref,
+            base_ctx=_ctx(),
+            now=datetime.now(UTC),
+        )
+    except OAuthError as e:
+        return _oauth_error(e)
+    return JSONResponse(details, headers=NO_STORE)
 
 
 @router.get("/oauth2/consent/{ref}")
