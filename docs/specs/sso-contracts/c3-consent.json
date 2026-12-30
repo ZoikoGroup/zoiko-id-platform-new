@@ -3,7 +3,7 @@
   "response_200": {
     "client_id": "payroll-3f9a21c4",
     "scopes": ["openid", "email"],
-    "expires_at": "2027-01-04T10:10:00+00:00",
+    "expires_at": "2026-12-30T10:10:00+00:00",
     "app_name": "ACME Payroll",
     "publisher": "Acme Ltd",
     "claims": [{ "name": "email", "required": false, "purpose": "Send payslips" }]

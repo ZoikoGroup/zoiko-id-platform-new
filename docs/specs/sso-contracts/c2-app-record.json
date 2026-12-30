@@ -6,5 +6,6 @@
   "publisher_name": "Acme Ltd",
   "post_logout_redirect_uris": ["http://127.0.0.1:4001/signed-out"],
   "backchannel_logout_uri": null,
-  "allowed_claims": ["email"]
+  "allowed_claims": ["email"],
+  "claim_purposes": { "email": "Send payslips" }
 }

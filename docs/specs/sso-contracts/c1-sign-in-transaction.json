@@ -7,7 +7,7 @@
     "publisher": "Acme Ltd",
     "workspace": "acme",
     "resume_path": "/oauth2/authorize?client_id=payroll-3f9a21c4&sso_txn=ref_example_8f2c",
-    "expires_at": "2027-01-04T10:10:00+00:00"
+    "expires_at": "2026-12-30T10:10:00+00:00"
   },
   "response_404": { "error": "invalid_request", "error_description": "sign-in request unknown or expired" }
 }

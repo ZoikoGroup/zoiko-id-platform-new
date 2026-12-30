@@ -10,6 +10,11 @@ Status: DRAFT. Example data to build screens against. Apart from the existing co
 | [c3-consent.json](c3-consent.json) | Consent request and decision (`claims` is new) | Sign-in engine | Consent page |
 | [c4-sign-out-result.json](c4-sign-out-result.json) | Sign-out result | Sign-in engine | Sign-out page |
 | [c5-error-page.json](c5-error-page.json) | Error page address and allowed codes | Sign-in engine | `/sso/error` |
+| [c6-production-approval.json](c6-production-approval.json) | Production approval: evidence, actions and statuses | Sign-in engine | Approval screen (B6) |
+
+C6 adds a review (`approval_status`) on top of the existing application registry, whose environments are `DEV`, `TEST`, `STAGE`,
+`PROD` and whose statuses are `DRAFT`, `TESTING`, `ACTIVE`, `SUSPENDED`, `RETIRED`. Its addresses, who may review, and the source
+of the domain proof are still open.
 
 Rules for the screens: show a fixed message for each error code, never text taken from the address; treat an unknown
 code as `temporarily_unavailable`; show an app as signed out only when its status is `notified`.

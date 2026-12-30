@@ -34,7 +34,7 @@ ZID-WF-SSO-2026-12-30 v2.0. Developer B's records are CR-215; the partner-token 
 | 4 | Third-party access tokens | Open: opaque, or a pairwise id the server maps back |
 | 5 | Client secrets | Keep refusing them |
 | 6 | Sandbox | Open: separate issuer, or environment check |
-| 7 | Signing keys | Open: KMS/HSM, or the database as the VM setup does today |
+| 7 | Signing keys | The database now (as the VM setup does today); KMS before public release |
 | 8 | SAML in the first release | Open |
 | 9 | Release switch | `ZID_SSO_EXTERNAL_ENABLED`, off by default |
 
@@ -51,13 +51,13 @@ C2, app record (new OAuth client columns):
 
 ```json
 {"sector_id": "acme.example", "environment": "SANDBOX", "lifecycle_status": "DRAFT", "publisher_name": "Acme Ltd",
- "post_logout_redirect_uris": [], "backchannel_logout_uri": null, "allowed_claims": ["email"]}
+ "post_logout_redirect_uris": [], "backchannel_logout_uri": null, "allowed_claims": ["email"], "claim_purposes": {"email": "Send payslips"}}
 ```
 
 C3, consent. `GET /oauth2/consent/{ref}` adds the first object; `POST` accepts the second:
 
 ```json
-{"app_name": "ACME Payroll", "publisher": "Acme Ltd", "claims": [{"name": "email", "required": false, "purpose": "Payslips"}]}
+{"app_name": "ACME Payroll", "publisher": "Acme Ltd", "claims": [{"name": "email", "required": false, "purpose": "Send payslips"}]}
 {"decision": "approve", "claims": ["email"]}
 ```
 
@@ -70,6 +70,11 @@ C4, sign-out result:
 C5, error page: `/sso/error?code=<code>&ref=<support id>`. Codes: `invalid_client`, `invalid_redirect`, `access_denied`,
 `login_required`, `interaction_required`, `temporarily_unavailable`, `region_blocked`.
 
+C6, production approval ([example](../sso-contracts/c6-production-approval.json)): actions submit, approve, reject, suspend,
+reinstate; a reason is required to reject or suspend. Evidence: contract reference and signed date, privacy notice URL, DPA
+(yes/no and reference), incident contact, security contact email, domain proof, reviewer, decision time.
+
 ## Still open
 
+- C6: the addresses, who may review, and the source of the domain proof.
 - Deploy team: which third-party clients exist on live (query in CR-216).

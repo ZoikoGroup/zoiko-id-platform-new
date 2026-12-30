@@ -1,0 +1,24 @@
+{
+  "approval_status": "SUBMITTED",
+  "approval_statuses": ["NOT_SUBMITTED", "SUBMITTED", "APPROVED", "REJECTED"],
+  "application_status": "TESTING",
+  "evidence": {
+    "contract_reference": "CTR-2026-0142",
+    "contract_signed_date": "2026-12-15",
+    "privacy_notice_url": "https://acme.example/privacy",
+    "dpa_signed": true,
+    "dpa_reference": "DPA-2026-0088",
+    "incident_contact_email": "incidents@acme.example",
+    "incident_contact_phone": "+442079460000",
+    "security_contact_email": "security@acme.example",
+    "domain_proof": null
+  },
+  "review": { "reviewer": null, "decided_at": null, "reason": null },
+  "actions": {
+    "submit": { "body": "evidence", "approval_status": "SUBMITTED" },
+    "approve": { "body": {}, "approval_status": "APPROVED" },
+    "reject": { "body": { "reason": "required" }, "approval_status": "REJECTED" },
+    "suspend": { "body": { "reason": "required" }, "application_status": "SUSPENDED" },
+    "reinstate": { "body": {}, "application_status": "ACTIVE" }
+  }
+}
