@@ -1,0 +1,4 @@
+# your own connection file and private key: never commit them
+*
+!.gitignore
+!README.md

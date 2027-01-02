@@ -157,3 +157,14 @@ def test_builds_a_sign_out_address_from_the_id_token():
     assert back["post_logout_redirect_uri"] == "http://127.0.0.1:4001/bye" and back["state"] == "s1"
     with pytest.raises(ZoikoSignInError):
         z.sign_out_url("")
+
+
+def test_from_files_finds_the_private_key_next_to_the_connection_file(tmp_path):
+    key = ec.generate_private_key(ec.SECP256R1())
+    (tmp_path / "private-key.pem").write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+    cfg = config(token_endpoint_auth_method="private_key_jwt", key_id="k1", private_key_file="private-key.pem")
+    (tmp_path / "zoiko-id-connection.json").write_text(json.dumps(cfg))
+    z = ZoikoSignIn.from_files(tmp_path / "zoiko-id-connection.json", http=Provider())
+    assert z.config["client_id"] == "app-1"

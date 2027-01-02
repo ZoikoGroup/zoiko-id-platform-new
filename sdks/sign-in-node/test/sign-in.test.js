@@ -133,3 +133,16 @@ test("builds a sign-out address from the ID token, and only adds a return addres
   assert.equal(back.searchParams.get("state"), "s1");
   await fails(zoiko.signOutUrl({}), "bad_request");
 });
+
+test("fromFiles finds the private key next to the connection file, by the name the file gives", async () => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "zoiko-"));
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  await fs.writeFile(path.join(dir, "private-key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }));
+  await fs.writeFile(path.join(dir, "zoiko-id-connection.json"), JSON.stringify(config({ token_endpoint_auth_method: "private_key_jwt", key_id: "k1", private_key_file: "private-key.pem" })));
+  const zoiko = await ZoikoSignIn.fromFiles({ configFile: path.join(dir, "zoiko-id-connection.json") });
+  assert.ok(zoiko.privateKeyPem.includes("PRIVATE KEY"));
+  await fs.rm(dir, { recursive: true });
+});

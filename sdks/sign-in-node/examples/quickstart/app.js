@@ -1,5 +1,7 @@
 // A complete "Sign in with Zoiko iD" server in one file. Run: node examples/quickstart/app.js
-// It reads zoiko-id-connection.json (downloaded from the console) and, for a server app, private-key.pem. No values are typed into an env file.
+// It reads the two files you downloaded from the console, from the config/ folder next to this file:
+//   config/zoiko-id-connection.json   and, for a server app,   config/private-key.pem
+// Nothing is typed into an env file or on the command line.
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -7,9 +9,8 @@ import path from "node:path";
 import { ZoikoSignIn, ZoikoSignInError } from "../../src/index.js";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const configFile = process.env.ZOIKO_CONNECTION_FILE ?? path.join(dir, "zoiko-id-connection.json");
-const privateKeyFile = process.env.ZOIKO_PRIVATE_KEY_FILE; // only for a server app
-const zoiko = await ZoikoSignIn.fromFiles({ configFile, privateKeyFile });
+const configFile = path.join(dir, "config", "zoiko-id-connection.json");
+const zoiko = await ZoikoSignIn.fromFiles({ configFile }); // finds config/private-key.pem by itself
 
 const port = new URL(zoiko.config.redirect_uris[0]).port;
 const waiting = new Map(); // state -> session. Keep this in your own session store in a real app.

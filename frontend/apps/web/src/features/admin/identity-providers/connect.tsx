@@ -1,10 +1,12 @@
 "use client";
 
-import { Banner, Card, EmptyState, RadioCards, Select } from "@zoiko/ui";
+import type { OAuthClientRecord } from "@zoiko/api-client";
+import { Banner, Button, Card, EmptyState, RadioCards, Select } from "@zoiko/ui";
 import { Check, Copy, PlugZap } from "lucide-react";
 import { useState } from "react";
 
 import { QueryView, useCellQuery } from "@/lib/cell";
+import { connectionConfig, download } from "@/features/onboarding/client-keys";
 import { CLIENTS_KEY } from "@/features/onboarding/oauth-clients";
 
 import { guideFor, TOOLS, type ToolId } from "./connect-logic";
@@ -31,6 +33,44 @@ function CopyBtn({ value, label }: { value: string; label: string }) {
       {copied ? <Check aria-hidden className="size-3.5 text-ok-solid" /> : <Copy aria-hidden className="size-3.5" />}
       <span>{copied ? "Copied" : "Copy"}</span>
     </button>
+  );
+}
+
+/** Saves the application's connection file. It holds no secret, so it can be downloaded again at any time. */
+export function DownloadConnectionFile({ app }: { app: OAuthClientRecord }) {
+  const connection = useCellQuery(["onboarding", "connection"], (api) => api.onboarding.connection());
+  return (
+    <div className="space-y-1.5">
+      <Button
+        variant="secondary"
+        size="sm"
+        isDisabled={!connection.data}
+        onPress={() =>
+          connection.data &&
+          download(
+            "zoiko-id-connection.json",
+            JSON.stringify(
+              connectionConfig({
+                issuer: connection.data.api_base,
+                clientId: app.client_id,
+                clientType: app.client_type,
+                redirectUris: app.redirect_uris,
+                scopes: app.scopes,
+                keyId: app.client_type === "CONFIDENTIAL" ? app.key_ids[0] : undefined,
+              }),
+              null,
+              2,
+            ),
+          )
+        }
+      >
+        Download connection file
+      </Button>
+      <p className="text-xs text-ink-muted">
+        Safe to download again at any time: it has no secret in it.
+        {app.client_type === "CONFIDENTIAL" ? " The private key is not kept by Zoiko iD and cannot be downloaded again. If you lost it, make a new application." : ""}
+      </p>
+    </div>
   );
 }
 
@@ -68,6 +108,7 @@ export function ConnectSection() {
                   onChange={setClientId}
                   options={apps.map((a) => ({ id: a.client_id, label: `${a.client_id} (${a.client_type === "PUBLIC" ? "browser or mobile" : "server"})` }))}
                 />
+                <DownloadConnectionFile app={app} />
                 <RadioCards
                   label="What do you build it with?"
                   columns={3}

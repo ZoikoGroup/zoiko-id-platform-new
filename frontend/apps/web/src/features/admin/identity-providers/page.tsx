@@ -1,7 +1,6 @@
 "use client";
 
-import { Banner, PageHeader, Tabs } from "@zoiko/ui";
-import { Fingerprint } from "lucide-react";
+import { PageHeader, Tabs } from "@zoiko/ui";
 
 import { SignInAppsSection } from "./apps";
 import { ConnectSection } from "./connect";
@@ -11,14 +10,11 @@ import { TrustAnchorsSection } from "./trust-anchors";
 
 export function IdentityProvidersPage() {
   return (
-    <>
+    <div className="space-y-5">
       <PageHeader
         title="Identity providers"
-        description="Let people sign in with your company's OpenID Connect or SAML 2.0 identity provider. Pick a protocol and follow the steps."
+        description="Manage external sign-in providers and applications that sign people in with Zoiko iD."
       />
-      <Banner tone="info" icon={Fingerprint} className="mb-6">
-        Changes here affect how everyone signs in, so check each one before saving it.
-      </Banner>
       <Tabs
         label="Identity provider configuration"
         tabs={[
@@ -29,6 +25,6 @@ export function IdentityProvidersPage() {
           { id: "anchors", label: "Trust anchors", content: <TrustAnchorsSection /> },
         ]}
       />
-    </>
+    </div>
   );
 }

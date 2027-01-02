@@ -1352,6 +1352,8 @@ export type OAuthClientRecord = {
   client_id: string;
   client_type: OAuthClientType;
   redirect_uris: string[];
+  /** Exact addresses the app may be sent back to after sign-out; absent from an older cell. */
+  post_logout_redirect_uris?: string[];
   scopes: string[];
   /** OAuth grant types the client may use (authorization_code, client_credentials, refresh_token…); absent from an older cell. */
   grant_types?: string[];

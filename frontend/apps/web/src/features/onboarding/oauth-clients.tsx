@@ -7,7 +7,10 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { TOOLS, type ToolId } from "@/features/admin/identity-providers/connect-logic";
+
 import { connectionConfig, download, makeKeyPair, type MadeKey } from "./client-keys";
+import { stepProblem, typeForTool, WIZARD_STEPS, type WizardState } from "./wizard-logic";
 
 export const CLIENTS_KEY = ["integration", "oauth-clients"];
 
@@ -50,9 +53,11 @@ export function signInExtras(scopes: string[], afterSignOut: string, emailWhy: s
   return out;
 }
 
-export function CreateClient({ onClose }: { onClose: () => void }) {
+export function CreateClient({ onClose, initialTool }: { onClose: () => void; initialTool?: ToolId }) {
+  const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [type, setType] = useState<OAuthClientType>("PUBLIC");
+  const [tool, setTool] = useState<ToolId | null>(initialTool ?? null);
+  const [type, setType] = useState<OAuthClientType>(initialTool ? typeForTool(initialTool, "PUBLIC") : "PUBLIC");
   const [redirects, setRedirects] = useState("");
   const [afterSignOut, setAfterSignOut] = useState("");
   const [emailWhy, setEmailWhy] = useState("");
@@ -64,21 +69,36 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
   const connection = useCellQuery(["onboarding", "connection"], (api) => api.onboarding.connection());
   const create = useCellMutation((api, body: OAuthClientCreate) => api.integration.createOauthClient(body), {
     invalidate: [CLIENTS_KEY],
-    success: "OAuth client created",
+    success: "Application created",
     onSuccess: (c) => setCreated(c),
   });
+
+  const state: WizardState = { name, tool, type, redirects, keys, scopes, emailWhy };
+  const problem = stepProblem(step, state);
+  const last = step === WIZARD_STEPS.length - 1;
 
   function submit() {
     setKeyError(undefined);
     let jwks: OAuthClientCreate["jwks"] = null;
     if (type === "CONFIDENTIAL") {
       const parsed = parseKeys(keys);
-      if (typeof parsed === "string") return setKeyError(parsed);
+      if (typeof parsed === "string") {
+        setStep(1);
+        return setKeyError(parsed);
+      }
       jwks = parsed;
     }
     create.mutate({ name: name.trim(), client_type: type, redirect_uris: lines(redirects), scopes, jwks, ...signInExtras(scopes, afterSignOut, emailWhy) });
   }
-  const valid = name.trim().length >= 2 && lines(redirects).length > 0 && (!scopes.includes("email") || emailWhy.trim().length >= 5) && (type === "PUBLIC" || keys.trim().length > 0);
+  function next() {
+    if (problem) return;
+    if (step === 1 && type === "CONFIDENTIAL") {
+      const parsed = parseKeys(keys);
+      if (typeof parsed === "string") return setKeyError(parsed);
+      setKeyError(undefined);
+    }
+    setStep(step + 1);
+  }
 
   if (created) {
     return (
@@ -153,118 +173,181 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
     <Dialog
       isOpen
       onOpenChange={(o) => !o && !create.isPending && onClose()}
-      title="Create an OAuth client"
-      description="The sign-in identity of one of your applications."
+      title="New application"
+      description={`Step ${step + 1} of ${WIZARD_STEPS.length}: ${WIZARD_STEPS[step]}`}
       size="lg"
       footer={
         <>
-          <Button variant="secondary" isDisabled={create.isPending} onPress={onClose}>
-            Cancel
+          <Button variant="secondary" isDisabled={create.isPending} onPress={step === 0 ? onClose : () => setStep(step - 1)}>
+            {step === 0 ? "Cancel" : "Back"}
           </Button>
-          <Button pending={create.isPending} isDisabled={!valid} onPress={submit}>
-            Create client
-          </Button>
+          {last ? (
+            <Button pending={create.isPending} onPress={submit}>
+              Create application
+            </Button>
+          ) : (
+            <Button isDisabled={problem !== null} onPress={next}>
+              Continue
+            </Button>
+          )}
         </>
       }
     >
       <div className="space-y-4">
-        <TextField
-          label="Application name"
-          isRequired
-          value={name}
-          onChange={setName}
-          placeholder="Payroll web app"
-          description="Becomes the start of the client ID, so it is easy to recognise."
-        />
-        <RadioCards
-          label="What kind of application is it?"
-          value={type}
-          onChange={(v) => setType(v as OAuthClientType)}
-          options={[
-            { id: "PUBLIC", label: "Browser or mobile app", description: "Runs on the person's device. Signs in with PKCE." },
-            { id: "CONFIDENTIAL", label: "Server application", description: "Runs on your servers and holds a private key." },
-          ]}
-        />
-        <TextField
-          label="Redirect URLs"
-          isRequired
-          multiline
-          rows={3}
-          mono
-          value={redirects}
-          onChange={setRedirects}
-          placeholder="https://app.example.com/callback"
-          description="One per line. Exact https URLs only (plain http only for 127.0.0.1). People are sent back here after signing in."
-        />
-        <TextField
-          label="After sign-out URLs"
-          multiline
-          rows={2}
-          mono
-          value={afterSignOut}
-          onChange={setAfterSignOut}
-          placeholder="https://app.example.com/signed-out"
-          description="Optional. One per line. After a person signs out, they are sent back only to one of these exact addresses. Without one, they see Zoiko iD's own signed-out page."
-        />
-        {type === "CONFIDENTIAL" ? (
-          <div className="space-y-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<KeyRound aria-hidden className="size-4" />}
-              onPress={() =>
-                void makeKeyPair().then((k) => {
-                  setMade(k);
-                  setKeys(JSON.stringify(k.publicKeySet, null, 2));
-                  setKeyError(undefined);
-                })
-              }
-            >
-              {made ? "Make a different key pair" : "Make a key pair for me"}
-            </Button>
-            {made ? (
-              <Banner tone="info">
-                A key pair was made in your browser. Only the public half is filled in below. You can download the private key after you create the client.
-              </Banner>
-            ) : null}
-          <TextField
-            label="Public key (JWK Set)"
-            isRequired
-            multiline
-            rows={5}
-            mono
-            value={keys}
-            onChange={setKeys}
-            errorMessage={keyError}
-            placeholder='{"keys": [{"kty": "EC", "crv": "P-256", "kid": "key-1", "x": "…", "y": "…"}]}'
-            description="The public half only. Never paste a private key: it will be refused."
-          />
-          </div>
-        ) : null}
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-ink">What may it ask for?</legend>
-          {SCOPES.map((s) => (
-            <Checkbox
-              key={s.id}
-              isDisabled={s.id === "openid"}
-              isSelected={scopes.includes(s.id)}
-              onChange={() => setScopes((l) => (l.includes(s.id) ? l.filter((x) => x !== s.id) : [...l, s.id]))}
-            >
-              {s.label} <span className="text-xs text-ink-subtle">{s.hint}</span>
-            </Checkbox>
+        <ol className="flex gap-1.5" aria-label="Steps">
+          {WIZARD_STEPS.map((label, i) => (
+            <li key={label} aria-current={i === step ? "step" : undefined} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-brand-600" : "bg-sunken"}`} title={label} />
           ))}
-        </fieldset>
-        {scopes.includes("email") ? (
-          <TextField
-            label="Why does your app need the email address?"
-            isRequired
-            value={emailWhy}
-            onChange={setEmailWhy}
-            placeholder="Send payslips"
-            description="Shown to the person on the consent page, in your words."
-          />
+        </ol>
+        {step === 0 ? (
+          <>
+            <TextField
+              label="Application name"
+              isRequired
+              value={name}
+              onChange={setName}
+              placeholder="Payroll web app"
+              description="Becomes the start of the client ID, so it is easy to recognise."
+            />
+            <RadioCards
+              label="What do you build it with?"
+              columns={3}
+              value={tool ?? ""}
+              onChange={(v) => {
+                setTool(v as ToolId);
+                setType(typeForTool(v as ToolId, type));
+              }}
+              options={TOOLS.map((t) => ({ id: t.id, label: t.label, description: t.where }))}
+            />
+            {tool === "other" ? (
+              <RadioCards
+                label="What kind of application is it?"
+                value={type}
+                onChange={(v) => setType(v as OAuthClientType)}
+                options={[
+                  { id: "PUBLIC", label: "Browser or mobile app", description: "Runs on the person's device. Signs in with PKCE." },
+                  { id: "CONFIDENTIAL", label: "Server application", description: "Runs on your servers and holds a private key." },
+                ]}
+              />
+            ) : tool ? (
+              <p className="text-sm text-ink-muted">
+                This will be registered as a {type === "PUBLIC" ? "browser or mobile app" : "server application"}.
+              </p>
+            ) : null}
+          </>
         ) : null}
-        {create.error ? <ApiErrorView error={create.error} title="The client was not created" /> : null}
+        {step === 1 ? (
+          type === "PUBLIC" ? (
+            <Banner tone="info" title="Nothing to set up here">
+              A browser or mobile app proves each sign-in with PKCE. It has no secret and no key to keep.
+            </Banner>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-ink-muted">Your server proves itself with a private key that only you keep. Zoiko iD holds the public half.</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<KeyRound aria-hidden className="size-4" />}
+                onPress={() =>
+                  void makeKeyPair().then((k) => {
+                    setMade(k);
+                    setKeys(JSON.stringify(k.publicKeySet, null, 2));
+                    setKeyError(undefined);
+                  })
+                }
+              >
+                {made ? "Make a different key pair" : "Make a key pair for me"}
+              </Button>
+              {made ? (
+                <Banner tone="info">
+                  A key pair was made in your browser. Only the public half is filled in below. You can download the private key after you create the application.
+                </Banner>
+              ) : null}
+              <TextField
+                label="Public key (JWK Set)"
+                isRequired
+                multiline
+                rows={5}
+                mono
+                value={keys}
+                onChange={setKeys}
+                errorMessage={keyError}
+                placeholder='{"keys": [{"kty": "EC", "crv": "P-256", "kid": "key-1", "x": "…", "y": "…"}]}'
+                description="The public half only. Never paste a private key: it will be refused."
+              />
+            </div>
+          )
+        ) : null}
+        {step === 2 ? (
+          <>
+            <TextField
+              label="Return addresses"
+              isRequired
+              multiline
+              rows={3}
+              mono
+              value={redirects}
+              onChange={setRedirects}
+              placeholder="https://app.example.com/callback"
+              description="One per line, exact addresses. People are sent back here after signing in. Use https. Testing on your own computer? Plain http is allowed only for 127.0.0.1, for example http://127.0.0.1:4001/callback."
+            />
+            <TextField
+              label="After sign-out URLs"
+              multiline
+              rows={2}
+              mono
+              value={afterSignOut}
+              onChange={setAfterSignOut}
+              placeholder="https://app.example.com/signed-out"
+              description="Optional. One per line. After a person signs out, they are sent back only to one of these exact addresses. Without one, they see Zoiko iD's own signed-out page."
+            />
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-ink">What may it ask for?</legend>
+              {SCOPES.map((s) => (
+                <Checkbox
+                  key={s.id}
+                  isDisabled={s.id === "openid"}
+                  isSelected={scopes.includes(s.id)}
+                  onChange={() => setScopes((l) => (l.includes(s.id) ? l.filter((x) => x !== s.id) : [...l, s.id]))}
+                >
+                  {s.label} <span className="text-xs text-ink-subtle">{s.hint}</span>
+                </Checkbox>
+              ))}
+            </fieldset>
+            {scopes.includes("email") ? (
+              <TextField
+                label="Why does your app need the email address?"
+                isRequired
+                value={emailWhy}
+                onChange={setEmailWhy}
+                placeholder="Send payslips"
+                description="Shown to the person on the consent page, in your words."
+              />
+            ) : null}
+          </>
+        ) : null}
+        {step === 3 ? (
+          <dl className="divide-y divide-border rounded-card border border-border text-sm">
+            {(
+              [
+                ["Name", name.trim()],
+                ["Built with", TOOLS.find((t) => t.id === tool)?.label ?? ""],
+                ["Kind", type === "PUBLIC" ? "Browser or mobile app (PKCE, no key)" : "Server application (private key)"],
+                ["Return addresses", lines(redirects).join("\n")],
+                ["After sign-out", lines(afterSignOut).join("\n") || "None: Zoiko iD's own page is shown"],
+                ["Asks for", scopes.join(", ")],
+                ...(scopes.includes("email") ? ([["Reason for email", emailWhy.trim()]] as [string, string][]) : []),
+              ] as [string, string][]
+            ).map(([k, v]) => (
+              <div key={k} className="grid gap-1 px-3 py-2.5 sm:grid-cols-3 sm:gap-2">
+                <dt className="text-ink-muted">{k}</dt>
+                <dd className="whitespace-pre-line break-all font-mono text-xs text-ink sm:col-span-2">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {problem && step < WIZARD_STEPS.length - 1 ? <p className="text-xs text-ink-subtle">{problem}</p> : null}
+        {create.error ? <ApiErrorView error={create.error} title="The application was not created" /> : null}
       </div>
     </Dialog>
   );

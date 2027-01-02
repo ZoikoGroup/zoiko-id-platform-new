@@ -77,6 +77,9 @@ class ZoikoSignIn:
     @classmethod
     def from_files(cls, config_file: str | Path, private_key_file: str | Path | None = None, http: Http = _urllib_http) -> ZoikoSignIn:
         config = json.loads(Path(config_file).read_text("utf-8"))
+        if not private_key_file and config.get("private_key_file"):
+            # the connection file names its key file: look for it next to the connection file
+            private_key_file = Path(config_file).resolve().parent / config["private_key_file"]
         pem = Path(private_key_file).read_bytes() if private_key_file else None
         return cls(config, pem, http)
 

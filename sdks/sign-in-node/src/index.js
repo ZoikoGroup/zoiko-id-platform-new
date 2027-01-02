@@ -2,6 +2,7 @@
 // No dependencies. Reads the connection file you download from the console; no secret is typed into an env file.
 import crypto from "node:crypto";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const trimSlash = (s) => s.replace(/\/$/, "");
@@ -28,9 +29,11 @@ export class ZoikoSignIn {
     this.meta = null;
   }
 
-  /** Build from the two files the console gives you. */
+  /** Build from the two files the console gives you. Put them in one folder: the connection file names its key file
+   * (`private_key_file`), which is looked for next to it unless `privateKeyFile` says otherwise. */
   static async fromFiles({ configFile, privateKeyFile, fetch }) {
     const config = JSON.parse(await readFile(configFile, "utf8"));
+    if (!privateKeyFile && config.private_key_file) privateKeyFile = path.resolve(path.dirname(configFile), config.private_key_file);
     const privateKeyPem = privateKeyFile ? await readFile(privateKeyFile, "utf8") : undefined;
     return new ZoikoSignIn({ config, privateKeyPem, fetch });
   }
