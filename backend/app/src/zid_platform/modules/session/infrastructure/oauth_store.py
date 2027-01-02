@@ -27,7 +27,8 @@ from zid_platform.modules.session.domain.oauth import (
 _CLIENT_COLS = (
     "client_id, tenant_id, client_type, profile, redirect_uris, grant_types, scopes, audiences, "
     "token_auth_method, dpop_bound, status, first_party, require_dpop_nonce, refresh_ttl_seconds, "
-    "jwks, tls_subject_dn, service_principal_id, require_par, subject_type, sector_id"
+    "jwks, tls_subject_dn, service_principal_id, require_par, subject_type, sector_id, "
+    "post_logout_redirect_uris"
 )
 
 
@@ -67,6 +68,7 @@ def _client(m: Any) -> OAuthClient:
         require_par=m["require_par"],
         subject_type=m["subject_type"],
         sector_id=m["sector_id"],
+        post_logout_redirect_uris=tuple(m["post_logout_redirect_uris"] or ()),
     )
 
 
@@ -120,7 +122,7 @@ async def create_client(conn: AsyncConnection, c: OAuthClient) -> None:
         text(
             f"INSERT INTO authn.oauth_client ({_CLIENT_COLS}) VALUES (:id, :t, :type, :profile, "
             ":redirects, :grants, :scopes, :aud, :auth, :dpop, :status, :fp, :nonce, :ttl, "
-            "CAST(:jwks AS jsonb), :dn, :sp, :par, :stype, :sector)"
+            "CAST(:jwks AS jsonb), :dn, :sp, :par, :stype, :sector, :plogout)"
         ),
         {
             "id": c.client_id,
@@ -143,6 +145,7 @@ async def create_client(conn: AsyncConnection, c: OAuthClient) -> None:
             "par": c.require_par,
             "stype": c.subject_type,
             "sector": c.sector_id,
+            "plogout": list(c.post_logout_redirect_uris),
         },
     )
 

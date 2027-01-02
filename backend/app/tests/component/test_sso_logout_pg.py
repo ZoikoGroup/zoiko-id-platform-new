@@ -188,6 +188,7 @@ def test_registration_keeps_after_sign_out_addresses_and_consent_list_names_the_
                 post_logout_redirect_uris=[BACK],
             )
             cid = str(made["client_id"])
+            assert made["post_logout_redirect_uris"] == [BACK]
             assert await oauth_store.post_logout_redirect_uris(c, cid) == (BACK,)
             await oauth_store.grant_consent(
                 c,

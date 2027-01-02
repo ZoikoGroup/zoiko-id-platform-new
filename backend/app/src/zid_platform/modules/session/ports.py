@@ -44,7 +44,6 @@ from zid_platform.modules.session.infrastructure.oauth_store import (
     set_client_claim_purposes,
     set_client_display_name,
     set_client_status,
-    set_post_logout_redirect_uris,
 )
 from zid_platform.modules.session.infrastructure.oauth_store import (
     create_client as register_client,
@@ -73,6 +72,7 @@ def _client_view(c: OAuthClient) -> dict[str, Any]:
         "client_id": c.client_id,
         "client_type": c.client_type,
         "redirect_uris": list(c.redirect_uris),
+        "post_logout_redirect_uris": list(c.post_logout_redirect_uris),
         "scopes": sorted(c.scopes),
         "grant_types": sorted(c.grant_types),
         "token_auth_method": c.token_auth_method,
@@ -119,15 +119,12 @@ class OAuthClientGateway:
             jwks=public_keys,
             require_par=False,
             subject_type="pairwise",  # CR-214: apps must not be able to match a person between them
+            post_logout_redirect_uris=tuple(check_redirect(u) for u in post_logout_redirect_uris),
         )
         await register_client(conn, client)
         await set_client_display_name(conn, client.client_id, name)
         if claim_purposes:
             await set_client_claim_purposes(conn, client.client_id, dict(claim_purposes))
-        if post_logout_redirect_uris:
-            await set_post_logout_redirect_uris(
-                conn, client.client_id, [check_redirect(u) for u in post_logout_redirect_uris]
-            )
         return _client_view(client)
 
     async def register_machine(

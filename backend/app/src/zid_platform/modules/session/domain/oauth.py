@@ -91,6 +91,9 @@ class OAuthClient:
         "public"  # public: `sub` is the person's id; pairwise: a random one per sector
     )
     sector_id: str | None = None  # apps of one sector share pairwise ids; null: this app alone
+    post_logout_redirect_uris: tuple[
+        str, ...
+    ] = ()  # exact addresses an app may be sent back to after sign-out
 
     @property
     def sector(self) -> str:
