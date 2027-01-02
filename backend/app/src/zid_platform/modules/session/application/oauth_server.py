@@ -65,6 +65,7 @@ from zid_platform.modules.session.domain.oauth import (
 )
 from zid_platform.modules.session.domain.session import (
     Session,
+    SessionError,
     SessionPolicy,
     SessionStatus,
     check,
@@ -1215,6 +1216,87 @@ async def userinfo_claims(
         return claims
 
 
+@dataclass(frozen=True, slots=True)
+class EndSession:
+    """Where to send the browser after an app-started sign-out, and whether a session was really ended."""
+
+    location: str
+    ended: bool
+
+
+async def end_session(
+    engine: AsyncEngine,
+    settings: ServerSettings,
+    *,
+    params: dict[str, str],
+    base_ctx: RequestContext,
+    now: datetime,
+) -> EndSession:
+    """OpenID RP-Initiated Logout 1.0. The app names the person with an ID token this server signed
+    (`id_token_hint`; an expired one still counts - that is when people sign out). Its `sid` leads to
+    one identity session, which is ended. The browser goes back to the app only to a
+    `post_logout_redirect_uri` the app registered, exactly; otherwise to our own signed-out page.
+    Anything unclear ends nothing and shows our page, so this endpoint tells a caller nothing."""
+    home = _signed_out_url(settings)
+    hint = params.get("id_token_hint")
+    if not hint:
+        return EndSession(home, ended=False)
+    try:
+        _, claims = settings.keyring.verify(
+            hint, typ=ID_TOKEN_TYP
+        )  # exp is not checked: on purpose
+    except CryptoError:
+        return EndSession(home, ended=False)
+    audience = claims.get("aud")
+    client_id = audience if isinstance(audience, str) else claims.get("azp")
+    sid = claims.get("sid")
+    if (
+        claims.get("iss") != settings.issuer
+        or not isinstance(client_id, str)
+        or not isinstance(sid, str)
+        or (params.get("client_id") not in (None, client_id))
+    ):
+        return EndSession(home, ended=False)
+    try:
+        tenant = await _tenant_for(engine, client_id, status=400)
+    except OAuthError:
+        return EndSession(home, ended=False)
+    ended = False
+    back: str | None = None
+    async with tenant_transaction(engine, base_ctx.with_identity(tenant, None)) as conn:
+        session_id = await oauth_store.session_of_sid(conn, client_id=client_id, sid=sid)
+        if session_id is not None:
+            try:
+                await session_store.set_status(
+                    conn, session_id, SessionStatus.REVOKED, reason="rp_logout"
+                )
+                ended = True
+            except SessionError:  # already over (expired): the person is signed out all the same
+                ended = True
+        target = params.get("post_logout_redirect_uri")
+        if target and target in await oauth_store.post_logout_redirect_uris(conn, client_id):
+            back = target
+    if back is None:
+        return EndSession(home, ended)
+    extra = {"state": params["state"]} if params.get("state") else {}
+    return EndSession(with_query(back, extra) if extra else back, ended)
+
+
+def _signed_out_url(settings: ServerSettings) -> str:
+    """Our own 'you are signed out' page, on the same host as the sign-in pages."""
+    base = settings.sso_login_url or settings.authorization_endpoint or settings.issuer
+    parts = urlsplit(base)
+    return f"{parts.scheme}://{parts.netloc}/sso/signed-out"
+
+
+def end_session_endpoint(issuer: str, authorization_endpoint: str | None) -> str:
+    """Discovery: the logout URL lives where the sign-in cookie lives, like the authorization endpoint."""
+    if authorization_endpoint:
+        parts = urlsplit(authorization_endpoint)
+        return f"{parts.scheme}://{parts.netloc}/connect/endsession"
+    return f"{issuer.rstrip('/')}/connect/endsession"
+
+
 def metadata(
     issuer: str, *, oidc: bool, authorization_endpoint: str | None = None
 ) -> dict[str, Any]:
@@ -1249,6 +1331,7 @@ def metadata(
     if oidc:
         doc |= {
             "userinfo_endpoint": f"{base}/oauth2/userinfo",
+            "end_session_endpoint": end_session_endpoint(issuer, authorization_endpoint),
             "subject_types_supported": ["pairwise", "public"],
             "id_token_signing_alg_values_supported": ["ES256", "Ed25519"],
             "claims_supported": [

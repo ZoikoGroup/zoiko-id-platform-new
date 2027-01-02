@@ -15,7 +15,7 @@ Every change emits its event and a protected AuditRecord (E3 for quarantine/rele
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from typing import Protocol as StructuralType
@@ -184,6 +184,8 @@ class ClientGateway(StructuralType):
         jwks: dict[str, Any] | None,
         scopes: Sequence[str],
         audience: str,
+        claim_purposes: Mapping[str, str] | None = None,
+        post_logout_redirect_uris: Sequence[str] = (),
     ) -> dict[str, Any]: ...
 
     async def register_machine(
@@ -232,6 +234,8 @@ async def register_oauth_client(
     scopes: Sequence[str],
     audience: str,
     actor: str,
+    post_logout_redirect_uris: Sequence[str] = (),
+    claim_purposes: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Register an application's OAuth client (ZID-AUTH-001 §6-7). No secret exists to hand out: a public client uses
     PKCE and a confidential one proves itself with a key pair whose public half is registered here."""
@@ -245,6 +249,8 @@ async def register_oauth_client(
             jwks=jwks,
             scopes=scopes,
             audience=audience,
+            post_logout_redirect_uris=post_logout_redirect_uris,
+            claim_purposes=claim_purposes,
         )
     except ValueError as e:  # the registry's own refusal, with a stable code
         raise IntegrationError(

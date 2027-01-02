@@ -539,14 +539,21 @@ async def list_consents(conn: AsyncConnection, principal_id: str) -> list[dict[s
     rows = (
         await conn.execute(
             text(
-                "SELECT client_id, scopes, granted_at FROM authn.oauth_consent WHERE principal_id = :p "
-                "AND revoked_at IS NULL ORDER BY granted_at"
+                "SELECT k.client_id, k.scopes, k.granted_at, c.display_name, c.publisher_name "
+                "FROM authn.oauth_consent k LEFT JOIN authn.oauth_client c ON c.client_id = k.client_id "
+                "WHERE k.principal_id = :p AND k.revoked_at IS NULL ORDER BY k.granted_at"
             ),
             {"p": uuid.UUID(principal_id)},
         )
     ).all()
     return [
-        {"client_id": r.client_id, "scopes": list(r.scopes), "granted_at": r.granted_at.isoformat()}
+        {
+            "client_id": r.client_id,
+            "scopes": list(r.scopes),
+            "granted_at": r.granted_at.isoformat(),
+            "app_name": r.display_name,
+            "publisher": r.publisher_name,
+        }
         for r in rows
     ]
 
@@ -808,3 +815,37 @@ async def client_claim_purposes(conn: AsyncConnection, client_id: str) -> dict[s
         )
     ).scalar_one_or_none()
     return dict(found or {})
+
+
+async def set_post_logout_redirect_uris(
+    conn: AsyncConnection, client_id: str, uris: list[str]
+) -> None:
+    await conn.execute(
+        text("UPDATE authn.oauth_client SET post_logout_redirect_uris = :u WHERE client_id = :c"),
+        {"u": list(uris), "c": client_id},
+    )
+
+
+async def post_logout_redirect_uris(conn: AsyncConnection, client_id: str) -> tuple[str, ...]:
+    found = (
+        await conn.execute(
+            text("SELECT post_logout_redirect_uris FROM authn.oauth_client WHERE client_id = :c"),
+            {"c": client_id},
+        )
+    ).scalar_one_or_none()
+    return tuple(found or ())
+
+
+async def session_of_sid(conn: AsyncConnection, *, client_id: str, sid: str) -> str | None:
+    """The identity session this app's `sid` stands for (None: unknown, or the id is not a uuid)."""
+    try:
+        uuid.UUID(sid)
+    except ValueError:
+        return None
+    row = (
+        await conn.execute(
+            text("SELECT session_id FROM authn.client_session WHERE client_id = :c AND sid = :s"),
+            {"c": client_id, "s": sid},
+        )
+    ).first()
+    return str(row.session_id) if row else None

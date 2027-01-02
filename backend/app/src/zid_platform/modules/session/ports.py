@@ -30,6 +30,7 @@ from zid_platform.modules.session.application.oauth_server import ServerSettings
 from zid_platform.modules.session.domain.client_registration import (
     ClientRegistrationError,
     check_public_jwks,
+    check_redirect,
     check_registration,
     new_client_id,
 )
@@ -43,6 +44,7 @@ from zid_platform.modules.session.infrastructure.oauth_store import (
     set_client_claim_purposes,
     set_client_display_name,
     set_client_status,
+    set_post_logout_redirect_uris,
 )
 from zid_platform.modules.session.infrastructure.oauth_store import (
     create_client as register_client,
@@ -97,6 +99,7 @@ class OAuthClientGateway:
         scopes: Sequence[str],
         audience: str,
         claim_purposes: Mapping[str, str] | None = None,
+        post_logout_redirect_uris: Sequence[str] = (),
     ) -> dict[str, Any]:
         redirects, public_keys, granted, auth_method = check_registration(
             client_type, redirect_uris, jwks, scopes
@@ -121,6 +124,10 @@ class OAuthClientGateway:
         await set_client_display_name(conn, client.client_id, name)
         if claim_purposes:
             await set_client_claim_purposes(conn, client.client_id, dict(claim_purposes))
+        if post_logout_redirect_uris:
+            await set_post_logout_redirect_uris(
+                conn, client.client_id, [check_redirect(u) for u in post_logout_redirect_uris]
+            )
         return _client_view(client)
 
     async def register_machine(

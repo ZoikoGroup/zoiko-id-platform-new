@@ -37,6 +37,7 @@ from zid_platform.modules.session.application.oauth_server import (
     authorize,
     consent_details,
     decide_consent,
+    end_session,
     introspect,
     metadata,
     par,
@@ -47,7 +48,10 @@ from zid_platform.modules.session.application.oauth_server import (
 )
 from zid_platform.modules.session.domain.oauth import OAuthError
 from zid_platform.modules.session.infrastructure import oauth_store
-from zid_platform.session_cookie import session_cookie_name
+from zid_platform.session_cookie import (
+    CUSTOMER_SESSION_COOKIE,
+    session_cookie_name,
+)
 
 router = APIRouter(tags=["oauth"])
 SESSION_COOKIE = "__Host-zid_session"
@@ -347,3 +351,28 @@ async def revoke_my_consent(
     if n == 0:
         return JSONResponse({"error": "not_found"}, status_code=404)
     return JSONResponse({"client_id": client_id, "status": "REVOKED"}, headers=NO_STORE)
+
+
+@router.get("/connect/endsession", response_class=RedirectResponse)
+async def end_session_endpoint(request: Request) -> Response:
+    """OpenID RP-Initiated Logout: end the person's sign-in the app's ID token names, then send the
+    browser back to the app (a registered address) or to our signed-out page."""
+    try:
+        settings = _settings(request)
+    except OAuthError as e:
+        return _oauth_error(e)
+    params = dict(request.query_params)
+    result = await end_session(
+        request.app.state.engine,
+        settings,
+        params=params,
+        base_ctx=_ctx(),
+        now=datetime.now(UTC),
+    )
+    out = RedirectResponse(result.location, status_code=303, headers=NO_STORE)
+    if result.ended:  # the cookie names a session that no longer works; do not leave it behind
+        # third-party apps are never Operator Console clients: only the customer cookie
+        out.delete_cookie(
+            CUSTOMER_SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax"
+        )
+    return out

@@ -287,6 +287,9 @@ class OAuthClientBody(BaseModel):
     redirect_uris: list[str] = Field(default_factory=list, max_length=10)
     scopes: list[str] = Field(default_factory=lambda: ["openid"], max_length=10)
     jwks: dict[str, Any] | None = None
+    # CR-214: exact addresses the app may be sent back to after sign-out, and the app's own words for why it asks for a claim
+    post_logout_redirect_uris: list[str] = Field(default_factory=list, max_length=10)
+    claim_purposes: dict[str, str] = Field(default_factory=dict, max_length=10)
 
     @model_validator(mode="after")
     def _by_purpose(self) -> OAuthClientBody:
@@ -368,6 +371,8 @@ async def register_oauth_client(
                     scopes=body.scopes,
                     audience=request.app.state.token_audience,
                     actor=_me(caller),
+                    post_logout_redirect_uris=body.post_logout_redirect_uris,
+                    claim_purposes=body.claim_purposes,
                 )
         except IntegrationError as e:
             raise http(e) from e
