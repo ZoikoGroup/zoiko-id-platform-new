@@ -1236,17 +1236,18 @@ async def end_session(
     (`id_token_hint`; an expired one still counts - that is when people sign out). Its `sid` leads to
     one identity session, which is ended. The browser goes back to the app only to a
     `post_logout_redirect_uri` the app registered, exactly; otherwise to our own signed-out page.
-    Anything unclear ends nothing and shows our page, so this endpoint tells a caller nothing."""
+    Anything unclear ends nothing and shows our page, which then does not claim that anyone was signed out."""
     home = _signed_out_url(settings)
+    unconfirmed = with_query(home, {"result": "unconfirmed"})
     hint = params.get("id_token_hint")
     if not hint:
-        return EndSession(home, ended=False)
+        return EndSession(unconfirmed, ended=False)
     try:
         _, claims = settings.keyring.verify(
             hint, typ=ID_TOKEN_TYP
         )  # exp is not checked: on purpose
     except CryptoError:
-        return EndSession(home, ended=False)
+        return EndSession(unconfirmed, ended=False)
     audience = claims.get("aud")
     client_id = audience if isinstance(audience, str) else claims.get("azp")
     sid = claims.get("sid")
@@ -1256,16 +1257,21 @@ async def end_session(
         or not isinstance(sid, str)
         or (params.get("client_id") not in (None, client_id))
     ):
-        return EndSession(home, ended=False)
+        return EndSession(unconfirmed, ended=False)
     try:
         tenant = await _tenant_for(engine, client_id, status=400)
     except OAuthError:
-        return EndSession(home, ended=False)
+        return EndSession(unconfirmed, ended=False)
     ended = False
     back: str | None = None
     async with tenant_transaction(engine, base_ctx.with_identity(tenant, None)) as conn:
         session_id = await oauth_store.session_of_sid(conn, client_id=client_id, sid=sid)
-        if session_id is not None:
+        if session_id is None:
+            # a `public` app's ID token carries the identity session's own id as `sid` (CR-214 A3)
+            client = await oauth_store.load_client(conn, client_id)
+            if client is not None and client.subject_type == "public":
+                session_id = sid
+        if session_id is not None and await session_store.load_session(conn, session_id):
             try:
                 await session_store.set_status(
                     conn, session_id, SessionStatus.REVOKED, reason="rp_logout"
@@ -1276,6 +1282,8 @@ async def end_session(
         target = params.get("post_logout_redirect_uri")
         if target and target in await oauth_store.post_logout_redirect_uris(conn, client_id):
             back = target
+    if not ended:  # nothing was signed out: never send the person back as if it had been
+        return EndSession(unconfirmed, ended=False)
     if back is None:
         return EndSession(home, ended)
     extra = {"state": params["state"]} if params.get("state") else {}

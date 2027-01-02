@@ -45,7 +45,7 @@ def test_app_started_sign_out(rt_url: str) -> None:
             await create_client(c, client(other_id, tenant, first_party=False))
             await oauth_store.set_post_logout_redirect_uris(c, app_id, [BACK])
             made = []
-            for _ in range(2):
+            for _ in range(3):
                 session_id = uid()
                 await create_session(
                     c,
@@ -70,9 +70,10 @@ def test_app_started_sign_out(rt_url: str) -> None:
                     expires_at=datetime.now(UTC) + timedelta(hours=8),
                 )
                 made.append((session_id, sid))
-            return made[0][0], made[0][1], made[1][1]
+            # the third session: as a `public` app sees it, with no per-app `sid`
+            return made[0][0], made[0][1], made[1][1], made[2][0]
 
-    session_one, sid_one, sid_two = asyncio.run(seed())
+    session_one, sid_one, sid_two, session_three = asyncio.run(seed())
 
     def token(sid: str, *, aud: str = app_id, iss: str = ISS, age: timedelta = timedelta()) -> str:
         now = datetime.now(UTC) - age
@@ -119,6 +120,7 @@ def test_app_started_sign_out(rt_url: str) -> None:
     )
     with TestClient(app, base_url=ISS, follow_redirects=False) as http:
         home = "https://app.zoiko.test/sso/signed-out"
+        unconfirmed = home + "?result=unconfirmed"
 
         # nothing proven: nothing ended, our own page
         for q in (
@@ -130,7 +132,7 @@ def test_app_started_sign_out(rt_url: str) -> None:
             {"id_token_hint": token(sid_one), "client_id": other_id},
         ):
             r = http.get("/connect/endsession", params=q)
-            assert r.status_code == 303 and r.headers["location"] == home, (q, r.headers)
+            assert r.status_code == 303 and r.headers["location"] == unconfirmed, (q, r.headers)
         assert status(session_one) == "ACTIVE"
 
         # an address the app never registered is never redirected to
@@ -161,6 +163,14 @@ def test_app_started_sign_out(rt_url: str) -> None:
         # again with the same token: still a clean answer
         r = http.get("/connect/endsession", params={"id_token_hint": token(sid_one)})
         assert r.status_code == 303 and r.headers["location"] == home
+
+        # an app registered before per-app ids: its `sid` is the session's own id, and that sign-in ends too
+        r = http.get("/connect/endsession", params={"id_token_hint": token(session_three)})
+        assert r.headers["location"] == home, r.headers
+        assert status(session_three) == "REVOKED"
+        # a well-formed `sid` that names no session proves nothing ended
+        r = http.get("/connect/endsession", params={"id_token_hint": token(uid())})
+        assert r.headers["location"] == unconfirmed, r.headers
 
         meta = http.get("/.well-known/openid-configuration").json()
         assert meta["end_session_endpoint"].endswith("/connect/endsession")
