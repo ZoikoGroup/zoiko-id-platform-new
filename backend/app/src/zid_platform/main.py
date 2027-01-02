@@ -690,6 +690,7 @@ def create_app(
         from .modules.operator_access.api.screening_watches import (
             router as screening_watches_router,
         )
+        from .modules.operator_access.api.sso_apps import router as sso_apps_router
         from .modules.organization.api.authority_credentials import (
             router as authority_credentials_router,
         )
@@ -927,6 +928,7 @@ def create_app(
             regulatory_suspensions_router,
             kyb_policy_router,
             kyb_cases_router,
+            sso_apps_router,
             screening_sources_router,
             screening_providers_router,
             screening_exports_router,

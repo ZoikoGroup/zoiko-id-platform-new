@@ -17,7 +17,7 @@ POST /v1/integration/connectors/{id}:release           + second administrator
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -377,6 +377,78 @@ async def register_oauth_client(
         except IntegrationError as e:
             raise http(e) from e
     return c
+
+
+class DomainProofIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    method: Literal["MANUAL"]  # a DNS check comes later
+    reference: str = Field(min_length=3, max_length=100)
+
+
+_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class ApprovalEvidenceIn(BaseModel):
+    """What a company shows to have an app approved for production (CR-214 step C6; contract C6)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    contract_reference: str = Field(min_length=3, max_length=100)
+    contract_signed_date: date
+    privacy_notice_url: str = Field(max_length=500, pattern=r"^https://[^\s]+$")
+    dpa_signed: bool
+    dpa_reference: str | None = Field(default=None, min_length=3, max_length=100)
+    incident_contact_email: str = Field(max_length=254, pattern=_EMAIL)
+    incident_contact_phone: str = Field(pattern=r"^\+[1-9][0-9]{6,14}$")
+    security_contact_email: str = Field(max_length=254, pattern=_EMAIL)
+    domain_proof: DomainProofIn
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ApprovalEvidenceIn:
+        if self.dpa_signed and not self.dpa_reference:
+            raise ValueError("a signed data processing agreement needs its reference")
+        if self.contract_signed_date > datetime.now(UTC).date():
+            raise ValueError("the contract date cannot be in the future")
+        return self
+
+
+@router.get(
+    "/oauth-clients/{client_id}/approval",
+    dependencies=[Depends(matrix_gate("e.view-integration-directory-status", Mode.READ))],
+)
+async def get_oauth_client_approval(
+    client_id: str, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await _admin_read(conn, caller)
+        try:
+            return await service.oauth_client_approval(conn, client_id)
+        except IntegrationError as e:
+            raise http(e) from e
+
+
+@router.post(
+    "/oauth-clients/{client_id}/approval",
+    status_code=201,
+    dependencies=[Depends(matrix_gate("e.prepare-tenant-sso-external-trust-link", Mode.PREPARE))],
+)
+async def submit_oauth_client_approval(
+    client_id: str, body: ApprovalEvidenceIn, request: Request, caller: CallerDep
+) -> dict[str, Any]:
+    tenant = caller.ctx.tenant_id or ""
+    async with tenant_transaction(request_engine(request), caller.ctx) as conn:
+        await protected_action(
+            conn, caller, action=APP_ACTION, resource=f"integration_application:{client_id}"
+        )
+        try:
+            return await service.submit_oauth_client_approval(
+                conn,
+                tenant,
+                client_id,
+                evidence=body.model_dump(mode="json"),
+                actor=_me(caller),
+            )
+        except IntegrationError as e:
+            raise http(e) from e
 
 
 @router.post(

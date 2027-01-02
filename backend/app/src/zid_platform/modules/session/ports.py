@@ -16,6 +16,12 @@ from zid_platform.modules.principal.ports import (
     PrincipalType,
     create_principal,
 )
+from zid_platform.modules.session.application.approval import ApprovalError
+from zid_platform.modules.session.application.approval import decide as approval_decide
+from zid_platform.modules.session.application.approval import queue as approval_queue
+from zid_platform.modules.session.application.approval import statuses as approval_statuses
+from zid_platform.modules.session.application.approval import submit as approval_submit
+from zid_platform.modules.session.application.approval import view as approval_view
 from zid_platform.modules.session.application.authenticate import (
     Authenticated,
     TokenSettings,
@@ -158,7 +164,37 @@ class OAuthClientGateway:
         return await set_client_status(conn, client_id, "RETIRED")
 
     async def listing(self, conn: AsyncConnection) -> list[dict[str, Any]]:
-        return [_client_view(c) for c in await list_clients(conn)]
+        approvals = await approval_statuses(conn)
+        return [
+            _client_view(c) | {"approval_status": approvals.get(c.client_id, "NOT_SUBMITTED")}
+            for c in await list_clients(conn)
+        ]
+
+    async def approval(self, conn: AsyncConnection, client_id: str) -> dict[str, Any]:
+        view = await approval_view(conn, client_id)
+        view["review"]["reviewer"] = (
+            None  # which member of Zoiko staff decided is not the company's data
+        )
+        return view
+
+    async def submit_approval(
+        self,
+        conn: AsyncConnection,
+        *,
+        tenant_id: str,
+        client_id: str,
+        evidence: Mapping[str, Any],
+        actor: str,
+        now: datetime,
+    ) -> int:
+        return await approval_submit(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            evidence=evidence,
+            actor=actor,
+            now=now,
+        )
 
 
 async def register_service_client(
@@ -236,6 +272,7 @@ async def signed_key_service_caller(
 
 
 __all__ = [
+    "ApprovalError",
     "Authenticated",
     "ClientRegistrationError",
     "OAuthClient",
@@ -246,6 +283,11 @@ __all__ = [
     "SessionStatus",
     "TokenError",
     "TokenSettings",
+    "approval_decide",
+    "approval_queue",
+    "approval_statuses",
+    "approval_submit",
+    "approval_view",
     "authenticate",
     "cert_thumbprint",
     "check_public_jwks",

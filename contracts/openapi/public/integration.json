@@ -128,6 +128,78 @@
         "title": "AppStatus",
         "type": "string"
       },
+      "ApprovalEvidenceIn": {
+        "additionalProperties": false,
+        "description": "What a company shows to have an app approved for production (CR-214 step C6; contract C6).",
+        "properties": {
+          "contract_reference": {
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Contract Reference",
+            "type": "string"
+          },
+          "contract_signed_date": {
+            "format": "date",
+            "title": "Contract Signed Date",
+            "type": "string"
+          },
+          "domain_proof": {
+            "$ref": "#/components/schemas/DomainProofIn"
+          },
+          "dpa_reference": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dpa Reference"
+          },
+          "dpa_signed": {
+            "title": "Dpa Signed",
+            "type": "boolean"
+          },
+          "incident_contact_email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Incident Contact Email",
+            "type": "string"
+          },
+          "incident_contact_phone": {
+            "pattern": "^\\+[1-9][0-9]{6,14}$",
+            "title": "Incident Contact Phone",
+            "type": "string"
+          },
+          "privacy_notice_url": {
+            "maxLength": 500,
+            "pattern": "^https://[^\\s]+$",
+            "title": "Privacy Notice Url",
+            "type": "string"
+          },
+          "security_contact_email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Security Contact Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_reference",
+          "contract_signed_date",
+          "privacy_notice_url",
+          "dpa_signed",
+          "incident_contact_email",
+          "incident_contact_phone",
+          "security_contact_email",
+          "domain_proof"
+        ],
+        "title": "ApprovalEvidenceIn",
+        "type": "object"
+      },
       "AuthProfile": {
         "enum": [
           "OAUTH_CLIENT",
@@ -299,6 +371,28 @@
         "title": "DisableBehavior",
         "type": "string"
       },
+      "DomainProofIn": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "const": "MANUAL",
+            "title": "Method",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "reference"
+        ],
+        "title": "DomainProofIn",
+        "type": "object"
+      },
       "Environment": {
         "enum": [
           "DEV",
@@ -346,6 +440,14 @@
         "additionalProperties": false,
         "description": "`purpose` SIGN_IN (default): a client people sign in through (redirect addresses required). DECISIONS: the machine client an application uses to\nask the decision API (a signed key, no redirect address, no scopes to choose). BUILD_PIPELINE: the machine client a build pipeline uses to register\nbuilds (the same shape, its own scope). A client people sign in through cannot get a machine token.",
         "properties": {
+          "claim_purposes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 10,
+            "title": "Claim Purposes",
+            "type": "object"
+          },
           "client_type": {
             "enum": [
               "PUBLIC",
@@ -371,6 +473,14 @@
             "minLength": 2,
             "title": "Name",
             "type": "string"
+          },
+          "post_logout_redirect_uris": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Post Logout Redirect Uris",
+            "type": "array"
           },
           "purpose": {
             "default": "SIGN_IN",
@@ -1286,6 +1396,102 @@
           }
         },
         "summary": "Register Oauth Client",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/v1/integration/oauth-clients/{client_id}/approval": {
+      "get": {
+        "operationId": "get_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Oauth Client Approval V1 Integration Oauth Clients  Client Id  Approval Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Oauth Client Approval",
+        "tags": [
+          "integration"
+        ]
+      },
+      "post": {
+        "operationId": "submit_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalEvidenceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Submit Oauth Client Approval V1 Integration Oauth Clients  Client Id  Approval Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Oauth Client Approval",
         "tags": [
           "integration"
         ]

@@ -868,6 +868,17 @@ CAPABILITIES: dict[str, Capability] = {
             minutes=240,
             break_glass=False,
         ),
+        _cap(
+            "sso.app.review",
+            "Approve or reject a partner app for production, and suspend or reinstate it, in the operator console (CR-214)",
+            risk=2,
+            evidence=2,
+            scope=Scope.PLATFORM,
+            customer_data=False,
+            two_person=False,
+            minutes=240,
+            break_glass=False,
+        ),
         *_screening_capabilities(),
         *_trust_capabilities(),
         _cap(

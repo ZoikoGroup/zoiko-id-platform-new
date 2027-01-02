@@ -617,6 +617,9 @@ export function createCellApi(t: Transport) {
       createOauthClient: (body: M.OAuthClientCreate) => post<M.OAuthClientRecord>("/v1/integration/oauth-clients", body),
       retireOauthClient: (id: string) =>
         post<{ client_id: string; status: string }>(`/v1/integration/oauth-clients/${seg(id)}:retire`, {}),
+      oauthClientApproval: (id: string) => get<M.AppApproval>(`/v1/integration/oauth-clients/${seg(id)}/approval`),
+      submitOauthClientApproval: (id: string, body: M.AppApprovalEvidence) =>
+        post<M.AppApproval>(`/v1/integration/oauth-clients/${seg(id)}/approval`, body),
       connectors: () => get<M.Items<M.Connector>>("/v1/integration/connectors"),
       createConnector: (body: M.ConnectorCreate) => post<M.Connector>("/v1/integration/connectors", body),
       setCredential: (id: string, secret: string, notAfter?: string | null) =>
@@ -1513,6 +1516,16 @@ export function createOperatorApi(t: Transport) {
       kybQueue: () => get<M.KybReviewQueue>("/v1/kyb/review/queue"),
       kybCase: (id: string) => get<M.KybReviewCase>(`/v1/kyb/review/cases/${seg(id)}`),
       kybRuling: (id: string, body: M.KybRulingIn) => post<M.CaseRuling>(`/v1/kyb/review/cases/${seg(id)}/rulings`, body),
+    },
+
+    /** Zoiko staff review partner apps: approve or reject a submission, suspend or reinstate an app. The company can read the reasons. */
+    appReviews: {
+      queue: () => get<M.AppApprovalQueue>("/v1/sso/apps/queue"),
+      app: (id: string) => get<M.AppApproval>(`/v1/sso/apps/${seg(id)}`),
+      approve: (id: string) => post<M.AppApproval>(`/v1/sso/apps/${seg(id)}:approve`, {}),
+      reject: (id: string, reason: string) => post<M.AppApproval>(`/v1/sso/apps/${seg(id)}:reject`, { reason }),
+      suspend: (id: string, reason: string) => post<M.AppApproval>(`/v1/sso/apps/${seg(id)}:suspend`, { reason }),
+      reinstate: (id: string) => post<M.AppApproval>(`/v1/sso/apps/${seg(id)}:reinstate`, {}),
     },
 
     /** Commercial operator surface (ZID-COM-001). Reads are typed; every write goes through `call`, driven by the

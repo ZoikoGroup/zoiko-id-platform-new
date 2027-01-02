@@ -734,6 +734,16 @@ tables:
     module: session
     tenant_scoped: true
     source: "ZID-GA03-SSO-002 (the sid one app knows a session by); CR-214"
+  authn.oauth_client_approval:
+    role: cell
+    module: session
+    tenant_scoped: true
+    source: "ZID-GA03-SSO-002 (production approval of a partner app); CR-214"
+  authn.oauth_client_decision:
+    role: cell
+    module: session
+    tenant_scoped: true
+    source: "ZID-GA03-SSO-002 (each submit, approve, reject, suspend and reinstate); CR-214"
   authn.consent_request:
     role: cell
     module: session

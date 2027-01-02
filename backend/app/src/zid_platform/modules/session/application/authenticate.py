@@ -172,6 +172,9 @@ async def authenticate(
             # from a registered client, so a client id with no registration is not a partner's.
             client = await oauth_store.load_client(conn, claims.client_id)
             partner = client is not None and not client.first_party
+            if client is not None and partner and client.status != "ACTIVE":
+                # CR-214: suspending or retiring a partner app stops the tokens it already holds, on every route
+                raise TokenError("APP_NOT_ACTIVE")
             session = await session_store.load_session(conn, claims.session_id)
             if session is None or session.principal_id != claims.subject:
                 raise TokenError("SESSION_INVALID")

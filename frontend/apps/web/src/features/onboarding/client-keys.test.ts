@@ -9,7 +9,7 @@ describe("application key pair", () => {
     expect(jwk).toMatchObject({ kty: "EC", crv: "P-256", alg: "ES256", use: "sig", kid: k.kid });
     expect(jwk).not.toHaveProperty("d");
     expect(JSON.stringify(k.publicKeySet)).not.toContain("PRIVATE");
-    expect(k.privateKeyPem).toMatch(/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/);
+    expect(k.privateKeyPem).toMatch(/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/); // zid-secret-scan: allow (a pattern, not a key)
   });
 });
 

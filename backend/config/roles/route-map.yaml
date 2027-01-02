@@ -22,6 +22,7 @@ rules:
   - {match: "* /authn/*", exempt: OWN_ACCOUNT, why: "own passkeys, password sign-in, recovery codes and recovery cancel"}
   - {match: "* /v1/step-up/*", exempt: OWN_ACCOUNT, why: "the caller proves their own action"}
   - {match: "* /sessions*", exempt: OWN_ACCOUNT, why: "own sessions"}
+  - {match: "* /v1/sso/apps*", exempt: OPERATOR_PLANE, why: "Zoiko staff review partner apps under the sso.app.review operator capability (CR-214)"}
   - {match: "* /oauth2/*", exempt: OWN_ACCOUNT, why: "own consents and the user-info of the caller's own token"}
   - {match: "PUT /v1/account/contact", exempt: OWN_ACCOUNT, why: "own contact"}
   - {match: "POST /v1/account/contact:confirm", exempt: OWN_ACCOUNT, why: "confirm a change of the caller's own contact (CR-114)"}

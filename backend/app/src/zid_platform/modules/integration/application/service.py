@@ -206,6 +206,19 @@ class ClientGateway(StructuralType):
 
     async def listing(self, conn: AsyncConnection) -> list[dict[str, Any]]: ...
 
+    async def approval(self, conn: AsyncConnection, client_id: str) -> dict[str, Any]: ...
+
+    async def submit_approval(
+        self,
+        conn: AsyncConnection,
+        *,
+        tenant_id: str,
+        client_id: str,
+        evidence: Mapping[str, Any],
+        actor: str,
+        now: datetime,
+    ) -> int: ...
+
 
 _CLIENTS: ClientGateway | None = None
 
@@ -355,6 +368,63 @@ async def register_pipeline_client(
         },
     )
     return client
+
+
+async def oauth_client_approval(conn: AsyncConnection, client_id: str) -> dict[str, Any]:
+    try:
+        return await client_gateway().approval(conn, client_id)
+    except Exception as e:
+        refusal = _approval_refusal(e)
+        if refusal is None:
+            raise
+        raise refusal from e
+
+
+async def submit_oauth_client_approval(
+    conn: AsyncConnection,
+    tenant_id: str,
+    client_id: str,
+    *,
+    evidence: Mapping[str, Any],
+    actor: str,
+) -> dict[str, Any]:
+    """Ask Zoiko to approve an app for production (CR-214 step C6). The evidence stays in the client registry;
+    the audit record and the event carry the id and status only."""
+    try:
+        version = await client_gateway().submit_approval(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            evidence=evidence,
+            actor=actor,
+            now=datetime.now(UTC),
+        )
+    except Exception as e:
+        refusal = _approval_refusal(e)
+        if refusal is None:
+            raise
+        raise refusal from e
+    await _record(
+        conn,
+        tenant_id,
+        "integration.application.changed",
+        target=("oauth_client_approval", client_id),
+        version=version,
+        actor=actor,
+        evidence=EvidenceClass.E2,
+        data={"client_id": client_id, "approval_status": "SUBMITTED"},
+    )
+    return await oauth_client_approval(conn, client_id)
+
+
+def _approval_refusal(e: Exception) -> IntegrationError | None:
+    """The registry's own refusal, with its stable code; None for anything else."""
+    code = getattr(e, "code", None)
+    if not isinstance(code, str) or not code.startswith(("APP_", "APPROVAL_")):
+        return None
+    if code == "APP_NOT_FOUND":
+        code = "OAUTH_CLIENT_NOT_FOUND"
+    return IntegrationError(code, getattr(e, "detail", ""))
 
 
 async def retire_oauth_client(

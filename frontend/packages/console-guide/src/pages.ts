@@ -25,6 +25,7 @@ export const PAGES: readonly GuidePage[] = [
   { id: "settings", label: "Company Setting", href: "/admin/settings", group: "Administration", keywords: "company settings configuration preferences" },
   { id: "account", label: "Profile", href: "/account", group: "My Account", keywords: "profile my account name email password" },
   { id: "sessions", label: "Sessions", href: "/account/sessions", group: "My Account", keywords: "sessions devices signed in sign out" },
+  { id: "connected-apps", label: "Connected Apps", href: "/account/connected-apps", group: "My Account", keywords: "connected apps sign in with zoiko consent access remove third party" },
   { id: "passkeys", label: "Passkeys", href: "/account/passkeys", group: "My Account", keywords: "passkeys passkey authenticator security key sign in" },
   { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", group: "My Account", keywords: "limits my limits" },
   { id: "my-idv", label: "Identity Verification", href: "/account/identity-proofing", group: "My Account", keywords: "identity verification verify myself passport identity check chip selfie document photo notice consent proofing" },

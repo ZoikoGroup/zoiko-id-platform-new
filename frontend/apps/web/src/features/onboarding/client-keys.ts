@@ -13,7 +13,7 @@ function toBase64(bytes: ArrayBuffer): string {
 /** A PEM block for a PKCS#8 private key (lines of 64 characters). */
 export function pem(pkcs8: ArrayBuffer): string {
   const body = toBase64(pkcs8).match(/.{1,64}/g)!.join("\n");
-  return `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\n`;
+  return `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\n`; // zid-secret-scan: allow (frames a key the person makes in their own browser)
 }
 
 /** An ES256 (P-256) key pair, the algorithm Zoiko iD accepts for a signed client proof. */

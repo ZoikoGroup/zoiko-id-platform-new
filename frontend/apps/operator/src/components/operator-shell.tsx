@@ -64,6 +64,10 @@ const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Partner apps",
+    items: [{ id: "app-reviews", label: "App reviews", href: "/app-reviews", icon: ClipboardCheck }],
+  },
+  {
     label: "Trust Center",
     items: [
       { id: "trust-ops", label: "Trust operations", href: "/trust-center/operations", icon: ListChecks },

@@ -194,6 +194,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integration/oauth-clients/{client_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Oauth Client Approval */
+        get: operations["get_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_get"];
+        put?: never;
+        /** Submit Oauth Client Approval */
+        post: operations["submit_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/integration/oauth-clients/{client_id}:retire": {
         parameters: {
             query?: never;
@@ -325,6 +343,32 @@ export interface components {
          */
         AppStatus: "DRAFT" | "TESTING" | "ACTIVE" | "SUSPENDED" | "RETIRED";
         /**
+         * ApprovalEvidenceIn
+         * @description What a company shows to have an app approved for production (CR-214 step C6; contract C6).
+         */
+        ApprovalEvidenceIn: {
+            /** Contract Reference */
+            contract_reference: string;
+            /**
+             * Contract Signed Date
+             * Format: date
+             */
+            contract_signed_date: string;
+            domain_proof: components["schemas"]["DomainProofIn"];
+            /** Dpa Reference */
+            dpa_reference?: string | null;
+            /** Dpa Signed */
+            dpa_signed: boolean;
+            /** Incident Contact Email */
+            incident_contact_email: string;
+            /** Incident Contact Phone */
+            incident_contact_phone: string;
+            /** Privacy Notice Url */
+            privacy_notice_url: string;
+            /** Security Contact Email */
+            security_contact_email: string;
+        };
+        /**
          * AuthProfile
          * @enum {string}
          */
@@ -381,6 +425,16 @@ export interface components {
          * @enum {string}
          */
         DisableBehavior: "FAIL_CLOSED_HIGH_RISK" | "SUSPEND_DEPENDENTS";
+        /** DomainProofIn */
+        DomainProofIn: {
+            /**
+             * Method
+             * @constant
+             */
+            method: "MANUAL";
+            /** Reference */
+            reference: string;
+        };
         /**
          * Environment
          * @enum {string}
@@ -405,6 +459,10 @@ export interface components {
          *     builds (the same shape, its own scope). A client people sign in through cannot get a machine token.
          */
         OAuthClientBody: {
+            /** Claim Purposes */
+            claim_purposes?: {
+                [key: string]: string;
+            };
             /**
              * Client Type
              * @enum {string}
@@ -416,6 +474,8 @@ export interface components {
             } | null;
             /** Name */
             name: string;
+            /** Post Logout Redirect Uris */
+            post_logout_redirect_uris?: string[];
             /**
              * Purpose
              * @default SIGN_IN
@@ -984,6 +1044,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OAuthClientBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_oauth_client_approval_v1_integration_oauth_clients__client_id__approval_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalEvidenceIn"];
             };
         };
         responses: {

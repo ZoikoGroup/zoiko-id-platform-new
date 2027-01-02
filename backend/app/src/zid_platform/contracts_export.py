@@ -124,6 +124,7 @@ CONTRACTS: dict[Path, tuple[tuple[str, ...], str]] = {
             "/v1/lockbox-requests",
             "/v1/operator-access-policy",
             "/v1/kyb/market-policies",
+            "/v1/sso/apps",
             "/v1/screening/sources",
             "/v1/screening/providers",
             "/v1/screening/gates",

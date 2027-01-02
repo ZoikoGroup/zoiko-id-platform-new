@@ -1,7 +1,12 @@
 {
   "approval_status": "SUBMITTED",
-  "approval_statuses": ["NOT_SUBMITTED", "SUBMITTED", "APPROVED", "REJECTED"],
-  "application_status": "TESTING",
+  "approval_statuses": [
+    "NOT_SUBMITTED",
+    "SUBMITTED",
+    "APPROVED",
+    "REJECTED"
+  ],
+  "application_status": "ACTIVE",
   "evidence": {
     "contract_reference": "CTR-2026-0142",
     "contract_signed_date": "2026-12-15",
@@ -11,14 +16,68 @@
     "incident_contact_email": "incidents@acme.example",
     "incident_contact_phone": "+442079460000",
     "security_contact_email": "security@acme.example",
-    "domain_proof": { "method": "MANUAL", "reference": "DOM-CHECK-0007" }
+    "domain_proof": {
+      "method": "MANUAL",
+      "reference": "DOM-CHECK-0007"
+    }
   },
-  "review": { "reviewer": null, "decided_at": null, "reason": null },
+  "review": {
+    "reviewer": null,
+    "decided_at": null,
+    "reason": null
+  },
   "actions": {
-    "submit": { "body": "evidence", "approval_status": "SUBMITTED" },
-    "approve": { "body": {}, "approval_status": "APPROVED" },
-    "reject": { "body": { "reason": "required" }, "approval_status": "REJECTED" },
-    "suspend": { "body": { "reason": "required" }, "application_status": "SUSPENDED" },
-    "reinstate": { "body": {}, "application_status": "ACTIVE" }
-  }
+    "read": {
+      "address": "GET /v1/integration/oauth-clients/{client_id}/approval",
+      "who": "company owner or admin"
+    },
+    "submit": {
+      "address": "POST /v1/integration/oauth-clients/{client_id}/approval",
+      "who": "company admin",
+      "body": "evidence",
+      "approval_status": "SUBMITTED"
+    },
+    "queue": {
+      "address": "GET /v1/sso/apps/queue",
+      "who": "Zoiko staff"
+    },
+    "review": {
+      "address": "GET /v1/sso/apps/{client_id}",
+      "who": "Zoiko staff"
+    },
+    "approve": {
+      "address": "POST /v1/sso/apps/{client_id}:approve",
+      "who": "Zoiko staff",
+      "body": {},
+      "approval_status": "APPROVED"
+    },
+    "reject": {
+      "address": "POST /v1/sso/apps/{client_id}:reject",
+      "who": "Zoiko staff",
+      "body": {
+        "reason": "required, 10 characters or more"
+      },
+      "approval_status": "REJECTED"
+    },
+    "suspend": {
+      "address": "POST /v1/sso/apps/{client_id}:suspend",
+      "who": "Zoiko staff",
+      "body": {
+        "reason": "required, 10 characters or more"
+      },
+      "application_status": "SUSPENDED"
+    },
+    "reinstate": {
+      "address": "POST /v1/sso/apps/{client_id}:reinstate",
+      "who": "Zoiko staff",
+      "body": {},
+      "application_status": "ACTIVE"
+    }
+  },
+  "application_statuses": [
+    "ACTIVE",
+    "SUSPENDED",
+    "RETIRED"
+  ],
+  "suspension": null
 }

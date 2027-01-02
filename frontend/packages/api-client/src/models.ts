@@ -1348,12 +1348,39 @@ export type ServiceRequest = {
 export type ServiceRequestIn = { service: ServiceKind; details: string; contact: string };
 
 export type OAuthClientType = "PUBLIC" | "CONFIDENTIAL";
+export type AppApprovalStatus = "NOT_SUBMITTED" | "SUBMITTED" | "APPROVED" | "REJECTED";
+/** What a company shows to have an app approved for production. */
+export type AppApprovalEvidence = {
+  contract_reference: string;
+  contract_signed_date: string;
+  privacy_notice_url: string;
+  dpa_signed: boolean;
+  dpa_reference?: string | null;
+  incident_contact_email: string;
+  incident_contact_phone: string;
+  security_contact_email: string;
+  domain_proof: { method: "MANUAL"; reference: string };
+};
+/** One app's approval and suspension. `review.reviewer` is filled for Zoiko staff only. */
+export type AppApproval = {
+  client_id: string;
+  application_status: "ACTIVE" | "SUSPENDED" | "RETIRED";
+  approval_status: AppApprovalStatus;
+  evidence: AppApprovalEvidence | null;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  review: { reviewer: string | null; decided_at: string | null; reason: string | null };
+  suspension: { reason: string; at: string } | null;
+};
+export type AppApprovalQueue = { items: { client_id: string; submitted_at: string }[] };
 export type OAuthClientRecord = {
   client_id: string;
   client_type: OAuthClientType;
   redirect_uris: string[];
   /** Exact addresses the app may be sent back to after sign-out; absent from an older cell. */
   post_logout_redirect_uris?: string[];
+  /** Production approval of a sign-in app; absent from an older cell. */
+  approval_status?: AppApprovalStatus;
   scopes: string[];
   /** OAuth grant types the client may use (authorization_code, client_credentials, refresh_token…); absent from an older cell. */
   grant_types?: string[];

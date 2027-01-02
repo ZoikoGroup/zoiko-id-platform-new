@@ -207,6 +207,12 @@ async def _authenticated_client(
     return client, auth
 
 
+async def _app_stopped(conn: AsyncConnection, client_id: str) -> bool:
+    """A partner app that was suspended or retired: its outstanding tokens stop being accepted here too."""
+    client = await oauth_store.load_client(conn, client_id)
+    return client is not None and not client.first_party and client.status != "ACTIVE"
+
+
 # ------------------------------------------------------------------ authorization endpoint (+PAR)
 
 
@@ -1143,7 +1149,7 @@ async def introspect(
             state = await oauth_store.load_refresh(conn, presented) if presented else None
             if state is None or state.family_status != "ACTIVE" or state.token_status != "ACTIVE":
                 return {"active": False}
-            if now >= state.family_expires_at:
+            if now >= state.family_expires_at or await _app_stopped(conn, state.client_id):
                 return {"active": False}
             return {
                 "active": True,
@@ -1153,7 +1159,7 @@ async def introspect(
                 "scope": " ".join(sorted(state.scope)),
                 "exp": int(state.family_expires_at.timestamp()),
             }
-        if claims.tenant_id != tenant:
+        if claims.tenant_id != tenant or await _app_stopped(conn, claims.client_id):
             return {"active": False}
         if claims.session_id is not None:
             session = await session_store.load_session(conn, claims.session_id)

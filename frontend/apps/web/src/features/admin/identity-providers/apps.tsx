@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { CLIENTS_KEY, CreateClient } from "@/features/onboarding/oauth-clients";
 
+import { APPROVAL_LABEL, ApprovalDialog } from "./approval";
 import { isSignInApp } from "./overview-logic";
 
 /** Zitadel-style application detail modal: shows only real client configuration, with zero repeated steps. */
@@ -78,6 +79,7 @@ export function SignInAppsSection() {
   const [viewing, setViewing] = useState<OAuthClientRecord | null>(null);
   const [retiring, setRetiring] = useState<OAuthClientRecord | null>(null);
   const [query, setQuery] = useState("");
+  const [approving, setApproving] = useState<string | null>(null);
   const retire = useCellMutation((api, id: string) => api.integration.retireOauthClient(id), {
     invalidate: [CLIENTS_KEY],
     success: "Application retired",
@@ -99,6 +101,7 @@ export function SignInAppsSection() {
     { key: "redirects", header: "Redirect URIs", render: (c) => <span className="font-mono text-xs text-ink-muted">{c.redirect_uris.join(", ")}</span> },
     { key: "scopes", header: "Scopes", render: (c) => <span className="font-mono text-xs text-ink-muted">{c.scopes.join(", ")}</span> },
     { key: "status", header: "Status", sortValue: (c) => c.status, render: (c) => <StatusBadge state={c.status} kind="Application" size="xs" /> },
+    { key: "approval", header: "Approval", render: (c) => <span className="text-xs">{APPROVAL_LABEL[c.approval_status ?? "NOT_SUBMITTED"]}</span> },
     {
       key: "actions",
       header: "",
@@ -108,6 +111,11 @@ export function SignInAppsSection() {
           <Button size="sm" variant="ghost" onPress={() => setViewing(c)}>
             View
           </Button>
+          {c.first_party ? null : (
+            <Button size="sm" variant="ghost" onPress={() => setApproving(c.client_id)}>
+              Approval
+            </Button>
+          )}
           {c.status === "RETIRED" ? null : (
             <Button size="sm" variant="secondary" onPress={() => setRetiring(c)}>
               Retire
@@ -160,6 +168,7 @@ export function SignInAppsSection() {
         }}
       </QueryView>
       {adding ? <CreateClient onClose={() => setAdding(false)} /> : null}
+      {approving ? <ApprovalDialog clientId={approving} onClose={() => setApproving(null)} /> : null}
       {viewing ? <AppDetailDialog app={viewing} onClose={() => setViewing(null)} /> : null}
       {retiring ? (
         <Dialog
