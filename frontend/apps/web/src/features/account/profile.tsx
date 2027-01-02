@@ -27,6 +27,7 @@ export function passwordProblem(password: string, confirm: string): string | nul
 const LINKS: { href: string; label: string; hint: string }[] = [
   { href: "/account/passkeys", label: "Passkeys", hint: "The devices and keys you sign in with" },
   { href: "/account/sessions", label: "Sessions", hint: "Where you are signed in right now" },
+  { href: "/account/connected-apps", label: "Connected apps", hint: "Apps you let use your Zoiko iD, and what they can see" },
   { href: "/account/recovery", label: "Recovery codes", hint: "A way back in if you lose every passkey" },
   { href: "/account/limits", label: "Limits & permissions", hint: "What you may do, and up to how much" },
 ];

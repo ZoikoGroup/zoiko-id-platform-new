@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   Layers,
   LifeBuoy,
+  Link2,
   ListChecks,
   Mail,
   MapPin,
@@ -112,6 +113,7 @@ const NAV: NavGroup[] = [
     items: [
       { id: "account", label: "Profile", href: "/account", icon: LayoutDashboard },
       { id: "sessions", label: "Sessions", href: "/account/sessions", icon: MonitorSmartphone },
+      { id: "connected-apps", label: "Connected Apps", href: "/account/connected-apps", icon: Link2 },
       { id: "passkeys", label: "Passkeys", href: "/account/passkeys", icon: Fingerprint },
       { id: "my-limits", label: "Limits & Permissions", href: "/account/limits", icon: Gauge },
       { id: "my-idv", label: "Identity Verification", href: "/account/identity-proofing", icon: ScanFace },

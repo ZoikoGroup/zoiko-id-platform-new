@@ -3,7 +3,10 @@
 import { Banner, PageHeader, Tabs } from "@zoiko/ui";
 import { Fingerprint } from "lucide-react";
 
+import { SignInAppsSection } from "./apps";
+import { ConnectSection } from "./connect";
 import { IntegrationsSection } from "./integrations";
+import { SsoOverviewSection } from "./overview";
 import { TrustAnchorsSection } from "./trust-anchors";
 
 export function IdentityProvidersPage() {
@@ -19,6 +22,9 @@ export function IdentityProvidersPage() {
       <Tabs
         label="Identity provider configuration"
         tabs={[
+          { id: "overview", label: "Overview", content: <SsoOverviewSection /> },
+          { id: "apps", label: "Applications", content: <SignInAppsSection /> },
+          { id: "connect", label: "Connect your project", content: <ConnectSection /> },
           { id: "integrations", label: "Providers", content: <IntegrationsSection /> },
           { id: "anchors", label: "Trust anchors", content: <TrustAnchorsSection /> },
         ]}

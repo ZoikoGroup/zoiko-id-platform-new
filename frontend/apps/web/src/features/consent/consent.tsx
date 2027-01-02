@@ -2,13 +2,14 @@
 
 import { ApiError, type ConsentRequest } from "@zoiko/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { Banner, Button, ButtonLink, Card, Code, LoadingRows, RelativeTime } from "@zoiko/ui";
-import { CheckCircle2, ShieldQuestion } from "lucide-react";
+import { Banner, Button, ButtonLink, Card, Checkbox, Dialog, LoadingRows, RelativeTime } from "@zoiko/ui";
+import { CheckCircle2, Info } from "lucide-react";
 import { useState } from "react";
 
 import { useRuntime } from "@/lib/runtime";
 
-import { isKnownScope, scopeDescription } from "./scopes";
+import { claimLabel, claimsToSend, otherScopes } from "./logic";
+import { scopeDescription } from "./scopes";
 
 type Loaded = { ok: true; request: ConsentRequest } | { ok: false; error: unknown };
 
@@ -55,13 +56,20 @@ export function Consent({ consentRef }: { consentRef?: string }) {
   });
   const [deciding, setDeciding] = useState<null | "approve" | "deny">(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [declined, setDeclined] = useState<string[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   async function decide(decision: "approve" | "deny") {
     if (!consentRef) return;
     setDeciding(decision);
     setFailure(null);
     try {
-      const { redirect_to } = await flow.decideConsent(consentRef, decision);
+      const claims = query.data?.ok ? (query.data.request.claims ?? []) : [];
+      const { redirect_to } = await flow.decideConsent(
+        consentRef,
+        decision,
+        decision === "approve" && claims.length ? claimsToSend(claims, declined) : undefined,
+      );
       window.location.assign(redirect_to);
     } catch (e) {
       setFailure(e instanceof ApiError && e.status === 404 ? loadFailure(e).body : e instanceof Error ? e.message : "Please try again.");
@@ -97,17 +105,21 @@ export function Consent({ consentRef }: { consentRef?: string }) {
 
   const { request } = data;
   const busy = deciding !== null;
+  const claims = request.claims ?? [];
+  const appName = request.app_name ?? request.client_id;
+  const initial = (appName.trim()[0] ?? "A").toUpperCase();
 
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-sunken">
-          <ShieldQuestion aria-hidden className="size-5 text-ink-muted" />
+        <span
+          aria-hidden="true"
+          className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-xl font-bold text-brand-700 ring-1 ring-inset ring-brand-200"
+        >
+          {initial}
         </span>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-ink">Allow access?</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          <span className="break-all font-mono font-medium text-ink">{request.client_id}</span> wants to use your Zoiko iD.
-        </p>
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink">{appName} wants to know who you are</h1>
+        {request.publisher ? <p className="mt-1 text-sm text-ink-muted">Published by {request.publisher}</p> : null}
       </div>
 
       {failure ? (
@@ -116,36 +128,81 @@ export function Consent({ consentRef }: { consentRef?: string }) {
         </Banner>
       ) : null}
 
-      <Card title="This app will be able to">
+      <Card title="Information it asks for">
         <ul className="space-y-2.5" aria-label="Requested permissions">
-          {request.scopes.map((s) => (
-            <li key={s} className="flex items-start gap-2.5 text-sm">
+          {otherScopes(request.scopes, claims).map((s) => (
+            <li key={s} className="flex items-start gap-2.5 rounded-lg border border-border bg-sunken/40 p-3 text-sm">
               <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-600" />
-              <span className="min-w-0">
-                <span className="block text-ink">{scopeDescription(s)}</span>
-                {isKnownScope(s) ? (
-                  <span className="text-xs text-ink-subtle">
-                    <Code>{s}</Code>
-                  </span>
-                ) : null}
+              <span className="min-w-0 flex-1 text-ink">{scopeDescription(s)}</span>
+              <span className="shrink-0 rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] font-semibold text-neutral-fg">
+                Required
               </span>
             </li>
           ))}
         </ul>
-        <p className="mt-4 border-t border-border pt-3 text-xs text-ink-subtle">
-          Only allow apps you trust. You can remove this app&apos;s access at any time under <strong>My account → Connected apps</strong>.
-          This request expires <RelativeTime value={request.expires_at} />.
-        </p>
+        {claims.length ? (
+          <ul className="mt-3 space-y-2.5" aria-label="Requested information">
+            {claims.map((c) => (
+              <li key={c.name} className="rounded-lg border border-border bg-surface p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <Checkbox
+                    isSelected={c.required || !declined.includes(c.name)}
+                    isDisabled={c.required || busy}
+                    onChange={(on) => setDeclined(on ? declined.filter((x) => x !== c.name) : [...declined, c.name])}
+                    description={c.purpose ? c.purpose : undefined}
+                  >
+                    {claimLabel(c.name)}
+                  </Checkbox>
+                  {c.required ? (
+                    <span className="shrink-0 rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] font-semibold text-neutral-fg">
+                      Required
+                    </span>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <div className="mt-4 flex items-start gap-2 rounded-lg bg-info-bg p-3 text-xs text-info-fg">
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <p>{appName} will get a private ID for you that is different from other apps.</p>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-ink-subtle">
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="font-semibold text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            What does this mean?
+          </button>
+          <span>
+            Expires <RelativeTime value={request.expires_at} />
+          </span>
+        </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" size="lg" pending={deciding === "deny"} isDisabled={busy} onPress={() => void decide("deny")}>
-          Deny
+      <div className="flex flex-col-reverse gap-2.5 sm:grid sm:grid-cols-2 sm:gap-3">
+        <Button variant="secondary" size="lg" className="w-full" pending={deciding === "deny"} isDisabled={busy} onPress={() => void decide("deny")}>
+          Not now
         </Button>
-        <Button size="lg" pending={deciding === "approve"} isDisabled={busy} onPress={() => void decide("approve")}>
+        <Button size="lg" className="w-full" pending={deciding === "approve"} isDisabled={busy} onPress={() => void decide("approve")}>
           Allow
         </Button>
       </div>
+
+      <Dialog
+        isOpen={helpOpen}
+        onOpenChange={setHelpOpen}
+        title="What does this mean?"
+        size="sm"
+        footer={<Button onPress={() => setHelpOpen(false)}>Got it</Button>}
+      >
+        <p className="text-sm leading-relaxed text-ink-muted">
+          Allowing lets {appName} see only the ticked items above. It never sees your password or passkey. You can remove access anytime under Connected apps in your Zoiko iD account.
+        </p>
+      </Dialog>
     </div>
   );
 }

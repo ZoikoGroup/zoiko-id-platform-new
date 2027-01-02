@@ -1,0 +1,13 @@
+{
+  "name": "@zoiko/sign-in",
+  "version": "0.1.0",
+  "description": "Sign in with Zoiko iD for a partner's server (OpenID Connect, authorization code with PKCE). Node 20 or newer, no dependencies.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "engines": { "node": ">=20" },
+  "files": ["src", "README.md"],
+  "scripts": { "test": "node --test test/*.test.js" },
+  "license": "UNLICENSED",
+  "private": true
+}

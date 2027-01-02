@@ -7,10 +7,13 @@ import { useState } from "react";
 
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 
+import { connectionConfig, download, makeKeyPair, type MadeKey } from "./client-keys";
+
 export const CLIENTS_KEY = ["integration", "oauth-clients"];
 
 const SCOPES: { id: string; label: string; hint: string }[] = [
   { id: "openid", label: "Sign people in", hint: "Always included." },
+  { id: "email", label: "See the person's email", hint: "The person can decline it on the consent page." },
   { id: "verification:read", label: "Read verification results", hint: "See whether a person is verified." },
   { id: "verification:execute", label: "Start verifications", hint: "Ask Zoiko iD to verify a person." },
   { id: "presentation:request", label: "Request credentials", hint: "Ask a person to present a credential." },
@@ -38,14 +41,27 @@ export function parseKeys(v: string): { keys: Record<string, unknown>[] } | stri
   return NOT_A_KEY;
 }
 
+/** The body's optional sign-in fields: after-sign-out addresses, and the app's reason for asking for email (only when it asks). */
+export function signInExtras(scopes: string[], afterSignOut: string, emailWhy: string): Pick<OAuthClientCreate, "post_logout_redirect_uris" | "claim_purposes"> {
+  const out: Pick<OAuthClientCreate, "post_logout_redirect_uris" | "claim_purposes"> = {};
+  const back = lines(afterSignOut);
+  if (back.length > 0) out.post_logout_redirect_uris = back;
+  if (scopes.includes("email") && emailWhy.trim()) out.claim_purposes = { email: emailWhy.trim() };
+  return out;
+}
+
 export function CreateClient({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [type, setType] = useState<OAuthClientType>("PUBLIC");
   const [redirects, setRedirects] = useState("");
+  const [afterSignOut, setAfterSignOut] = useState("");
+  const [emailWhy, setEmailWhy] = useState("");
   const [scopes, setScopes] = useState<string[]>(["openid"]);
   const [keys, setKeys] = useState("");
   const [keyError, setKeyError] = useState<string | undefined>();
   const [created, setCreated] = useState<OAuthClientRecord | null>(null);
+  const [made, setMade] = useState<MadeKey | null>(null);
+  const connection = useCellQuery(["onboarding", "connection"], (api) => api.onboarding.connection());
   const create = useCellMutation((api, body: OAuthClientCreate) => api.integration.createOauthClient(body), {
     invalidate: [CLIENTS_KEY],
     success: "OAuth client created",
@@ -60,9 +76,9 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
       if (typeof parsed === "string") return setKeyError(parsed);
       jwks = parsed;
     }
-    create.mutate({ name: name.trim(), client_type: type, redirect_uris: lines(redirects), scopes, jwks });
+    create.mutate({ name: name.trim(), client_type: type, redirect_uris: lines(redirects), scopes, jwks, ...signInExtras(scopes, afterSignOut, emailWhy) });
   }
-  const valid = name.trim().length >= 2 && lines(redirects).length > 0 && (type === "PUBLIC" || keys.trim().length > 0);
+  const valid = name.trim().length >= 2 && lines(redirects).length > 0 && (!scopes.includes("email") || emailWhy.trim().length >= 5) && (type === "PUBLIC" || keys.trim().length > 0);
 
   if (created) {
     return (
@@ -82,6 +98,49 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
               ? "Browser and mobile apps sign in with PKCE, which proves each sign-in without a stored secret."
               : "Your server proves itself by signing a short-lived token with the private key you kept. Zoiko iD only holds the public half."}
           </Banner>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-ink">Connect your app</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={!connection.data}
+                onPress={() =>
+                  connection.data &&
+                  download(
+                    "zoiko-id-connection.json",
+                    JSON.stringify(
+                      connectionConfig({
+                        issuer: connection.data.api_base,
+                        clientId: created.client_id,
+                        clientType: created.client_type,
+                        redirectUris: created.redirect_uris,
+                        scopes: created.scopes,
+                        keyId: made?.kid,
+                      }),
+                      null,
+                      2,
+                    ),
+                  )
+                }
+              >
+                Download connection file
+              </Button>
+              {made ? (
+                <Button variant="secondary" size="sm" onPress={() => download("private-key.pem", made.privateKeyPem, "application/x-pem-file")}>
+                  Download private key
+                </Button>
+              ) : null}
+            </div>
+            {made ? (
+              <Banner tone="warn" title="Keep the private key safe">
+                Keep the private key safe. We cannot show it again.
+              </Banner>
+            ) : null}
+            <p className="text-xs text-ink-subtle">
+              The connection file holds no secret.
+            </p>
+          </div>
           <p className="text-sm text-ink-muted">
             To enforce access decisions, use this ID as the <strong>enforcement point client ID</strong> when you register the application.
           </p>
@@ -137,7 +196,37 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
           placeholder="https://app.example.com/callback"
           description="One per line. Exact https URLs only (plain http only for 127.0.0.1). People are sent back here after signing in."
         />
+        <TextField
+          label="After sign-out URLs"
+          multiline
+          rows={2}
+          mono
+          value={afterSignOut}
+          onChange={setAfterSignOut}
+          placeholder="https://app.example.com/signed-out"
+          description="Optional. One per line. After a person signs out, they are sent back only to one of these exact addresses. Without one, they see Zoiko iD's own signed-out page."
+        />
         {type === "CONFIDENTIAL" ? (
+          <div className="space-y-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<KeyRound aria-hidden className="size-4" />}
+              onPress={() =>
+                void makeKeyPair().then((k) => {
+                  setMade(k);
+                  setKeys(JSON.stringify(k.publicKeySet, null, 2));
+                  setKeyError(undefined);
+                })
+              }
+            >
+              {made ? "Make a different key pair" : "Make a key pair for me"}
+            </Button>
+            {made ? (
+              <Banner tone="info">
+                A key pair was made in your browser. Only the public half is filled in below. You can download the private key after you create the client.
+              </Banner>
+            ) : null}
           <TextField
             label="Public key (JWK Set)"
             isRequired
@@ -150,6 +239,7 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
             placeholder='{"keys": [{"kty": "EC", "crv": "P-256", "kid": "key-1", "x": "…", "y": "…"}]}'
             description="The public half only. Never paste a private key: it will be refused."
           />
+          </div>
         ) : null}
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-ink">What may it ask for?</legend>
@@ -164,6 +254,16 @@ export function CreateClient({ onClose }: { onClose: () => void }) {
             </Checkbox>
           ))}
         </fieldset>
+        {scopes.includes("email") ? (
+          <TextField
+            label="Why does your app need the email address?"
+            isRequired
+            value={emailWhy}
+            onChange={setEmailWhy}
+            placeholder="Send payslips"
+            description="Shown to the person on the consent page, in your words."
+          />
+        ) : null}
         {create.error ? <ApiErrorView error={create.error} title="The client was not created" /> : null}
       </div>
     </Dialog>

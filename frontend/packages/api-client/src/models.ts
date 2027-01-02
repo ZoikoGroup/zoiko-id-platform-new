@@ -90,8 +90,27 @@ export type RecoveryPolicy = {
 
 /* ---------------------------------------------------------------- oauth */
 
-export type ConsentRequest = { client_id: string; scopes: string[]; expires_at: Iso };
-export type ConsentGrant = { client_id: string; scopes: string[]; granted_at: Iso };
+/** One piece of personal data an app asks for (CR-214 contract C3). `purpose` is why, as the app registered it. */
+export type ConsentClaim = { name: string; required: boolean; purpose: string | null };
+export type ConsentRequest = {
+  client_id: string;
+  scopes: string[];
+  expires_at: Iso;
+  app_name?: string;
+  publisher?: string | null;
+  claims?: ConsentClaim[];
+};
+/** Contract C1 (CR-214): what the SSO start page shows before sign-in. */
+export type SsoRequest = {
+  client_id: string;
+  app_name: string;
+  publisher: string | null;
+  workspace: string | null;
+  resume_path: string;
+  expires_at: Iso;
+};
+/** `app_name` and `publisher` are null for an app registered without them: show the client id then. */
+export type ConsentGrant = { client_id: string; scopes: string[]; granted_at: Iso; app_name?: string | null; publisher?: string | null };
 export type UserInfo = { sub: string; tenant_id: string };
 
 /* ---------------------------------------------------------------- federation */
@@ -1353,6 +1372,10 @@ export type OAuthClientCreate = {
   redirect_uris?: string[];
   scopes?: string[];
   jwks?: { keys: Record<string, unknown>[] } | null;
+  /** Exact addresses the app may be sent back to after sign-out (sign-in clients only). */
+  post_logout_redirect_uris?: string[];
+  /** The app's own words for why it asks for a claim, shown on the consent page, for example { email: "Send payslips" }. */
+  claim_purposes?: Record<string, string>;
 };
 
 export type ConnectorType = "OIDC_IDP" | "SAML_IDP" | "SCIM" | "HRIS" | "SIGNALS" | "WEBHOOK" | "DIRECTORY";

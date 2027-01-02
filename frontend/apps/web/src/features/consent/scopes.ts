@@ -1,6 +1,6 @@
 /** Plain-language meaning of OAuth scopes the cell issues. Unknown scopes are shown verbatim. */
 const SCOPES: Record<string, string> = {
-  openid: "Confirm who you are (your Zoiko iD identifier)",
+  openid: "Confirm who you are to this app (it gets a private ID that no other app sees)",
   profile: "See your basic profile",
   email: "See your email address",
   offline_access: "Stay connected when you are not using it (refresh tokens)",

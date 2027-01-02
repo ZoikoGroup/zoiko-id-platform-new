@@ -1966,7 +1966,9 @@ export function createFlowApi(t: Transport, clientId: string) {
         approval_request_id: approvalRequestId ?? null,
       }),
     consentRequest: (ref: string) => t.request<M.ConsentRequest>("GET", `/oauth2/consent/${seg(ref)}`),
-    decideConsent: (ref: string, decision: ConsentDecision["decision"]) => post<{ redirect_to: string }>(`/oauth2/consent/${seg(ref)}`, { decision }),
+    ssoRequest: (ref: string) => t.request<M.SsoRequest>("GET", `/oauth2/sso/${seg(ref)}`),
+    decideConsent: (ref: string, decision: ConsentDecision["decision"], claims?: string[]) =>
+      post<{ redirect_to: string }>(`/oauth2/consent/${seg(ref)}`, claims ? { decision, claims } : { decision }),
     linkFederation: (connectionId: string) =>
       post<{ authorization_url: string }>(`/federation/connections/${seg(connectionId)}/link`, { client_id: clientId }),
   };

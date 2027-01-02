@@ -188,6 +188,10 @@ const PASSTHROUGH_PREFIXES = [
   "/authn/recovery/",
   "/oauth2/authorize",
   "/oauth2/consent/",
+  // External SSO start page: which app is asking, before there is a session (CR-214, contract C1).
+  "/oauth2/sso/",
+  // App-started sign-out (CR-214 A5): ends the sign-in the ID token names, then redirects.
+  "/connect/endsession",
   "/federation/connections/",
   "/federation/callback",
   "/federation/saml/",

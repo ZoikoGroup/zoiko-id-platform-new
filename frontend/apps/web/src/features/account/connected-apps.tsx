@@ -8,15 +8,18 @@ import { useState } from "react";
 import { ApiErrorView, QueryView, useCellMutation, useCellQuery } from "@/lib/cell";
 import { scopeDescription } from "@/features/consent/scopes";
 
+/** What to call an app: its registered name, else its id. */
+export function appLabel(c: Pick<ConsentGrant, "client_id" | "app_name">): string {
+  return c.app_name?.trim() || c.client_id;
+}
+
 const KEY = ["me", "consents"];
 
 function Scopes({ scopes }: { scopes: string[] }) {
   return (
-    <ul className="flex flex-wrap gap-1" aria-label="Permissions">
+    <ul className="space-y-0.5 text-sm text-ink" aria-label="What it can see">
       {scopes.map((s) => (
-        <li key={s} title={scopeDescription(s)}>
-          <Code>{s}</Code>
-        </li>
+        <li key={s}>{scopeDescription(s)}</li>
       ))}
     </ul>
   );
@@ -37,10 +40,16 @@ export function ConnectedAppsPage() {
       key: "app",
       header: "App",
       pinned: true,
-      render: (c) => <span className="font-mono text-sm text-ink">{c.client_id}</span>,
-      sortValue: (c) => c.client_id,
+      render: (c) => (
+        <div>
+          <div className="text-sm font-medium text-ink">{appLabel(c)}</div>
+          {c.publisher ? <div className="text-xs text-ink-muted">Published by {c.publisher}</div> : null}
+          {c.app_name ? <Code>{c.client_id}</Code> : null}
+        </div>
+      ),
+      sortValue: (c) => appLabel(c),
     },
-    { key: "scopes", header: "Permissions", render: (c) => <Scopes scopes={c.scopes} /> },
+    { key: "scopes", header: "What it can see", render: (c) => <Scopes scopes={c.scopes} /> },
     { key: "granted", header: "Allowed on", render: (c) => <DateTime value={c.granted_at} />, sortValue: (c) => c.granted_at },
     {
       key: "actions",
@@ -70,7 +79,7 @@ export function ConnectedAppsPage() {
               rowKey={(c) => c.client_id}
               empty={
                 <EmptyState icon={Link2} title="No connected apps">
-                  When you allow a third-party app to use your Zoiko iD, it appears here.
+                  When you allow an app to use your Zoiko iD, it appears here.
                 </EmptyState>
               }
             />
@@ -97,10 +106,10 @@ export function ConnectedAppsPage() {
       >
         <div className="space-y-3 text-sm text-ink-muted">
           <p>
-            <span className="font-mono text-ink">{target?.client_id}</span> can no longer refresh its access to your account. Access
+            <span className="font-medium text-ink">{target ? appLabel(target) : ""}</span> can no longer refresh its access to your account. Access
             tokens it already holds stop working when they expire.
           </p>
-          <p>If you use the app again, it will ask for your permission again.</p>
+          <p>It will not be able to see your information. If you use the app again, it will ask for your permission again.</p>
           {revoke.error ? <ApiErrorView error={revoke.error} /> : null}
         </div>
       </Dialog>
